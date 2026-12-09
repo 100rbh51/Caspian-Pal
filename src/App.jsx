@@ -1,8 +1,9 @@
 import ReelsSection from './ReelsSection';
+import ProfileSection from './ProfileSection';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
-  Plus, Send, MapPin, Users, Compass, LogOut, X, Mail, Check,
+  Plus, Send, MapPin, Users, Compass, X, Mail, Check,
   AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark,
   Star, MoreHorizontal
 } from 'lucide-react';
@@ -1690,7 +1691,7 @@ useEffect(() => {
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="flex flex-col h-full bg-[#0B0E14]">
-            <header className="sticky top-0 z-30 shrink-0 px-4 py-2.5 border-b border-zinc-900 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-between">
+            {tab !== 'profile' && <header className="sticky top-0 z-30 shrink-0 px-4 py-2.5 border-b border-zinc-900 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-between">
               <div className="relative">
                 <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1 text-white">
                   <span className="text-[20px] font-extrabold tracking-tight">Caspian Pal</span>
@@ -1721,12 +1722,12 @@ useEffect(() => {
                   <Send size={24} strokeWidth={1.9} />
                 </button>
               </div>
-            </header>
+            </header>}
 
+            <input ref={storyFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={addOwnStory} />
             <main ref={feedScrollRef} className="native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain">
               {tab === 'home' && (
                 <div className="pb-3">
-                  <input ref={storyFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={addOwnStory} />
                   <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3.5">
                     {storyItems.map((story, index) => {
                       const ring = story.isOwn
@@ -1956,21 +1957,21 @@ useEffect(() => {
               )}
 
               {tab === 'profile' && (
-                <div className="p-4 space-y-4">
-                  <div className="rounded-2xl bg-[#13161f] border border-[#222736] p-6 text-center space-y-3">
-                    <div className="w-20 h-20 mx-auto rounded-full bg-amber-400 text-[#1a1300] flex items-center justify-center text-3xl font-bold">{initial}</div>
-                    <div>
-                      <h3 className="font-bold text-lg">{currentUser?.name}</h3>
-                      <p className="text-sm text-teal-300 font-semibold">@{currentUser?.username}</p>
-                    </div>
-                    <div className="text-left text-sm space-y-2 pt-2">
-                      <div className="flex justify-between border-t border-[#222736] pt-3"><span className="text-slate-500">{currentUser?.email ? 'Email' : 'Phone'}</span><span>{currentUser?.email || currentUser?.phone}</span></div>
-                      <div className="flex justify-between border-t border-[#222736] pt-3"><span className="text-slate-500">Birthday</span><span>{currentUser?.dob}</span></div>
-                      <div className="flex justify-between border-t border-[#222736] pt-3"><span className="text-slate-500">Activities joined</span><span>{joined.length}</span></div>
-                    </div>
-                  </div>
-                  <button onClick={logout} className="w-full h-12 rounded-xl bg-rose-500/10 text-rose-300 font-bold flex items-center justify-center gap-2"><LogOut size={17} />Log out</button>
-                </div>
+                <ProfileSection
+                  currentUser={currentUser}
+                  supabase={supabase}
+                  onNavigate={setTab}
+                  onSignOut={logout}
+                  onCreatePost={openPostComposer}
+                  onCreateReel={() => setTab('reels')}
+                  onCreateStory={() => storyFileRef.current?.click()}
+                  onOpenOwnStory={() => { setTab('home'); openStory(0); }}
+                  onProfileUpdated={(updates) => setCurrentUser((user) => user ? {
+                    ...user,
+                    ...updates,
+                    name: updates.full_name ?? updates.name ?? user.name
+                  } : user)}
+                />
               )}
             </main>
 
