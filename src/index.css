@@ -145,3 +145,12 @@ body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
   animation: postHeartPop 850ms ease-out forwards;
   pointer-events: none;
 }
+
+@keyframes reelMarquee {
+  0%, 15% { transform: translateX(0); }
+  85%, 100% { transform: translateX(-35%); }
+}
+
+.reel-marquee {
+  animation: reelMarquee 12s linear infinite alternate;
+}

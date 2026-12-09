@@ -1,0 +1,1702 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft, Bookmark, Camera, Heart, ImagePlus, MapPin, MessageCircle,
+  MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X
+} from 'lucide-react';
+import { supabase } from './supabase';
+
+const REELS_BUCKET = 'reels';
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_MEDIA_FILES = 10;
+const TOPICS = ['For You', 'Tech', 'Study', 'Travel', 'Lifestyle', 'Entertainment'];
+const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const AUDIO_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/wav', 'audio/x-wav'];
+
+const getExtension = (file) => {
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  return extension && /^[a-z0-9]{2,5}$/.test(extension) ? extension : 'bin';
+};
+
+const publicUrl = (path) => path
+  ? supabase.storage.from(REELS_BUCKET).getPublicUrl(path).data.publicUrl
+  : '';
+
+const relativeTime = (value) => {
+  const time = new Date(value).getTime();
+  if (!Number.isFinite(time)) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - time) / 1000));
+  if (seconds < 60) return 'Just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+};
+
+const profileName = (profile, fallback = '') =>
+  String(profile?.username || fallback || '').trim() || 'Member';
+
+const fitCover = (context, source, width, height) => {
+  const sourceWidth = source.videoWidth || source.naturalWidth || source.width;
+  const sourceHeight = source.videoHeight || source.naturalHeight || source.height;
+  if (!sourceWidth || !sourceHeight) return;
+  const scale = Math.max(width / sourceWidth, height / sourceHeight);
+  const drawWidth = sourceWidth * scale;
+  const drawHeight = sourceHeight * scale;
+  context.drawImage(source, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+};
+
+const createRoyaltyFreeTrack = async (style) => {
+  const AudioContextConstructor = window.OfflineAudioContext;
+  if (!AudioContextConstructor) throw new Error('Built-in audio generation is not supported in this browser.');
+  const sampleRate = 22050;
+  const duration = 8;
+  const context = new AudioContextConstructor(1, sampleRate * duration, sampleRate);
+  const master = context.createGain();
+  master.gain.value = 0.45;
+  master.connect(context.destination);
+  const ambient = style === 'Ambient pad';
+  const notes = ambient ? [130.81, 164.81, 196, 146.83] : [261.63, 329.63, 392, 329.63, 293.66, 349.23, 440, 349.23];
+  const interval = ambient ? 1.8 : 0.8;
+  notes.forEach((frequency, index) => {
+    const start = index * interval;
+    const oscillator = context.createOscillator();
+    const envelope = context.createGain();
+    oscillator.type = ambient ? 'sine' : 'triangle';
+    oscillator.frequency.value = frequency;
+    envelope.gain.setValueAtTime(0.0001, start);
+    envelope.gain.linearRampToValueAtTime(ambient ? 0.12 : 0.07, start + 0.12);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, Math.min(start + (ambient ? 2.2 : 0.62), duration));
+    oscillator.connect(envelope);
+    envelope.connect(master);
+    oscillator.start(start);
+    oscillator.stop(Math.min(start + (ambient ? 2.25 : 0.68), duration));
+  });
+  const audio = await context.startRendering();
+  const samples = audio.getChannelData(0);
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeString = (offset, value) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeString(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const sample = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+  }
+  return new File([buffer], `${style.toLowerCase().replace(/\s+/g, '-')}.wav`, { type: 'audio/wav' });
+};
+
+function ReelCard({
+  reel,
+  userId,
+  isFollowing,
+  onLike,
+  onComment,
+  onShare,
+  onSave,
+  onFollow,
+  onMore,
+  onVote,
+  onView,
+  likedBusy,
+  savedBusy
+}) {
+  const cardRef = useRef(null);
+  const videoRef = useRef(null);
+  const audioRef = useRef(null);
+  const lastTapAt = useRef(0);
+  const [visible, setVisible] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [sliderDraft, setSliderDraft] = useState(50);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const touchStartX = useRef(null);
+  const [heartPop, setHeartPop] = useState(false);
+  const currentVote = reel.current_vote;
+  const sticker = reel.sticker;
+  const optionVotes = reel.vote_counts || [0, 0];
+  const voteTotal = reel.vote_total || 0;
+
+  useEffect(() => {
+    if (!cardRef.current || !('IntersectionObserver' in window)) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.isIntersecting && entry.intersectionRatio >= 0.6);
+    }, { threshold: [0, 0.6, 1] });
+    observer.observe(cardRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      videoRef.current?.pause();
+      return undefined;
+    }
+    if (reel.media_type === 'video') videoRef.current?.play().catch(() => {});
+    const timer = setTimeout(() => onView(reel.id), 2000);
+    return () => clearTimeout(timer);
+  }, [visible, reel.id, reel.media_type, onView]);
+
+  useEffect(() => {
+    if (!visible || reel.media_type !== 'slideshow' || reel.media_urls.length < 2) return undefined;
+    const timer = setInterval(() => {
+      setSlideIndex((index) => (index + 1) % reel.media_urls.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [visible, reel.media_type, reel.media_urls.length]);
+
+  useEffect(() => {
+    if (!audioRef.current) return;
+    if (audioPlaying) audioRef.current.play().catch(() => setAudioPlaying(false));
+    else audioRef.current.pause();
+  }, [audioPlaying]);
+
+  const handleMediaTap = () => {
+    const now = Date.now();
+    if (now - lastTapAt.current < 350) {
+      onLike(reel.id, true);
+      setHeartPop(true);
+      window.setTimeout(() => setHeartPop(false), 850);
+    }
+    lastTapAt.current = now;
+  };
+
+  const handleAudio = () => {
+    if (reel.audio_url) {
+      setAudioPlaying((playing) => !playing);
+      return;
+    }
+    setMuted((previous) => !previous);
+  };
+
+  const handleTouchEnd = (event) => {
+    if (touchStartX.current === null || reel.media_type !== 'slideshow') return;
+    const delta = event.changedTouches[0].clientX - touchStartX.current;
+    if (Math.abs(delta) > 40) {
+      setSlideIndex((index) => Math.min(
+        reel.media_urls.length - 1,
+        Math.max(0, index + (delta < 0 ? 1 : -1))
+      ));
+    }
+    touchStartX.current = null;
+  };
+
+  return (
+    <article ref={cardRef} className="relative h-full min-h-full snap-start overflow-hidden bg-black text-white">
+      <div
+        className="absolute inset-0 bg-black"
+        onClick={handleMediaTap}
+        onTouchStart={(event) => { touchStartX.current = event.touches[0].clientX; }}
+        onTouchEnd={handleTouchEnd}
+      >
+        {reel.media_type === 'video'
+          ? <video
+              ref={videoRef}
+              src={reel.media_urls[0]}
+              poster={reel.cover_url || undefined}
+              autoPlay={visible}
+              loop
+              muted={muted}
+              playsInline
+              preload="metadata"
+              className="h-full w-full object-cover"
+            />
+          : <img
+              src={reel.media_urls[slideIndex] || reel.cover_url}
+              alt=""
+              draggable="false"
+              className="h-full w-full object-cover"
+            />}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/75" />
+      </div>
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/50 to-transparent" />
+      <div className="absolute bottom-4 right-2 z-10 flex flex-col items-center gap-4">
+        <button aria-label={reel.liked_by_me ? 'Unlike Reel' : 'Like Reel'} onClick={() => onLike(reel.id, false)} disabled={likedBusy} className="flex flex-col items-center gap-1">
+          <Heart size={27} fill={reel.liked_by_me ? 'currentColor' : 'none'} className={reel.liked_by_me ? 'text-rose-500' : 'text-white'} />
+          <span className="text-[11px] font-semibold">{reel.likes_count || 0}</span>
+        </button>
+        <button aria-label="View comments" onClick={() => onComment(reel)} className="flex flex-col items-center gap-1">
+          <MessageCircle size={26} />
+          <span className="text-[11px] font-semibold">{reel.comments_count || 0}</span>
+        </button>
+        <button aria-label="Share Reel" onClick={() => onShare(reel)} className="flex flex-col items-center gap-1">
+          <Send size={25} />
+          <span className="text-[10px]">Share</span>
+        </button>
+        <button aria-label={reel.saved_by_me ? 'Unsave Reel' : 'Save Reel'} onClick={() => onSave(reel.id)} disabled={savedBusy} className="flex flex-col items-center gap-1">
+          <Bookmark size={25} fill={reel.saved_by_me ? 'currentColor' : 'none'} />
+          <span className="text-[10px]">Save</span>
+        </button>
+        <div className="relative">
+          <button aria-label="Reel options" onClick={() => setMenuOpen((open) => !open)} className="p-1">
+            <MoreHorizontal size={27} />
+          </button>
+          {menuOpen && (
+            <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-xl border border-zinc-700 bg-[#17191f] py-1 shadow-xl">
+              <button onClick={() => { setMenuOpen(false); onMore(reel, 'remix'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Remix / Stitch this Reel</button>
+              <button onClick={() => { setMenuOpen(false); onMore(reel, 'template'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Use as Template</button>
+              {reel.user_id === userId
+                ? <button onClick={() => { setMenuOpen(false); onMore(reel, 'delete'); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>
+                : <button onClick={() => { setMenuOpen(false); onMore(reel, 'not-interested'); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-200 hover:bg-white/5">Not Interested</button>}
+            </div>
+          )}
+        </div>
+        <button aria-label={reel.audio_url ? 'Toggle added audio' : muted ? 'Unmute original audio' : 'Mute original audio'} onClick={handleAudio} className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-black/50">
+          <span className="absolute inset-0 rounded-full border border-dashed border-white/60 animate-spin" />
+          <Music2 size={17} />
+          {reel.audio_url && <audio ref={audioRef} src={reel.audio_url} loop />}
+        </button>
+      </div>
+
+      <div className="absolute bottom-5 left-3 right-[4.5rem] z-10 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold">
+            {reel.author_avatar
+              ? <img src={reel.author_avatar} alt="" className="h-full w-full object-cover" />
+              : reel.author_username.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="max-w-[45%] truncate text-sm font-bold">@{reel.author_username}</span>
+          {reel.collaborator_username && (
+            <span className="rounded-full border border-white/60 px-2 py-0.5 text-[9px] font-semibold">with @{reel.collaborator_username}</span>
+          )}
+          {reel.user_id !== userId && (
+            <button onClick={() => onFollow(reel.user_id)} className="rounded-md border border-white/80 px-2 py-1 text-[10px] font-bold">
+              {isFollowing ? 'Following' : 'Follow'}
+            </button>
+          )}
+        </div>
+        {reel.caption && <p className="line-clamp-3 text-left text-[13px] leading-snug">{reel.caption}</p>}
+        {reel.location && <p className="flex items-center gap-1 text-[11px]"><MapPin size={12} />{reel.location}</p>}
+
+        {sticker?.type && (
+          <div className="max-w-[250px] rounded-xl border border-white/20 bg-black/65 p-3 backdrop-blur-sm">
+            <p className="mb-2 text-left text-xs font-bold">{sticker.question || sticker.emoji || 'Vote'}</p>
+            {sticker.type === 'slider' ? (
+              <div>
+                <input aria-label="Emoji slider vote" type="range" min="0" max="100" value={currentVote?.slider_value ?? sliderDraft} onChange={(event) => setSliderDraft(Number(event.target.value))} className="w-full accent-pink-500" />
+                <div className="flex items-center justify-between text-[10px] text-zinc-300">
+                  <span>{sticker.emoji || '😍'}</span>
+                  {currentVote
+                    ? <span>Average {Math.round(reel.slider_average || 0)}%</span>
+                    : <button onClick={() => onVote(reel.id, null, sliderDraft)} className="font-bold text-sky-300">Submit</button>}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {(sticker.options || []).map((option, index) => {
+                  const percentage = voteTotal ? Math.round((optionVotes[index] / voteTotal) * 100) : 0;
+                  return (
+                    <button
+                      key={`${option}-${index}`}
+                      disabled={Boolean(currentVote)}
+                      onClick={() => onVote(reel.id, index, null)}
+                      className="relative w-full overflow-hidden rounded-md border border-white/20 px-2.5 py-2 text-left text-[11px] disabled:opacity-100"
+                    >
+                      {currentVote && <span className="absolute inset-y-0 left-0 bg-white/15" style={{ width: `${percentage}%` }} />}
+                      <span className="relative flex items-center justify-between gap-2">
+                        <span>{option}</span>
+                        {currentVote && <span>{percentage}%</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+                {currentVote && <p className="text-right text-[9px] text-zinc-400">{voteTotal} votes</p>}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="flex items-center gap-2 overflow-hidden text-[11px] text-white/85">
+          <Music2 size={13} className="shrink-0" />
+          <span className="reel-marquee whitespace-nowrap">{reel.audio_track || `Original audio · @${reel.author_username}`}</span>
+        </div>
+        <p className="text-[10px] font-medium text-white/75">{reel.views_count || 0} views · {relativeTime(reel.created_at)}</p>
+      </div>
+
+      {reel.media_type === 'slideshow' && reel.media_urls.length > 1 && (
+        <div className="absolute top-1/2 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
+          {reel.media_urls.map((_, index) => (
+            <button key={index} aria-label={`Show slide ${index + 1}`} onClick={() => setSlideIndex(index)} className={`h-1.5 w-1.5 rounded-full ${index === slideIndex ? 'bg-white' : 'bg-white/50'}`} />
+          ))}
+        </div>
+      )}
+      {reel.trial_reel && <span className="absolute left-3 top-3 z-10 rounded-full bg-black/50 px-2 py-1 text-[9px] font-semibold">Trial Reel</span>}
+      {heartPop && <span className="pointer-events-none absolute left-1/2 top-1/3 z-20 -translate-x-1/2 rounded-full bg-black/35 p-4 text-rose-500 animate-[postHeartPop_850ms_ease-out_forwards]"><Heart size={54} fill="currentColor" /></span>}
+    </article>
+  );
+}
+
+export default function ReelsSection({ currentUser }) {
+  const userId = currentUser?.id || null;
+  const feedLoading = Boolean(userId && loading);
+  const [reels, setReels] = useState([]);
+  const [likedReelIds, setLikedReelIds] = useState([]);
+  const [savedReelIds, setSavedReelIds] = useState([]);
+  const [followingIds, setFollowingIds] = useState([]);
+  const [loading, setLoading] = useState(Boolean(currentUser?.id));
+  const [error, setError] = useState('');
+  const [topic, setTopic] = useState('For You');
+  const [hiddenReelIds, setHiddenReelIds] = useState([]);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [sourceReel, setSourceReel] = useState(null);
+  const [commentsReel, setCommentsReel] = useState(null);
+  const [comments, setComments] = useState([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [commentError, setCommentError] = useState('');
+  const [shareReel, setShareReel] = useState(null);
+  const [toast, setToast] = useState('');
+  const [busyLikeId, setBusyLikeId] = useState(null);
+  const [busySaveId, setBusySaveId] = useState(null);
+  const likedPending = useRef(new Set());
+  const savedPending = useRef(new Set());
+  const viewPending = useRef(new Set());
+  const viewedThisSession = useRef(new Set());
+  const commentSending = useRef(false);
+  const scrollerRef = useRef(null);
+
+  const notify = useCallback((text) => {
+    setToast(text);
+    window.setTimeout(() => setToast(''), 3000);
+  }, []);
+
+  const loadReels = useCallback(async (silent = false) => {
+    if (!userId) {
+      setReels([]);
+      setLoading(false);
+      return;
+    }
+    if (!silent) setLoading(true);
+    setError('');
+    const { data: rows, error: loadError } = await supabase
+      .from('reels')
+      .select('id, user_id, username, avatar_url, media_type, media_paths, video_path, caption, topic, location, audio_track, audio_path, cover_path, collaborator_id, trial_reel, source_reel_id, text_overlay, sticker, likes_count, comments_count, views_count, created_at')
+      .order('created_at', { ascending: false })
+      .limit(60);
+    if (loadError) {
+      console.error('Reels load error:', loadError.message);
+      setError(`Could not load Reels. Run the full Reels Studio migration in Supabase. ${loadError.message}`);
+      setLoading(false);
+      return;
+    }
+
+    const reelIds = (rows || []).map((reel) => reel.id);
+    const profileIds = [...new Set((rows || []).flatMap((reel) => [reel.user_id, reel.collaborator_id].filter(Boolean)))];
+    const emptyResult = Promise.resolve({ data: [], error: null });
+    const [likesResult, savesResult, followsResult, profilesResult, votesResult] = await Promise.all([
+      reelIds.length ? supabase.from('reel_likes').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
+      reelIds.length ? supabase.from('reel_saves').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
+      supabase.from('user_follows').select('following_id').eq('follower_id', userId),
+      profileIds.length ? supabase.from('profiles').select('id, username, avatar_url').in('id', profileIds) : emptyResult,
+      reelIds.length ? supabase.rpc('get_reel_vote_results', { p_reel_ids: reelIds }) : emptyResult
+    ]);
+    const relatedError = likesResult.error || savesResult.error || followsResult.error || profilesResult.error || votesResult.error;
+    if (relatedError) {
+      console.error('Reels related data load error:', relatedError.message);
+      setError(`Could not load all Reel activity. Check the Reels Studio migration and RLS policies. ${relatedError.message}`);
+    }
+    const profiles = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
+    const voteResults = new Map((votesResult.data || []).map((result) => [result.reel_id, result]));
+    const loadedReels = (rows || []).map((reel) => {
+      const paths = reel.media_paths?.length ? reel.media_paths : reel.video_path ? [reel.video_path] : [];
+      const author = profiles.get(reel.user_id);
+      const collaborator = reel.collaborator_id ? profiles.get(reel.collaborator_id) : null;
+      return {
+        ...reel,
+        media_type: reel.media_type || 'video',
+        media_urls: paths.map(publicUrl),
+        cover_url: publicUrl(reel.cover_path),
+        audio_url: publicUrl(reel.audio_path),
+        author_username: profileName(author, reel.username),
+        author_avatar: author?.avatar_url || reel.avatar_url || '',
+        collaborator_username: collaborator?.username || '',
+        liked_by_me: (likesResult.data || []).some((like) => like.reel_id === reel.id),
+        saved_by_me: (savesResult.data || []).some((save) => save.reel_id === reel.id),
+        vote_counts: voteResults.get(reel.id)?.option_counts || [0, 0],
+        vote_total: voteResults.get(reel.id)?.vote_total || 0,
+        slider_average: voteResults.get(reel.id)?.slider_average || 0,
+        current_vote: voteResults.get(reel.id)?.current_option_index !== null
+          && voteResults.get(reel.id)?.current_option_index !== undefined
+          ? {
+              user_id: userId,
+              option_index: voteResults.get(reel.id).current_option_index,
+              slider_value: voteResults.get(reel.id).current_slider_value
+            }
+          : voteResults.get(reel.id)?.current_slider_value !== null
+            && voteResults.get(reel.id)?.current_slider_value !== undefined
+            ? {
+                user_id: userId,
+                option_index: null,
+                slider_value: voteResults.get(reel.id).current_slider_value
+              }
+            : null
+      };
+    });
+    setReels(loadedReels);
+    setLikedReelIds((likesResult.data || []).map((like) => like.reel_id));
+    setSavedReelIds((savesResult.data || []).map((save) => save.reel_id));
+    setFollowingIds((followsResult.data || []).map((follow) => follow.following_id));
+    setLoading(false);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    let active = true;
+    loadReels();
+    const channel = supabase
+      .channel(`reel-feed-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => {
+        if (active) loadReels(true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reel_likes' }, () => {
+        if (active) loadReels(true);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reel_comments' }, () => {
+        if (active) loadReels(true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reel_votes' }, () => {
+        if (active) loadReels(true);
+      })
+      .subscribe((status) => {
+        if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+          setError('Live Reels updates are unavailable. Check Supabase Realtime setup.');
+        }
+      });
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [userId, loadReels]);
+
+  const filteredReels = useMemo(() => reels.filter((reel) => {
+    if (hiddenReelIds.includes(reel.id)) return false;
+    if (reel.trial_reel && reel.user_id !== userId && followingIds.includes(reel.user_id)) return false;
+    return topic === 'For You' || (reel.topic || '').toLowerCase() === topic.toLowerCase();
+  }), [reels, hiddenReelIds, followingIds, topic, userId]);
+
+  const handleLike = async (reelId, forceLike = false) => {
+    if (!userId || likedPending.current.has(reelId)) return;
+    const wasLiked = likedReelIds.includes(reelId);
+    if (forceLike && wasLiked) return;
+    const nextLiked = forceLike || !wasLiked;
+    likedPending.current.add(reelId);
+    setBusyLikeId(reelId);
+    setLikedReelIds((previous) => nextLiked
+      ? [...previous.filter((id) => id !== reelId), reelId]
+      : previous.filter((id) => id !== reelId));
+    setReels((previous) => previous.map((reel) => reel.id === reelId
+      ? { ...reel, liked_by_me: nextLiked, likes_count: Math.max(0, reel.likes_count + (nextLiked ? 1 : -1)) }
+      : reel));
+    const result = nextLiked
+      ? await supabase.from('reel_likes').insert({ reel_id: reelId, user_id: userId })
+      : await supabase.from('reel_likes').delete().eq('reel_id', reelId).eq('user_id', userId);
+    likedPending.current.delete(reelId);
+    setBusyLikeId(null);
+    if (result.error) {
+      console.error('Reel like error:', result.error.message);
+      setLikedReelIds((previous) => wasLiked
+        ? [...previous.filter((id) => id !== reelId), reelId]
+        : previous.filter((id) => id !== reelId));
+      setReels((previous) => previous.map((reel) => reel.id === reelId
+        ? { ...reel, liked_by_me: wasLiked, likes_count: Math.max(0, reel.likes_count + (wasLiked ? 1 : -1)) }
+        : reel));
+      notify(`Reel like could not be saved. ${result.error.message}`);
+    }
+  };
+
+  const handleSave = async (reelId) => {
+    if (!userId || savedPending.current.has(reelId)) return;
+    const wasSaved = savedReelIds.includes(reelId);
+    savedPending.current.add(reelId);
+    setBusySaveId(reelId);
+    setSavedReelIds((previous) => wasSaved
+      ? previous.filter((id) => id !== reelId)
+      : [...previous, reelId]);
+    setReels((previous) => previous.map((reel) => reel.id === reelId ? { ...reel, saved_by_me: !wasSaved } : reel));
+    const result = wasSaved
+      ? await supabase.from('reel_saves').delete().eq('reel_id', reelId).eq('user_id', userId)
+      : await supabase.from('reel_saves').insert({ reel_id: reelId, user_id: userId });
+    savedPending.current.delete(reelId);
+    setBusySaveId(null);
+    if (result.error) {
+      console.error('Reel save error:', result.error.message);
+      setSavedReelIds((previous) => wasSaved
+        ? [...previous.filter((id) => id !== reelId), reelId]
+        : previous.filter((id) => id !== reelId));
+      setReels((previous) => previous.map((reel) => reel.id === reelId ? { ...reel, saved_by_me: wasSaved } : reel));
+      notify(`Reel save could not be updated. ${result.error.message}`);
+    }
+  };
+
+  const handleFollow = async (creatorId) => {
+    if (!userId || creatorId === userId) return;
+    const wasFollowing = followingIds.includes(creatorId);
+    setFollowingIds((previous) => wasFollowing
+      ? previous.filter((id) => id !== creatorId)
+      : [...previous, creatorId]);
+    const result = wasFollowing
+      ? await supabase.from('user_follows').delete().eq('follower_id', userId).eq('following_id', creatorId)
+      : await supabase.from('user_follows').insert({ follower_id: userId, following_id: creatorId });
+    if (result.error) {
+      setFollowingIds((previous) => wasFollowing
+        ? [...previous, creatorId]
+        : previous.filter((id) => id !== creatorId));
+      notify(`Follow could not be updated. ${result.error.message}`);
+    }
+  };
+
+  const handleView = useCallback(async (reelId) => {
+    if (!userId || viewedThisSession.current.has(reelId) || viewPending.current.has(reelId)) return;
+    viewedThisSession.current.add(reelId);
+    viewPending.current.add(reelId);
+    const { error: viewError } = await supabase.from('reel_views').insert({ reel_id: reelId, user_id: userId });
+    viewPending.current.delete(reelId);
+    if (viewError && viewError.code !== '23505') {
+      viewedThisSession.current.delete(reelId);
+      console.error('Reel view count error:', viewError.message);
+      return;
+    }
+    if (!viewError) {
+      setReels((previous) => previous.map((reel) => reel.id === reelId
+        ? { ...reel, views_count: reel.views_count + 1 }
+        : reel));
+    }
+  }, [userId]);
+
+  const handleVote = async (reelId, optionIndex, sliderValue) => {
+    if (!userId) return;
+    const { error: voteError } = await supabase.from('reel_votes').upsert({
+      reel_id: reelId,
+      user_id: userId,
+      option_index: optionIndex,
+      slider_value: sliderValue
+    }, { onConflict: 'reel_id,user_id' });
+    if (voteError) {
+      console.error('Reel vote error:', voteError.message);
+      notify(`Vote could not be saved. ${voteError.message}`);
+      return;
+    }
+    await loadReels(true);
+  };
+
+  const openComments = async (reel) => {
+    setCommentsReel(reel);
+    setCommentDraft('');
+    setCommentError('');
+    setCommentsLoading(true);
+    const { data, error: commentsError } = await supabase
+      .from('reel_comments')
+      .select('id, reel_id, user_id, username, avatar_url, body, created_at')
+      .eq('reel_id', reel.id)
+      .order('created_at', { ascending: true })
+      .limit(200);
+    if (commentsError) {
+      console.error('Reel comments load error:', commentsError.message);
+      setComments([]);
+      setCommentError(commentsError.message);
+      setCommentsLoading(false);
+      return;
+    }
+    const rows = data || [];
+    const authorIds = [...new Set(rows.map((comment) => comment.user_id))];
+    const profilesResult = authorIds.length
+      ? await supabase.from('profiles').select('id, username, avatar_url').in('id', authorIds)
+      : { data: [], error: null };
+    const profileMap = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
+    setComments(rows.map((comment) => ({
+      ...comment,
+      username: profileName(profileMap.get(comment.user_id), comment.username),
+      avatar_url: profileMap.get(comment.user_id)?.avatar_url || comment.avatar_url
+    })));
+    if (profilesResult.error) setCommentError(`Some commenter profiles could not be loaded. ${profilesResult.error.message}`);
+    setCommentsLoading(false);
+  };
+
+  const submitComment = async (event) => {
+    event.preventDefault();
+    if (!userId || !commentsReel || !commentDraft.trim() || commentSending.current) return;
+    commentSending.current = true;
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('username, avatar_url')
+      .eq('id', userId)
+      .maybeSingle();
+    if (profileError) {
+      setCommentError(profileError.message);
+      commentSending.current = false;
+      return;
+    }
+    const username = profileName(profile, currentUser?.username || `member_${userId.slice(0, 8)}`);
+    const { data, error: insertError } = await supabase.from('reel_comments').insert({
+      reel_id: commentsReel.id,
+      user_id: userId,
+      username,
+      avatar_url: profile?.avatar_url || currentUser?.avatar_url || null,
+      body: commentDraft.trim()
+    }).select('id, reel_id, user_id, username, avatar_url, body, created_at').single();
+    commentSending.current = false;
+    if (insertError) {
+      console.error('Reel comment insert error:', insertError.message);
+      setCommentError(insertError.message);
+      return;
+    }
+    setComments((previous) => [...previous, data]);
+    setReels((previous) => previous.map((reel) => reel.id === commentsReel.id
+      ? { ...reel, comments_count: reel.comments_count + 1 }
+      : reel));
+    setCommentDraft('');
+    setCommentError('');
+  };
+
+  const share = async (reel) => {
+    const link = reel.media_urls[0];
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Reel by @${reel.author_username}`, text: reel.caption, url: link });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+        notify('Reel link copied.');
+      } else {
+        setShareReel(reel);
+      }
+    } catch (shareError) {
+      if (shareError.name !== 'AbortError') {
+        console.error('Reel share error:', shareError);
+        notify('Could not share this Reel. Check browser permissions.');
+      }
+    }
+  };
+
+  const copyShareLink = async () => {
+    if (!shareReel || !navigator.clipboard?.writeText) {
+      notify('Clipboard access is unavailable in this browser.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(shareReel.media_urls[0]);
+      setShareReel(null);
+      notify('Reel link copied.');
+    } catch (shareError) {
+      console.error('Reel link copy error:', shareError);
+      notify('Could not copy the Reel link.');
+    }
+  };
+
+  const deleteReel = async (reel) => {
+    if (reel.user_id !== userId) return;
+    const { error: deleteError } = await supabase.from('reels').delete().eq('id', reel.id).eq('user_id', userId);
+    if (deleteError) {
+      console.error('Reel delete error:', deleteError.message);
+      notify(`Reel could not be deleted. ${deleteError.message}`);
+      return;
+    }
+    setReels((previous) => previous.filter((item) => item.id !== reel.id));
+    const paths = [...(reel.media_paths || []), reel.cover_path, reel.audio_path].filter(Boolean);
+    if (paths.length) {
+      const { error: removeError } = await supabase.storage.from(REELS_BUCKET).remove(paths);
+      if (removeError) {
+        console.error('Reel media cleanup error:', removeError.message);
+        notify(`Reel deleted, but some media could not be removed. ${removeError.message}`);
+        return;
+      }
+    }
+    notify('Reel deleted.');
+  };
+
+  const handleMore = (reel, action) => {
+    if (action === 'not-interested') {
+      setHiddenReelIds((previous) => [...previous, reel.id]);
+      return;
+    }
+    if (action === 'delete') {
+      deleteReel(reel);
+      return;
+    }
+    setSourceReel({ ...reel, createMode: action });
+    setStudioOpen(true);
+  };
+
+  const openStudio = () => {
+    setSourceReel(null);
+    setStudioOpen(true);
+  };
+
+  return (
+    <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
+      <header className="z-20 shrink-0 border-b border-white/10 bg-[#08090d] px-3 pb-2 pt-2">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="m-0 text-lg font-bold text-white">Reels</h2>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Your Algorithm</p>
+          </div>
+          <button aria-label="Open Reels creation studio" onClick={openStudio} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white active:scale-95">
+            <Camera size={21} />
+          </button>
+        </div>
+        <div className="native-scrollbar-hidden mt-2 flex gap-2 overflow-x-auto">
+          {TOPICS.map((filter) => (
+            <button key={filter} onClick={() => setTopic(filter)} className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold ${topic === filter ? 'bg-white text-black' : 'bg-white/10 text-zinc-300'}`}>
+              {filter}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div ref={scrollerRef} className="native-scrollbar-hidden min-h-0 flex-1 snap-y snap-mandatory overflow-y-scroll">
+        {filteredReels.map((reel) => (
+          <ReelCard
+            key={reel.id}
+            reel={reel}
+            userId={userId}
+            isFollowing={followingIds.includes(reel.user_id)}
+            onLike={handleLike}
+            onComment={openComments}
+            onShare={share}
+            onSave={handleSave}
+            onFollow={handleFollow}
+            onMore={handleMore}
+            onVote={handleVote}
+            onView={handleView}
+            likedBusy={busyLikeId === reel.id}
+            savedBusy={busySaveId === reel.id}
+          />
+        ))}
+        {feedLoading && <div className="flex h-full min-h-full items-center justify-center text-sm text-zinc-400">Loading Reels…</div>}
+        {!feedLoading && error && (
+          <div role="alert" className="flex h-full min-h-full flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="text-sm text-rose-300">{error}</p>
+            <button onClick={() => loadReels()} className="rounded-full bg-white px-4 py-2 text-xs font-bold text-black">Retry</button>
+          </div>
+        )}
+        {!feedLoading && !error && reels.length === 0 && (
+          <div className="flex h-full min-h-full flex-col items-center justify-center gap-3 px-7 text-center">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700"><Play size={27} /></span>
+            <p className="text-sm text-zinc-200">No Reels yet — Tap + to create or upload your first Reel</p>
+            <button onClick={openStudio} className="rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-bold text-white">Create a Reel</button>
+          </div>
+        )}
+        {!feedLoading && !error && reels.length > 0 && filteredReels.length === 0 && (
+          <div className="flex h-full min-h-full items-center justify-center px-6 text-center text-sm text-zinc-400">
+            No Reels in {topic} yet.
+          </div>
+        )}
+      </div>
+
+      {toast && <div role="status" className="absolute bottom-4 left-1/2 z-[90] -translate-x-1/2 rounded-full bg-zinc-100 px-4 py-2 text-xs font-semibold text-black shadow-lg">{toast}</div>}
+      {studioOpen && (
+        <ReelsStudio
+          userId={userId}
+          currentUser={currentUser}
+          sourceReel={sourceReel}
+          onClose={() => setStudioOpen(false)}
+          onPublished={async () => {
+            setStudioOpen(false);
+            await loadReels(true);
+            scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+            notify('Your Reel is live.');
+          }}
+        />
+      )}
+
+      {commentsReel && (
+        <div className="absolute inset-0 z-[70] flex items-end bg-black/70" onClick={() => setCommentsReel(null)}>
+          <section aria-label="Reel comments" className="flex max-h-[82%] w-full flex-col rounded-t-2xl bg-[#14151a] pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+            <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
+            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+              <h3 className="m-0 text-sm font-bold text-white">Comments</h3>
+              <button aria-label="Close comments" onClick={() => setCommentsReel(null)}><X size={19} /></button>
+            </header>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+              {commentsLoading && <p className="text-center text-sm text-zinc-500">Loading comments…</p>}
+              {!commentsLoading && comments.length === 0 && !commentError && <p className="text-center text-sm text-zinc-500">No comments yet.</p>}
+              {comments.map((comment) => (
+                <div key={comment.id} className="flex gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold">
+                    {comment.avatar_url ? <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" /> : comment.username.slice(0, 1).toUpperCase()}
+                  </span>
+                  <p className="text-left text-[13px] leading-relaxed text-zinc-300"><span className="font-bold text-white">@{comment.username}</span><span className="ml-1.5 text-[10px] text-zinc-500">{relativeTime(comment.created_at)}</span><span className="ml-1.5">{comment.body}</span></p>
+                </div>
+              ))}
+              {commentError && <p role="alert" className="text-xs text-rose-300">{commentError}</p>}
+            </div>
+            <form onSubmit={submitComment} className="flex items-center gap-2 border-t border-zinc-800 px-3 pt-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold">
+                {currentUser?.avatar_url ? <img src={currentUser.avatar_url} alt="" className="h-full w-full object-cover" /> : (currentUser?.username || 'M').slice(0, 1).toUpperCase()}
+              </span>
+              <input value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} maxLength={2000} placeholder="Add a comment…" className="h-10 min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none" />
+              <button type="submit" disabled={!commentDraft.trim() || commentsLoading} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {shareReel && (
+        <div className="absolute inset-0 z-[70] flex items-end bg-black/70" onClick={() => setShareReel(null)}>
+          <section className="w-full rounded-t-2xl bg-[#17191f] p-4 pb-7" onClick={(event) => event.stopPropagation()}>
+            <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-zinc-600" />
+            <div className="flex items-center justify-between">
+              <h3 className="m-0 text-sm font-bold text-white">Share Reel</h3>
+              <button aria-label="Close share sheet" onClick={() => setShareReel(null)}><X size={18} /></button>
+            </div>
+            <p className="mt-2 text-xs text-zinc-500">Direct messages are not connected in this app yet. Copy the public Reel link to share it.</p>
+            <button onClick={copyShareLink} className="mt-4 w-full rounded-lg bg-sky-500 py-3 text-sm font-bold text-white">Copy link</button>
+          </section>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) {
+  const [sourceMode, setSourceMode] = useState('gallery');
+  const [mediaFiles, setMediaFiles] = useState([]);
+  const [mediaPreviews, setMediaPreviews] = useState([]);
+  const [coverFile, setCoverFile] = useState(null);
+  const [coverPreview, setCoverPreview] = useState('');
+  const [audioFile, setAudioFile] = useState(null);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState('');
+  const [audioTrack, setAudioTrack] = useState('');
+  const [caption, setCaption] = useState(sourceReel?.createMode === 'remix' ? `Remix of @${sourceReel.author_username}` : '');
+  const [topic, setTopic] = useState(sourceReel?.topic || 'Lifestyle');
+  const [location, setLocation] = useState('');
+  const [collaborator, setCollaborator] = useState('');
+  const [trialReel, setTrialReel] = useState(false);
+  const [coverIndex, setCoverIndex] = useState(0);
+  const [overlayText, setOverlayText] = useState('');
+  const [overlayPosition, setOverlayPosition] = useState({ x: 50, y: 50 });
+  const [stickerType, setStickerType] = useState('none');
+  const [stickerQuestion, setStickerQuestion] = useState('');
+  const [stickerOptionOne, setStickerOptionOne] = useState('');
+  const [stickerOptionTwo, setStickerOptionTwo] = useState('');
+  const [stickerEmoji, setStickerEmoji] = useState('😍');
+  const [recordSpeed, setRecordSpeed] = useState('1');
+  const [countdownSeconds, setCountdownSeconds] = useState('3');
+  const [greenScreenEnabled, setGreenScreenEnabled] = useState(false);
+  const [backgroundColor, setBackgroundColor] = useState('#151525');
+  const [backgroundImageUrl, setBackgroundImageUrl] = useState('');
+  const [cameraStream, setCameraStream] = useState(null);
+  const [secondaryStream, setSecondaryStream] = useState(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [countdown, setCountdown] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [studioError, setStudioError] = useState('');
+  const [coverFrameSeconds, setCoverFrameSeconds] = useState(0);
+  const [videoDuration, setVideoDuration] = useState(0);
+  const videoInputRef = useRef(null);
+  const coverInputRef = useRef(null);
+  const audioInputRef = useRef(null);
+  const backgroundInputRef = useRef(null);
+  const cameraVideoRef = useRef(null);
+  const secondaryVideoRef = useRef(null);
+  const previewVideoRef = useRef(null);
+  const previewStageRef = useRef(null);
+  const compositeCanvasRef = useRef(null);
+  const compositeStreamRef = useRef(null);
+  const cameraStreamRef = useRef(null);
+  const secondaryStreamRef = useRef(null);
+  const recorderRef = useRef(null);
+  const drawOptionsRef = useRef({});
+  const isMountedRef = useRef(true);
+  const recordingLockRef = useRef(false);
+  const overlayDragPointer = useRef(null);
+  const cameraRequestId = useRef(0);
+
+  useEffect(() => {
+    drawOptionsRef.current = {
+      greenScreenEnabled,
+      backgroundColor,
+      backgroundImageUrl,
+      overlayText,
+      overlayPosition
+    };
+  }, [greenScreenEnabled, backgroundColor, backgroundImageUrl, overlayText, overlayPosition]);
+
+  const clearCamera = useCallback(() => {
+    recorderRef.current = null;
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    if (secondaryStreamRef.current) {
+      secondaryStreamRef.current.getTracks().forEach((track) => track.stop());
+      secondaryStreamRef.current = null;
+    }
+    if (compositeStreamRef.current) {
+      compositeStreamRef.current.getTracks().forEach((track) => track.stop());
+      compositeStreamRef.current = null;
+    }
+    recordingLockRef.current = false;
+    if (isMountedRef.current) {
+      setCameraStream(null);
+      setSecondaryStream(null);
+      setCameraActive(false);
+      setRecording(false);
+      setCountdown(null);
+    }
+  }, []);
+
+  const updateOverlayPosition = (event) => {
+    const bounds = previewStageRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    setOverlayPosition({
+      x: Math.max(5, Math.min(95, ((event.clientX - bounds.left) / bounds.width) * 100)),
+      y: Math.max(8, Math.min(92, ((event.clientY - bounds.top) / bounds.height) * 100))
+    });
+  };
+
+  const handleOverlayPointerDown = (event) => {
+    if (!overlayText) return;
+    overlayDragPointer.current = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    updateOverlayPosition(event);
+  };
+
+  const handleOverlayPointerMove = (event) => {
+    if (overlayDragPointer.current === event.pointerId) updateOverlayPosition(event);
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      cameraRequestId.current += 1;
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+      [cameraStreamRef.current, secondaryStreamRef.current, compositeStreamRef.current]
+        .filter(Boolean)
+        .forEach((stream) => stream.getTracks().forEach((track) => track.stop()));
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+  }, [coverPreview]);
+
+  useEffect(() => () => {
+    if (backgroundImageUrl) URL.revokeObjectURL(backgroundImageUrl);
+  }, [backgroundImageUrl]);
+
+  useEffect(() => () => {
+    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+  }, [audioPreviewUrl]);
+
+  useEffect(() => () => {
+    mediaPreviews.forEach((url) => URL.revokeObjectURL(url));
+  }, [mediaPreviews]);
+
+  useEffect(() => {
+    if (cameraVideoRef.current && cameraStream) {
+      cameraVideoRef.current.srcObject = cameraStream;
+      cameraVideoRef.current.playbackRate = Number(recordSpeed);
+      cameraVideoRef.current.play().catch(() => {});
+    }
+    if (secondaryVideoRef.current && secondaryStream) {
+      secondaryVideoRef.current.srcObject = secondaryStream;
+      secondaryVideoRef.current.play().catch(() => {});
+    }
+  }, [cameraStream, secondaryStream, recordSpeed]);
+
+  useEffect(() => {
+    if (!cameraStream || !compositeCanvasRef.current) return undefined;
+    const canvas = compositeCanvasRef.current;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const video = cameraVideoRef.current;
+    const secondaryVideo = secondaryVideoRef.current;
+    const foreground = document.createElement('canvas');
+    foreground.width = canvas.width;
+    foreground.height = canvas.height;
+    const foregroundContext = foreground.getContext('2d', { willReadFrequently: true });
+    let active = true;
+    let backgroundImage = null;
+    let loadedBackgroundUrl = '';
+    const draw = () => {
+      if (!active || !context || !video?.videoWidth) return;
+      const options = drawOptionsRef.current;
+      if (options.backgroundImageUrl !== loadedBackgroundUrl) {
+        loadedBackgroundUrl = options.backgroundImageUrl;
+        backgroundImage = null;
+        if (loadedBackgroundUrl) {
+          backgroundImage = new Image();
+          backgroundImage.src = loadedBackgroundUrl;
+        }
+      }
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (options.greenScreenEnabled && backgroundImage?.complete && backgroundImage.naturalWidth) {
+        fitCover(context, backgroundImage, canvas.width, canvas.height);
+      } else {
+        context.fillStyle = options.greenScreenEnabled ? options.backgroundColor : '#050505';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      if (foregroundContext) {
+        fitCover(foregroundContext, video, foreground.width, foreground.height);
+        if (options.greenScreenEnabled) {
+          const imageData = foregroundContext.getImageData(0, 0, foreground.width, foreground.height);
+          const pixels = imageData.data;
+          for (let index = 0; index < pixels.length; index += 4) {
+            const red = pixels[index];
+            const green = pixels[index + 1];
+            const blue = pixels[index + 2];
+            if (green > 75 && green > red * 1.28 && green > blue * 1.18) pixels[index + 3] = 0;
+          }
+          foregroundContext.putImageData(imageData, 0, 0);
+        }
+        context.drawImage(foreground, 0, 0);
+      }
+      if (secondaryVideo?.videoWidth) {
+        const pipWidth = Math.round(canvas.width * 0.26);
+        const pipHeight = Math.round(pipWidth * 1.35);
+        context.save();
+        context.beginPath();
+        context.roundRect(canvas.width - pipWidth - 14, 18, pipWidth, pipHeight, 14);
+        context.clip();
+        fitCover(context, secondaryVideo, pipWidth, pipHeight);
+        context.restore();
+        context.strokeStyle = '#ffffff';
+        context.lineWidth = 3;
+        context.strokeRect(canvas.width - pipWidth - 14, 18, pipWidth, pipHeight);
+      }
+      if (options.overlayText) {
+        context.font = 'bold 24px sans-serif';
+        context.textAlign = 'center';
+        context.fillStyle = '#ffffff';
+        context.shadowColor = '#000000';
+        context.shadowBlur = 6;
+        const overlayX = canvas.width * options.overlayPosition.x / 100;
+        const overlayY = canvas.height * options.overlayPosition.y / 100;
+        context.fillText(options.overlayText.slice(0, 60), overlayX, overlayY, canvas.width - 30);
+        context.shadowBlur = 0;
+      }
+    };
+    const drawTimer = window.setInterval(draw, 33);
+    const composite = canvas.captureStream(30);
+    cameraStream.getAudioTracks().forEach((track) => {
+      const clonedTrack = track.clone();
+      try {
+        composite.addTrack(clonedTrack);
+      } catch {
+        clonedTrack.stop();
+      }
+    });
+    compositeStreamRef.current = composite;
+    return () => {
+      active = false;
+      window.clearInterval(drawTimer);
+      composite.getTracks().forEach((track) => track.stop());
+      if (compositeStreamRef.current === composite) compositeStreamRef.current = null;
+    };
+  }, [cameraStream, secondaryStream]);
+
+  const replaceMediaFiles = (files) => {
+    const chosen = Array.from(files || []);
+    if (!chosen.length) return;
+    if (chosen.length > MAX_MEDIA_FILES) {
+      setStudioError(`Choose no more than ${MAX_MEDIA_FILES} files.`);
+      return;
+    }
+    const hasVideo = chosen.some((file) => VIDEO_TYPES.includes(file.type));
+    const hasInvalidType = chosen.some((file) => !VIDEO_TYPES.includes(file.type) && !IMAGE_TYPES.includes(file.type));
+    if (hasInvalidType || (hasVideo && (chosen.length !== 1 || !VIDEO_TYPES.includes(chosen[0].type)))) {
+      setStudioError('Choose one MP4/WebM video or up to 10 image files for a slideshow.');
+      return;
+    }
+    const oversizedFile = chosen.find((file) => file.size > (VIDEO_TYPES.includes(file.type) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES));
+    if (oversizedFile) {
+      setStudioError(`${oversizedFile.name} is too large. Videos must be under 100 MB and images under 15 MB.`);
+      return;
+    }
+    setStudioError('');
+    setMediaFiles(chosen);
+    setMediaPreviews(chosen.map((file) => URL.createObjectURL(file)));
+    setCoverIndex(0);
+    setCoverFrameSeconds(0);
+    setVideoDuration(0);
+    if (hasVideo) {
+      setSourceMode('gallery');
+    }
+  };
+
+  const removeMedia = (index) => {
+    const lastValidIndex = Math.max(0, mediaFiles.length - 2);
+    setMediaFiles((previous) => previous.filter((_, fileIndex) => fileIndex !== index));
+    setMediaPreviews((previous) => previous.filter((_, previewIndex) => previewIndex !== index));
+    setCoverIndex((previous) => Math.min(lastValidIndex, Math.max(0, previous > index ? previous - 1 : previous)));
+  };
+
+  const selectCover = (file) => {
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES) {
+      setStudioError('Custom cover must be an image smaller than 15 MB.');
+      return;
+    }
+    setCoverFile(file);
+    setCoverPreview(URL.createObjectURL(file));
+    setStudioError('');
+  };
+
+  const selectBackground = (file) => {
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES) {
+      setStudioError('Choose a supported background image smaller than 15 MB.');
+      return;
+    }
+    setBackgroundImageUrl(URL.createObjectURL(file));
+    setStudioError('');
+  };
+
+  const startCamera = async () => {
+    const requestId = ++cameraRequestId.current;
+    setStudioError('');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStudioError('Live camera capture is not supported in this browser or connection. Use Gallery Upload instead.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } },
+        audio: true
+      });
+      if (!isMountedRef.current || requestId !== cameraRequestId.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      cameraStreamRef.current = stream;
+      setCameraStream(stream);
+      setSourceMode('camera');
+      setCameraActive(true);
+      if (cameraVideoRef.current) {
+        cameraVideoRef.current.srcObject = stream;
+        await cameraVideoRef.current.play();
+      }
+    } catch (cameraError) {
+      console.error('Reels camera error:', cameraError);
+      if (isMountedRef.current && requestId === cameraRequestId.current) {
+        setStudioError(`Camera access failed. Allow camera and microphone permissions or upload a file instead. ${cameraError.message}`);
+      }
+    }
+  };
+
+  const toggleDualCamera = async () => {
+    if (secondaryStreamRef.current) {
+      secondaryStreamRef.current.getTracks().forEach((track) => track.stop());
+      secondaryStreamRef.current = null;
+      setSecondaryStream(null);
+      return;
+    }
+    if (!cameraStream) {
+      setStudioError('Start the camera before enabling dual-camera preview.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 480 }, height: { ideal: 640 } },
+        audio: false
+      });
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      secondaryStreamRef.current = stream;
+      setSecondaryStream(stream);
+    } catch (cameraError) {
+      console.error('Dual camera error:', cameraError);
+      setStudioError(`The second camera is unavailable on this device. ${cameraError.message}`);
+    }
+  };
+
+  const stopCamera = () => {
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+    else clearCamera();
+  };
+
+  const startRecording = async () => {
+    if (recordingLockRef.current || !cameraStreamRef.current) return;
+    if (typeof MediaRecorder === 'undefined') {
+      setStudioError('Video recording is not supported by this browser. Use Gallery Upload instead.');
+      return;
+    }
+    recordingLockRef.current = true;
+    const remaining = Number(countdownSeconds);
+    for (let seconds = remaining; seconds > 0; seconds -= 1) {
+      if (!isMountedRef.current || !recordingLockRef.current) {
+        recordingLockRef.current = false;
+        if (isMountedRef.current) setCountdown(null);
+        return;
+      }
+      setCountdown(seconds);
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+    }
+    if (!isMountedRef.current || !recordingLockRef.current) {
+      recordingLockRef.current = false;
+      return;
+    }
+    setCountdown(null);
+    const sourceStream = compositeStreamRef.current || cameraStreamRef.current;
+    if (!sourceStream) {
+      recordingLockRef.current = false;
+      setStudioError('Camera stream ended before recording could start.');
+      return;
+    }
+    const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+      .find((type) => MediaRecorder.isTypeSupported(type));
+    const chunks = [];
+    try {
+      const recorder = new MediaRecorder(sourceStream, mimeType ? { mimeType } : undefined);
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onerror = (event) => {
+        console.error('Reels recorder error:', event.error);
+        if (isMountedRef.current) setStudioError(`Recording failed. ${event.error?.message || 'Try Gallery Upload.'}`);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        if (blob.size > MAX_VIDEO_BYTES) {
+          if (isMountedRef.current) setStudioError('This recording exceeds the 100 MB upload limit.');
+        } else if (blob.size && isMountedRef.current) {
+          const extension = blob.type.includes('mp4') ? 'mp4' : 'webm';
+          replaceMediaFiles([new File([blob], `caspian-reel-${Date.now()}.${extension}`, { type: blob.type })]);
+        }
+        clearCamera();
+      };
+      recorder.start(1000);
+      setRecording(true);
+    } catch (recordError) {
+      recordingLockRef.current = false;
+      console.error('Reels recording start error:', recordError);
+      setStudioError(`Could not start recording. ${recordError.message}`);
+    }
+  };
+
+  const playTextPreview = () => {
+    if (!overlayText.trim() || !window.speechSynthesis) {
+      setStudioError('Add overlay text first. Speech preview is unavailable in this browser.');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(overlayText);
+    utterance.onerror = (event) => setStudioError(`Text-to-speech preview failed. ${event.error}`);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const chooseRoyaltyFreeTrack = async (style) => {
+    setStudioError('');
+    try {
+      const file = await createRoyaltyFreeTrack(style);
+      setAudioFile(file);
+      setAudioTrack(style);
+      setAudioPreviewUrl(URL.createObjectURL(file));
+    } catch (audioError) {
+      console.error('Built-in audio generation error:', audioError);
+      setStudioError(audioError.message);
+    }
+  };
+
+  const buildSticker = () => {
+    if (stickerType === 'none') return null;
+    if (stickerType === 'slider') return { type: 'slider', question: stickerQuestion.trim(), emoji: stickerEmoji };
+    const options = [stickerOptionOne.trim(), stickerOptionTwo.trim()];
+    if (!stickerQuestion.trim() || options.some((option) => !option)) return false;
+    return { type: stickerType, question: stickerQuestion.trim(), options };
+  };
+
+  const ensureUserProfile = async () => {
+    const { data: existing, error: profileError } = await supabase
+      .from('profiles')
+      .select('id, username, avatar_url, full_name')
+      .eq('id', userId)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    const username = profileName(existing, currentUser?.username || `member_${userId.replace(/-/g, '').slice(0, 12)}`);
+    const avatarUrl = existing?.avatar_url || currentUser?.avatar_url || null;
+    if (!existing?.username) {
+      const { error: upsertError } = await supabase.from('profiles').upsert({
+        id: userId,
+        username,
+        full_name: existing?.full_name || currentUser?.name || null,
+        avatar_url: avatarUrl
+      });
+      if (upsertError) throw upsertError;
+    }
+    return { username, avatarUrl };
+  };
+
+  const uploadFile = async (file, path) => {
+    const { error: uploadError } = await supabase.storage.from(REELS_BUCKET).upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type
+    });
+    if (uploadError) throw uploadError;
+    return path;
+  };
+
+  const makeSelectedVideoCover = async () => {
+    const video = previewVideoRef.current;
+    if (!video?.videoWidth || !video.videoHeight) return null;
+    if (Math.abs(video.currentTime - coverFrameSeconds) > 0.05) {
+      await new Promise((resolve, reject) => {
+        const onSeeked = () => {
+          video.removeEventListener('seeked', onSeeked);
+          video.removeEventListener('error', onError);
+          resolve();
+        };
+        const onError = () => {
+          video.removeEventListener('seeked', onSeeked);
+          video.removeEventListener('error', onError);
+          reject(new Error('Could not seek to the selected cover frame.'));
+        };
+        video.addEventListener('seeked', onSeeked, { once: true });
+        video.addEventListener('error', onError, { once: true });
+        video.currentTime = coverFrameSeconds;
+      });
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 360;
+    canvas.height = 640;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not prepare the selected cover frame.');
+    fitCover(context, video, canvas.width, canvas.height);
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result) resolve(result);
+        else reject(new Error('Could not export the selected cover frame.'));
+      }, 'image/jpeg', 0.9);
+    });
+    return new File([blob], `reel-cover-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  };
+
+  const publishReel = async (event) => {
+    event.preventDefault();
+    setStudioError('');
+    if (!userId) {
+      setStudioError('Sign in before publishing a Reel.');
+      return;
+    }
+    if (!mediaFiles.length) {
+      setStudioError('Choose a video or one or more photos first.');
+      return;
+    }
+    if (mediaFiles.some((file) => VIDEO_TYPES.includes(file.type)) && mediaFiles.length !== 1) {
+      setStudioError('A video Reel can contain only one video file.');
+      return;
+    }
+    const sticker = buildSticker();
+    if (sticker === false) {
+      setStudioError('Add a question and two options to your poll or quiz.');
+      return;
+    }
+    if (stickerQuestion.length > 120 || stickerOptionOne.length > 60 || stickerOptionTwo.length > 60) {
+      setStudioError('Sticker questions must be under 120 characters and options under 60 characters.');
+      return;
+    }
+    setUploading(true);
+    const uploadedPaths = [];
+    try {
+      const profile = await ensureUserProfile();
+      const mediaPaths = [];
+      for (const file of mediaFiles) {
+        const path = `${userId}/media/${crypto.randomUUID()}.${getExtension(file)}`;
+        mediaPaths.push(await uploadFile(file, path));
+        uploadedPaths.push(path);
+      }
+      const selectedCoverFile = coverFile || (VIDEO_TYPES.includes(mediaFiles[0].type)
+        ? await makeSelectedVideoCover()
+        : mediaFiles[coverIndex]);
+      let coverPath = null;
+      if (selectedCoverFile) {
+        coverPath = `${userId}/covers/${crypto.randomUUID()}.${getExtension(selectedCoverFile)}`;
+        await uploadFile(selectedCoverFile, coverPath);
+        uploadedPaths.push(coverPath);
+      }
+      let audioPath = null;
+      if (audioFile) {
+        audioPath = `${userId}/audio/${crypto.randomUUID()}.${getExtension(audioFile)}`;
+        await uploadFile(audioFile, audioPath);
+        uploadedPaths.push(audioPath);
+      }
+      const collaboratorHandle = collaborator.trim().replace(/^@/, '');
+      let collaboratorId = null;
+      if (collaboratorHandle) {
+        const { data: collaboratorProfile, error: collaboratorError } = await supabase
+          .from('profiles')
+          .select('id')
+          .ilike('username', collaboratorHandle)
+          .maybeSingle();
+        if (collaboratorError) throw collaboratorError;
+        if (!collaboratorProfile) throw new Error(`No registered user found for @${collaboratorHandle}.`);
+        collaboratorId = collaboratorProfile.id;
+      }
+      const { data: createdReel, error: insertError } = await supabase.from('reels').insert({
+        user_id: userId,
+        username: profile.username,
+        avatar_url: profile.avatarUrl,
+        media_type: VIDEO_TYPES.includes(mediaFiles[0].type) ? 'video' : 'slideshow',
+        media_paths: mediaPaths,
+        video_path: mediaPaths[0],
+        caption: caption.trim(),
+        topic,
+        location: location.trim() || null,
+        audio_track: audioTrack.trim() || (audioFile ? audioFile.name.replace(/\.[^.]+$/, '') : 'Original audio'),
+        audio_path: audioPath,
+        cover_path: coverPath,
+        collaborator_id: collaboratorId,
+        trial_reel: trialReel,
+        source_reel_id: sourceReel?.id || null,
+        text_overlay: overlayText.trim() ? { text: overlayText.trim(), position: overlayPosition } : null,
+        sticker,
+        capture_speed: Number(recordSpeed),
+        likes_count: 0,
+        comments_count: 0,
+        views_count: 0
+      }).select('id').single();
+      if (insertError) throw insertError;
+      if (!createdReel?.id) throw new Error('Supabase did not return the newly created Reel.');
+      setUploading(false);
+      await onPublished();
+    } catch (publishError) {
+      console.error('Reel publish error:', publishError);
+      if (uploadedPaths.length) {
+        const { error: cleanupError } = await supabase.storage.from(REELS_BUCKET).remove(uploadedPaths);
+        if (cleanupError) console.error('Reel upload cleanup error:', cleanupError.message);
+      }
+      setStudioError(`Could not publish the Reel. Confirm the full Reels Studio migration and Storage bucket are set up. ${publishError.message}`);
+      setUploading(false);
+    }
+  };
+
+  const canRecord = cameraActive && !recording && !uploading;
+  const videoSource = mediaFiles[0] && VIDEO_TYPES.includes(mediaFiles[0].type);
+  const videoPreviewUrl = videoSource ? mediaPreviews[0] : '';
+
+  return (
+    <div className="absolute inset-0 z-[60] overflow-y-auto bg-[#090a0d] text-white">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#090a0d]/95 px-3 py-3 backdrop-blur">
+        <button aria-label="Close Reels studio" onClick={onClose} disabled={recording || uploading} className="p-1 disabled:opacity-40"><ArrowLeft size={21} /></button>
+        <div className="text-center">
+          <h2 className="m-0 text-sm font-bold">{sourceReel?.createMode === 'remix' ? 'Remix Reel' : sourceReel?.createMode === 'template' ? 'Use Reel Template' : 'Create Reel'}</h2>
+          <p className="m-0 text-[9px] text-zinc-500">Share something real</p>
+        </div>
+        <button form="reels-create-form" type="submit" disabled={!mediaFiles.length || uploading || recording} className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-bold disabled:opacity-40">
+          {uploading ? 'Sharing…' : 'Share'}
+        </button>
+      </header>
+
+      <main className="mx-auto max-w-xl space-y-4 p-3 pb-10">
+        <div className="flex rounded-xl bg-zinc-900 p-1">
+          <button onClick={() => { cameraRequestId.current += 1; if (cameraActive) stopCamera(); setSourceMode('gallery'); }} disabled={recording || uploading} className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold disabled:opacity-40 ${sourceMode === 'gallery' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}><ImagePlus size={15} />Gallery Upload</button>
+          <button onClick={() => { setSourceMode('camera'); if (!cameraActive) startCamera(); }} disabled={uploading} className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold disabled:opacity-40 ${sourceMode === 'camera' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}><Camera size={15} />Live Camera</button>
+        </div>
+
+        {sourceMode === 'camera' && (
+          <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
+            <div
+              ref={previewStageRef}
+              onPointerDown={handleOverlayPointerDown}
+              onPointerMove={handleOverlayPointerMove}
+              onPointerUp={() => { overlayDragPointer.current = null; }}
+              onPointerCancel={() => { overlayDragPointer.current = null; }}
+              className="relative mx-auto aspect-[9/16] max-h-[58vh] overflow-hidden rounded-xl bg-black"
+              style={{ touchAction: overlayText ? 'none' : undefined }}
+            >
+              <video ref={cameraVideoRef} muted playsInline className="hidden" />
+              <video ref={secondaryVideoRef} muted playsInline className="hidden" />
+              {cameraActive
+                ? <canvas ref={compositeCanvasRef} width="360" height="640" className="h-full w-full object-cover" />
+                : <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-zinc-500"><Camera size={36} /><span>Start the camera to see the live preview.</span></div>}
+              {countdown !== null && <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-7xl font-black">{countdown}</span>}
+              {recording && <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[10px] font-bold"><span className="h-2 w-2 animate-pulse rounded-full bg-white" />REC</span>}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center justify-between rounded-lg bg-zinc-800 px-3 py-2 text-xs">Speed
+                <select value={recordSpeed} onChange={(event) => setRecordSpeed(event.target.value)} className="bg-transparent text-right text-xs text-white outline-none">
+                  <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
+                </select>
+              </label>
+              <label className="flex items-center justify-between rounded-lg bg-zinc-800 px-3 py-2 text-xs"><span className="flex items-center gap-1"><Timer size={14} />Timer</span>
+                <select value={countdownSeconds} onChange={(event) => setCountdownSeconds(event.target.value)} className="bg-transparent text-right text-xs text-white outline-none">
+                  <option value="3">3s</option><option value="10">10s</option>
+                </select>
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={toggleDualCamera} disabled={!cameraActive || recording} className="rounded-full bg-zinc-800 px-3 py-2 text-[10px] font-semibold disabled:opacity-40">{secondaryStream ? 'Turn off dual cam' : 'Dual-Cam PiP'}</button>
+              <button onClick={() => setGreenScreenEnabled((enabled) => !enabled)} disabled={!cameraActive || recording} className={`rounded-full px-3 py-2 text-[10px] font-semibold disabled:opacity-40 ${greenScreenEnabled ? 'bg-emerald-700' : 'bg-zinc-800'}`}>Green Screen {greenScreenEnabled ? 'On' : 'Off'}</button>
+              <button onClick={() => backgroundInputRef.current?.click()} disabled={recording} className="rounded-full bg-zinc-800 px-3 py-2 text-[10px] font-semibold disabled:opacity-40">Background image</button>
+              <input ref={backgroundInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => selectBackground(event.target.files?.[0])} />
+            </div>
+            {greenScreenEnabled && (
+              <label className="flex items-center gap-2 text-xs text-zinc-300">Background color
+                <input type="color" value={backgroundColor} onChange={(event) => setBackgroundColor(event.target.value)} className="h-8 w-10 rounded border-0 bg-transparent" />
+              </label>
+            )}
+            <div className="flex gap-2">
+              {!cameraActive
+                ? <button onClick={startCamera} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-700 py-2.5 text-xs font-bold"><Camera size={15} />Start camera</button>
+                : recording
+                  ? <button onClick={stopCamera} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-rose-600 py-2.5 text-xs font-bold"><Pause size={15} />Stop recording</button>
+                  : <button onClick={startRecording} disabled={!canRecord} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-rose-600 py-2.5 text-xs font-bold disabled:opacity-50"><span className="h-2.5 w-2.5 rounded-full bg-white" />Record Reel</button>}
+              {cameraActive && !recording && <button onClick={stopCamera} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold">Stop camera</button>}
+            </div>
+            <p className="text-[10px] leading-relaxed text-zinc-500">Camera recording uses the browser MediaRecorder and canvas preview. Green-screen keying works best with an evenly lit green background.</p>
+          </section>
+        )}
+
+        {sourceMode === 'gallery' && (
+          <button onClick={() => videoInputRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 py-4 text-xs font-semibold text-zinc-300">
+            <Upload size={16} />Choose video or photos
+          </button>
+        )}
+        <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp,image/gif" multiple className="hidden" onChange={(event) => replaceMediaFiles(event.target.files)} />
+
+        {mediaFiles.length > 0 && (
+          <section className="space-y-2">
+            <div
+              ref={previewStageRef}
+              onPointerDown={handleOverlayPointerDown}
+              onPointerMove={handleOverlayPointerMove}
+              onPointerUp={() => { overlayDragPointer.current = null; }}
+              onPointerCancel={() => { overlayDragPointer.current = null; }}
+              className="relative mx-auto aspect-[9/16] max-h-[56vh] overflow-hidden rounded-xl bg-zinc-900"
+              style={{ touchAction: overlayText ? 'none' : undefined }}
+            >
+              {videoSource
+                ? <video
+                    ref={previewVideoRef}
+                    src={videoPreviewUrl}
+                    controls
+                    playsInline
+                    className="h-full w-full object-contain"
+                    onLoadedMetadata={(event) => {
+                      setVideoDuration(event.currentTarget.duration || 0);
+                      setCoverFrameSeconds(0);
+                    }}
+                  />
+                : <img src={mediaPreviews[coverIndex] || mediaPreviews[0]} alt="Reel preview" className="h-full w-full object-cover" />}
+              {overlayText && <span className="pointer-events-none absolute max-w-[85%] -translate-x-1/2 -translate-y-1/2 rounded bg-black/40 px-2 py-1 text-center text-sm font-bold" style={{ left: `${overlayPosition.x}%`, top: `${overlayPosition.y}%` }}>{overlayText}</span>}
+            </div>
+            <div className="flex gap-2 overflow-x-auto">
+              {mediaPreviews.map((preview, index) => (
+                <div key={preview} className="relative h-16 w-16 shrink-0">
+                  <button type="button" aria-label={`Set slide ${index + 1} as cover`} onClick={() => setCoverIndex(index)} className={`h-full w-full overflow-hidden rounded-lg border-2 ${coverIndex === index && !coverFile ? 'border-sky-400' : 'border-transparent'}`}>
+                    {videoSource ? <video src={preview} muted className="h-full w-full object-cover" /> : <img src={preview} alt="" className="h-full w-full object-cover" />}
+                  </button>
+                  <button type="button" aria-label={`Remove media ${index + 1}`} onClick={() => removeMedia(index)} className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/80"><X size={12} /></button>
+                </div>
+              ))}
+            </div>
+            {videoSource && <label className="block text-[10px] text-zinc-400">Cover frame · {coverFrameSeconds.toFixed(1)}s
+              <input type="range" min="0" max={videoDuration || 1} step="0.1" value={coverFrameSeconds} onChange={(event) => {
+                const time = Number(event.target.value);
+                setCoverFrameSeconds(time);
+                if (previewVideoRef.current) previewVideoRef.current.currentTime = time;
+              }} className="ml-2 align-middle accent-sky-500" />
+            </label>}
+          </section>
+        )}
+
+        <form id="reels-create-form" onSubmit={publishReel} className="space-y-4">
+          <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
+            <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><Sparkles size={14} />Edit Reel</h3>
+            <label className="block space-y-1 text-[10px] text-zinc-400">Text overlay
+              <div className="flex gap-2">
+                <input value={overlayText} onChange={(event) => setOverlayText(event.target.value.slice(0, 60))} placeholder="Add text to your Reel" className="min-w-0 flex-1 rounded-lg bg-zinc-800 px-3 py-2 text-xs text-white outline-none" />
+              </div>
+            </label>
+            <p className="text-[10px] text-zinc-500">Drag anywhere on the preview to position the text overlay.</p>
+            <button type="button" onClick={playTextPreview} className="rounded-lg bg-zinc-800 px-3 py-2 text-[10px] font-semibold">Preview text-to-speech</button>
+            <label className="block space-y-1 text-[10px] text-zinc-400">Audio / voiceover track name
+              <input value={audioTrack} onChange={(event) => setAudioTrack(event.target.value.slice(0, 100))} placeholder="Original audio or track title" className="w-full rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none" />
+            </label>
+            <label className="block text-[10px] text-zinc-400">Built-in royalty-free vibe
+              <select defaultValue="" onChange={(event) => {
+                if (event.target.value) chooseRoyaltyFreeTrack(event.target.value);
+              }} className="mt-1 w-full rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none">
+                <option value="">Choose a generated track</option><option value="Ambient pad">Ambient pad</option><option value="Lo-fi notes">Lo-fi notes</option>
+              </select>
+            </label>
+            <input ref={audioInputRef} type="file" accept="audio/mpeg,audio/mp4,audio/webm,audio/wav,audio/x-wav" className="hidden" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              if (!AUDIO_TYPES.includes(file.type) || file.size > 25 * 1024 * 1024) {
+                setStudioError('Choose an MP3, MP4, WebM, or WAV audio file under 25 MB.');
+                return;
+              }
+              setAudioFile(file);
+              setAudioPreviewUrl(URL.createObjectURL(file));
+              if (!audioTrack) setAudioTrack(file.name.replace(/\.[^.]+$/, ''));
+              setStudioError('');
+            }} />
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => audioInputRef.current?.click()} className="rounded-lg bg-zinc-800 px-3 py-2 text-[10px] font-semibold">Upload audio / voiceover</button>
+              {audioFile && <span className="min-w-0 flex-1 truncate text-[10px] text-zinc-400">{audioFile.name}</span>}
+              {audioFile && <button type="button" aria-label="Remove audio track" onClick={() => { setAudioFile(null); setAudioTrack(''); setAudioPreviewUrl(''); }}><X size={14} /></button>}
+            </div>
+            {audioPreviewUrl && <audio src={audioPreviewUrl} controls loop className="h-9 w-full" />}
+            <div className="space-y-2 border-t border-zinc-800 pt-3">
+              <label className="block text-[10px] text-zinc-400">Interactive sticker
+                <select value={stickerType} onChange={(event) => setStickerType(event.target.value)} className="mt-1 w-full rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none">
+                  <option value="none">No sticker</option><option value="poll">Poll</option><option value="quiz">Quiz</option><option value="slider">Emoji slider</option>
+                </select>
+              </label>
+              {stickerType !== 'none' && (
+                <>
+                  <input value={stickerQuestion} onChange={(event) => setStickerQuestion(event.target.value.slice(0, 120))} placeholder={stickerType === 'slider' ? 'Slider question (optional)' : 'Ask a question'} className="w-full rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none" />
+                  {stickerType === 'slider'
+                    ? <input value={stickerEmoji} onChange={(event) => setStickerEmoji(event.target.value.slice(0, 8))} aria-label="Slider emoji" className="w-20 rounded-lg bg-zinc-800 px-3 py-2 text-center text-lg outline-none" />
+                    : <div className="grid grid-cols-2 gap-2"><input value={stickerOptionOne} onChange={(event) => setStickerOptionOne(event.target.value.slice(0, 60))} placeholder="Option 1" className="rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none" /><input value={stickerOptionTwo} onChange={(event) => setStickerOptionTwo(event.target.value.slice(0, 60))} placeholder="Option 2" className="rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none" /></div>}
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
+            <h3 className="m-0 text-xs font-bold">Details</h3>
+            <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, 2200))} rows={3} placeholder="Write a caption…" className="w-full resize-y rounded-lg bg-zinc-800 px-3 py-2.5 text-left text-xs text-white outline-none placeholder:text-zinc-500" />
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3"><Sparkles size={14} className="text-zinc-400" /><select value={topic} onChange={(event) => setTopic(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none">{TOPICS.filter((item) => item !== 'For You').map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+              <label className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3"><MapPin size={14} className="text-zinc-400" /><input value={location} onChange={(event) => setLocation(event.target.value.slice(0, 120))} placeholder="Location" className="h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none" /></label>
+            </div>
+            <label className="block text-[10px] text-zinc-400">Invite collaborator
+              <input value={collaborator} onChange={(event) => setCollaborator(event.target.value.slice(0, 40))} placeholder="@username (registered users only)" className="mt-1 w-full rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none" />
+            </label>
+            <input ref={coverInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(event) => selectCover(event.target.files?.[0])} />
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => coverInputRef.current?.click()} className="rounded-lg bg-zinc-800 px-3 py-2 text-[10px] font-semibold">Choose custom cover</button>
+              {coverPreview && (
+                <span className="flex items-center gap-2 text-[10px] text-zinc-400">
+                  <img src={coverPreview} alt="" className="h-9 w-9 rounded object-cover" />
+                  <button type="button" onClick={() => { setCoverFile(null); setCoverPreview(''); }} className="text-zinc-300">Remove</button>
+                </span>
+              )}
+            </div>
+            <label className="flex items-center gap-2 text-xs text-zinc-300">
+              <input type="checkbox" checked={trialReel} onChange={(event) => setTrialReel(event.target.checked)} className="accent-sky-500" />
+              Trial Reel — test with non-followers first
+            </label>
+          </section>
+
+          {studioError && <p role="alert" className="rounded-lg border border-rose-900 bg-rose-950/30 p-3 text-left text-xs text-rose-300">{studioError}</p>}
+          <button type="submit" disabled={!mediaFiles.length || uploading || recording} className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 py-3 text-sm font-bold disabled:opacity-40">
+            {uploading ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Uploading & sharing…</> : <><Send size={16} />Share Reel</>}
+          </button>
+        </form>
+      </main>
+    </div>
+  );
+}

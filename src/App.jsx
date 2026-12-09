@@ -1,4 +1,4 @@
-import Reels from './components/Reels';
+import ReelsSection from './ReelsSection';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
@@ -1878,7 +1878,7 @@ useEffect(() => {
                 </div>
               )}
 
-             {tab === 'reels' && <Reels />}
+             {tab === 'reels' && <ReelsSection currentUser={currentUser} />}
 
               {tab === 'message' && (
                 <div className="flex flex-col h-full">
