@@ -2,7 +2,7 @@ import Reels from './components/Reels';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, Eye, EyeOff, Home, MessageSquare, User, Video, Search,
-  Plus, Send, MapPin, Users, Compass, LogOut, X, Mail,
+  Plus, Send, MapPin, Users, Compass, LogOut, X, Mail, Bell, Check,
   AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle
 } from 'lucide-react';
 import { supabase } from './supabase';
@@ -501,24 +501,41 @@ useEffect(() => {
   const initial = (currentUser?.name || 'C').charAt(0).toUpperCase();
 
   const ActivityCard = ({ a }) => (
-    <article className="rounded-2xl bg-[#13161f] border border-[#222736] p-4 space-y-3">
+    <article className="rounded-2xl bg-[#121721] border border-[#222936] p-4 space-y-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#3a414f] active:scale-[0.99]">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-400/10 text-amber-300">{a.category}</span>
-        <span className="text-xs text-slate-400 flex items-center gap-1"><MapPin size={13} />{a.location}</span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="w-8 h-8 shrink-0 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 p-[2px]">
+            <div className="w-full h-full rounded-full bg-[#1a1e28] flex items-center justify-center text-[11px] font-bold text-amber-200">
+              {(a.author || 'C').charAt(0).toUpperCase()}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500 leading-none">Hosted by</p>
+            <p className="text-xs font-semibold text-slate-200 truncate">
+              @{a.author === currentUser?.name && currentUser?.username
+                ? currentUser.username
+                : (a.author || 'community_member').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}
+            </p>
+          </div>
+        </div>
+        <span className="shrink-0 text-[10px] font-semibold px-2 py-1 rounded-lg bg-[#facc15]/10 text-[#facc15]">{a.category}</span>
       </div>
       <div>
         <h4 className="font-bold text-slate-100 leading-snug">{a.title}</h4>
         <p className="text-[13px] text-slate-400 mt-1.5 leading-relaxed">{a.desc}</p>
       </div>
-      <div className="flex items-center gap-2 text-xs text-slate-300 bg-[#0e1017] rounded-xl px-3 py-2.5">
-        <Compass size={15} className="text-teal-300 shrink-0" />{a.venue}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
+        <span className="flex items-center gap-1.5"><MapPin size={13} className="text-[#facc15] shrink-0" />{a.location}</span>
+        <span className="flex items-center gap-1.5"><Compass size={14} className="text-slate-500 shrink-0" />{a.venue}</span>
       </div>
-      <div className="flex items-center justify-between pt-1">
-        <span className="text-xs text-teal-300 font-semibold flex items-center gap-1.5"><Users size={14} />{a.members} members</span>
-        <div className="flex gap-2">
-          <button onClick={() => setTab('message')} className="h-9 px-3 rounded-lg border border-[#2a3043] text-xs font-semibold text-slate-200">Chat</button>
-          <button onClick={() => toggleJoin(a)} className={`h-9 px-4 rounded-lg text-xs font-bold ${joined.includes(a.id) ? 'bg-teal-400/15 text-teal-300' : 'bg-amber-400 text-[#1a1300]'}`}>
-            {joined.includes(a.id) ? 'Joined' : 'Join'}
+      <div className="flex items-center justify-between border-t border-[#242a35] pt-3">
+        <span className="text-xs text-slate-400 font-medium flex items-center gap-1.5"><Users size={14} />{a.members} members</span>
+        <div className="flex items-center gap-2">
+          <button aria-label={`Chat about ${a.title}`} onClick={() => setTab('message')} className="h-9 px-3 rounded-xl border border-[#303745] text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition hover:bg-[#202632]">
+            <MessageSquare size={14} />Chat
+          </button>
+          <button onClick={() => toggleJoin(a)} className={`h-9 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1 transition active:scale-95 ${joined.includes(a.id) ? 'bg-[#facc15]/15 text-[#facc15]' : 'bg-[#facc15] text-[#171400] hover:bg-yellow-300'}`}>
+            {joined.includes(a.id) ? <><Check size={14} />Joined</> : 'Join'}
           </button>
         </div>
       </div>
@@ -772,27 +789,49 @@ useEffect(() => {
 
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
-          <div className="flex flex-col h-full">
-            <header className="px-4 py-3 border-b border-[#1c2030] flex items-center justify-between">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-amber-400 text-[#1a1300] flex items-center justify-center font-bold">{initial}</div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-sm truncate">{currentUser?.name}</h3>
-                  <p className="text-[11px] text-teal-300">@{currentUser?.username}</p>
-                </div>
+          <div className="flex flex-col h-full bg-[#0B0E14]">
+            <header className="sticky top-0 z-20 shrink-0 px-4 py-3 border-b border-[#202530] bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-between">
+              <h1 className="m-0 text-[19px] leading-none font-extrabold tracking-tight text-white">Caspian <span className="text-[#facc15]">Pal</span></h1>
+              <div className="flex items-center gap-2">
+                <button aria-label="Notifications" onClick={() => showToast("You're all caught up.")} className="w-10 h-10 rounded-full text-slate-200 flex items-center justify-center transition hover:bg-white/5">
+                  <Bell size={20} />
+                </button>
+                <button onClick={() => setShowCreate(true)} className="h-9 px-3.5 rounded-full bg-[#facc15] text-[#171400] text-xs font-bold flex items-center gap-1.5 transition hover:bg-yellow-300">
+                  <Plus size={16} />Create
+                </button>
               </div>
-              <button onClick={() => setShowCreate(true)} className="h-9 px-3.5 rounded-full bg-amber-400 text-[#1a1300] text-xs font-bold flex items-center gap-1.5">
-                <Plus size={16} />New post
-              </button>
             </header>
 
-            <main className="flex-1 overflow-y-auto min-h-0">
+            <main className="native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain">
               {tab === 'home' && (
-                <div className="p-4 space-y-4">
-                  <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                <div className="p-4 pb-6 space-y-4">
+                  <section className="-mx-4 px-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-white">Active companions</h3>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#facc15] flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />Live rooms</span>
+                    </div>
+                    <div className="native-scrollbar-hidden flex gap-4 overflow-x-auto pb-1">
+                      {[
+                        { name: 'Study room', initials: 'S', colors: 'from-amber-300 to-orange-500' },
+                        { name: 'Travel pals', initials: 'T', colors: 'from-yellow-300 to-amber-500' },
+                        { name: 'Sports crew', initials: 'SC', colors: 'from-orange-300 to-rose-500' },
+                        { name: 'Community', initials: 'CP', colors: 'from-amber-200 to-yellow-500' },
+                        { name: 'New friends', initials: 'N', colors: 'from-yellow-400 to-orange-400' }
+                      ].map((room) => (
+                        <button key={room.name} onClick={() => setTab('message')} className="w-[66px] shrink-0 flex flex-col items-center gap-1.5 text-center group">
+                          <span className={`w-[62px] h-[62px] rounded-full bg-gradient-to-br ${room.colors} p-[2px] transition group-hover:scale-105`}>
+                            <span className="w-full h-full rounded-full bg-[#171b24] border-[2px] border-[#0B0E14] flex items-center justify-center text-xs font-bold text-white">{room.initials}</span>
+                          </span>
+                          <span className="w-full truncate text-[10px] text-slate-300">{room.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+
+                  <div className="native-scrollbar-hidden -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
                     {['All', 'Study', 'Travel', 'Sports', 'Dancing', 'Other'].map((c) => (
                       <button key={c} onClick={() => setCategory(c)}
-                        className={`shrink-0 h-9 px-4 rounded-full text-[13px] font-semibold border ${category === c ? 'bg-amber-400 text-[#1a1300] border-amber-400' : 'border-[#2a3043] text-slate-300'}`}>{c}</button>
+                        className={`shrink-0 h-9 px-4 rounded-full text-[13px] font-semibold border transition ${category === c ? 'bg-[#facc15] text-[#171400] border-[#facc15]' : 'border-[#2a3043] text-slate-300 hover:border-[#facc15]/60'}`}>{c}</button>
                     ))}
                   </div>
 
@@ -921,9 +960,9 @@ useEffect(() => {
               )}
             </main>
 
-            <nav className="px-2 py-2 border-t border-[#1c2030] bg-[#0b0d13] grid grid-cols-5">
+            <nav className="shrink-0 relative z-10 px-2 pt-2 border-t border-[#202530] bg-[#0B0E14] grid grid-cols-5" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}>
               {[['home', 'Home', Home], ['reels', 'Reels', Video], ['message', 'Messages', MessageSquare], ['search', 'Search', Search], ['profile', 'Profile', User]].map(([id, label, Icon]) => (
-                <button key={id} onClick={() => setTab(id)} className={`flex flex-col items-center gap-1 py-1.5 text-[11px] ${tab === id ? 'text-amber-300 font-bold' : 'text-slate-500'}`}>
+                <button key={id} onClick={() => setTab(id)} className={`flex flex-col items-center gap-1 py-1.5 text-[11px] ${tab === id ? 'text-[#facc15] font-bold' : 'text-slate-500'}`}>
                   <Icon size={21} />{label}
                 </button>
               ))}

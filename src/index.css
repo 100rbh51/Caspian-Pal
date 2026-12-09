@@ -113,3 +113,14 @@ code {
 
 html, body, #root { height: 100%; margin: 0; background: #07080c; }
 body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+
+.native-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.native-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
