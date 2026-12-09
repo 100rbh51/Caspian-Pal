@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft,
-  ChevronRight, CirclePlus, Copy, Eye, ExternalLink, Film, Grid3X3, Heart,
-  ImagePlus, Lock, LogOut, Menu, MessageCircle, Music2, Pin, Plus, QrCode,
-  Repeat2, Settings, Share2, Shield, Tag, X
+  ChevronRight, CirclePlus, Copy, Eye, EyeOff, ExternalLink, Film, Grid3X3,
+  Heart, ImagePlus, Lock, LogOut, Menu, MessageCircle, Music2, Pin, Plus,
+  QrCode, Repeat2, Search, Settings, Share2, Shield, Tag, Users, X
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase as defaultSupabase } from './supabase';
@@ -12,6 +12,18 @@ const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 const MAX_HIGHLIGHT_COVER_BYTES = 10 * 1024 * 1024;
+const DEFAULT_PRIVACY_SETTINGS = {
+  account_suggestions: true,
+  show_activity_status: true,
+  read_receipts: true,
+  hide_like_counts: false,
+  allow_remix: true,
+  allow_story_sharing: true,
+  tagging: 'everyone',
+  manual_tag_approval: false,
+  who_can_comment: 'everyone',
+  hide_story_from: []
+};
 
 const getMediaUrl = (db, path) => {
   if (!path) return '';
@@ -63,7 +75,8 @@ const ProfileSection = ({
   onCreateReel = null,
   onCreateStory = null,
   onOpenOwnStory = null,
-  onProfileUpdated = null
+  onProfileUpdated = null,
+  onPrivacyUpdated = null
 }) => {
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -96,6 +109,21 @@ const ProfileSection = ({
   const [membersPanel, setMembersPanel] = useState('');
   const [membersBusyId, setMembersBusyId] = useState('');
   const [followBusyId, setFollowBusyId] = useState('');
+  const [pendingFollowIds, setPendingFollowIds] = useState([]);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [peopleManagerMode, setPeopleManagerMode] = useState('');
+  const [managerSearch, setManagerSearch] = useState('');
+  const [managerResults, setManagerResults] = useState([]);
+  const [managerList, setManagerList] = useState([]);
+  const [managerSearching, setManagerSearching] = useState(false);
+  const [closeFriendsOpen, setCloseFriendsOpen] = useState(false);
+  const [hideStoryOpen, setHideStoryOpen] = useState(false);
+  const [hiddenWordsDraft, setHiddenWordsDraft] = useState('');
+  const [sessionInfo, setSessionInfo] = useState(null);
+  const [securityLoading, setSecurityLoading] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
   const [profileDetail, setProfileDetail] = useState(null);
   const [detailComments, setDetailComments] = useState([]);
   const [detailComment, setDetailComment] = useState('');
@@ -171,7 +199,8 @@ const ProfileSection = ({
         profileResult, ownPostsResult, ownReelsResult, activeStoriesResult,
         expiredStoriesResult, highlightsResult, repostRowsResult, taggedRowsResult,
         savedRowsResult, archivedRowsResult, likedRowsResult, commentedRowsResult,
-        followerResult, followingResult, peopleResult, blockedRowsResult
+        followerResult, followingResult, outgoingRequestsResult, peopleResult,
+        blockedRowsResult
       ] = await Promise.all([
         db.from('profiles').select('*').eq('id', userId).maybeSingle(),
         db.from('posts').select('*', { count: 'exact' }).eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
@@ -185,9 +214,10 @@ const ProfileSection = ({
         db.from('archived_posts').select('post_id,created_at', { count: 'exact' }).eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
         db.from('post_likes').select('post_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
         db.from('post_comments').select('post_id,body,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
-        db.from('follows').select('follower_id,following_id,created_at', { count: 'exact' }).eq('following_id', userId).order('created_at', { ascending: false }).limit(500),
-        db.from('follows').select('follower_id,following_id,created_at', { count: 'exact' }).eq('follower_id', userId).order('created_at', { ascending: false }).limit(500),
-        db.from('profiles').select('id,username,full_name,avatar_url,is_private').neq('id', userId).order('created_at', { ascending: false }).limit(40),
+        db.from('follows').select('follower_id,following_id,created_at,status', { count: 'exact' }).eq('following_id', userId).eq('status', 'accepted').order('created_at', { ascending: false }).limit(500),
+        db.from('follows').select('follower_id,following_id,created_at,status', { count: 'exact' }).eq('follower_id', userId).eq('status', 'accepted').order('created_at', { ascending: false }).limit(500),
+        db.from('follows').select('following_id').eq('follower_id', userId).eq('status', 'pending').limit(500),
+        db.from('profiles').select('id,username,full_name,avatar_url,is_private,privacy_settings,blocked_users').neq('id', userId).order('created_at', { ascending: false }).limit(40),
         db.from('blocked_users').select('blocked_user_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(500)
       ]);
 
@@ -206,6 +236,7 @@ const ProfileSection = ({
       const commentedRows = checkResult(commentedRowsResult, 'Could not load commented posts');
       const followerRowsRaw = checkResult(followerResult, 'Could not load followers');
       const followingRowsRaw = checkResult(followingResult, 'Could not load following');
+      const outgoingRequests = checkResult(outgoingRequestsResult, 'Could not load follow requests');
       const peopleRows = checkResult(peopleResult, 'Could not load people');
       const blockedRows = checkResult(blockedRowsResult, 'Could not load blocked users');
 
@@ -221,11 +252,14 @@ const ProfileSection = ({
       const relatedIds = [...new Set([
         ...followerRowsRaw.map((row) => row.follower_id),
         ...followingRowsRaw.map((row) => row.following_id),
-        ...blockedRows.map((row) => row.blocked_user_id)
+        ...blockedRows.map((row) => row.blocked_user_id),
+        ...(currentProfile?.blocked_users || []),
+        ...(currentProfile?.close_friends || []),
+        ...(currentProfile?.privacy_settings?.hide_story_from || [])
       ].filter(Boolean))];
       const [relatedProfilesResult, relatedPostsResult, relatedReelsResult] = await Promise.all([
         relatedIds.length
-          ? db.from('profiles').select('id,username,full_name,avatar_url,is_private').in('id', relatedIds)
+          ? db.from('profiles').select('id,username,full_name,avatar_url,is_private,privacy_settings').in('id', relatedIds)
           : Promise.resolve({ data: [], error: null }),
         postIds.length ? db.from('posts').select('*').in('id', postIds) : Promise.resolve({ data: [], error: null }),
         reelIds.length ? db.from('reels').select('*').in('id', reelIds) : Promise.resolve({ data: [], error: null })
@@ -270,8 +304,18 @@ const ProfileSection = ({
       setFollowersCount(followerResult?.count ?? followerRowsRaw.length);
       setFollowingCount(followingResult?.count ?? followingRowsRaw.length);
       setFollowingIds(followingRowsRaw.map((row) => row.following_id));
-      setDiscoverPeople(peopleRows);
-      setBlockedUsers(blockedRows.map((row) => profileMap.get(row.blocked_user_id) || { id: row.blocked_user_id }));
+      setPendingFollowIds(outgoingRequests.map((row) => row.following_id));
+      const currentBlockedIds = new Set([
+        ...blockedRows.map((row) => row.blocked_user_id),
+        ...(currentProfile?.blocked_users || [])
+      ]);
+      const currentMutedIds = new Set(currentProfile?.muted_users || []);
+      setDiscoverPeople(peopleRows.filter((row) => row.privacy_settings?.account_suggestions !== false
+        && !currentBlockedIds.has(row.id)
+        && !currentMutedIds.has(row.id)
+        && !(row.blocked_users || []).includes(userId)));
+      setBlockedUsers([...currentBlockedIds].map((id) => profileMap.get(id) || { id }));
+      setHiddenWordsDraft((currentProfile?.hidden_words || []).join('\n'));
       setError('');
     } catch (loadError) {
       if (mountedRef.current) setError(formatError(loadError, 'Could not load this profile.'));
@@ -314,24 +358,51 @@ const ProfileSection = ({
   const updateFollow = useCallback(async (targetId) => {
     if (!userId || !targetId || targetId === userId || followBusyId) return;
     const alreadyFollowing = followingIds.includes(targetId);
+    const requestPending = pendingFollowIds.includes(targetId);
     setFollowBusyId(targetId);
     try {
-      const result = alreadyFollowing
-        ? await db.from('follows').delete().eq('follower_id', userId).eq('following_id', targetId)
-        : await db.from('follows').insert({ follower_id: userId, following_id: targetId });
-      if (result.error) throw result.error;
-      setFollowingIds((ids) => alreadyFollowing ? ids.filter((id) => id !== targetId) : [...ids, targetId]);
-      setFollowingCount((count) => Math.max(0, count + (alreadyFollowing ? -1 : 1)));
-      setFollowingRows((rows) => alreadyFollowing
-        ? rows.filter((row) => row.id !== targetId)
-        : [...rows, discoverPeople.find((row) => row.id === targetId)].filter(Boolean));
-      setMessage(alreadyFollowing ? 'Unfollowed.' : 'Following.');
+      if (alreadyFollowing || requestPending) {
+        const { error: deleteError } = await db.from('follows').delete()
+          .eq('follower_id', userId).eq('following_id', targetId);
+        if (deleteError) throw deleteError;
+        if (alreadyFollowing) {
+          setFollowingIds((ids) => ids.filter((id) => id !== targetId));
+          setFollowingCount((count) => Math.max(0, count - 1));
+          setFollowingRows((rows) => rows.filter((row) => row.id !== targetId));
+        }
+        if (requestPending) setPendingFollowIds((ids) => ids.filter((id) => id !== targetId));
+        setMessage(requestPending ? 'Follow request cancelled.' : 'Unfollowed.');
+        return;
+      }
+      const target = [...discoverPeople, ...followerRows, ...followingRows].find((row) => row.id === targetId);
+      let isPrivate = target?.is_private;
+      if (typeof isPrivate !== 'boolean') {
+        const { data: targetProfile, error: profileError } = await db.from('profiles')
+          .select('is_private').eq('id', targetId).maybeSingle();
+        if (profileError) throw profileError;
+        isPrivate = Boolean(targetProfile?.is_private);
+      }
+      const status = isPrivate ? 'pending' : 'accepted';
+      const { error: insertError } = await db.from('follows').insert({
+        follower_id: userId,
+        following_id: targetId,
+        status
+      });
+      if (insertError) throw insertError;
+      if (status === 'accepted') {
+        setFollowingIds((ids) => [...new Set([...ids, targetId])]);
+        setFollowingCount((count) => count + 1);
+        setFollowingRows((rows) => [...rows, target].filter(Boolean));
+      } else {
+        setPendingFollowIds((ids) => [...new Set([...ids, targetId])]);
+      }
+      setMessage(isPrivate ? 'Follow request sent.' : 'Following.');
     } catch (followError) {
       setMessage(formatError(followError, 'Could not update follow status.'), true);
     } finally {
       setFollowBusyId('');
     }
-  }, [db, discoverPeople, followBusyId, followingIds, setMessage, userId]);
+  }, [db, discoverPeople, followerRows, followBusyId, followingIds, followingRows, pendingFollowIds, setMessage, userId]);
 
   const removeFollower = useCallback(async (targetId) => {
     if (!userId || !targetId || membersBusyId) return;
@@ -449,6 +520,7 @@ const ProfileSection = ({
         .upsert(values, { onConflict: 'id' }).select('*').single();
       if (updateError) throw updateError;
       setProfile(savedProfile);
+      if (typeof onPrivacyUpdated === 'function') onPrivacyUpdated(savedProfile);
       setNoteIsActive(Boolean(savedProfile.profile_note
         && savedProfile.note_expires_at
         && new Date(savedProfile.note_expires_at).getTime() > Date.now()));
@@ -474,7 +546,7 @@ const ProfileSection = ({
     } finally {
       setEditSaving(false);
     }
-  }, [avatarFile, currentUser, db, editForm, editSaving, fetchProfileData, onProfileUpdated, profile, setMessage, userId]);
+  }, [avatarFile, currentUser, db, editForm, editSaving, fetchProfileData, onPrivacyUpdated, onProfileUpdated, profile, setMessage, userId]);
 
   const saveNote = useCallback(async (event, overrideNote) => {
     event?.preventDefault();
@@ -550,28 +622,95 @@ const ProfileSection = ({
     setMembersPanel(kind);
   }, []);
 
+  const savePrivacyPatch = useCallback(async (patch) => {
+    if (!userId) throw new Error('Sign in before changing privacy settings.');
+    const { data, error: updateError } = await db.from('profiles')
+      .update(patch).eq('id', userId).select('*').single();
+    if (updateError) throw updateError;
+    setProfile(data);
+    if (typeof onPrivacyUpdated === 'function') onPrivacyUpdated(data);
+    return data;
+  }, [db, onPrivacyUpdated, userId]);
+
+  const updatePrivacySetting = useCallback(async (key, value) => {
+    if (privacyBusy) return;
+    setPrivacyBusy(true);
+    try {
+      const currentSettings = { ...DEFAULT_PRIVACY_SETTINGS, ...(profile?.privacy_settings || {}) };
+      await savePrivacyPatch({ privacy_settings: { ...currentSettings, [key]: value } });
+      setMessage('Privacy setting updated.');
+    } catch (settingError) {
+      setMessage(formatError(settingError, 'Could not save privacy setting.'), true);
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }, [privacyBusy, profile, savePrivacyPatch, setMessage]);
+
+  const togglePrivacySetting = useCallback((key) => {
+    const currentSettings = { ...DEFAULT_PRIVACY_SETTINGS, ...(profile?.privacy_settings || {}) };
+    void updatePrivacySetting(key, !currentSettings[key]);
+  }, [profile?.privacy_settings, updatePrivacySetting]);
+
+  const toggleHiddenStoryFrom = useCallback((targetId) => {
+    const hiddenIds = Array.isArray(profile?.privacy_settings?.hide_story_from)
+      ? profile.privacy_settings.hide_story_from : [];
+    void updatePrivacySetting('hide_story_from', hiddenIds.includes(targetId)
+      ? hiddenIds.filter((id) => id !== targetId)
+      : [...hiddenIds, targetId]);
+  }, [profile, updatePrivacySetting]);
+
+  const toggleProfileId = useCallback(async (field, targetId) => {
+    if (!userId || !targetId || privacyBusy) return;
+    const currentIds = Array.isArray(profile?.[field]) ? profile[field] : [];
+    const hasId = currentIds.includes(targetId);
+    const nextIds = hasId ? currentIds.filter((id) => id !== targetId) : [...currentIds, targetId];
+    setPrivacyBusy(true);
+    try {
+      await savePrivacyPatch({ [field]: nextIds });
+      if (field === (peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users')) {
+        setManagerList((rows) => hasId
+          ? rows.filter((row) => row.id !== targetId)
+          : [...rows, discoverPeople.find((row) => row.id === targetId)].filter(Boolean));
+      }
+      setMessage(hasId ? 'Privacy list updated.' : 'User added to privacy list.');
+    } catch (settingError) {
+      setMessage(formatError(settingError, 'Could not update privacy list.'), true);
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }, [discoverPeople, peopleManagerMode, privacyBusy, profile, savePrivacyPatch, setMessage, userId]);
+
   const togglePrivate = useCallback(async () => {
     if (!userId || !profile) return;
-    const nextValue = !profile.is_private;
-    const { data, error: updateError } = await db.from('profiles')
-      .update({ is_private: nextValue }).eq('id', userId).select('*').single();
-    if (updateError) {
+    try {
+      const nextValue = !profile.is_private;
+      const data = await savePrivacyPatch({ is_private: nextValue });
+      setMessage(data.is_private ? 'Your account is private.' : 'Your account is public.');
+    } catch (updateError) {
       setMessage(formatError(updateError, 'Could not update privacy.'), true);
-      return;
     }
-    setProfile(data);
-    setMessage(nextValue ? 'Your account is private.' : 'Your account is public.');
-  }, [db, profile, setMessage, userId]);
+  }, [profile, savePrivacyPatch, setMessage, userId]);
 
   const toggleBlocked = useCallback(async (target) => {
     if (!userId || !target?.id) return;
     const blocked = blockedUsers.some((row) => row.id === target.id);
+    const previousIds = [...new Set([
+      ...(Array.isArray(profile?.blocked_users) ? profile.blocked_users : []),
+      ...blockedUsers.map((row) => row.id)
+    ])];
+    const nextIds = blocked
+      ? previousIds.filter((id) => id !== target.id)
+      : [...new Set([...previousIds, target.id])];
     setMembersBusyId(target.id);
     try {
+      await savePrivacyPatch({ blocked_users: nextIds });
       const result = blocked
         ? await db.from('blocked_users').delete().eq('user_id', userId).eq('blocked_user_id', target.id)
         : await db.from('blocked_users').insert({ user_id: userId, blocked_user_id: target.id });
-      if (result.error) throw result.error;
+      if (result.error) {
+        await savePrivacyPatch({ blocked_users: previousIds });
+        throw result.error;
+      }
       setBlockedUsers((rows) => blocked ? rows.filter((row) => row.id !== target.id) : [...rows, target]);
       setMessage(blocked ? 'User unblocked.' : 'User blocked.');
     } catch (blockError) {
@@ -579,7 +718,121 @@ const ProfileSection = ({
     } finally {
       setMembersBusyId('');
     }
-  }, [blockedUsers, db, setMessage, userId]);
+  }, [blockedUsers, db, profile, savePrivacyPatch, setMessage, userId]);
+
+  const searchManagedPeople = useCallback(async (event) => {
+    event?.preventDefault();
+    const term = managerSearch.trim().replace(/^@/, '');
+    if (!term || !db) {
+      setManagerResults([]);
+      return;
+    }
+    setManagerSearching(true);
+    try {
+      const { data, error: searchError } = await db.from('profiles')
+        .select('id,username,full_name,avatar_url,is_private')
+        .neq('id', userId || '')
+        .ilike('username', `%${term}%`)
+        .limit(30);
+      if (searchError) throw searchError;
+      setManagerResults(data || []);
+    } catch (searchError) {
+      setMessage(formatError(searchError, 'Could not search profiles.'), true);
+    } finally {
+      setManagerSearching(false);
+    }
+  }, [db, managerSearch, setMessage, userId]);
+
+  const toggleManagedPerson = useCallback(async (member) => {
+    if (!member?.id || !peopleManagerMode) return;
+    if (peopleManagerMode === 'blocked') {
+      await toggleBlocked(member);
+      return;
+    }
+    const field = peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
+    await toggleProfileId(field, member.id);
+  }, [peopleManagerMode, toggleBlocked, toggleProfileId]);
+
+  const saveHiddenWords = useCallback(async (event) => {
+    event?.preventDefault();
+    if (privacyBusy) return;
+    const words = [...new Set(hiddenWordsDraft.split(/[\n,]/).map((word) => word.trim().toLowerCase()).filter(Boolean))].slice(0, 100);
+    setPrivacyBusy(true);
+    try {
+      await savePrivacyPatch({ hidden_words: words });
+      setMessage('Hidden words updated.');
+    } catch (saveError) {
+      setMessage(formatError(saveError, 'Could not save hidden words.'), true);
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }, [hiddenWordsDraft, privacyBusy, savePrivacyPatch, setMessage]);
+
+  const loadSessionInfo = useCallback(async () => {
+    if (!db?.auth?.getSession) return;
+    setSecurityLoading(true);
+    try {
+      const { data, error: sessionError } = await db.auth.getSession();
+      if (sessionError) throw sessionError;
+      const session = data?.session;
+      const userAgent = navigator.userAgent || 'Unknown browser';
+      const browser = /Edg\//.test(userAgent) ? 'Microsoft Edge'
+        : /Chrome\//.test(userAgent) ? 'Google Chrome'
+          : /Firefox\//.test(userAgent) ? 'Mozilla Firefox'
+            : /Safari\//.test(userAgent) && !/Chrome\//.test(userAgent) ? 'Safari'
+              : 'Current browser';
+      setSessionInfo({
+        browser,
+        device: /Mobile|Android|iPhone|iPad/i.test(userAgent) ? 'Mobile device' : 'Desktop device',
+        expiresAt: session?.expires_at ? new Date(session.expires_at * 1000).toLocaleString() : 'Unavailable',
+        email: session?.user?.email || currentUser?.email || ''
+      });
+    } catch (sessionError) {
+      setMessage(formatError(sessionError, 'Could not load session information.'), true);
+    } finally {
+      setSecurityLoading(false);
+    }
+  }, [currentUser, db, setMessage]);
+
+  const signOutOtherSessions = useCallback(async () => {
+    if (!db?.auth?.signOut) return;
+    setSecurityLoading(true);
+    try {
+      const { error: signOutError } = await db.auth.signOut({ scope: 'others' });
+      if (signOutError) throw signOutError;
+      setMessage('Other sessions have been signed out.');
+      await loadSessionInfo();
+    } catch (signOutError) {
+      setMessage(formatError(signOutError, 'Could not sign out other sessions.'), true);
+    } finally {
+      setSecurityLoading(false);
+    }
+  }, [db, loadSessionInfo, setMessage]);
+
+  const changePassword = useCallback(async (event) => {
+    event?.preventDefault();
+    if (!db?.auth?.updateUser || passwordSaving) return;
+    if (passwordDraft.length < 8) {
+      setMessage('Choose a password with at least 8 characters.', true);
+      return;
+    }
+    if (passwordDraft !== passwordConfirm) {
+      setMessage('The password confirmation does not match.', true);
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      const { error: passwordError } = await db.auth.updateUser({ password: passwordDraft });
+      if (passwordError) throw passwordError;
+      setPasswordDraft('');
+      setPasswordConfirm('');
+      setMessage('Password updated.');
+    } catch (passwordError) {
+      setMessage(formatError(passwordError, 'Could not update password.'), true);
+    } finally {
+      setPasswordSaving(false);
+    }
+  }, [db, passwordConfirm, passwordDraft, passwordSaving, setMessage]);
 
   const updatePinnedPosts = useCallback(async (postId) => {
     if (!userId || !profile) return;
@@ -823,6 +1076,7 @@ const ProfileSection = ({
 
   const renderMemberRow = useCallback((member, kind) => {
     const isFollowing = followingIds.includes(member.id);
+    const requestPending = pendingFollowIds.includes(member.id);
     const isBlocked = blockedUsers.some((row) => row.id === member.id);
     return (
       <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3 last:border-0">
@@ -835,13 +1089,13 @@ const ProfileSection = ({
           ? <button disabled={membersBusyId === member.id} onClick={() => void removeFollower(member.id)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Remove</button>
           : kind === 'blocked'
             ? <button disabled={membersBusyId === member.id} onClick={() => void toggleBlocked(member)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Unblock</button>
-            : <button disabled={followBusyId === member.id} onClick={() => void updateFollow(member.id)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${isFollowing ? 'border border-zinc-700 text-zinc-100' : 'bg-sky-500 text-white'}`}>
-              {isFollowing ? 'Following' : 'Follow'}
+            : <button disabled={followBusyId === member.id} onClick={() => void updateFollow(member.id)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${isFollowing || requestPending ? 'border border-zinc-700 text-zinc-100' : 'bg-sky-500 text-white'}`}>
+              {isFollowing ? 'Following' : requestPending ? 'Requested' : 'Follow'}
             </button>}
         {kind !== 'blocked' && <button aria-label={isBlocked ? 'Unblock user' : 'Block user'} onClick={() => void toggleBlocked(member)} className="p-1 text-zinc-500 hover:text-white"><Shield size={15} /></button>}
       </div>
     );
-  }, [blockedUsers, followBusyId, followingIds, membersBusyId, removeFollower, toggleBlocked, updateFollow]);
+  }, [blockedUsers, followBusyId, followingIds, membersBusyId, pendingFollowIds, removeFollower, toggleBlocked, updateFollow]);
 
   const openControl = useCallback((panel) => {
     setAccountMenuOpen(false);
@@ -870,6 +1124,28 @@ const ProfileSection = ({
     }
     return () => { mountedRef.current = false; };
   }, [fetchProfileData, userId]);
+
+  useEffect(() => {
+    if (controlPanel !== 'people' || !peopleManagerMode) return;
+    const field = peopleManagerMode === 'blocked'
+      ? 'blocked_users'
+      : peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
+    const ids = peopleManagerMode === 'blocked'
+      ? blockedUsers.map((member) => member.id)
+      : (Array.isArray(profile?.[field]) ? profile[field] : []);
+    if (!ids.length) return;
+    let active = true;
+    db.from('profiles').select('id,username,full_name,avatar_url,is_private').in('id', ids)
+      .then(({ data, error: listError }) => {
+        if (!active) return;
+        if (listError) {
+          setMessage(formatError(listError, 'Could not load managed accounts.'), true);
+          return;
+        }
+        setManagerList(data || []);
+      });
+    return () => { active = false; };
+  }, [blockedUsers, controlPanel, db, peopleManagerMode, profile, setMessage]);
 
   useEffect(() => {
     if (!profileLink) return undefined;
@@ -924,6 +1200,25 @@ const ProfileSection = ({
   }, [db, fetchProfileData, userId]);
 
   useEffect(() => {
+    if (!userId || !db?.channel) return undefined;
+    const channel = db.channel(`profile-follows-${userId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'follows',
+        filter: `following_id=eq.${userId}`
+      }, () => { void fetchProfileData(false); })
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'follows',
+        filter: `follower_id=eq.${userId}`
+      }, () => { void fetchProfileData(false); })
+      .subscribe();
+    return () => { void db.removeChannel(channel); };
+  }, [db, fetchProfileData, userId]);
+
+  useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key !== 'Escape') return;
       setControlPanel('');
@@ -960,6 +1255,20 @@ const ProfileSection = ({
     ? followerRows
     : membersPanel === 'following' ? followingRows
       : membersPanel === 'blocked' ? blockedUsers : discoverPeople;
+  const privacySettings = { ...DEFAULT_PRIVACY_SETTINGS, ...(profile?.privacy_settings || {}) };
+  const managedField = peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
+  const managedIds = peopleManagerMode === 'blocked'
+    ? new Set(blockedUsers.map((member) => member.id))
+    : new Set(Array.isArray(profile?.[managedField]) ? profile[managedField] : []);
+  const privacyToggles = [
+    ['account_suggestions', 'Account suggestions', 'Allow your profile to appear in Discover and suggestions.'],
+    ['show_activity_status', 'Show activity status', 'Let people you follow see when you are active.'],
+    ['read_receipts', 'Read receipts', 'Allow Seen indicators in direct messages.'],
+    ['hide_like_counts', 'Hide like and view counts', 'Hide public engagement totals on your posts.'],
+    ['allow_remix', 'Allow remix', 'Allow other people to remix your content.'],
+    ['allow_story_sharing', 'Allow story sharing', 'Allow other people to share your posts to stories.'],
+    ['manual_tag_approval', 'Manually approve tags', 'Review tags before they appear on your profile.']
+  ];
 
   return (
     <div className="relative min-h-full bg-black text-white">
@@ -1109,11 +1418,11 @@ const ProfileSection = ({
           <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-[#111318] p-4" onClick={(event) => event.stopPropagation()}>
             <header className="mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
               <button onClick={() => setControlPanel('')} aria-label="Close control center"><ArrowLeft size={20} /></button>
-              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control center' : controlPanel === 'settings' ? 'Settings & privacy' : controlPanel === 'saved' ? 'Saved' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : controlPanel === 'qr' ? 'Profile QR code' : 'Blocked users'}</h2>
+              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control center' : controlPanel === 'settings' ? 'Settings & privacy' : controlPanel === 'saved' ? 'Saved' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : controlPanel === 'qr' ? 'Profile QR code' : controlPanel === 'people' ? `${peopleManagerMode[0]?.toUpperCase()}${peopleManagerMode.slice(1)} accounts` : 'Blocked users'}</h2>
             </header>
             {controlPanel === 'control' && (
               <div className="space-y-1">
-                <button onClick={() => setControlPanel('settings')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Settings size={19} />Settings & privacy</button>
+                <button onClick={() => { setControlPanel('settings'); void loadSessionInfo(); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Settings size={19} />Settings & privacy</button>
                 <button onClick={() => setControlPanel('saved')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Bookmark size={19} />Saved</button>
                 <button onClick={() => setControlPanel('archive')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Archive size={19} />Archive</button>
                 <button onClick={() => setControlPanel('activity')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Activity size={19} />Your activity</button>
@@ -1122,13 +1431,92 @@ const ProfileSection = ({
               </div>
             )}
             {controlPanel === 'settings' && (
-              <div>
+              <div className="divide-y divide-zinc-800">
                 <button onClick={() => void togglePrivate()} className="flex w-full items-center justify-between border-b border-zinc-800 py-4 text-left">
                   <span><span className="block text-sm font-semibold">Private account</span><span className="mt-1 block text-xs text-zinc-500">Only approved followers can see your posts and stories.</span></span>
                   <span className={`h-6 w-11 rounded-full p-1 ${profile?.is_private ? 'bg-sky-500' : 'bg-zinc-700'}`}><span className={`block h-4 w-4 rounded-full bg-white transition-transform ${profile?.is_private ? 'translate-x-5' : ''}`} /></span>
                 </button>
-                <button onClick={() => setControlPanel('blocked')} className="flex w-full items-center gap-3 py-4 text-left"><Shield size={18} />Manage blocked users <ChevronRight className="ml-auto" size={17} /></button>
+                <section className="space-y-1 py-4">
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Account and activity</h3>
+                  {privacyToggles.map(([key, title, description]) => (
+                    <button key={key} type="button" disabled={privacyBusy} onClick={() => togglePrivacySetting(key)} aria-pressed={Boolean(privacySettings[key])} className="flex w-full items-center justify-between gap-4 rounded-lg py-3 text-left disabled:opacity-50">
+                      <span><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs text-zinc-500">{description}</span></span>
+                      <span className={`h-6 w-11 shrink-0 rounded-full p-1 ${privacySettings[key] ? 'bg-sky-500' : 'bg-zinc-700'}`}><span className={`block h-4 w-4 rounded-full bg-white transition-transform ${privacySettings[key] ? 'translate-x-5' : ''}`} /></span>
+                    </button>
+                  ))}
+                </section>
+                <section className="space-y-3 py-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-500">Content and stories</h3>
+                  <label className="block text-sm font-semibold">Tags and mentions
+                    <select value={privacySettings.tagging} onChange={(event) => void updatePrivacySetting('tagging', event.target.value)} disabled={privacyBusy} className="mt-2 h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white">
+                      <option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="no_one">No one</option>
+                    </select>
+                  </label>
+                  <label className="block text-sm font-semibold">Who can comment
+                    <select value={privacySettings.who_can_comment} onChange={(event) => void updatePrivacySetting('who_can_comment', event.target.value)} disabled={privacyBusy} className="mt-2 h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white">
+                      <option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="your_followers">Your followers</option>
+                    </select>
+                  </label>
+                  <button type="button" onClick={() => setCloseFriendsOpen(true)} className="flex w-full items-center gap-3 py-2 text-left text-sm"><Users size={17} />Close Friends <span className="ml-auto text-xs text-zinc-500">{(profile?.close_friends || []).length} selected</span><ChevronRight size={16} /></button>
+                  <button type="button" onClick={() => setHideStoryOpen(true)} className="flex w-full items-center gap-3 py-2 text-left text-sm"><EyeOff size={17} />Hide story from <span className="ml-auto text-xs text-zinc-500">{(privacySettings.hide_story_from || []).length} selected</span><ChevronRight size={16} /></button>
+                  <form onSubmit={saveHiddenWords} className="space-y-2">
+                    <label className="block text-sm font-semibold" htmlFor="hidden-words">Hidden words</label>
+                    <textarea id="hidden-words" rows={3} value={hiddenWordsDraft} onChange={(event) => setHiddenWordsDraft(event.target.value)} placeholder="One word or phrase per line" className="w-full rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
+                    <p className="text-xs text-zinc-500">Comments containing these words are hidden from other viewers.</p>
+                    <button disabled={privacyBusy} className="rounded-lg bg-zinc-800 px-4 py-2 text-xs font-semibold disabled:opacity-50">Save hidden words</button>
+                  </form>
+                </section>
+                <section className="space-y-2 py-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-500">People management</h3>
+                  {[
+                    ['blocked', 'Blocked accounts', blockedUsers.length],
+                    ['muted', 'Muted accounts', (profile?.muted_users || []).length],
+                    ['restricted', 'Restricted users', (profile?.restricted_users || []).length]
+                  ].map(([mode, label, count]) => (
+                    <button key={mode} onClick={() => { setPeopleManagerMode(mode); setManagerSearch(''); setManagerResults([]); setManagerList([]); setControlPanel('people'); }} className="flex w-full items-center gap-2 rounded-lg py-2 text-left text-sm">
+                      <Shield size={17} />{label}<span className="ml-auto text-xs text-zinc-500">{count}</span><ChevronRight size={16} />
+                    </button>
+                  ))}
+                </section>
+                <section className="space-y-3 py-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-500">Security and login</h3>
+                  <div className="rounded-lg bg-white/[0.03] p-3 text-sm">
+                    <p className="font-semibold">{securityLoading ? 'Checking current session…' : `${sessionInfo?.browser || 'Current browser'} · ${sessionInfo?.device || 'Current device'}`}</p>
+                    {sessionInfo?.email && <p className="mt-1 text-xs text-zinc-500">{sessionInfo.email}</p>}
+                    {sessionInfo?.expiresAt && <p className="mt-1 text-xs text-zinc-500">Session expires: {sessionInfo.expiresAt}</p>}
+                  </div>
+                  <button type="button" disabled={securityLoading} onClick={() => void signOutOtherSessions()} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold disabled:opacity-50">Log out of all other sessions</button>
+                  <form onSubmit={changePassword} className="space-y-2">
+                    <input type="password" autoComplete="new-password" minLength={8} value={passwordDraft} onChange={(event) => setPasswordDraft(event.target.value)} placeholder="New password" className="h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
+                    <input type="password" autoComplete="new-password" minLength={8} value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Confirm new password" className="h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
+                    <button disabled={passwordSaving} className="rounded-lg bg-zinc-800 px-4 py-2 text-xs font-semibold disabled:opacity-50">{passwordSaving ? 'Updating…' : 'Change password'}</button>
+                  </form>
+                </section>
                 <button onClick={() => void signOut()} className="flex w-full items-center gap-3 py-4 text-left text-rose-300"><LogOut size={18} />Sign out</button>
+              </div>
+            )}
+            {controlPanel === 'people' && (
+              <div>
+                <form onSubmit={searchManagedPeople} className="mb-3 flex gap-2">
+                  <input value={managerSearch} onChange={(event) => setManagerSearch(event.target.value)} placeholder="Search username" className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
+                  <button disabled={managerSearching || !managerSearch.trim()} className="rounded-lg bg-zinc-800 px-3 text-sm disabled:opacity-50">{managerSearching ? '…' : <Search size={17} />}</button>
+                </form>
+                {managerResults.map((member) => {
+                  const isManaged = managedIds.has(member.id);
+                  return <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3">
+                    <Avatar profile={member} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
+                    <button disabled={privacyBusy || membersBusyId === member.id} onClick={() => void toggleManagedPerson(member)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${isManaged ? 'border border-zinc-700' : 'bg-sky-500'} disabled:opacity-50`}>{isManaged ? 'Remove' : peopleManagerMode === 'muted' ? 'Mute' : peopleManagerMode === 'restricted' ? 'Restrict' : 'Block'}</button>
+                  </div>;
+                })}
+                <h3 className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-zinc-500">Currently {peopleManagerMode}</h3>
+                {managerList.length ? managerList.map((member) => (
+                  <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3">
+                    <Avatar profile={member} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
+                    <button onClick={() => void toggleManagedPerson(member)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold">Remove</button>
+                  </div>
+                )) : <p className="py-5 text-center text-sm text-zinc-500">No accounts in this list.</p>}
               </div>
             )}
             {controlPanel === 'blocked' && (
@@ -1193,6 +1581,29 @@ const ProfileSection = ({
           <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#17191f] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="mb-2 flex items-center justify-between"><h2 className="font-bold">{membersPanel === 'followers' ? `Followers · ${followersCount}` : membersPanel === 'following' ? `Following · ${followingCount}` : membersPanel === 'blocked' ? 'Blocked users' : 'Discover people'}</h2><button onClick={() => setMembersPanel('')} aria-label="Close"><X size={20} /></button></header>
             {followersForPanel.length ? followersForPanel.map((member) => renderMemberRow(member, membersPanel)) : <p className="py-12 text-center text-sm text-zinc-500">{membersPanel === 'followers' ? 'No followers yet.' : membersPanel === 'following' ? 'Not following anyone yet.' : 'No profiles to show.'}</p>}
+          </section>
+        </div>
+      )}
+
+      {(closeFriendsOpen || hideStoryOpen) && (
+        <div className="fixed inset-0 z-[82] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }}>
+          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#17191f] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+            <header className="mb-3 flex items-center justify-between">
+              <div><h2 className="font-bold">{closeFriendsOpen ? 'Close Friends' : 'Hide story from'}</h2><p className="mt-1 text-xs text-zinc-500">Choose from people who follow you.</p></div>
+              <button onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }} aria-label="Close"><X size={20} /></button>
+            </header>
+            {followerRows.length ? followerRows.map((member) => {
+              const selected = closeFriendsOpen
+                ? (profile?.close_friends || []).includes(member.id)
+                : (privacySettings.hide_story_from || []).includes(member.id);
+              return <button key={member.id} type="button" disabled={privacyBusy} onClick={() => closeFriendsOpen
+                ? void toggleProfileId('close_friends', member.id)
+                : toggleHiddenStoryFrom(member.id)} className="flex w-full items-center gap-3 border-b border-zinc-800 py-3 text-left disabled:opacity-50">
+                <Avatar profile={member} />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span>
+              </button>;
+            }) : <p className="py-12 text-center text-sm text-zinc-500">You need followers to manage this list.</p>}
           </section>
         </div>
       )}

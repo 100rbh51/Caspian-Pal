@@ -105,6 +105,7 @@ function ReelCard({
   reel,
   userId,
   isFollowing,
+  isFollowPending,
   onLike,
   onComment,
   onShare,
@@ -229,7 +230,7 @@ function ReelCard({
       <div className="absolute bottom-4 right-2 z-10 flex flex-col items-center gap-4">
         <button aria-label={reel.liked_by_me ? 'Unlike Reel' : 'Like Reel'} onClick={() => onLike(reel.id, false)} disabled={likedBusy} className="flex flex-col items-center gap-1">
           <Heart size={27} fill={reel.liked_by_me ? 'currentColor' : 'none'} className={reel.liked_by_me ? 'text-rose-500' : 'text-white'} />
-          <span className="text-[11px] font-semibold">{reel.likes_count || 0}</span>
+          <span className="text-[11px] font-semibold">{reel.author_privacy_settings?.hide_like_counts && reel.user_id !== userId ? '—' : reel.likes_count || 0}</span>
         </button>
         <button aria-label="View comments" onClick={() => onComment(reel)} className="flex flex-col items-center gap-1">
           <MessageCircle size={26} />
@@ -249,7 +250,7 @@ function ReelCard({
           </button>
           {menuOpen && (
             <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-xl border border-zinc-700 bg-[#17191f] py-1 shadow-xl">
-              <button onClick={() => { setMenuOpen(false); onMore(reel, 'remix'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Remix / Stitch this Reel</button>
+              {reel.author_privacy_settings?.allow_remix !== false && <button onClick={() => { setMenuOpen(false); onMore(reel, 'remix'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Remix / Stitch this Reel</button>}
               <button onClick={() => { setMenuOpen(false); onMore(reel, 'template'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Use as Template</button>
               {reel.user_id === userId
                 ? <button onClick={() => { setMenuOpen(false); onMore(reel, 'delete'); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>
@@ -277,7 +278,7 @@ function ReelCard({
           )}
           {reel.user_id !== userId && (
             <button onClick={() => onFollow(reel.user_id)} className="rounded-md border border-white/80 px-2 py-1 text-[10px] font-bold">
-              {isFollowing ? 'Following' : 'Follow'}
+              {isFollowing ? 'Following' : isFollowPending ? 'Requested' : 'Follow'}
             </button>
           )}
         </div>
@@ -325,7 +326,7 @@ function ReelCard({
           <Music2 size={13} className="shrink-0" />
           <span className="reel-marquee whitespace-nowrap">{reel.audio_track || `Original audio · @${reel.author_username}`}</span>
         </div>
-        <p className="text-[10px] font-medium text-white/75">{reel.views_count || 0} views · {relativeTime(reel.created_at)}</p>
+        <p className="text-[10px] font-medium text-white/75">{reel.author_privacy_settings?.hide_like_counts && reel.user_id !== userId ? 'Views hidden' : `${reel.views_count || 0} views`} · {relativeTime(reel.created_at)}</p>
       </div>
 
       {reel.media_type === 'slideshow' && reel.media_urls.length > 1 && (
@@ -346,6 +347,7 @@ export default function ReelsSection({ currentUser }) {
   const [likedReelIds, setLikedReelIds] = useState([]);
   const [savedReelIds, setSavedReelIds] = useState([]);
   const [followingIds, setFollowingIds] = useState([]);
+  const [pendingFollowIds, setPendingFollowIds] = useState([]);
   const [loading, setLoading] = useState(Boolean(currentUser?.id));
   const [error, setError] = useState('');
   const [topic, setTopic] = useState('For You');
@@ -396,13 +398,13 @@ export default function ReelsSection({ currentUser }) {
     }
 
     const reelIds = (rows || []).map((reel) => reel.id);
-    const profileIds = [...new Set((rows || []).flatMap((reel) => [reel.user_id, reel.collaborator_id].filter(Boolean)))];
+    const profileIds = [...new Set([userId, ...(rows || []).flatMap((reel) => [reel.user_id, reel.collaborator_id].filter(Boolean))])];
     const emptyResult = Promise.resolve({ data: [], error: null });
     const [likesResult, savesResult, followsResult, profilesResult, votesResult] = await Promise.all([
       reelIds.length ? supabase.from('reel_likes').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
       reelIds.length ? supabase.from('reel_saves').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
-      supabase.from('user_follows').select('following_id').eq('follower_id', userId),
-      profileIds.length ? supabase.from('profiles').select('id, username, avatar_url').in('id', profileIds) : emptyResult,
+      supabase.from('follows').select('following_id,status').eq('follower_id', userId),
+      profileIds.length ? supabase.from('profiles').select('id, username, avatar_url, is_private, privacy_settings, blocked_users, muted_users').in('id', profileIds) : emptyResult,
       reelIds.length ? supabase.rpc('get_reel_vote_results', { p_reel_ids: reelIds }) : emptyResult
     ]);
     const relatedError = likesResult.error || savesResult.error || followsResult.error || profilesResult.error || votesResult.error;
@@ -412,7 +414,18 @@ export default function ReelsSection({ currentUser }) {
     }
     const profiles = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
     const voteResults = new Map((votesResult.data || []).map((result) => [result.reel_id, result]));
-    const loadedReels = (rows || []).map((reel) => {
+    const acceptedFollowing = new Set((followsResult.data || []).filter((row) => row.status === 'accepted').map((row) => row.following_id));
+    const pendingFollowing = new Set((followsResult.data || []).filter((row) => row.status === 'pending').map((row) => row.following_id));
+    const ownProfile = profiles.get(userId);
+    const blockedIds = new Set([...(ownProfile?.blocked_users || []), ...(ownProfile?.muted_users || [])]);
+    const loadedReels = (rows || []).filter((reel) => {
+      if (reel.user_id === userId) return true;
+      const owner = profiles.get(reel.user_id);
+      if (blockedIds.has(reel.user_id) || (owner?.blocked_users || []).includes(userId)) return false;
+      if (owner?.is_private && !acceptedFollowing.has(reel.user_id)) return false;
+      if (!acceptedFollowing.has(reel.user_id) && owner?.privacy_settings?.account_suggestions === false) return false;
+      return true;
+    }).map((reel) => {
       const paths = reel.media_paths?.length ? reel.media_paths : reel.video_path ? [reel.video_path] : [];
       const author = profiles.get(reel.user_id);
       const collaborator = reel.collaborator_id ? profiles.get(reel.collaborator_id) : null;
@@ -424,6 +437,8 @@ export default function ReelsSection({ currentUser }) {
         audio_url: publicUrl(reel.audio_path),
         author_username: profileName(author, reel.username),
         author_avatar: author?.avatar_url || reel.avatar_url || '',
+        author_is_private: Boolean(author?.is_private),
+        author_privacy_settings: author?.privacy_settings || {},
         collaborator_username: collaborator?.username || '',
         liked_by_me: (likesResult.data || []).some((like) => like.reel_id === reel.id),
         saved_by_me: (savesResult.data || []).some((save) => save.reel_id === reel.id),
@@ -450,7 +465,8 @@ export default function ReelsSection({ currentUser }) {
     setReels(loadedReels);
     setLikedReelIds((likesResult.data || []).map((like) => like.reel_id));
     setSavedReelIds((savesResult.data || []).map((save) => save.reel_id));
-    setFollowingIds((followsResult.data || []).map((follow) => follow.following_id));
+    setFollowingIds([...acceptedFollowing]);
+    setPendingFollowIds([...pendingFollowing]);
     setLoading(false);
   }, [userId]);
 
@@ -511,18 +527,27 @@ export default function ReelsSection({ currentUser }) {
   const handleFollow = async (creatorId) => {
     if (!userId || creatorId === userId) return;
     const wasFollowing = followingIds.includes(creatorId);
-    setFollowingIds((previous) => wasFollowing
-      ? previous.filter((id) => id !== creatorId)
-      : [...previous, creatorId]);
-    const result = wasFollowing
-      ? await supabase.from('user_follows').delete().eq('follower_id', userId).eq('following_id', creatorId)
-      : await supabase.from('user_follows').insert({ follower_id: userId, following_id: creatorId });
-    if (result.error) {
-      setFollowingIds((previous) => wasFollowing
-        ? [...previous, creatorId]
-        : previous.filter((id) => id !== creatorId));
-      notify(`Follow could not be updated. ${result.error.message}`);
+    const requestPending = pendingFollowIds.includes(creatorId);
+    if (wasFollowing || requestPending) {
+      const { error: deleteError } = await supabase.from('follows').delete()
+        .eq('follower_id', userId).eq('following_id', creatorId);
+      if (deleteError) {
+        notify(`Follow could not be updated. ${deleteError.message}`);
+        return;
+      }
+      if (wasFollowing) setFollowingIds((previous) => previous.filter((id) => id !== creatorId));
+      if (requestPending) setPendingFollowIds((previous) => previous.filter((id) => id !== creatorId));
+      return;
     }
+    const target = reels.find((reel) => reel.user_id === creatorId);
+    const status = target?.author_is_private ? 'pending' : 'accepted';
+    const { error: insertError } = await supabase.from('follows').insert({ follower_id: userId, following_id: creatorId, status });
+    if (insertError) {
+      notify(`Follow could not be updated. ${insertError.message}`);
+      return;
+    }
+    if (status === 'pending') setPendingFollowIds((previous) => [...new Set([...previous, creatorId])]);
+    else setFollowingIds((previous) => [...new Set([...previous, creatorId])]);
   };
 
   const handleView = useCallback(async (reelId) => {
@@ -767,6 +792,7 @@ export default function ReelsSection({ currentUser }) {
             reel={reel}
             userId={userId}
             isFollowing={followingIds.includes(reel.user_id)}
+            isFollowPending={pendingFollowIds.includes(reel.user_id)}
             onLike={handleLike}
             onComment={openComments}
             onShare={share}

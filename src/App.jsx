@@ -1,5 +1,7 @@
 import ReelsSection from './ReelsSection';
 import ProfileSection from './ProfileSection';
+import DirectMessagesSection from './DirectMessagesSection';
+import PublicProfileSection from './PublicProfileSection';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
@@ -160,6 +162,11 @@ export default function App() {
   const [stories, setStories] = useState([]);
   const [viewedStoryIds, setViewedStoryIds] = useState([]);
   const [followingUserIds, setFollowingUserIds] = useState([]);
+  const [pendingFollowUserIds, setPendingFollowUserIds] = useState([]);
+  const [incomingFollowRequests, setIncomingFollowRequests] = useState([]);
+  const [followRequestBusyId, setFollowRequestBusyId] = useState(null);
+  const [privacyProfile, setPrivacyProfile] = useState(null);
+  const [onlineUserIds, setOnlineUserIds] = useState([]);
   const [favoriteUserIds, setFavoriteUserIds] = useState([]);
   const [storyViewerIndex, setStoryViewerIndex] = useState(null);
   const [storyReply, setStoryReply] = useState('');
@@ -182,6 +189,8 @@ export default function App() {
   const [sharePostId, setSharePostId] = useState(null);
   const [shareProfiles, setShareProfiles] = useState([]);
   const [shareLoading, setShareLoading] = useState(false);
+  const [shareSending, setShareSending] = useState(false);
+  const [directMessageTargetId, setDirectMessageTargetId] = useState('');
   const [postComposerOpen, setPostComposerOpen] = useState(false);
   const [postFiles, setPostFiles] = useState([]);
   const [postPreviewUrls, setPostPreviewUrls] = useState([]);
@@ -194,8 +203,10 @@ export default function App() {
   const [storyFiles, setStoryFiles] = useState([]);
   const [storyPreviewUrls, setStoryPreviewUrls] = useState([]);
   const [storyError, setStoryError] = useState('');
+  const [storyCloseFriends, setStoryCloseFriends] = useState(false);
   const [query, setQuery] = useState('');
   const [userResults, setUserResults] = useState([]);
+  const [selectedProfileId, setSelectedProfileId] = useState('');
   const [searchBusy, setSearchBusy] = useState(false);
   const [activities, setActivities] = useState([]);
   const [joined, setJoined] = useState([]);
@@ -203,6 +214,7 @@ export default function App() {
   const [draft, setDraft] = useState({ category: 'Study', section: 'school', title: '', venue: '', desc: '' });
   const [draftErr, setDraftErr] = useState('');
   const [messages, setMessages] = useState([]);
+  const [messageMode, setMessageMode] = useState('community');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -263,7 +275,7 @@ export default function App() {
 
     const postIds = (posts || []).map((post) => post.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
-    const [likesResult, savesResult, favoritesResult, followsResult, storiesResult] = await Promise.all([
+    const [likesResult, savesResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult] = await Promise.all([
       postIds.length
         ? supabase.from('post_likes').select('post_id').eq('user_id', userId).in('post_id', postIds)
         : emptyResult,
@@ -271,9 +283,11 @@ export default function App() {
         ? supabase.from('post_saves').select('post_id').eq('user_id', userId).in('post_id', postIds)
         : emptyResult,
       supabase.from('user_favorites').select('favorite_id').eq('user_id', userId),
-      supabase.from('user_follows').select('following_id').eq('follower_id', userId),
+      supabase.from('follows').select('following_id').eq('follower_id', userId).eq('status', 'accepted'),
+      supabase.from('follows').select('following_id').eq('follower_id', userId).eq('status', 'pending'),
+      supabase.from('follows').select('follower_id,created_at').eq('following_id', userId).eq('status', 'pending').order('created_at', { ascending: false }),
       supabase.from('stories')
-        .select('id, user_id, username, avatar_url, media_path, created_at, expires_at')
+        .select('id, user_id, username, avatar_url, media_path, is_close_friends, created_at, expires_at')
         .gt('expires_at', new Date().toISOString())
         .order('created_at', { ascending: false })
         .limit(100)
@@ -283,28 +297,71 @@ export default function App() {
     const profileUserIds = [...new Set([
       userId,
       ...(posts || []).map((post) => post.user_id),
-      ...activeStories.map((story) => story.user_id)
+      ...activeStories.map((story) => story.user_id),
+      ...(incomingFollowsResult.data || []).map((request) => request.follower_id)
     ])];
     const profilesResult = profileUserIds.length
-      ? await supabase.from('profiles').select('id, username, avatar_url').in('id', profileUserIds)
+      ? await supabase.from('profiles').select('id, username, full_name, avatar_url, is_private, privacy_settings, blocked_users, muted_users, close_friends').in('id', profileUserIds)
       : { data: [], error: null };
     const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
-    const relatedError = likesResult.error || savesResult.error || favoritesResult.error || followsResult.error || storiesResult.error || profilesResult.error;
+    const ownProfile = profilesById.get(userId);
+    const activityResult = ownProfile?.privacy_settings?.show_activity_status === false || !profileUserIds.length
+      ? { data: [], error: null }
+      : await supabase.from('user_activity_status').select('user_id,updated_at')
+        .in('user_id', profileUserIds)
+        .eq('is_online', true)
+        .gte('updated_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+    const relatedError = likesResult.error || savesResult.error || favoritesResult.error || followsResult.error || pendingFollowsResult.error || incomingFollowsResult.error || storiesResult.error || profilesResult.error || activityResult.error;
     const storyIds = activeStories.map((story) => story.id);
     const viewsResult = storyIds.length
       ? await supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
       : { data: [], error: null };
 
-    setFeedPosts((posts || []).map((post) => toFeedPost({
+    const blockedIds = new Set([
+      ...(ownProfile?.blocked_users || []),
+      ...(ownProfile?.muted_users || [])
+    ]);
+    const acceptedFollowing = new Set((followsResult.data || []).map((follow) => follow.following_id));
+    const visiblePosts = (posts || []).filter((post) => {
+      const owner = profilesById.get(post.user_id);
+      if (post.user_id !== userId && (blockedIds.has(post.user_id)
+        || (owner?.blocked_users || []).includes(userId))) return false;
+      if (post.user_id !== userId && owner?.is_private && !acceptedFollowing.has(post.user_id)) return false;
+      if (post.user_id !== userId && !acceptedFollowing.has(post.user_id)
+        && owner?.privacy_settings?.account_suggestions === false) return false;
+      return true;
+    });
+    setFeedPosts(visiblePosts.map((post) => toFeedPost({
       ...post,
       username: displayUsername(profilesById.get(post.user_id)?.username, post.username),
-      avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url
+      avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url,
+      hide_like_counts: profilesById.get(post.user_id)?.privacy_settings?.hide_like_counts === true
     })));
     setLikedPostIds((likesResult.data || []).map((like) => like.post_id));
     setSavedPostIds((savesResult.data || []).map((save) => save.post_id));
     setFavoriteUserIds((favoritesResult.data || []).map((favorite) => favorite.favorite_id));
     setFollowingUserIds((followsResult.data || []).map((follow) => follow.following_id));
-    setStories(activeStories.map((story) => toStory({
+    setPendingFollowUserIds((pendingFollowsResult.data || []).map((follow) => follow.following_id));
+    setIncomingFollowRequests((incomingFollowsResult.data || []).map((request) => ({
+      ...request,
+      profile: profilesById.get(request.follower_id)
+    })).filter((request) => request.profile));
+    setPrivacyProfile(ownProfile || null);
+    setOnlineUserIds((activityResult.data || []).map((status) => status.user_id).filter((id) => {
+      const owner = profilesById.get(id);
+      return owner?.privacy_settings?.show_activity_status !== false
+        && !blockedIds.has(id)
+        && !(owner?.blocked_users || []).includes(userId);
+    }));
+    setStories(activeStories.filter((story) => {
+      if (story.user_id === userId) return true;
+      const owner = profilesById.get(story.user_id);
+      if (!owner || blockedIds.has(story.user_id) || (owner.blocked_users || []).includes(userId)) return false;
+      if (owner.is_private && !acceptedFollowing.has(story.user_id)) return false;
+      if ((owner.privacy_settings?.hide_story_from || []).includes(userId)) return false;
+      if (story.is_close_friends && !(owner.close_friends || []).includes(userId)) return false;
+      return true;
+    }).map((story) => toStory({
       ...story,
       username: displayUsername(profilesById.get(story.user_id)?.username, story.username),
       avatar_url: profilesById.get(story.user_id)?.avatar_url || story.avatar_url
@@ -372,6 +429,30 @@ export default function App() {
     )));
   }, [currentUser?.id]);
 
+  const respondToFollowRequest = async (request, approve) => {
+    if (!currentUser?.id || !request?.follower_id || followRequestBusyId) return;
+    setFollowRequestBusyId(request.follower_id);
+    try {
+      const result = approve
+        ? await supabase.from('follows').update({ status: 'accepted' })
+          .eq('follower_id', request.follower_id)
+          .eq('following_id', currentUser.id)
+          .eq('status', 'pending')
+        : await supabase.from('follows').delete()
+          .eq('follower_id', request.follower_id)
+          .eq('following_id', currentUser.id)
+          .eq('status', 'pending');
+      if (result.error) throw result.error;
+      setIncomingFollowRequests((previous) => previous.filter((item) => item.follower_id !== request.follower_id));
+      showToast(approve ? 'Follow request approved.' : 'Follow request declined.');
+      void fetchSocialData(currentUser.id, true);
+    } catch (requestError) {
+      showToast(`Could not ${approve ? 'approve' : 'decline'} follow request. ${requestError.message}`, 'err');
+    } finally {
+      setFollowRequestBusyId(null);
+    }
+  };
+
   useEffect(() => {
     if (resend <= 0) return;
     const t = setTimeout(() => setResend((r) => r - 1), 1000);
@@ -381,7 +462,7 @@ export default function App() {
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, tab]);
 
   useEffect(() => {
-    if (screen !== 'dashboard' || tab !== 'message' || !currentUser?.id) return;
+    if (screen !== 'dashboard' || tab !== 'message' || messageMode !== 'community' || !currentUser?.id) return;
 
     let active = true;
     setChatLoading(true);
@@ -428,7 +509,7 @@ export default function App() {
       active = false;
       supabase.removeChannel(channel);
     };
-  }, [screen, tab, currentUser?.id]);
+  }, [screen, tab, messageMode, currentUser?.id]);
 
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
@@ -443,6 +524,16 @@ export default function App() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, () => {
         fetchSocialData(userId, true);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${userId}` }, () => {
+        fetchSocialData(userId, true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${userId}` }, () => {
+        fetchSocialData(userId, true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_activity_status' }, (payload) => {
+        const statusUserId = payload.new?.user_id || payload.old?.user_id;
+        if (statusUserId !== userId) fetchSocialData(userId, true);
+      })
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           setFeedError('Live feed updates are unavailable. Pull to refresh or check Supabase Realtime setup.');
@@ -453,6 +544,38 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   }, [screen, currentUser?.id, fetchSocialData]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id || !privacyProfile) return undefined;
+    const userId = currentUser.id;
+    const setOnline = async (isOnline) => {
+      if (privacyProfile.privacy_settings?.show_activity_status === false) return;
+      const { error } = await supabase.from('user_activity_status').upsert({
+        user_id: userId,
+        is_online: isOnline,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+      if (error) console.error('Activity status update error:', error.message);
+    };
+    if (privacyProfile.privacy_settings?.show_activity_status === false) {
+      supabase.from('user_activity_status').delete().eq('user_id', userId)
+        .then(({ error }) => { if (error) console.error('Activity status removal error:', error.message); });
+      setOnlineUserIds([]);
+      return undefined;
+    }
+    const updateVisibility = () => { void setOnline(document.visibilityState === 'visible'); };
+    const markOffline = () => { void setOnline(false); };
+    updateVisibility();
+    const heartbeat = window.setInterval(updateVisibility, 60_000);
+    document.addEventListener('visibilitychange', updateVisibility);
+    window.addEventListener('pagehide', markOffline);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', updateVisibility);
+      window.removeEventListener('pagehide', markOffline);
+      void setOnline(false);
+    };
+  }, [currentUser?.id, privacyProfile, screen]);
 
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
@@ -542,7 +665,7 @@ useEffect(() => {
 
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, username, full_name, avatar_url, bio')
+      .select('id, username, full_name, avatar_url, bio, is_private, privacy_settings, blocked_users')
       .ilike('username', `%${term}%`)
       .limit(20);
 
@@ -556,14 +679,21 @@ useEffect(() => {
       return;
     }
 
-    setUserResults(data || []);
+    const locallyBlocked = new Set([
+      ...(privacyProfile?.blocked_users || []),
+      ...(privacyProfile?.muted_users || [])
+    ]);
+    setUserResults((data || []).filter((person) => person.id !== currentUser?.id
+      && !locallyBlocked.has(person.id)
+      && !(person.blocked_users || []).includes(currentUser?.id)
+      && person.privacy_settings?.account_suggestions !== false));
   }, 300);
 
   return () => {
     cancelled = true;
     clearTimeout(timer);
   };
-}, [query]);
+}, [currentUser?.id, privacyProfile, query]);
 
   useEffect(() => {
     if (!currentUser?.id || stories.length === 0) return undefined;
@@ -838,13 +968,17 @@ useEffect(() => {
   const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
   const commentPost = feedPosts.find((post) => post.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
-  const unreadNotificationCount = notifications.filter((notification) => !notification.is_read).length;
+  const unreadNotificationCount = notifications.filter((notification) => !notification.is_read).length + incomingFollowRequests.length;
   const feed = useMemo(() => feedPosts.filter((post) => {
-    if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.user_id)) return false;
+    const hiddenByPrivacy = [
+      ...(privacyProfile?.blocked_users || []),
+      ...(privacyProfile?.muted_users || [])
+    ].includes(post.user_id);
+    if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.user_id) || hiddenByPrivacy) return false;
     if (feedMode === 'Following') return followingUserIds.includes(post.user_id);
     if (feedMode === 'Favorites') return favoriteUserIds.includes(post.user_id);
     return true;
-  }), [feedMode, feedPosts, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors]);
+  }), [feedMode, feedPosts, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors, privacyProfile]);
 
   const getCurrentProfile = async () => {
     if (!currentUser?.id) return { profile: null, error: new Error('Sign in before creating a post or story.') };
@@ -908,7 +1042,7 @@ useEffect(() => {
       : await supabase.from('post_likes').insert({ post_id: postId, user_id: currentUser.id });
 
     pendingLikeIds.current.delete(postId);
-    if (result.error) {
+    if (error) {
       console.error('Post like update error:', result.error.message);
       setLikedPostIds((previous) => wasLiked ? [...previous, postId] : previous.filter((id) => id !== postId));
       setFeedPosts((previous) => previous.map((post) => post.id === postId
@@ -959,15 +1093,40 @@ useEffect(() => {
   const toggleFollow = async (userId) => {
     if (!currentUser?.id || userId === currentUser.id) return;
     const wasFollowing = followingUserIds.includes(userId);
-    setFollowingUserIds((previous) => wasFollowing ? previous.filter((id) => id !== userId) : [...previous, userId]);
-    const result = wasFollowing
-      ? await supabase.from('user_follows').delete().eq('follower_id', currentUser.id).eq('following_id', userId)
-      : await supabase.from('user_follows').insert({ follower_id: currentUser.id, following_id: userId });
-    if (result.error) {
-      console.error('Follow update error:', result.error.message);
-      setFollowingUserIds((previous) => wasFollowing ? [...previous, userId] : previous.filter((id) => id !== userId));
-      showToast(`Follow could not be updated. ${result.error.message}`, 'err');
+    const requestPending = pendingFollowUserIds.includes(userId);
+    if (wasFollowing || requestPending) {
+      const { error } = await supabase.from('follows').delete()
+        .eq('follower_id', currentUser.id).eq('following_id', userId);
+      if (error) {
+        console.error('Follow removal error:', error.message);
+        showToast(`Follow could not be updated. ${error.message}`, 'err');
+        return;
+      }
+      if (wasFollowing) setFollowingUserIds((previous) => previous.filter((id) => id !== userId));
+      if (requestPending) setPendingFollowUserIds((previous) => previous.filter((id) => id !== userId));
+      showToast(requestPending ? 'Follow request cancelled.' : 'Unfollowed.');
+      return;
     }
+    const { data: target, error: profileError } = await supabase.from('profiles')
+      .select('is_private').eq('id', userId).maybeSingle();
+    if (profileError) {
+      showToast(`Could not check account privacy. ${profileError.message}`, 'err');
+      return;
+    }
+    const status = target?.is_private ? 'pending' : 'accepted';
+    const { error } = await supabase.from('follows').insert({
+      follower_id: currentUser.id,
+      following_id: userId,
+      status
+    });
+    if (error) {
+      console.error('Follow update error:', error.message);
+      showToast(`Follow could not be updated. ${error.message}`, 'err');
+      return;
+    }
+    if (status === 'accepted') setFollowingUserIds((previous) => [...new Set([...previous, userId])]);
+    else setPendingFollowUserIds((previous) => [...new Set([...previous, userId])]);
+    showToast(status === 'pending' ? 'Follow request sent.' : 'Following.');
   };
 
   const hidePost = (postId) => {
@@ -1070,6 +1229,7 @@ useEffect(() => {
       return;
     }
     replaceStoryFiles([file]);
+    setStoryCloseFriends(false);
     setStoryError('');
     setStoryComposerOpen(true);
   };
@@ -1111,8 +1271,9 @@ useEffect(() => {
       username: profile.username,
       avatar_url: profile.avatar_url,
       media_path: path,
+      is_close_friends: storyCloseFriends,
       expires_at: expiresAt
-    }).select('id, user_id, username, avatar_url, media_path, created_at, expires_at').single();
+    }).select('id, user_id, username, avatar_url, media_path, is_close_friends, created_at, expires_at').single();
 
     if (insertError) {
       const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path]);
@@ -1124,6 +1285,7 @@ useEffect(() => {
 
     setStories((previous) => [toStory(data), ...previous.filter((story) => story.id !== data.id)]);
     replaceStoryFiles([]);
+    setStoryCloseFriends(false);
     setStoryComposerOpen(false);
     setStoryError('');
     setStoryViewerIndex(0);
@@ -1251,7 +1413,7 @@ useEffect(() => {
     setShareLoading(true);
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url')
+      .select('id, username, avatar_url, blocked_users')
       .neq('id', currentUser?.id || '')
       .order('username', { ascending: true })
       .limit(30);
@@ -1262,7 +1424,30 @@ useEffect(() => {
       showToast(`Could not load people to share with. ${error.message}`, 'err');
       return;
     }
-    setShareProfiles(data || []);
+    const hiddenIds = new Set(privacyProfile?.blocked_users || []);
+    setShareProfiles((data || []).filter((person) => !hiddenIds.has(person.id)
+      && !(person.blocked_users || []).includes(currentUser?.id)));
+  };
+
+  const sendPostInDM = async (recipientId) => {
+    if (!currentUser?.id || !sharePost || !recipientId || shareSending) return;
+    setShareSending(true);
+    const { error } = await supabase.from('direct_messages').insert({
+      sender_id: currentUser.id,
+      recipient_id: recipientId,
+      body: 'Shared a post',
+      shared_post_id: sharePost.id
+    });
+    setShareSending(false);
+    if (error) {
+      showToast(`Post could not be sent. ${error.message}`, 'err');
+      return;
+    }
+    setDirectMessageTargetId(recipientId);
+    setSharePostId(null);
+    setMessageMode('direct');
+    setTab('message');
+    showToast('Post sent in a direct message.');
   };
 
   const copyShareLink = async (username = '') => {
@@ -1736,6 +1921,8 @@ useEffect(() => {
                           : 'border-2 border-zinc-700'
                         : story.viewed
                           ? 'border-2 border-zinc-700 p-[2px]'
+                          : story.is_close_friends
+                            ? 'border-2 border-emerald-500 p-[2px]'
                           : 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]';
                       return (
                         <div key={story.id} className="w-[66px] shrink-0">
@@ -1751,6 +1938,7 @@ useEffect(() => {
                                 </span>
                               </span>
                             </button>
+                            {!story.isOwn && onlineUserIds.includes(story.user_id) && <span aria-label="Active now" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400" />}
                             {story.isOwn && (
                               <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0B0E14] bg-sky-500 text-white">
                                 <Plus size={13} strokeWidth={3} />
@@ -1780,10 +1968,11 @@ useEffect(() => {
                         )}
                         <div className="flex items-center justify-between px-3 py-2.5">
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-500 to-zinc-800 text-xs font-bold text-white">
+                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-500 to-zinc-800 text-xs font-bold text-white">
                               {post.avatar_url
                                 ? <img src={post.avatar_url} alt="" className="h-full w-full rounded-full object-cover" />
                                 : (post.username || '').slice(0, 1).toUpperCase()}
+                              {onlineUserIds.includes(post.user_id) && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
@@ -1801,7 +1990,7 @@ useEffect(() => {
                               <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#191b21] py-1 shadow-2xl">
                                 <button onClick={() => { toggleSaved(post.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
                                 <button onClick={() => { toggleFavorite(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-                                {post.user_id !== currentUser?.id && <button onClick={() => { toggleFollow(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : 'Follow'}</button>}
+                                {post.user_id !== currentUser?.id && <button onClick={() => { void toggleFollow(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : pendingFollowUserIds.includes(post.user_id) ? 'Cancel follow request' : 'Follow'}</button>}
                                 {post.user_id !== currentUser?.id && <button onClick={() => toggleMute(post.user_id)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.user_id) ? 'Unmute' : 'Mute'}</button>}
                                 {post.user_id === currentUser?.id && <button onClick={() => deletePost(post)} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
                                 <button onClick={() => hidePost(post.id)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
@@ -1851,7 +2040,7 @@ useEffect(() => {
                           </button>
                         </div>
                         <div className="px-3 pb-3 pt-2">
-                          <p className="text-left text-[13px] font-bold text-white">{post.likes_count} {post.likes_count === 1 ? 'like' : 'likes'}</p>
+                          <p className="text-left text-[13px] font-bold text-white">{post.hide_like_counts && post.user_id !== currentUser?.id ? 'Likes hidden' : `${post.likes_count} ${post.likes_count === 1 ? 'like' : 'likes'}`}</p>
                           <p className="mt-1 text-left text-[13px] leading-[1.4] text-zinc-100"><span className="mr-1 font-bold text-white">{post.username}</span>{post.caption}</p>
                           {post.comments_count > 0 && <button onClick={() => openComments(post.id)} className="mt-1.5 block text-left text-[13px] text-zinc-500">{post.comments_count === 1 ? 'View 1 comment' : `View all ${post.comments_count} comments`}</button>}
                           <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{formatRelativeTimestamp(post.created_at)}</p>
@@ -1883,6 +2072,14 @@ useEffect(() => {
 
               {tab === 'message' && (
                 <div className="flex flex-col h-full">
+                  <div className="grid grid-cols-2 border-b border-zinc-900 p-2">
+                    <button onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Community</button>
+                    <button onClick={() => setMessageMode('direct')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Direct</button>
+                  </div>
+                  {messageMode === 'direct' ? (
+                    <div className="min-h-0 flex-1"><DirectMessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} /></div>
+                  ) : (
+                    <>
                   <div className="px-4 py-3 border-b border-[#1c2030] flex items-center justify-between">
                     <div>
                       <h4 className="font-bold text-sm">Community chat</h4>
@@ -1917,6 +2114,8 @@ useEffect(() => {
                       placeholder="Write a message" className={inputCls + ' h-11 text-sm'} />
                     <button aria-label="Send" onClick={send} disabled={chatBusy || !inputMessage.trim()} className="w-11 h-11 shrink-0 rounded-xl bg-amber-400 text-[#1a1300] flex items-center justify-center disabled:opacity-50"><Send size={17} /></button>
                   </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -1936,13 +2135,20 @@ useEffect(() => {
 {userResults.map((person) => (
   <div
     key={person.id}
-    className="rounded-xl border border-[#222736] bg-[#13161f] p-3"
+    className="flex items-center gap-3 rounded-xl border border-[#222736] bg-[#13161f] p-3"
   >
-    <p className="font-semibold">{person.full_name}</p>
-    <p className="text-sm text-teal-300">@{person.username}</p>
-    {person.bio && (
-      <p className="mt-1 text-xs text-slate-400">{person.bio}</p>
-    )}
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-bold">
+      {person.avatar_url ? <img src={person.avatar_url} alt="" className="h-full w-full object-cover" /> : (person.username || 'M').slice(0, 1).toUpperCase()}
+    </span>
+    <div className="min-w-0 flex-1">
+      <button onClick={() => setSelectedProfileId(person.id)} className="block max-w-full truncate text-left font-semibold">{person.full_name || person.username}</button>
+      <button onClick={() => setSelectedProfileId(person.id)} className="block max-w-full truncate text-left text-sm text-teal-300">@{person.username}</button>
+      {person.bio && <p className="mt-1 line-clamp-2 text-xs text-slate-400">{person.bio}</p>}
+      {person.is_private && <p className="mt-1 text-[11px] text-slate-500">Private account</p>}
+    </div>
+    <button onClick={() => void toggleFollow(person.id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold ${followingUserIds.includes(person.id) || pendingFollowUserIds.includes(person.id) ? 'border border-zinc-700 text-zinc-200' : 'bg-sky-500 text-white'}`}>
+      {followingUserIds.includes(person.id) ? 'Following' : pendingFollowUserIds.includes(person.id) ? 'Requested' : 'Follow'}
+    </button>
   </div>
 ))}
 
@@ -1971,6 +2177,10 @@ useEffect(() => {
                     ...updates,
                     name: updates.full_name ?? updates.name ?? user.name
                   } : user)}
+                  onPrivacyUpdated={(profile) => {
+                    setPrivacyProfile(profile);
+                    void fetchSocialData(currentUser?.id, true);
+                  }}
                 />
               )}
             </main>
@@ -2108,6 +2318,12 @@ useEffect(() => {
                   <span className="text-xs text-zinc-500">JPG, PNG, WebP or GIF · Up to 10 MB</span>
                 </button>
               )}
+              {(privacyProfile?.close_friends || []).length > 0 && (
+                <label className="flex items-center gap-3 rounded-lg border border-zinc-800 p-3 text-sm text-zinc-200">
+                  <input type="checkbox" checked={storyCloseFriends} onChange={(event) => setStoryCloseFriends(event.target.checked)} className="accent-emerald-500" />
+                  Share with Close Friends only
+                </label>
+              )}
               {storyError && <p role="alert" className="text-sm text-rose-300">{storyError}</p>}
               <button
                 type="button"
@@ -2131,13 +2347,28 @@ useEffect(() => {
               <div className="flex-1 overflow-y-auto">
                 {notificationLoading && <p className="px-5 py-8 text-center text-sm text-zinc-500">Loading notifications…</p>}
                 {notificationError && <p role="alert" className="px-5 py-4 text-sm text-rose-300">{notificationError}</p>}
-                {!notificationLoading && !notificationError && notifications.length === 0 && (
+                {!notificationLoading && !notificationError && notifications.length === 0 && incomingFollowRequests.length === 0 && (
                   <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                     <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
                     <p className="text-sm font-semibold text-white">You’re all caught up</p>
                     <p className="mt-1 text-xs text-zinc-500">Likes and comments on your posts will show up here.</p>
                   </div>
                 )}
+                {incomingFollowRequests.map((request) => (
+                  <div key={`follow-${request.follower_id}`} className="flex items-center gap-3 border-b border-zinc-900 px-4 py-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+                      {request.profile?.avatar_url
+                        ? <img src={request.profile.avatar_url} alt="" className="h-full w-full object-cover" />
+                        : (request.profile?.username || 'M').slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1 text-left">
+                      <p className="text-[13px] text-zinc-200"><span className="font-bold text-white">@{request.profile?.username || request.profile?.full_name || 'Member'}</span> requested to follow you.</p>
+                      <time className="text-[10px] text-zinc-500">{formatRelativeTimestamp(request.created_at)}</time>
+                    </div>
+                    <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, true)} className="rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Approve</button>
+                    <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, false)} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Decline</button>
+                  </div>
+                ))}
                 {!notificationLoading && notifications.map((notification) => (
                   <div key={notification.id} className={`flex items-center gap-3 border-b border-zinc-900 px-4 py-3 ${notification.is_read ? '' : 'bg-white/[0.035]'}`}>
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
@@ -2154,6 +2385,25 @@ useEffect(() => {
                 ))}
               </div>
             </section>
+          </div>
+        )}
+
+        {selectedProfileId && (
+          <div className="fixed inset-0 z-[90] bg-black">
+            <PublicProfileSection
+              key={selectedProfileId}
+              profileId={selectedProfileId}
+              currentUser={currentUser}
+              viewerProfile={privacyProfile}
+              supabase={supabase}
+              onClose={() => setSelectedProfileId('')}
+              onMessage={(recipientId) => {
+                setDirectMessageTargetId(recipientId);
+                setMessageMode('direct');
+                setSelectedProfileId('');
+                setTab('message');
+              }}
+            />
           </div>
         )}
 
@@ -2243,12 +2493,12 @@ useEffect(() => {
                 <h2 className="m-0 text-base font-bold text-white">Send to Pal in DM</h2>
                 <button aria-label="Close share sheet" onClick={() => setSharePostId(null)} className="text-zinc-400"><X size={19} /></button>
               </header>
-              <p className="px-4 pb-2 text-xs text-zinc-500">Direct messages are not connected yet. Copy the photo link to share it.</p>
+              <p className="px-4 pb-2 text-xs text-zinc-500">Send this post in a private conversation or copy its media link.</p>
               <div className="native-scrollbar-hidden flex gap-4 overflow-x-auto px-4 pb-3">
                 {shareLoading && <p className="text-xs text-zinc-500">Loading people…</p>}
                 {!shareLoading && shareProfiles.length === 0 && <p className="text-xs text-zinc-500">No other profiles are available yet.</p>}
                 {!shareLoading && shareProfiles.map((pal) => (
-                  <button key={pal.id} onClick={() => copyShareLink(pal.username)} className="w-[66px] shrink-0 text-center">
+                  <button key={pal.id} disabled={shareSending} onClick={() => void sendPostInDM(pal.id)} className="w-[66px] shrink-0 text-center disabled:opacity-50">
                     <span className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
                       {pal.avatar_url
                         ? <img src={pal.avatar_url} alt="" className="h-full w-full object-cover" />
@@ -2258,6 +2508,7 @@ useEffect(() => {
                   </button>
                 ))}
               </div>
+              {shareSending && <p className="px-4 text-xs text-zinc-500">Sending post…</p>}
               <button onClick={() => copyShareLink()} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy photo link</button>
             </section>
           </div>
