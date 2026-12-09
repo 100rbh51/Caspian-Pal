@@ -37,6 +37,21 @@ const toStory = (row) => ({
   ...row,
   image: supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(row.media_path).data.publicUrl
 });
+const formatRelativeTimestamp = (value) => {
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return '';
+  const elapsed = Math.max(0, Date.now() - timestamp);
+  if (elapsed < 60_000) return 'Just now';
+  const minutes = Math.floor(elapsed / 60_000);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: new Date(timestamp).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+};
+const displayUsername = (preferred, fallback) =>
+  String(preferred || '').trim() || String(fallback || '').trim() || 'Member';
 
 /* ---------- small shared pieces ---------- */
 const inputCls = 'w-full h-12 px-4 rounded-xl bg-[#171a24] border border-[#262b3a] text-[15px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition';
@@ -165,11 +180,16 @@ export default function App() {
   const [shareLoading, setShareLoading] = useState(false);
   const [postComposerOpen, setPostComposerOpen] = useState(false);
   const [postFiles, setPostFiles] = useState([]);
+  const [postPreviewUrls, setPostPreviewUrls] = useState([]);
   const [postCaption, setPostCaption] = useState('');
   const [postLocation, setPostLocation] = useState('');
   const [postError, setPostError] = useState('');
   const [postBusy, setPostBusy] = useState(false);
   const [storyBusy, setStoryBusy] = useState(false);
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false);
+  const [storyFiles, setStoryFiles] = useState([]);
+  const [storyPreviewUrls, setStoryPreviewUrls] = useState([]);
+  const [storyError, setStoryError] = useState('');
   const [query, setQuery] = useState('');
   const [userResults, setUserResults] = useState([]);
   const [searchBusy, setSearchBusy] = useState(false);
@@ -193,11 +213,29 @@ export default function App() {
   const pendingLikeIds = useRef(new Set());
   const pendingSaveIds = useRef(new Set());
   const pendingStoryViewIds = useRef(new Set());
+  const postPreviewUrlsRef = useRef([]);
+  const storyPreviewUrlsRef = useRef([]);
 
   const showToast = useCallback((text, type = 'ok') => {
     setToast({ text, type });
     setTimeout(() => setToast(null), 2600);
   }, []);
+
+  const replacePostFiles = (files) => {
+    postPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    const urls = files.map((file) => URL.createObjectURL(file));
+    postPreviewUrlsRef.current = urls;
+    setPostFiles(files);
+    setPostPreviewUrls(urls);
+  };
+
+  const replaceStoryFiles = (files) => {
+    storyPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    const urls = files.map((file) => URL.createObjectURL(file));
+    storyPreviewUrlsRef.current = urls;
+    setStoryFiles(files);
+    setStoryPreviewUrls(urls);
+  };
 
   const fetchSocialData = useCallback(async (userId, silent = false) => {
     if (!userId) return;
@@ -235,19 +273,33 @@ export default function App() {
         .limit(100)
     ]);
 
-    const relatedError = likesResult.error || savesResult.error || favoritesResult.error || followsResult.error || storiesResult.error;
     const activeStories = storiesResult.data || [];
+    const profileUserIds = [...new Set([
+      ...(posts || []).map((post) => post.user_id),
+      ...activeStories.map((story) => story.user_id)
+    ])];
+    const profilesResult = profileUserIds.length
+      ? await supabase.from('profiles').select('id, username').in('id', profileUserIds)
+      : { data: [], error: null };
+    const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile.username]));
+    const relatedError = likesResult.error || savesResult.error || favoritesResult.error || followsResult.error || storiesResult.error || profilesResult.error;
     const storyIds = activeStories.map((story) => story.id);
     const viewsResult = storyIds.length
       ? await supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
       : { data: [], error: null };
 
-    setFeedPosts((posts || []).map(toFeedPost));
+    setFeedPosts((posts || []).map((post) => toFeedPost({
+      ...post,
+      username: displayUsername(profilesById.get(post.user_id), post.username)
+    })));
     setLikedPostIds((likesResult.data || []).map((like) => like.post_id));
     setSavedPostIds((savesResult.data || []).map((save) => save.post_id));
     setFavoriteUserIds((favoritesResult.data || []).map((favorite) => favorite.favorite_id));
     setFollowingUserIds((followsResult.data || []).map((follow) => follow.following_id));
-    setStories(activeStories.map(toStory));
+    setStories(activeStories.map((story) => toStory({
+      ...story,
+      username: displayUsername(profilesById.get(story.user_id), story.username)
+    })));
     setViewedStoryIds((viewsResult.data || []).map((view) => view.story_id));
     if (relatedError || viewsResult.error) {
       const error = relatedError || viewsResult.error;
@@ -667,14 +719,37 @@ useEffect(() => {
       .maybeSingle();
     if (error) return { profile: null, error };
 
-    const username = data?.username || currentUser.username;
-    if (!username) {
-      return { profile: null, error: new Error('Your profile needs a username before you can post.') };
+    const username = String(data?.username || '').trim();
+    if (username) {
+      return {
+        profile: {
+          username,
+          avatar_url: data.avatar_url || currentUser.avatar_url || null
+        },
+        error: null
+      };
     }
+
+    const fallbackUsername = displayUsername(
+      currentUser.username,
+      `member_${currentUser.id.replace(/-/g, '').slice(0, 12)}`
+    );
+    const { data: savedProfile, error: saveError } = await supabase
+      .from('profiles')
+      .upsert({
+        id: currentUser.id,
+        username: fallbackUsername,
+        full_name: data?.full_name || currentUser.name || null,
+        avatar_url: data?.avatar_url || currentUser.avatar_url || null
+      })
+      .select('username, avatar_url')
+      .single();
+    if (saveError) return { profile: null, error: saveError };
+
     return {
       profile: {
-        username,
-        avatar_url: data?.avatar_url || currentUser.avatar_url || null
+        username: savedProfile.username,
+        avatar_url: savedProfile.avatar_url
       },
       error: null
     };
@@ -803,7 +878,7 @@ useEffect(() => {
     setStoryViewerIndex(nextIndex);
   };
 
-  const addOwnStory = async (event) => {
+  const addOwnStory = (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
@@ -815,15 +890,28 @@ useEffect(() => {
       showToast('Story images must be 10 MB or smaller.', 'err');
       return;
     }
-    if (!currentUser?.id || storyBusy) {
+    if (!currentUser?.id) {
       showToast('Sign in before creating a story.', 'err');
       return;
     }
+    replaceStoryFiles([file]);
+    setStoryError('');
+    setStoryComposerOpen(true);
+  };
+
+  const createStory = async () => {
+    const file = storyFiles[0];
+    if (!file || !currentUser?.id || storyBusy) {
+      if (!file) setStoryError('Choose a photo for your story.');
+      return;
+    }
+
     setStoryBusy(true);
+    setStoryError('');
     const { profile, error: profileError } = await getCurrentProfile();
     if (profileError) {
       setStoryBusy(false);
-      showToast(`Could not load your profile. ${profileError.message}`, 'err');
+      setStoryError(`Could not load your profile. ${profileError.message}`);
       return;
     }
 
@@ -838,7 +926,7 @@ useEffect(() => {
       const detail = uploadError.message.toLowerCase().includes('bucket not found')
         ? 'Run the social feed migration to create the storage bucket.'
         : uploadError.message;
-      showToast(`Story upload failed. ${detail}`, 'err');
+      setStoryError(`Story upload failed. ${detail}`);
       return;
     }
 
@@ -855,11 +943,14 @@ useEffect(() => {
       const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path]);
       if (cleanupError) console.error('Failed to remove orphaned story image:', cleanupError.message);
       setStoryBusy(false);
-      showToast(`Story could not be saved. ${insertError.message}`, 'err');
+      setStoryError(`Story could not be saved. ${insertError.message}`);
       return;
     }
 
     setStories((previous) => [toStory(data), ...previous.filter((story) => story.id !== data.id)]);
+    replaceStoryFiles([]);
+    setStoryComposerOpen(false);
+    setStoryError('');
     setStoryViewerIndex(0);
     setStoryBusy(false);
     showToast('Your story is live for 24 hours.');
@@ -888,14 +979,25 @@ useEffect(() => {
       .select('id, post_id, user_id, username, avatar_url, body, created_at')
       .eq('post_id', postId)
       .order('created_at', { ascending: true });
-    setCommentLoading(false);
     if (error) {
+      setCommentLoading(false);
       console.error('Post comments load error:', error.message);
       setComments([]);
       setCommentError(error.message);
       return;
     }
-    setComments(data || []);
+    const commentRows = data || [];
+    const authorIds = [...new Set(commentRows.map((comment) => comment.user_id))];
+    const profilesResult = authorIds.length
+      ? await supabase.from('profiles').select('id, username').in('id', authorIds)
+      : { data: [], error: null };
+    if (profilesResult.error) console.error('Comment profile load error:', profilesResult.error.message);
+    const usernamesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile.username]));
+    setComments(commentRows.map((comment) => ({
+      ...comment,
+      username: displayUsername(usernamesById.get(comment.user_id), comment.username)
+    })));
+    setCommentLoading(false);
   };
 
   const submitComment = async () => {
@@ -1079,7 +1181,7 @@ useEffect(() => {
     }
 
     setFeedPosts((previous) => [toFeedPost(data), ...previous.filter((post) => post.id !== data.id)]);
-    setPostFiles([]);
+    replacePostFiles([]);
     setPostCaption('');
     setPostLocation('');
     setPostComposerOpen(false);
@@ -1119,6 +1221,8 @@ useEffect(() => {
 
   useEffect(() => () => {
     if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
+    postPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    storyPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
   const ActivityCard = ({ a }) => (
@@ -1568,7 +1672,7 @@ useEffect(() => {
                           <p className="text-left text-[13px] font-bold text-white">{post.likes_count} likes</p>
                           <p className="mt-1 text-left text-[13px] leading-[1.4] text-zinc-100"><span className="mr-1 font-bold text-white">{post.username}</span>{post.caption}</p>
                           {post.comments_count > 0 && <button onClick={() => openComments(post.id)} className="mt-1.5 block text-left text-[13px] text-zinc-500">View all {post.comments_count} comments</button>}
-                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{new Date(post.created_at).toLocaleString()}</p>
+                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{formatRelativeTimestamp(post.created_at)}</p>
                         </div>
                       </article>
                     );
@@ -1728,7 +1832,7 @@ useEffect(() => {
                     setPostError('Use JPG, PNG, WebP or GIF photos no larger than 10 MB each.');
                     return;
                   }
-                  setPostFiles(files);
+                  replacePostFiles(files);
                   setPostError('');
                 }}
               />
@@ -1738,15 +1842,99 @@ useEffect(() => {
                 <span className="text-xs text-zinc-500">JPG, PNG, WebP or GIF · Up to 10 photos</span>
               </button>
               {postFiles.length > 0 && (
-                <ul className="max-h-24 space-y-1 overflow-y-auto text-xs text-zinc-400">
-                  {postFiles.map((file, index) => <li key={`${file.name}-${index}`} className="truncate">{file.name}</li>)}
-                </ul>
+                <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
+                  {postFiles.map((file, index) => (
+                    <div key={`${file.name}-${index}`} className="relative aspect-square overflow-hidden rounded-lg bg-zinc-900">
+                      {postPreviewUrls.length === postFiles.length && <img src={postPreviewUrls[index]} alt={`Preview of ${file.name}`} className="h-full w-full object-cover" />}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${file.name}`}
+                        disabled={postBusy}
+                        onClick={() => replacePostFiles(postFiles.filter((_, fileIndex) => fileIndex !== index))}
+                        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white disabled:opacity-50"
+                      >
+                        <X size={15} />
+                      </button>
+                      <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pb-1.5 pt-4 text-[10px] text-white">{file.name}</span>
+                    </div>
+                  ))}
+                </div>
               )}
               <textarea value={postCaption} maxLength={2200} onChange={(event) => setPostCaption(event.target.value)} placeholder="Write a caption..." className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-[#0b0d12] p-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
               <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Add location (optional)" className="h-11 w-full rounded-xl border border-zinc-800 bg-[#0b0d12] px-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
               <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-sky-500 text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
               <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setShowCreate(true); }} className="w-full py-2 text-xs text-zinc-500">Create a community activity instead</button>
+            </section>
+          </div>
+        )}
+
+        {storyComposerOpen && (
+          <div
+            className="absolute inset-0 z-[65] flex items-end bg-black/70"
+            onClick={() => {
+              if (!storyBusy) {
+                setStoryComposerOpen(false);
+                replaceStoryFiles([]);
+                setStoryError('');
+              }
+            }}
+          >
+            <section
+              aria-label="Create a story"
+              className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-zinc-800 bg-[#111318] p-5"
+              style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <header className="flex items-center justify-between">
+                <h2 className="m-0 text-lg font-bold text-white">New story</h2>
+                <button
+                  type="button"
+                  aria-label="Close story composer"
+                  disabled={storyBusy}
+                  onClick={() => {
+                    setStoryComposerOpen(false);
+                    replaceStoryFiles([]);
+                    setStoryError('');
+                  }}
+                  className="text-zinc-400 disabled:opacity-50"
+                >
+                  <X size={20} />
+                </button>
+              </header>
+              {storyFiles.length > 0 && storyPreviewUrls.length === 1 ? (
+                <div className="relative mx-auto aspect-[9/16] max-h-[52vh] overflow-hidden rounded-xl bg-zinc-900">
+                  <img src={storyPreviewUrls[0]} alt="Story photo preview" className="h-full w-full object-contain" />
+                  <button
+                    type="button"
+                    aria-label="Remove story photo"
+                    disabled={storyBusy}
+                    onClick={() => { replaceStoryFiles([]); setStoryError(''); }}
+                    className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white disabled:opacity-50"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => storyFileRef.current?.click()}
+                  className="flex min-h-40 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-5 text-zinc-300"
+                >
+                  <Plus size={24} />
+                  <span className="text-sm font-semibold">Choose a photo</span>
+                  <span className="text-xs text-zinc-500">JPG, PNG, WebP or GIF · Up to 10 MB</span>
+                </button>
+              )}
+              {storyError && <p role="alert" className="text-sm text-rose-300">{storyError}</p>}
+              <button
+                type="button"
+                disabled={storyBusy || storyFiles.length === 0}
+                onClick={createStory}
+                className="h-11 w-full rounded-xl bg-sky-500 text-sm font-bold text-white disabled:opacity-50"
+              >
+                {storyBusy ? 'Sharing…' : 'Share story'}
+              </button>
             </section>
           </div>
         )}
