@@ -124,3 +124,24 @@ body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 .native-scrollbar-hidden::-webkit-scrollbar {
   display: none;
 }
+
+@keyframes storyProgress {
+  to { width: 100%; }
+}
+
+.story-progress-current {
+  width: 0;
+  animation: storyProgress 5s linear forwards;
+}
+
+@keyframes postHeartPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+  65% { opacity: 1; transform: translate(-50%, -50%) scale(0.95); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); }
+}
+
+.post-heart-pop {
+  animation: postHeartPop 850ms ease-out forwards;
+  pointer-events: none;
+}

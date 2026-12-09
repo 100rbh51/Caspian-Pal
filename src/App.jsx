@@ -1,9 +1,10 @@
 import Reels from './components/Reels';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronLeft, Eye, EyeOff, Home, MessageSquare, User, Video, Search,
-  Plus, Send, MapPin, Users, Compass, LogOut, X, Mail, Bell, Check,
-  AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle
+  ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
+  Plus, Send, MapPin, Users, Compass, LogOut, X, Mail, Check,
+  AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark,
+  Star, MoreHorizontal
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -30,6 +31,88 @@ const SEED_ACTIVITIES = [
   { id: 4, author: 'Caspian Pal', category: 'Study', section: 'govjobs', subLevel: 'Group A', title: 'Government Job Preparation Hub', desc: 'UPSC, SSC, banking and other competitive exam preparation.', venue: 'Virtual Study Room', location: 'Online', members: 210 },
   { id: 5, author: 'Community Member', category: 'Travel', section: 'travel', subLevel: '', title: 'Weekend Jaipur Exploration', desc: 'Explore Jaipur attractions with a group of fellow travellers.', venue: 'Jaipur', location: 'Jaipur', members: 8 },
   { id: 6, author: 'Community Member', category: 'Sports', section: 'sports', subLevel: '', title: 'Weekend Cricket Match', desc: 'Looking for people interested in a friendly cricket match.', venue: 'Local Sports Ground', location: 'India', members: 12 }
+];
+
+const SEED_FEED_POSTS = [
+  {
+    id: 'post-jaipur',
+    username: 'mira.travels',
+    displayName: 'Mira Sharma',
+    location: 'Jaipur, Rajasthan',
+    following: true,
+    favorite: true,
+    suggested: false,
+    media: [
+      'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1200&q=85',
+      'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=85',
+      'https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=1200&q=85'
+    ],
+    likes: 1284,
+    caption: 'A little pause between the pink walls and the evening sky. Jaipur, you have my heart. #JaipurDiaries #GoldenHour',
+    comments: [
+      { username: 'rohan.mehta', text: 'This light is unreal ✨' },
+      { username: 'ananya.rao', text: 'Adding this to my travel list!' }
+    ],
+    timestamp: '2 hours ago'
+  },
+  {
+    id: 'post-ayaan',
+    username: 'ayaan.creates',
+    displayName: 'Ayaan Khan',
+    location: 'Mumbai, India',
+    following: true,
+    favorite: false,
+    suggested: false,
+    audio: 'Original audio',
+    media: ['https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1200&q=85'],
+    likes: 846,
+    caption: 'Night walks and a camera roll full of little moments. #MumbaiNights #StreetFrames',
+    comments: [{ username: 'mira.travels', text: 'Such a vibe 🌃' }],
+    timestamp: '5 hours ago'
+  },
+  {
+    id: 'post-nature',
+    username: 'the.weekend.trail',
+    displayName: 'The Weekend Trail',
+    location: 'Udaipur, Rajasthan',
+    following: false,
+    favorite: false,
+    suggested: true,
+    audio: 'Acoustic mornings · The Pal Notes',
+    media: [
+      'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=85',
+      'https://images.unsplash.com/photo-1472396961693-142e6e269027?auto=format&fit=crop&w=1200&q=85'
+    ],
+    likes: 2301,
+    caption: 'Somewhere the water meets the hills and the weekend slows down. #ExploreTogether #WeekendPlans',
+    comments: [
+      { username: 'ayaan.creates', text: 'Need this kind of weekend.' },
+      { username: 'mira.travels', text: 'Beautiful spot!' }
+    ],
+    timestamp: '1 day ago'
+  },
+  {
+    id: 'post-study',
+    username: 'riya.reads',
+    displayName: 'Riya Verma',
+    location: 'Caspian Study Circle',
+    following: false,
+    favorite: true,
+    suggested: true,
+    media: ['https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?auto=format&fit=crop&w=1200&q=85'],
+    likes: 392,
+    caption: 'A good book, a quiet corner, and one more page. What are you reading this week? #StudyWithMe #BookClub',
+    comments: [{ username: 'mira.travels', text: 'The perfect setup 📚' }],
+    timestamp: 'Yesterday'
+  }
+];
+
+const SEED_STORIES = [
+  { id: 'mira', username: 'mira.travels', image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: false, live: false },
+  { id: 'ayaan', username: 'ayaan.creates', image: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: true, live: false },
+  { id: 'riya', username: 'riya.reads', image: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=160&h=160&q=80', viewed: true, closeFriends: false, live: false },
+  { id: 'weekend', username: 'the.weekend.trail', image: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: false, live: true },
+  { id: 'ananya', username: 'ananya.rao', image: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: false, live: false }
 ];
 
 /* ---------- small shared pieces ---------- */
@@ -129,9 +212,28 @@ export default function App() {
 
   // dashboard
   const [tab, setTab] = useState('home');
-  const [category, setCategory] = useState('All');
-  const [studySub, setStudySub] = useState('school');
-  const [level, setLevel] = useState({ school: '9-12', college: 'graduation', govjobs: 'Group A' });
+  const [feedMode, setFeedMode] = useState('Home');
+  const [feedMenuOpen, setFeedMenuOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [stories, setStories] = useState(SEED_STORIES);
+  const [ownStoryUrl, setOwnStoryUrl] = useState('');
+  const [ownStoryIsVideo, setOwnStoryIsVideo] = useState(false);
+  const [storyViewerIndex, setStoryViewerIndex] = useState(null);
+  const [storyReply, setStoryReply] = useState('');
+  const [carouselIndexes, setCarouselIndexes] = useState({});
+  const [feedPosts, setFeedPosts] = useState(SEED_FEED_POSTS);
+  const [likedPostIds, setLikedPostIds] = useState([]);
+  const [savedPostIds, setSavedPostIds] = useState([]);
+  const [favoriteAuthors, setFavoriteAuthors] = useState(
+    SEED_FEED_POSTS.filter((post) => post.favorite).map((post) => post.username)
+  );
+  const [mutedAuthors, setMutedAuthors] = useState([]);
+  const [hiddenPostIds, setHiddenPostIds] = useState([]);
+  const [openPostMenuId, setOpenPostMenuId] = useState(null);
+  const [heartPopPostId, setHeartPopPostId] = useState(null);
+  const [commentPostId, setCommentPostId] = useState(null);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [sharePostId, setSharePostId] = useState(null);
   const [query, setQuery] = useState('');
   const [userResults, setUserResults] = useState([]);
 const [searchBusy, setSearchBusy] = useState(false);
@@ -147,6 +249,10 @@ const [searchBusy, setSearchBusy] = useState(false);
   const [inputMessage, setInputMessage] = useState('');
   const [inCall, setInCall] = useState(false);
   const chatEnd = useRef(null);
+  const feedScrollRef = useRef(null);
+  const storyFileRef = useRef(null);
+  const lastPostTapAt = useRef({});
+  const heartPopTimer = useRef(null);
 
   const showToast = (text, type = 'ok') => {
     setToast({ text, type });
@@ -435,14 +541,6 @@ useEffect(() => {
   };
 
   /* data */
-  const visible = useMemo(() => {
-    return activities.filter((a) => {
-      if (category === 'All') return true;
-      if (category !== 'Study') return a.category === category;
-      return a.category === 'Study' && a.section === studySub && a.subLevel === level[studySub];
-    });
-  }, [activities, category, studySub, level]);
-
   const searched = activities.filter((a) => {
     const q = query.toLowerCase();
     return [a.title, a.desc, a.category, a.location].some((s) => s.toLowerCase().includes(q));
@@ -454,11 +552,12 @@ useEffect(() => {
     setActivities((p) => [{
       id: Date.now(), author: currentUser?.name || 'Community Member', category: draft.category,
       section: isStudy ? draft.section : draft.category.toLowerCase(),
-      subLevel: isStudy ? level[draft.section] : '', title: draft.title.trim(), desc: draft.desc.trim(),
+      subLevel: isStudy ? (draft.section === 'school' ? '9-12' : draft.section === 'college' ? 'graduation' : 'Group A') : '',
+      title: draft.title.trim(), desc: draft.desc.trim(),
       venue: draft.venue.trim() || 'Online Community', location: draft.venue.trim() || 'Online', members: 1
     }, ...p]);
     setDraft({ category: 'Study', section: 'school', title: '', venue: '', desc: '' });
-    setDraftErr(''); setShowCreate(false); setCategory('All'); setTab('home');
+    setDraftErr(''); setShowCreate(false); setTab('home');
     showToast('Activity published.');
   };
 
@@ -499,6 +598,143 @@ useEffect(() => {
   };
 
   const initial = (currentUser?.name || 'C').charAt(0).toUpperCase();
+  const storyItems = useMemo(() => [
+    { id: 'your-story', username: currentUser?.username || 'you', image: ownStoryUrl, isVideo: ownStoryIsVideo, isOwn: true, viewed: false, closeFriends: false, live: false },
+    ...stories
+  ], [currentUser?.username, ownStoryIsVideo, ownStoryUrl, stories]);
+  const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
+  const commentPost = feedPosts.find((post) => post.id === commentPostId);
+  const sharePost = feedPosts.find((post) => post.id === sharePostId);
+  const feed = useMemo(() => feedPosts.filter((post) => {
+    if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.username)) return false;
+    if (feedMode === 'Following') return post.following;
+    if (feedMode === 'Favorites') return favoriteAuthors.includes(post.username);
+    return true;
+  }), [feedMode, feedPosts, favoriteAuthors, hiddenPostIds, mutedAuthors]);
+
+  const toggleLike = (postId) => {
+    setLikedPostIds((previous) => previous.includes(postId)
+      ? previous.filter((id) => id !== postId)
+      : [...previous, postId]);
+  };
+
+  const toggleSaved = (postId) => {
+    setSavedPostIds((previous) => previous.includes(postId)
+      ? previous.filter((id) => id !== postId)
+      : [...previous, postId]);
+  };
+
+  const toggleFavorite = (username) => {
+    setFavoriteAuthors((previous) => previous.includes(username)
+      ? previous.filter((name) => name !== username)
+      : [...previous, username]);
+  };
+
+  const hidePost = (postId) => {
+    setHiddenPostIds((previous) => [...previous, postId]);
+    setOpenPostMenuId(null);
+  };
+
+  const toggleMute = (username) => {
+    setMutedAuthors((previous) => previous.includes(username)
+      ? previous.filter((name) => name !== username)
+      : [...previous, username]);
+    setOpenPostMenuId(null);
+  };
+
+  const openStory = (index) => {
+    const story = storyItems[index];
+    if (story.isOwn && !story.image) {
+      storyFileRef.current?.click();
+      return;
+    }
+    if (!story.isOwn) {
+      setStories((previous) => previous.map((item) => item.id === story.id ? { ...item, viewed: true } : item));
+    }
+    setStoryReply('');
+    setStoryViewerIndex(index);
+  };
+
+  const advanceStory = () => {
+    const nextIndex = storyViewerIndex + 1;
+    if (nextIndex >= storyItems.length) {
+      setStoryViewerIndex(null);
+      return;
+    }
+    const nextStory = storyItems[nextIndex];
+    if (!nextStory.isOwn) {
+      setStories((previous) => previous.map((item) => item.id === nextStory.id ? { ...item, viewed: true } : item));
+    }
+    setStoryViewerIndex(nextIndex);
+  };
+
+  const addOwnStory = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      showToast('Choose an image or video for your story.', 'err');
+      return;
+    }
+    setOwnStoryUrl(URL.createObjectURL(file));
+    setOwnStoryIsVideo(file.type.startsWith('video/'));
+    event.target.value = '';
+  };
+
+  const handlePostMediaTap = (postId) => {
+    const now = Date.now();
+    if (now - (lastPostTapAt.current[postId] || 0) < 320) {
+      setLikedPostIds((previous) => previous.includes(postId) ? previous : [...previous, postId]);
+      setHeartPopPostId(postId);
+      if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
+      heartPopTimer.current = setTimeout(() => setHeartPopPostId(null), 900);
+      lastPostTapAt.current[postId] = 0;
+      return;
+    }
+    lastPostTapAt.current[postId] = now;
+  };
+
+  const submitComment = () => {
+    const text = commentDraft.trim();
+    if (!text || !commentPostId) return;
+    const username = currentUser?.username || currentUser?.name?.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'you';
+    setFeedPosts((previous) => previous.map((post) => post.id === commentPostId
+      ? { ...post, comments: [...post.comments, { username, text }] }
+      : post));
+    setCommentDraft('');
+  };
+
+  const openFeedHome = () => {
+    if (tab === 'home') {
+      feedScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setTab('home');
+  };
+
+  useEffect(() => {
+    if (storyViewerIndex === null) return undefined;
+    const timer = setTimeout(() => {
+      const nextIndex = storyViewerIndex + 1;
+      if (nextIndex < storyItems.length) {
+        const nextStory = storyItems[nextIndex];
+        if (!nextStory.isOwn) {
+          setStories((previous) => previous.map((item) => item.id === nextStory.id ? { ...item, viewed: true } : item));
+        }
+        setStoryViewerIndex(nextIndex);
+      } else {
+        setStoryViewerIndex(null);
+      }
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [storyItems, storyViewerIndex]);
+
+  useEffect(() => () => {
+    if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
+  }, []);
+
+  useEffect(() => () => {
+    if (ownStoryUrl) URL.revokeObjectURL(ownStoryUrl);
+  }, [ownStoryUrl]);
 
   const ActivityCard = ({ a }) => (
     <article className="rounded-2xl bg-[#121721] border border-[#222936] p-4 space-y-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#3a414f] active:scale-[0.99]">
@@ -790,77 +1026,163 @@ useEffect(() => {
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="flex flex-col h-full bg-[#0B0E14]">
-            <header className="sticky top-0 z-20 shrink-0 px-4 py-3 border-b border-[#202530] bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-between">
-              <h1 className="m-0 text-[19px] leading-none font-extrabold tracking-tight text-white">Caspian <span className="text-[#facc15]">Pal</span></h1>
-              <div className="flex items-center gap-2">
-                <button aria-label="Notifications" onClick={() => showToast("You're all caught up.")} className="w-10 h-10 rounded-full text-slate-200 flex items-center justify-center transition hover:bg-white/5">
-                  <Bell size={20} />
+            <header className="sticky top-0 z-30 shrink-0 px-4 py-2.5 border-b border-zinc-900 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-between">
+              <div className="relative">
+                <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1 text-white">
+                  <span className="text-[20px] font-extrabold tracking-tight">Caspian Pal</span>
+                  <ChevronDown size={17} className={`mt-1 text-zinc-300 transition-transform ${feedMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
-                <button onClick={() => setShowCreate(true)} className="h-9 px-3.5 rounded-full bg-[#facc15] text-[#171400] text-xs font-bold flex items-center gap-1.5 transition hover:bg-yellow-300">
-                  <Plus size={16} />Create
+                {feedMenuOpen && (
+                  <div className="absolute left-0 top-full mt-3 w-56 overflow-hidden rounded-xl border border-zinc-800 bg-[#17191f] py-1 shadow-2xl">
+                    {['Home', 'Following', 'Favorites'].map((mode) => (
+                      <button key={mode} onClick={() => { setFeedMode(mode); setFeedMenuOpen(false); feedScrollRef.current?.scrollTo({ top: 0 }); }}
+                        className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-zinc-100 transition hover:bg-white/5">
+                        <span className="flex items-center gap-2">{mode === 'Favorites' && <Star size={15} className="text-amber-300" />}{mode}</span>
+                        {feedMode === mode && <Check size={16} className="text-white" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-4">
+                <button aria-label="Notifications" onClick={() => setNotificationOpen(true)} className="text-white transition active:scale-90">
+                  <Heart size={25} strokeWidth={1.9} />
+                </button>
+                <button aria-label="Messages" onClick={() => setTab('message')} className="text-white transition active:scale-90">
+                  <Send size={24} strokeWidth={1.9} />
                 </button>
               </div>
             </header>
 
-            <main className="native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain">
+            <main ref={feedScrollRef} className="native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain">
               {tab === 'home' && (
-                <div className="p-4 pb-6 space-y-4">
-                  <section className="-mx-4 px-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-white">Active companions</h3>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#facc15] flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />Live rooms</span>
-                    </div>
-                    <div className="native-scrollbar-hidden flex gap-4 overflow-x-auto pb-1">
-                      {[
-                        { name: 'Study room', initials: 'S', colors: 'from-amber-300 to-orange-500' },
-                        { name: 'Travel pals', initials: 'T', colors: 'from-yellow-300 to-amber-500' },
-                        { name: 'Sports crew', initials: 'SC', colors: 'from-orange-300 to-rose-500' },
-                        { name: 'Community', initials: 'CP', colors: 'from-amber-200 to-yellow-500' },
-                        { name: 'New friends', initials: 'N', colors: 'from-yellow-400 to-orange-400' }
-                      ].map((room) => (
-                        <button key={room.name} onClick={() => setTab('message')} className="w-[66px] shrink-0 flex flex-col items-center gap-1.5 text-center group">
-                          <span className={`w-[62px] h-[62px] rounded-full bg-gradient-to-br ${room.colors} p-[2px] transition group-hover:scale-105`}>
-                            <span className="w-full h-full rounded-full bg-[#171b24] border-[2px] border-[#0B0E14] flex items-center justify-center text-xs font-bold text-white">{room.initials}</span>
-                          </span>
-                          <span className="w-full truncate text-[10px] text-slate-300">{room.name}</span>
-                        </button>
-                      ))}
-                    </div>
+                <div className="pb-3">
+                  <input ref={storyFileRef} type="file" accept="image/*,video/*" className="hidden" onChange={addOwnStory} />
+                  <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3.5">
+                    {storyItems.map((story, index) => {
+                      const ring = story.isOwn
+                        ? 'border-2 border-zinc-700'
+                        : story.live
+                          ? 'bg-gradient-to-tr from-rose-500 via-pink-500 to-red-600 p-[2px] shadow-[0_0_14px_rgba(244,63,94,0.42)]'
+                          : story.closeFriends
+                            ? 'border-2 border-emerald-500 p-[2px]'
+                            : story.viewed
+                              ? 'border-2 border-zinc-700 p-[2px]'
+                              : 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]';
+                      return (
+                        <div key={story.id} className="w-[66px] shrink-0">
+                          <div className="relative mx-auto w-fit">
+                            <button onClick={() => openStory(index)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block">
+                              <span className={`block h-[62px] w-[62px] rounded-full ${ring}`}>
+                                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
+                                  {story.image ? <img src={story.image} alt="" className="h-full w-full object-cover" /> : story.isOwn ? initial : story.username.slice(0, 1).toUpperCase()}
+                                </span>
+                              </span>
+                            </button>
+                            {story.isOwn && (
+                              <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0B0E14] bg-sky-500 text-white">
+                                <Plus size={13} strokeWidth={3} />
+                              </button>
+                            )}
+                            {story.live && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-extrabold tracking-wide text-white shadow-[0_0_10px_rgba(244,63,94,0.7)]">LIVE</span>}
+                          </div>
+                          <p className="mt-1.5 truncate text-center text-[10px] text-zinc-300">{story.isOwn ? 'Your story' : story.username}</p>
+                        </div>
+                      );
+                    })}
                   </section>
 
-                  <div className="native-scrollbar-hidden -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-                    {['All', 'Study', 'Travel', 'Sports', 'Dancing', 'Other'].map((c) => (
-                      <button key={c} onClick={() => setCategory(c)}
-                        className={`shrink-0 h-9 px-4 rounded-full text-[13px] font-semibold border transition ${category === c ? 'bg-[#facc15] text-[#171400] border-[#facc15]' : 'border-[#2a3043] text-slate-300 hover:border-[#facc15]/60'}`}>{c}</button>
-                    ))}
-                  </div>
+                  {feed.map((post) => {
+                    const isLiked = likedPostIds.includes(post.id);
+                    const isSaved = savedPostIds.includes(post.id);
+                    const isFavorite = favoriteAuthors.includes(post.username);
+                    const slideIndex = carouselIndexes[post.id] || 0;
+                    return (
+                      <article key={post.id} className="relative border-b border-zinc-900 pb-1">
+                        {post.suggested && feedMode === 'Home' && (
+                          <div className="flex items-center justify-between px-4 pt-3 pb-2 text-xs">
+                            <span className="font-semibold text-zinc-400">Suggested for you</span>
+                            <button aria-label="Hide suggested post" onClick={() => hidePost(post.id)} className="text-zinc-500 hover:text-white"><X size={17} /></button>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between px-3 py-2.5">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-500 to-zinc-800 text-xs font-bold text-white">
+                              {post.displayName.slice(0, 1)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-[13px] font-bold text-white">{post.username}</span>
+                                {isFavorite && <Star size={13} fill="currentColor" className="text-amber-300" />}
+                              </div>
+                              <p className="truncate text-[11px] leading-tight text-zinc-400">{post.audio || post.location}</p>
+                            </div>
+                          </div>
+                          <div className="relative">
+                            <button aria-label={`More options for ${post.username}'s post`} onClick={() => setOpenPostMenuId((id) => id === post.id ? null : post.id)} className="p-2 text-white">
+                              <MoreHorizontal size={22} />
+                            </button>
+                            {openPostMenuId === post.id && (
+                              <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#191b21] py-1 shadow-2xl">
+                                <button onClick={() => { toggleSaved(post.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
+                                <button onClick={() => { toggleFavorite(post.username); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+                                <button onClick={() => toggleMute(post.username)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.username) ? 'Unmute' : 'Mute'}</button>
+                                <button onClick={() => hidePost(post.id)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
 
-                  {category === 'Study' && (
-                    <div className="rounded-2xl bg-[#13161f] border border-[#222736] p-3 space-y-3">
-                      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0e1017]">
-                        {[['school', 'School'], ['college', 'College'], ['govjobs', 'Govt jobs']].map(([v, l]) => (
-                          <button key={v} onClick={() => setStudySub(v)} className={`h-9 rounded-lg text-xs font-bold ${studySub === v ? 'bg-[#242a3c] text-white' : 'text-slate-400'}`}>{l}</button>
-                        ))}
-                      </div>
-                      <select className={selectCls + ' w-full'} value={level[studySub]} onChange={(e) => setLevel({ ...level, [studySub]: e.target.value })}>
-                        {studySub === 'school' && <><option value="6-8">Classes 6-8</option><option value="9-12">Classes 9-12</option></>}
-                        {studySub === 'college' && <><option value="graduation">Graduation</option><option value="postgraduation">Post graduation</option><option value="higher">Higher studies</option></>}
-                        {studySub === 'govjobs' && ['Group A', 'Group B', 'Group C', 'Group D'].map((g) => <option key={g}>{g}</option>)}
-                      </select>
-                    </div>
-                  )}
+                        <div
+                          role="img"
+                          aria-label={`Post by ${post.username}${post.media.length > 1 ? `, image ${slideIndex + 1} of ${post.media.length}` : ''}`}
+                          tabIndex={0}
+                          onClick={() => handlePostMediaTap(post.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              setLikedPostIds((previous) => previous.includes(post.id) ? previous : [...previous, post.id]);
+                              setHeartPopPostId(post.id);
+                              if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
+                              heartPopTimer.current = setTimeout(() => setHeartPopPostId(null), 900);
+                            }
+                          }}
+                          className="relative aspect-square w-full select-none overflow-hidden bg-zinc-900"
+                        >
+                          <img src={post.media[slideIndex]} alt="" draggable="false" className="h-full w-full object-cover" />
+                          {post.media.length > 1 && (
+                            <>
+                              <span className="absolute right-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">{slideIndex + 1}/{post.media.length}</span>
+                              {slideIndex > 0 && <button aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); setCarouselIndexes((indexes) => ({ ...indexes, [post.id]: slideIndex - 1 })); }} className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white">‹</button>}
+                              {slideIndex < post.media.length - 1 && <button aria-label="Next photo" onClick={(event) => { event.stopPropagation(); setCarouselIndexes((indexes) => ({ ...indexes, [post.id]: slideIndex + 1 })); }} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white">›</button>}
+                              <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1.5">
+                                {post.media.map((_, dotIndex) => <span key={dotIndex} className={`h-1.5 w-1.5 rounded-full ${dotIndex === slideIndex ? 'bg-sky-400' : 'bg-white/55'}`} />)}
+                              </div>
+                            </>
+                          )}
+                          {heartPopPostId === post.id && <Heart fill="white" className="post-heart-pop absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 text-white drop-shadow-lg" />}
+                        </div>
 
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-sm">Explore activities</h3>
-                    <span className="text-xs text-slate-500">{visible.length} found</span>
-                  </div>
-                  {visible.map((a) => <ActivityCard key={a.id} a={a} />)}
-                  {visible.length === 0 && (
-                    <div className="text-center py-10 space-y-3">
-                      <p className="text-sm text-slate-400">Nothing here yet. Be the first to start one.</p>
-                      <button onClick={() => setShowCreate(true)} className="h-10 px-5 rounded-xl bg-amber-400 text-[#1a1300] text-sm font-bold">Create an activity</button>
-                    </div>
-                  )}
+                        <div className="flex items-center gap-4 px-3 pt-2.5">
+                          <button aria-label={isLiked ? 'Unlike post' : 'Like post'} onClick={() => toggleLike(post.id)} className={isLiked ? 'text-rose-500' : 'text-white'}>
+                            <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
+                          </button>
+                          <button aria-label="Open comments" onClick={() => setCommentPostId(post.id)} className="text-white"><MessageCircle size={24} /></button>
+                          <button aria-label="Share post" onClick={() => setSharePostId(post.id)} className="text-white"><Send size={23} /></button>
+                          <button aria-label={isSaved ? 'Remove saved post' : 'Save post'} onClick={() => toggleSaved(post.id)} className={`ml-auto ${isSaved ? 'text-white' : 'text-white'}`}>
+                            <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
+                          </button>
+                        </div>
+                        <div className="px-3 pb-3 pt-2">
+                          <p className="text-[13px] font-bold text-white">{(post.likes + (isLiked ? 1 : 0)).toLocaleString()} likes</p>
+                          <p className="mt-1 text-[13px] leading-[1.4] text-zinc-100"><span className="mr-1 font-bold text-white">{post.username}</span>{post.caption}</p>
+                          <button onClick={() => setCommentPostId(post.id)} className="mt-1.5 text-[13px] text-zinc-500">View all {post.comments.length} comments</button>
+                          <p className="mt-1.5 text-[9px] uppercase tracking-wide text-zinc-500">{post.timestamp}</p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                  {feed.length === 0 && <p className="px-6 py-16 text-center text-sm text-zinc-500">Nothing to see here yet.</p>}
                 </div>
               )}
 
@@ -960,13 +1282,130 @@ useEffect(() => {
               )}
             </main>
 
-            <nav className="shrink-0 relative z-10 px-2 pt-2 border-t border-[#202530] bg-[#0B0E14] grid grid-cols-5" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}>
-              {[['home', 'Home', Home], ['reels', 'Reels', Video], ['message', 'Messages', MessageSquare], ['search', 'Search', Search], ['profile', 'Profile', User]].map(([id, label, Icon]) => (
-                <button key={id} onClick={() => setTab(id)} className={`flex flex-col items-center gap-1 py-1.5 text-[11px] ${tab === id ? 'text-[#facc15] font-bold' : 'text-slate-500'}`}>
-                  <Icon size={21} />{label}
-                </button>
-              ))}
+            <nav aria-label="Main navigation" className="shrink-0 relative z-10 grid grid-cols-5 border-t border-zinc-900 bg-[#0B0E14] px-3 pt-2" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}>
+              <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center py-1.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
+              <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center py-1.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
+              <button aria-label="Create post" onClick={() => setShowCreate(true)} className="flex items-center justify-center py-1.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
+              <button aria-label="Search" onClick={() => setTab('search')} className={`flex items-center justify-center py-1.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
+              <button aria-label="Profile" onClick={() => setTab('profile')} className="flex items-center justify-center py-1.5">
+                <span className={`flex h-[25px] w-[25px] items-center justify-center rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>{initial}</span>
+              </button>
             </nav>
+          </div>
+        )}
+
+        {notificationOpen && (
+          <div className="absolute inset-0 z-[70] bg-black/60" onClick={() => setNotificationOpen(false)}>
+            <section aria-label="Notifications" className="ml-auto flex h-full w-[88%] max-w-[360px] flex-col border-l border-zinc-800 bg-[#111318] shadow-2xl" onClick={(event) => event.stopPropagation()}>
+              <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-4">
+                <h2 className="m-0 text-lg font-bold text-white">Notifications</h2>
+                <button aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="text-zinc-300"><X size={20} /></button>
+              </header>
+              <div className="space-y-1 px-3 py-3">
+                <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Today</p>
+                {[
+                  { name: 'mira.travels', action: 'liked your photo.', time: '12m', avatar: 'M', tint: 'from-rose-500 to-orange-400' },
+                  { name: 'ayaan.creates', action: 'and 3 others commented: “Love this!”', time: '1h', avatar: 'A', tint: 'from-sky-500 to-indigo-500' },
+                  { name: 'riya.reads', action: 'requested to follow you.', time: '3h', avatar: 'R', tint: 'from-violet-500 to-pink-500', request: true }
+                ].map((item) => (
+                  <div key={item.name} className="flex items-center gap-3 rounded-xl px-2 py-3">
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${item.tint} text-sm font-bold text-white`}>{item.avatar}</span>
+                    <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-zinc-300"><span className="font-bold text-white">{item.name}</span> {item.action} <span className="ml-1 text-zinc-500">{item.time}</span></p>
+                    {item.request && <button onClick={() => showToast('Follow request accepted.')} className="rounded-lg bg-sky-500 px-3 py-1.5 text-[11px] font-bold text-white">Confirm</button>}
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeStory && (
+          <div className="absolute inset-0 z-[80] flex flex-col bg-black">
+            <div className="absolute inset-0 overflow-hidden">
+              {activeStory.isVideo
+                ? <video key={activeStory.image} src={activeStory.image} autoPlay muted playsInline className="h-full w-full object-cover" />
+                : activeStory.image && <img src={activeStory.image} alt="" className="h-full w-full object-cover" />}
+              <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/65" />
+            </div>
+            <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+              <div className="flex gap-1">
+                {storyItems.map((story, index) => (
+                  <span key={story.id} className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/40">
+                    <span className={`block h-full bg-white ${index < storyViewerIndex ? 'w-full' : index === storyViewerIndex ? 'story-progress-current' : 'w-0'}`} />
+                  </span>
+                ))}
+              </div>
+              <div className="mt-3 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+                    {activeStory.image && !activeStory.isVideo
+                      ? <img src={activeStory.image} alt="" className="h-full w-full object-cover" />
+                      : (activeStory.username || 'C').slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="text-sm font-bold text-white">{activeStory.isOwn ? 'Your story' : activeStory.username}</span>
+                  <span className="text-xs text-white/70">2h</span>
+                </div>
+                <button aria-label="Close story" onClick={() => setStoryViewerIndex(null)} className="p-1 text-white"><X size={24} /></button>
+              </div>
+              <div className="flex-1" onClick={advanceStory} />
+              <div className="flex items-center justify-between gap-2 pb-3">
+                {['❤️', '🔥', '😂', '👏'].map((emoji) => (
+                  <button key={emoji} onClick={() => showToast(`${emoji} reaction sent.`)} className="rounded-full bg-black/25 px-2 py-1 text-2xl transition active:scale-125">{emoji}</button>
+                ))}
+              </div>
+              <form onSubmit={(event) => { event.preventDefault(); if (!storyReply.trim()) return; showToast(`Reply sent to ${activeStory.username}.`); setStoryReply(''); setStoryViewerIndex(null); }} className="flex items-center gap-2">
+                <input value={storyReply} onChange={(event) => setStoryReply(event.target.value)} placeholder="Reply to story..." className="h-11 min-w-0 flex-1 rounded-full border border-white/60 bg-black/20 px-4 text-sm text-white placeholder:text-white/80 outline-none" />
+                <button aria-label="Send story reply" type="submit" className="p-2 text-white"><Send size={21} /></button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {commentPost && (
+          <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => setCommentPostId(null)}>
+            <section aria-label="Comments" className="flex max-h-[78%] w-full flex-col rounded-t-2xl bg-[#17191f] pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
+              <header className="flex items-center justify-center border-b border-zinc-800 px-4 py-4">
+                <h2 className="m-0 text-sm font-bold text-white">Comments</h2>
+                <button aria-label="Close comments" onClick={() => setCommentPostId(null)} className="absolute right-4 text-zinc-400"><X size={18} /></button>
+              </header>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+                {commentPost.comments.map((comment, index) => (
+                  <div key={`${comment.username}-${index}`} className="flex gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[11px] font-bold text-white">{comment.username.slice(0, 1).toUpperCase()}</span>
+                    <p className="text-[13px] leading-relaxed text-zinc-300"><span className="mr-1.5 font-bold text-white">{comment.username}</span>{comment.text}</p>
+                  </div>
+                ))}
+              </div>
+              <form onSubmit={(event) => { event.preventDefault(); submitComment(); }} className="flex items-center gap-2 border-t border-zinc-800 px-3 pt-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[11px] font-bold text-white">{initial}</span>
+                <input value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment..." className="h-10 min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none" />
+                <button type="submit" disabled={!commentDraft.trim()} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {sharePost && (
+          <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => setSharePostId(null)}>
+            <section aria-label="Share post" className="w-full rounded-t-2xl bg-[#17191f] pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
+              <header className="flex items-center justify-between px-4 py-4">
+                <h2 className="m-0 text-base font-bold text-white">Send to Pal in DM</h2>
+                <button aria-label="Close share sheet" onClick={() => setSharePostId(null)} className="text-zinc-400"><X size={19} /></button>
+              </header>
+              <div className="native-scrollbar-hidden flex gap-4 overflow-x-auto px-4 pb-3">
+                {stories.slice(0, 5).map((pal) => (
+                  <button key={pal.id} onClick={() => { showToast(`Post sent to ${pal.username}.`); setSharePostId(null); }} className="w-[66px] shrink-0 text-center">
+                    <span className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+                      <img src={pal.image} alt="" className="h-full w-full object-cover" />
+                    </span>
+                    <span className="mt-1 block truncate text-[10px] text-zinc-300">{pal.username}</span>
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => { showToast('Post link copied.'); setSharePostId(null); }} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy link</button>
+            </section>
           </div>
         )}
 
