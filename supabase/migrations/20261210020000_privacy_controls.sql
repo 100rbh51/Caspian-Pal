@@ -109,6 +109,7 @@ create policy "Participants can read direct messages"
                or (b.user_id = other_profile.id and b.blocked_user_id = auth.uid())
           )
         )
+      )
   );
 drop policy if exists "Users can send direct messages" on public.direct_messages;
 create policy "Users can send direct messages"
