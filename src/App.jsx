@@ -1,5 +1,5 @@
 import Reels from './components/Reels';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
   Plus, Send, MapPin, Users, Compass, LogOut, X, Mail, Check,
@@ -24,96 +24,19 @@ const normalizePhone = (v) => {
 const PHONE_RE = /^\+\d{10,15}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-const SEED_ACTIVITIES = [
-  { id: 1, author: 'Caspian Pal', category: 'Study', section: 'school', subLevel: '6-8', title: 'Middle School Foundation (Classes 6-8)', desc: 'Strong foundation classes for Maths, Science and Olympiad preparation.', venue: 'Online Interactive Class', location: 'Online', members: 45 },
-  { id: 2, author: 'Caspian Pal', category: 'Study', section: 'school', subLevel: '9-12', title: 'Class 9-12 Board & Career Guidance', desc: 'Complete roadmap for CBSE, ICSE and State board students.', venue: 'Online Guidance Room', location: 'Online', members: 124 },
-  { id: 3, author: 'Caspian Pal', category: 'Study', section: 'college', subLevel: 'graduation', title: 'College & Placement Guidance', desc: 'Coding, DSA, internships and career preparation.', venue: 'Online & Campus Connect', location: 'Online', members: 85 },
-  { id: 4, author: 'Caspian Pal', category: 'Study', section: 'govjobs', subLevel: 'Group A', title: 'Government Job Preparation Hub', desc: 'UPSC, SSC, banking and other competitive exam preparation.', venue: 'Virtual Study Room', location: 'Online', members: 210 },
-  { id: 5, author: 'Community Member', category: 'Travel', section: 'travel', subLevel: '', title: 'Weekend Jaipur Exploration', desc: 'Explore Jaipur attractions with a group of fellow travellers.', venue: 'Jaipur', location: 'Jaipur', members: 8 },
-  { id: 6, author: 'Community Member', category: 'Sports', section: 'sports', subLevel: '', title: 'Weekend Cricket Match', desc: 'Looking for people interested in a friendly cricket match.', venue: 'Local Sports Ground', location: 'India', members: 12 }
-];
-
-const SEED_FEED_POSTS = [
-  {
-    id: 'post-jaipur',
-    username: 'mira.travels',
-    displayName: 'Mira Sharma',
-    location: 'Jaipur, Rajasthan',
-    following: true,
-    favorite: true,
-    suggested: false,
-    media: [
-      'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1200&q=85',
-      'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=85',
-      'https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=1200&q=85'
-    ],
-    likes: 1284,
-    caption: 'A little pause between the pink walls and the evening sky. Jaipur, you have my heart. #JaipurDiaries #GoldenHour',
-    comments: [
-      { username: 'rohan.mehta', text: 'This light is unreal ✨' },
-      { username: 'ananya.rao', text: 'Adding this to my travel list!' }
-    ],
-    timestamp: '2 hours ago'
-  },
-  {
-    id: 'post-ayaan',
-    username: 'ayaan.creates',
-    displayName: 'Ayaan Khan',
-    location: 'Mumbai, India',
-    following: true,
-    favorite: false,
-    suggested: false,
-    audio: 'Original audio',
-    media: ['https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1200&q=85'],
-    likes: 846,
-    caption: 'Night walks and a camera roll full of little moments. #MumbaiNights #StreetFrames',
-    comments: [{ username: 'mira.travels', text: 'Such a vibe 🌃' }],
-    timestamp: '5 hours ago'
-  },
-  {
-    id: 'post-nature',
-    username: 'the.weekend.trail',
-    displayName: 'The Weekend Trail',
-    location: 'Udaipur, Rajasthan',
-    following: false,
-    favorite: false,
-    suggested: true,
-    audio: 'Acoustic mornings · The Pal Notes',
-    media: [
-      'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=85',
-      'https://images.unsplash.com/photo-1472396961693-142e6e269027?auto=format&fit=crop&w=1200&q=85'
-    ],
-    likes: 2301,
-    caption: 'Somewhere the water meets the hills and the weekend slows down. #ExploreTogether #WeekendPlans',
-    comments: [
-      { username: 'ayaan.creates', text: 'Need this kind of weekend.' },
-      { username: 'mira.travels', text: 'Beautiful spot!' }
-    ],
-    timestamp: '1 day ago'
-  },
-  {
-    id: 'post-study',
-    username: 'riya.reads',
-    displayName: 'Riya Verma',
-    location: 'Caspian Study Circle',
-    following: false,
-    favorite: true,
-    suggested: true,
-    media: ['https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?auto=format&fit=crop&w=1200&q=85'],
-    likes: 392,
-    caption: 'A good book, a quiet corner, and one more page. What are you reading this week? #StudyWithMe #BookClub',
-    comments: [{ username: 'mira.travels', text: 'The perfect setup 📚' }],
-    timestamp: 'Yesterday'
-  }
-];
-
-const SEED_STORIES = [
-  { id: 'mira', username: 'mira.travels', image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: false, live: false },
-  { id: 'ayaan', username: 'ayaan.creates', image: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: true, live: false },
-  { id: 'riya', username: 'riya.reads', image: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=160&h=160&q=80', viewed: true, closeFriends: false, live: false },
-  { id: 'weekend', username: 'the.weekend.trail', image: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: false, live: true },
-  { id: 'ananya', username: 'ananya.rao', image: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=160&h=160&q=80', viewed: false, closeFriends: false, live: false }
-];
+const SOCIAL_MEDIA_BUCKET = 'social-media';
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_POST_IMAGES = 10;
+const toFeedPost = (row) => ({
+  ...row,
+  media: (row.media_paths || []).map((path) =>
+    supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(path).data.publicUrl
+  )
+});
+const toStory = (row) => ({
+  ...row,
+  image: supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(row.media_path).data.publicUrl
+});
 
 /* ---------- small shared pieces ---------- */
 const inputCls = 'w-full h-12 px-4 rounded-xl bg-[#171a24] border border-[#262b3a] text-[15px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition';
@@ -215,29 +138,42 @@ export default function App() {
   const [feedMode, setFeedMode] = useState('Home');
   const [feedMenuOpen, setFeedMenuOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
-  const [stories, setStories] = useState(SEED_STORIES);
-  const [ownStoryUrl, setOwnStoryUrl] = useState('');
-  const [ownStoryIsVideo, setOwnStoryIsVideo] = useState(false);
+  const [stories, setStories] = useState([]);
+  const [viewedStoryIds, setViewedStoryIds] = useState([]);
+  const [followingUserIds, setFollowingUserIds] = useState([]);
+  const [favoriteUserIds, setFavoriteUserIds] = useState([]);
   const [storyViewerIndex, setStoryViewerIndex] = useState(null);
   const [storyReply, setStoryReply] = useState('');
+  const [storyReplyBusy, setStoryReplyBusy] = useState(false);
   const [carouselIndexes, setCarouselIndexes] = useState({});
-  const [feedPosts, setFeedPosts] = useState(SEED_FEED_POSTS);
+  const [feedPosts, setFeedPosts] = useState([]);
+  const [feedLoading, setFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState('');
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
-  const [favoriteAuthors, setFavoriteAuthors] = useState(
-    SEED_FEED_POSTS.filter((post) => post.favorite).map((post) => post.username)
-  );
   const [mutedAuthors, setMutedAuthors] = useState([]);
   const [hiddenPostIds, setHiddenPostIds] = useState([]);
   const [openPostMenuId, setOpenPostMenuId] = useState(null);
   const [heartPopPostId, setHeartPopPostId] = useState(null);
   const [commentPostId, setCommentPostId] = useState(null);
   const [commentDraft, setCommentDraft] = useState('');
+  const [comments, setComments] = useState([]);
+  const [commentLoading, setCommentLoading] = useState(false);
+  const [commentError, setCommentError] = useState('');
   const [sharePostId, setSharePostId] = useState(null);
+  const [shareProfiles, setShareProfiles] = useState([]);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [postComposerOpen, setPostComposerOpen] = useState(false);
+  const [postFiles, setPostFiles] = useState([]);
+  const [postCaption, setPostCaption] = useState('');
+  const [postLocation, setPostLocation] = useState('');
+  const [postError, setPostError] = useState('');
+  const [postBusy, setPostBusy] = useState(false);
+  const [storyBusy, setStoryBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [userResults, setUserResults] = useState([]);
-const [searchBusy, setSearchBusy] = useState(false);
-  const [activities, setActivities] = useState(SEED_ACTIVITIES);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [activities, setActivities] = useState([]);
   const [joined, setJoined] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [draft, setDraft] = useState({ category: 'Study', section: 'school', title: '', venue: '', desc: '' });
@@ -251,13 +187,75 @@ const [searchBusy, setSearchBusy] = useState(false);
   const chatEnd = useRef(null);
   const feedScrollRef = useRef(null);
   const storyFileRef = useRef(null);
+  const postFileRef = useRef(null);
   const lastPostTapAt = useRef({});
   const heartPopTimer = useRef(null);
+  const pendingLikeIds = useRef(new Set());
+  const pendingSaveIds = useRef(new Set());
+  const pendingStoryViewIds = useRef(new Set());
 
-  const showToast = (text, type = 'ok') => {
+  const showToast = useCallback((text, type = 'ok') => {
     setToast({ text, type });
     setTimeout(() => setToast(null), 2600);
-  };
+  }, []);
+
+  const fetchSocialData = useCallback(async (userId, silent = false) => {
+    if (!userId) return;
+    if (!silent) setFeedLoading(true);
+    setFeedError('');
+
+    const { data: posts, error: postsError } = await supabase
+      .from('posts')
+      .select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, created_at')
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (postsError) {
+      console.error('Social feed load error:', postsError.message);
+      setFeedError(`Could not load posts. Run the social feed migration in Supabase. ${postsError.message}`);
+      setFeedLoading(false);
+      return;
+    }
+
+    const postIds = (posts || []).map((post) => post.id);
+    const emptyResult = Promise.resolve({ data: [], error: null });
+    const [likesResult, savesResult, favoritesResult, followsResult, storiesResult] = await Promise.all([
+      postIds.length
+        ? supabase.from('post_likes').select('post_id').eq('user_id', userId).in('post_id', postIds)
+        : emptyResult,
+      postIds.length
+        ? supabase.from('post_saves').select('post_id').eq('user_id', userId).in('post_id', postIds)
+        : emptyResult,
+      supabase.from('user_favorites').select('favorite_id').eq('user_id', userId),
+      supabase.from('user_follows').select('following_id').eq('follower_id', userId),
+      supabase.from('stories')
+        .select('id, user_id, username, avatar_url, media_path, created_at, expires_at')
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: false })
+        .limit(100)
+    ]);
+
+    const relatedError = likesResult.error || savesResult.error || favoritesResult.error || followsResult.error || storiesResult.error;
+    const activeStories = storiesResult.data || [];
+    const storyIds = activeStories.map((story) => story.id);
+    const viewsResult = storyIds.length
+      ? await supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
+      : { data: [], error: null };
+
+    setFeedPosts((posts || []).map(toFeedPost));
+    setLikedPostIds((likesResult.data || []).map((like) => like.post_id));
+    setSavedPostIds((savesResult.data || []).map((save) => save.post_id));
+    setFavoriteUserIds((favoritesResult.data || []).map((favorite) => favorite.favorite_id));
+    setFollowingUserIds((followsResult.data || []).map((follow) => follow.following_id));
+    setStories(activeStories.map(toStory));
+    setViewedStoryIds((viewsResult.data || []).map((view) => view.story_id));
+    if (relatedError || viewsResult.error) {
+      const error = relatedError || viewsResult.error;
+      console.error('Social feed related data load error:', error.message);
+      setFeedError(`Could not load all social data. Run the social feed migration in Supabase. ${error.message}`);
+    }
+    setFeedLoading(false);
+  }, []);
 
   useEffect(() => {
     if (resend <= 0) return;
@@ -316,6 +314,31 @@ const [searchBusy, setSearchBusy] = useState(false);
       supabase.removeChannel(channel);
     };
   }, [screen, tab, currentUser?.id]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id) return undefined;
+    const userId = currentUser.id;
+    fetchSocialData(userId);
+
+    const channel = supabase
+      .channel(`social-feed-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => {
+        fetchSocialData(userId, true);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, () => {
+        fetchSocialData(userId, true);
+      })
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setFeedError('Live feed updates are unavailable. Pull to refresh or check Supabase Realtime setup.');
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [screen, currentUser?.id, fetchSocialData]);
+
 useEffect(() => {
   const term = query.trim().replace(/^@/, '');
 
@@ -354,12 +377,21 @@ useEffect(() => {
     clearTimeout(timer);
   };
 }, [query]);
+
+  useEffect(() => {
+    if (!currentUser?.id || stories.length === 0) return undefined;
+    const expiresAt = Math.min(...stories.map((story) => new Date(story.expires_at).getTime()));
+    const timer = setTimeout(() => fetchSocialData(currentUser.id, true), Math.max(0, expiresAt - Date.now() + 1000));
+    return () => clearTimeout(timer);
+  }, [currentUser?.id, fetchSocialData, stories]);
+
   const toUser = (u) => ({
     id: u.id,
     name: u.user_metadata?.name || u.user_metadata?.full_name || u.email || u.phone || 'Member',
     email: u.email || '',
     phone: u.phone ? '+' + u.phone.replace('+', '') : '',
-    username: u.user_metadata?.username || (u.email ? u.email.split('@')[0] : 'user_' + (u.phone || '0000').slice(-4)),
+    username: u.user_metadata?.username || '',
+    avatar_url: u.user_metadata?.avatar_url || u.user_metadata?.picture || '',
     dob: u.user_metadata?.dob || 'Not set'
   });
 
@@ -410,7 +442,7 @@ useEffect(() => {
       sub.subscription.unsubscribe();
       urlHandle.then((handle) => handle.remove());
     };
-  }, []);
+  }, [showToast]);
 
   const suggestUsername = (name) => {
     const base = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'caspian_user';
@@ -599,35 +631,129 @@ useEffect(() => {
 
   const initial = (currentUser?.name || 'C').charAt(0).toUpperCase();
   const storyItems = useMemo(() => [
-    { id: 'your-story', username: currentUser?.username || 'you', image: ownStoryUrl, isVideo: ownStoryIsVideo, isOwn: true, viewed: false, closeFriends: false, live: false },
+    (() => {
+      const activeOwnStory = stories.find((story) => story.user_id === currentUser?.id);
+      return {
+        id: 'your-story',
+        storyId: activeOwnStory?.id,
+        user_id: currentUser?.id,
+        username: activeOwnStory?.username || currentUser?.username || '',
+        avatar_url: activeOwnStory?.avatar_url || currentUser?.avatar_url || '',
+        image: activeOwnStory?.image || '',
+        isOwn: true,
+        viewed: true
+      };
+    })(),
     ...stories
-  ], [currentUser?.username, ownStoryIsVideo, ownStoryUrl, stories]);
+      .filter((story) => story.user_id !== currentUser?.id)
+      .map((story) => ({ ...story, storyId: story.id, viewed: viewedStoryIds.includes(story.id) }))
+  ], [currentUser?.avatar_url, currentUser?.id, currentUser?.username, stories, viewedStoryIds]);
   const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
   const commentPost = feedPosts.find((post) => post.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
   const feed = useMemo(() => feedPosts.filter((post) => {
-    if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.username)) return false;
-    if (feedMode === 'Following') return post.following;
-    if (feedMode === 'Favorites') return favoriteAuthors.includes(post.username);
+    if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.user_id)) return false;
+    if (feedMode === 'Following') return followingUserIds.includes(post.user_id);
+    if (feedMode === 'Favorites') return favoriteUserIds.includes(post.user_id);
     return true;
-  }), [feedMode, feedPosts, favoriteAuthors, hiddenPostIds, mutedAuthors]);
+  }), [feedMode, feedPosts, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors]);
 
-  const toggleLike = (postId) => {
-    setLikedPostIds((previous) => previous.includes(postId)
-      ? previous.filter((id) => id !== postId)
-      : [...previous, postId]);
+  const getCurrentProfile = async () => {
+    if (!currentUser?.id) return { profile: null, error: new Error('Sign in before creating a post or story.') };
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, username, full_name, avatar_url')
+      .eq('id', currentUser.id)
+      .maybeSingle();
+    if (error) return { profile: null, error };
+
+    const username = data?.username || currentUser.username;
+    if (!username) {
+      return { profile: null, error: new Error('Your profile needs a username before you can post.') };
+    }
+    return {
+      profile: {
+        username,
+        avatar_url: data?.avatar_url || currentUser.avatar_url || null
+      },
+      error: null
+    };
   };
 
-  const toggleSaved = (postId) => {
-    setSavedPostIds((previous) => previous.includes(postId)
-      ? previous.filter((id) => id !== postId)
-      : [...previous, postId]);
+  const toggleLike = async (postId) => {
+    if (!currentUser?.id || pendingLikeIds.current.has(postId)) return;
+    const wasLiked = likedPostIds.includes(postId);
+    pendingLikeIds.current.add(postId);
+    setLikedPostIds((previous) => wasLiked ? previous.filter((id) => id !== postId) : [...previous, postId]);
+    setFeedPosts((previous) => previous.map((post) => post.id === postId
+      ? { ...post, likes_count: Math.max(0, post.likes_count + (wasLiked ? -1 : 1)) }
+      : post));
+
+    const result = wasLiked
+      ? await supabase.from('post_likes').delete().eq('post_id', postId).eq('user_id', currentUser.id)
+      : await supabase.from('post_likes').insert({ post_id: postId, user_id: currentUser.id });
+
+    pendingLikeIds.current.delete(postId);
+    if (result.error) {
+      console.error('Post like update error:', result.error.message);
+      setLikedPostIds((previous) => wasLiked ? [...previous, postId] : previous.filter((id) => id !== postId));
+      setFeedPosts((previous) => previous.map((post) => post.id === postId
+        ? { ...post, likes_count: Math.max(0, post.likes_count + (wasLiked ? 1 : -1)) }
+        : post));
+      showToast(`Like could not be saved. ${result.error.message}`, 'err');
+      return;
+    }
+
+    const { data, error } = await supabase.from('posts').select('likes_count').eq('id', postId).single();
+    if (error) {
+      console.error('Post like count refresh error:', error.message);
+      return;
+    }
+    setFeedPosts((previous) => previous.map((post) => post.id === postId ? { ...post, likes_count: data.likes_count } : post));
   };
 
-  const toggleFavorite = (username) => {
-    setFavoriteAuthors((previous) => previous.includes(username)
-      ? previous.filter((name) => name !== username)
-      : [...previous, username]);
+  const toggleSaved = async (postId) => {
+    if (!currentUser?.id || pendingSaveIds.current.has(postId)) return;
+    const wasSaved = savedPostIds.includes(postId);
+    pendingSaveIds.current.add(postId);
+    setSavedPostIds((previous) => wasSaved ? previous.filter((id) => id !== postId) : [...previous, postId]);
+    const result = wasSaved
+      ? await supabase.from('post_saves').delete().eq('post_id', postId).eq('user_id', currentUser.id)
+      : await supabase.from('post_saves').insert({ post_id: postId, user_id: currentUser.id });
+    pendingSaveIds.current.delete(postId);
+    if (result.error) {
+      console.error('Post save update error:', result.error.message);
+      setSavedPostIds((previous) => wasSaved ? [...previous, postId] : previous.filter((id) => id !== postId));
+      showToast(`Save could not be updated. ${result.error.message}`, 'err');
+    }
+  };
+
+  const toggleFavorite = async (userId) => {
+    if (!currentUser?.id || userId === currentUser.id) return;
+    const wasFavorite = favoriteUserIds.includes(userId);
+    setFavoriteUserIds((previous) => wasFavorite ? previous.filter((id) => id !== userId) : [...previous, userId]);
+    const result = wasFavorite
+      ? await supabase.from('user_favorites').delete().eq('user_id', currentUser.id).eq('favorite_id', userId)
+      : await supabase.from('user_favorites').insert({ user_id: currentUser.id, favorite_id: userId });
+    if (result.error) {
+      console.error('Favorite update error:', result.error.message);
+      setFavoriteUserIds((previous) => wasFavorite ? [...previous, userId] : previous.filter((id) => id !== userId));
+      showToast(`Favorite could not be updated. ${result.error.message}`, 'err');
+    }
+  };
+
+  const toggleFollow = async (userId) => {
+    if (!currentUser?.id || userId === currentUser.id) return;
+    const wasFollowing = followingUserIds.includes(userId);
+    setFollowingUserIds((previous) => wasFollowing ? previous.filter((id) => id !== userId) : [...previous, userId]);
+    const result = wasFollowing
+      ? await supabase.from('user_follows').delete().eq('follower_id', currentUser.id).eq('following_id', userId)
+      : await supabase.from('user_follows').insert({ follower_id: currentUser.id, following_id: userId });
+    if (result.error) {
+      console.error('Follow update error:', result.error.message);
+      setFollowingUserIds((previous) => wasFollowing ? [...previous, userId] : previous.filter((id) => id !== userId));
+      showToast(`Follow could not be updated. ${result.error.message}`, 'err');
+    }
   };
 
   const hidePost = (postId) => {
@@ -635,12 +761,25 @@ useEffect(() => {
     setOpenPostMenuId(null);
   };
 
-  const toggleMute = (username) => {
-    setMutedAuthors((previous) => previous.includes(username)
-      ? previous.filter((name) => name !== username)
-      : [...previous, username]);
+  const toggleMute = (userId) => {
+    setMutedAuthors((previous) => previous.includes(userId)
+      ? previous.filter((id) => id !== userId)
+      : [...previous, userId]);
     setOpenPostMenuId(null);
   };
+
+  const markStoryViewed = useCallback(async (story) => {
+    if (!story.storyId || !currentUser?.id || viewedStoryIds.includes(story.storyId) || pendingStoryViewIds.current.has(story.storyId)) return;
+    pendingStoryViewIds.current.add(story.storyId);
+    setViewedStoryIds((previous) => [...previous, story.storyId]);
+    const { error } = await supabase.from('story_views').insert({ story_id: story.storyId, user_id: currentUser.id });
+    pendingStoryViewIds.current.delete(story.storyId);
+    if (error && error.code !== '23505') {
+      console.error('Story view update error:', error.message);
+      setViewedStoryIds((previous) => previous.filter((id) => id !== story.storyId));
+      showToast(`Story view could not be saved. ${error.message}`, 'err');
+    }
+  }, [currentUser, showToast, viewedStoryIds]);
 
   const openStory = (index) => {
     const story = storyItems[index];
@@ -648,9 +787,7 @@ useEffect(() => {
       storyFileRef.current?.click();
       return;
     }
-    if (!story.isOwn) {
-      setStories((previous) => previous.map((item) => item.id === story.id ? { ...item, viewed: true } : item));
-    }
+    markStoryViewed(story);
     setStoryReply('');
     setStoryViewerIndex(index);
   };
@@ -662,28 +799,76 @@ useEffect(() => {
       return;
     }
     const nextStory = storyItems[nextIndex];
-    if (!nextStory.isOwn) {
-      setStories((previous) => previous.map((item) => item.id === nextStory.id ? { ...item, viewed: true } : item));
-    }
+    markStoryViewed(nextStory);
     setStoryViewerIndex(nextIndex);
   };
 
-  const addOwnStory = (event) => {
+  const addOwnStory = async (event) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-      showToast('Choose an image or video for your story.', 'err');
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      showToast('Choose a JPG, PNG, WebP or GIF story image.', 'err');
       return;
     }
-    setOwnStoryUrl(URL.createObjectURL(file));
-    setOwnStoryIsVideo(file.type.startsWith('video/'));
-    event.target.value = '';
+    if (file.size > MAX_IMAGE_BYTES) {
+      showToast('Story images must be 10 MB or smaller.', 'err');
+      return;
+    }
+    if (!currentUser?.id || storyBusy) {
+      showToast('Sign in before creating a story.', 'err');
+      return;
+    }
+    setStoryBusy(true);
+    const { profile, error: profileError } = await getCurrentProfile();
+    if (profileError) {
+      setStoryBusy(false);
+      showToast(`Could not load your profile. ${profileError.message}`, 'err');
+      return;
+    }
+
+    const extension = file.type.split('/')[1] === 'jpeg' ? 'jpg' : file.type.split('/')[1];
+    const path = `${currentUser.id}/stories/${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(path, file, {
+      contentType: file.type,
+      upsert: false
+    });
+    if (uploadError) {
+      setStoryBusy(false);
+      const detail = uploadError.message.toLowerCase().includes('bucket not found')
+        ? 'Run the social feed migration to create the storage bucket.'
+        : uploadError.message;
+      showToast(`Story upload failed. ${detail}`, 'err');
+      return;
+    }
+
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const { data, error: insertError } = await supabase.from('stories').insert({
+      user_id: currentUser.id,
+      username: profile.username,
+      avatar_url: profile.avatar_url,
+      media_path: path,
+      expires_at: expiresAt
+    }).select('id, user_id, username, avatar_url, media_path, created_at, expires_at').single();
+
+    if (insertError) {
+      const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path]);
+      if (cleanupError) console.error('Failed to remove orphaned story image:', cleanupError.message);
+      setStoryBusy(false);
+      showToast(`Story could not be saved. ${insertError.message}`, 'err');
+      return;
+    }
+
+    setStories((previous) => [toStory(data), ...previous.filter((story) => story.id !== data.id)]);
+    setStoryViewerIndex(0);
+    setStoryBusy(false);
+    showToast('Your story is live for 24 hours.');
   };
 
   const handlePostMediaTap = (postId) => {
     const now = Date.now();
     if (now - (lastPostTapAt.current[postId] || 0) < 320) {
-      setLikedPostIds((previous) => previous.includes(postId) ? previous : [...previous, postId]);
+      if (!likedPostIds.includes(postId)) toggleLike(postId);
       setHeartPopPostId(postId);
       if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
       heartPopTimer.current = setTimeout(() => setHeartPopPostId(null), 900);
@@ -693,14 +878,216 @@ useEffect(() => {
     lastPostTapAt.current[postId] = now;
   };
 
-  const submitComment = () => {
+  const openComments = async (postId) => {
+    setCommentPostId(postId);
+    setCommentDraft('');
+    setCommentError('');
+    setCommentLoading(true);
+    const { data, error } = await supabase
+      .from('post_comments')
+      .select('id, post_id, user_id, username, avatar_url, body, created_at')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: true });
+    setCommentLoading(false);
+    if (error) {
+      console.error('Post comments load error:', error.message);
+      setComments([]);
+      setCommentError(error.message);
+      return;
+    }
+    setComments(data || []);
+  };
+
+  const submitComment = async () => {
     const text = commentDraft.trim();
-    if (!text || !commentPostId) return;
-    const username = currentUser?.username || currentUser?.name?.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'you';
+    if (!text || text.length > 2000 || !commentPostId || !currentUser?.id) return;
+    const { profile, error: profileError } = await getCurrentProfile();
+    if (profileError) {
+      setCommentError(profileError.message);
+      return;
+    }
+    const { data, error } = await supabase.from('post_comments').insert({
+      post_id: commentPostId,
+      user_id: currentUser.id,
+      username: profile.username,
+      avatar_url: profile.avatar_url,
+      body: text
+    }).select('id, post_id, user_id, username, avatar_url, body, created_at').single();
+    if (error) {
+      console.error('Post comment insert error:', error.message);
+      setCommentError(error.message);
+      return;
+    }
+    setComments((previous) => [...previous, data]);
     setFeedPosts((previous) => previous.map((post) => post.id === commentPostId
-      ? { ...post, comments: [...post.comments, { username, text }] }
+      ? { ...post, comments_count: post.comments_count + 1 }
       : post));
     setCommentDraft('');
+  };
+
+  const sendStoryReaction = async (emoji) => {
+    if (!activeStory?.storyId || activeStory.isOwn || !currentUser?.id) return;
+    const { error } = await supabase.from('story_reactions').upsert({
+      story_id: activeStory.storyId,
+      user_id: currentUser.id,
+      emoji
+    }, { onConflict: 'story_id,user_id' });
+    if (error) {
+      console.error('Story reaction save error:', error.message);
+      showToast(`Reaction could not be saved. ${error.message}`, 'err');
+      return;
+    }
+    showToast(`${emoji} reaction sent.`);
+  };
+
+  const sendStoryReply = async () => {
+    const body = storyReply.trim();
+    if (!body || body.length > 500 || !activeStory?.storyId || activeStory.isOwn || !currentUser?.id || storyReplyBusy) return;
+    setStoryReplyBusy(true);
+    const { profile, error: profileError } = await getCurrentProfile();
+    if (profileError) {
+      setStoryReplyBusy(false);
+      showToast(`Could not load your profile. ${profileError.message}`, 'err');
+      return;
+    }
+    const { error } = await supabase.from('story_replies').insert({
+      story_id: activeStory.storyId,
+      user_id: currentUser.id,
+      username: profile.username,
+      avatar_url: profile.avatar_url,
+      body
+    });
+    setStoryReplyBusy(false);
+    if (error) {
+      console.error('Story reply save error:', error.message);
+      showToast(`Reply could not be saved. ${error.message}`, 'err');
+      return;
+    }
+    setStoryReply('');
+    setStoryViewerIndex(null);
+    showToast(`Reply sent to ${activeStory.username}.`);
+  };
+
+  const openShare = async (postId) => {
+    setSharePostId(postId);
+    setShareLoading(true);
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, username, avatar_url')
+      .neq('id', currentUser?.id || '')
+      .order('username', { ascending: true })
+      .limit(30);
+    setShareLoading(false);
+    if (error) {
+      console.error('Share profiles load error:', error.message);
+      setShareProfiles([]);
+      showToast(`Could not load people to share with. ${error.message}`, 'err');
+      return;
+    }
+    setShareProfiles(data || []);
+  };
+
+  const copyShareLink = async (username = '') => {
+    if (!sharePost?.media[0]) return;
+    if (!navigator.clipboard?.writeText) {
+      showToast('Clipboard access is unavailable in this browser.', 'err');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(sharePost.media[0]);
+      showToast(username ? `Photo link copied to share with @${username}.` : 'Photo link copied.');
+      setSharePostId(null);
+    } catch (error) {
+      console.error('Share link copy error:', error);
+      showToast('Could not copy the photo link. Check clipboard permissions.', 'err');
+    }
+  };
+
+  const createPost = async () => {
+    if (!currentUser?.id) {
+      setPostError('Sign in before creating a post.');
+      return;
+    }
+    if (!postFiles.length) {
+      setPostError('Choose at least one photo.');
+      return;
+    }
+    if (postFiles.length > MAX_POST_IMAGES) {
+      setPostError(`Choose no more than ${MAX_POST_IMAGES} photos.`);
+      return;
+    }
+    if (!postCaption.trim()) {
+      setPostError('Add a caption before sharing.');
+      return;
+    }
+    if (postCaption.length > 2200 || postLocation.length > 120) {
+      setPostError('Caption must be under 2,200 characters and location under 120.');
+      return;
+    }
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (postFiles.some((file) => !validTypes.includes(file.type) || file.size > MAX_IMAGE_BYTES)) {
+      setPostError('Use JPG, PNG, WebP or GIF photos no larger than 10 MB each.');
+      return;
+    }
+
+    setPostBusy(true);
+    setPostError('');
+    const { profile, error: profileError } = await getCurrentProfile();
+    if (profileError) {
+      setPostBusy(false);
+      setPostError(`Could not load your profile. ${profileError.message}`);
+      return;
+    }
+
+    const uploadedPaths = [];
+    for (const file of postFiles) {
+      const extension = file.type.split('/')[1] === 'jpeg' ? 'jpg' : file.type.split('/')[1];
+      const path = `${currentUser.id}/posts/${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(path, file, {
+        contentType: file.type,
+        upsert: false
+      });
+      if (error) {
+        const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
+        if (cleanupError) console.error('Failed to remove incomplete post upload:', cleanupError.message);
+        setPostBusy(false);
+        setPostError(error.message.toLowerCase().includes('bucket not found')
+          ? 'Social media storage is not set up. Run the social feed migration in Supabase.'
+          : `Photo upload failed. ${error.message}`);
+        return;
+      }
+      uploadedPaths.push(path);
+    }
+
+    const { data, error } = await supabase.from('posts').insert({
+      user_id: currentUser.id,
+      username: profile.username,
+      avatar_url: profile.avatar_url,
+      media_paths: uploadedPaths,
+      caption: postCaption.trim(),
+      location: postLocation.trim() || null,
+      likes_count: 0,
+      comments_count: 0
+    }).select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, created_at').single();
+
+    if (error) {
+      const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
+      if (cleanupError) console.error('Failed to remove orphaned post images:', cleanupError.message);
+      setPostBusy(false);
+      setPostError(`Post could not be saved. ${error.message}`);
+      return;
+    }
+
+    setFeedPosts((previous) => [toFeedPost(data), ...previous.filter((post) => post.id !== data.id)]);
+    setPostFiles([]);
+    setPostCaption('');
+    setPostLocation('');
+    setPostComposerOpen(false);
+    setFeedMode('Home');
+    setTab('home');
+    setPostBusy(false);
+    showToast('Post shared.');
+    requestAnimationFrame(() => feedScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }));
   };
 
   const openFeedHome = () => {
@@ -711,30 +1098,28 @@ useEffect(() => {
     setTab('home');
   };
 
+  const openPostComposer = () => {
+    setPostError('');
+    setPostComposerOpen(true);
+  };
+
   useEffect(() => {
     if (storyViewerIndex === null) return undefined;
     const timer = setTimeout(() => {
       const nextIndex = storyViewerIndex + 1;
       if (nextIndex < storyItems.length) {
-        const nextStory = storyItems[nextIndex];
-        if (!nextStory.isOwn) {
-          setStories((previous) => previous.map((item) => item.id === nextStory.id ? { ...item, viewed: true } : item));
-        }
+        markStoryViewed(storyItems[nextIndex]);
         setStoryViewerIndex(nextIndex);
       } else {
         setStoryViewerIndex(null);
       }
     }, 5000);
     return () => clearTimeout(timer);
-  }, [storyItems, storyViewerIndex]);
+  }, [markStoryViewed, storyItems, storyViewerIndex]);
 
   useEffect(() => () => {
     if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
   }, []);
-
-  useEffect(() => () => {
-    if (ownStoryUrl) URL.revokeObjectURL(ownStoryUrl);
-  }, [ownStoryUrl]);
 
   const ActivityCard = ({ a }) => (
     <article className="rounded-2xl bg-[#121721] border border-[#222936] p-4 space-y-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#3a414f] active:scale-[0.99]">
@@ -1057,25 +1442,27 @@ useEffect(() => {
             <main ref={feedScrollRef} className="native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain">
               {tab === 'home' && (
                 <div className="pb-3">
-                  <input ref={storyFileRef} type="file" accept="image/*,video/*" className="hidden" onChange={addOwnStory} />
+                  <input ref={storyFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={addOwnStory} />
                   <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3.5">
                     {storyItems.map((story, index) => {
                       const ring = story.isOwn
-                        ? 'border-2 border-zinc-700'
-                        : story.live
-                          ? 'bg-gradient-to-tr from-rose-500 via-pink-500 to-red-600 p-[2px] shadow-[0_0_14px_rgba(244,63,94,0.42)]'
-                          : story.closeFriends
-                            ? 'border-2 border-emerald-500 p-[2px]'
-                            : story.viewed
-                              ? 'border-2 border-zinc-700 p-[2px]'
-                              : 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]';
+                        ? story.image
+                          ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]'
+                          : 'border-2 border-zinc-700'
+                        : story.viewed
+                          ? 'border-2 border-zinc-700 p-[2px]'
+                          : 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]';
                       return (
                         <div key={story.id} className="w-[66px] shrink-0">
                           <div className="relative mx-auto w-fit">
                             <button onClick={() => openStory(index)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block">
                               <span className={`block h-[62px] w-[62px] rounded-full ${ring}`}>
                                 <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
-                                  {story.image ? <img src={story.image} alt="" className="h-full w-full object-cover" /> : story.isOwn ? initial : story.username.slice(0, 1).toUpperCase()}
+                                  {story.avatar_url
+                                    ? <img src={story.avatar_url} alt="" className="h-full w-full object-cover" />
+                                    : story.image
+                                      ? <img src={story.image} alt="" className="h-full w-full object-cover" />
+                                      : (story.username || currentUser?.name || '').slice(0, 1).toUpperCase()}
                                 </span>
                               </span>
                             </button>
@@ -1084,7 +1471,6 @@ useEffect(() => {
                                 <Plus size={13} strokeWidth={3} />
                               </button>
                             )}
-                            {story.live && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-extrabold tracking-wide text-white shadow-[0_0_10px_rgba(244,63,94,0.7)]">LIVE</span>}
                           </div>
                           <p className="mt-1.5 truncate text-center text-[10px] text-zinc-300">{story.isOwn ? 'Your story' : story.username}</p>
                         </div>
@@ -1095,11 +1481,13 @@ useEffect(() => {
                   {feed.map((post) => {
                     const isLiked = likedPostIds.includes(post.id);
                     const isSaved = savedPostIds.includes(post.id);
-                    const isFavorite = favoriteAuthors.includes(post.username);
+                    const isFavorite = favoriteUserIds.includes(post.user_id);
+                    const isFollowing = followingUserIds.includes(post.user_id);
+                    const isSuggested = post.user_id !== currentUser?.id && !isFollowing;
                     const slideIndex = carouselIndexes[post.id] || 0;
                     return (
                       <article key={post.id} className="relative border-b border-zinc-900 pb-1">
-                        {post.suggested && feedMode === 'Home' && (
+                        {isSuggested && feedMode === 'Home' && (
                           <div className="flex items-center justify-between px-4 pt-3 pb-2 text-xs">
                             <span className="font-semibold text-zinc-400">Suggested for you</span>
                             <button aria-label="Hide suggested post" onClick={() => hidePost(post.id)} className="text-zinc-500 hover:text-white"><X size={17} /></button>
@@ -1108,14 +1496,16 @@ useEffect(() => {
                         <div className="flex items-center justify-between px-3 py-2.5">
                           <div className="flex min-w-0 items-center gap-2.5">
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-500 to-zinc-800 text-xs font-bold text-white">
-                              {post.displayName.slice(0, 1)}
+                              {post.avatar_url
+                                ? <img src={post.avatar_url} alt="" className="h-full w-full rounded-full object-cover" />
+                                : (post.username || '').slice(0, 1).toUpperCase()}
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="truncate text-[13px] font-bold text-white">{post.username}</span>
                                 {isFavorite && <Star size={13} fill="currentColor" className="text-amber-300" />}
                               </div>
-                              <p className="truncate text-[11px] leading-tight text-zinc-400">{post.audio || post.location}</p>
+                              {post.location && <p className="truncate text-[11px] leading-tight text-zinc-400">{post.location}</p>}
                             </div>
                           </div>
                           <div className="relative">
@@ -1125,8 +1515,9 @@ useEffect(() => {
                             {openPostMenuId === post.id && (
                               <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#191b21] py-1 shadow-2xl">
                                 <button onClick={() => { toggleSaved(post.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
-                                <button onClick={() => { toggleFavorite(post.username); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-                                <button onClick={() => toggleMute(post.username)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.username) ? 'Unmute' : 'Mute'}</button>
+                                <button onClick={() => { toggleFavorite(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+                                {post.user_id !== currentUser?.id && <button onClick={() => { toggleFollow(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : 'Follow'}</button>}
+                                {post.user_id !== currentUser?.id && <button onClick={() => toggleMute(post.user_id)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.user_id) ? 'Unmute' : 'Mute'}</button>}
                                 <button onClick={() => hidePost(post.id)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
                               </div>
                             )}
@@ -1134,14 +1525,14 @@ useEffect(() => {
                         </div>
 
                         <div
-                          role="img"
+                          role="button"
                           aria-label={`Post by ${post.username}${post.media.length > 1 ? `, image ${slideIndex + 1} of ${post.media.length}` : ''}`}
                           tabIndex={0}
                           onClick={() => handlePostMediaTap(post.id)}
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
-                              setLikedPostIds((previous) => previous.includes(post.id) ? previous : [...previous, post.id]);
+                              toggleLike(post.id);
                               setHeartPopPostId(post.id);
                               if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
                               heartPopTimer.current = setTimeout(() => setHeartPopPostId(null), 900);
@@ -1167,22 +1558,38 @@ useEffect(() => {
                           <button aria-label={isLiked ? 'Unlike post' : 'Like post'} onClick={() => toggleLike(post.id)} className={isLiked ? 'text-rose-500' : 'text-white'}>
                             <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
                           </button>
-                          <button aria-label="Open comments" onClick={() => setCommentPostId(post.id)} className="text-white"><MessageCircle size={24} /></button>
-                          <button aria-label="Share post" onClick={() => setSharePostId(post.id)} className="text-white"><Send size={23} /></button>
+                          <button aria-label="Open comments" onClick={() => openComments(post.id)} className="text-white"><MessageCircle size={24} /></button>
+                          <button aria-label="Share post" onClick={() => openShare(post.id)} className="text-white"><Send size={23} /></button>
                           <button aria-label={isSaved ? 'Remove saved post' : 'Save post'} onClick={() => toggleSaved(post.id)} className={`ml-auto ${isSaved ? 'text-white' : 'text-white'}`}>
                             <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
                           </button>
                         </div>
                         <div className="px-3 pb-3 pt-2">
-                          <p className="text-[13px] font-bold text-white">{(post.likes + (isLiked ? 1 : 0)).toLocaleString()} likes</p>
-                          <p className="mt-1 text-[13px] leading-[1.4] text-zinc-100"><span className="mr-1 font-bold text-white">{post.username}</span>{post.caption}</p>
-                          <button onClick={() => setCommentPostId(post.id)} className="mt-1.5 text-[13px] text-zinc-500">View all {post.comments.length} comments</button>
-                          <p className="mt-1.5 text-[9px] uppercase tracking-wide text-zinc-500">{post.timestamp}</p>
+                          <p className="text-left text-[13px] font-bold text-white">{post.likes_count} likes</p>
+                          <p className="mt-1 text-left text-[13px] leading-[1.4] text-zinc-100"><span className="mr-1 font-bold text-white">{post.username}</span>{post.caption}</p>
+                          {post.comments_count > 0 && <button onClick={() => openComments(post.id)} className="mt-1.5 block text-left text-[13px] text-zinc-500">View all {post.comments_count} comments</button>}
+                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{new Date(post.created_at).toLocaleString()}</p>
                         </div>
                       </article>
                     );
                   })}
-                  {feed.length === 0 && <p className="px-6 py-16 text-center text-sm text-zinc-500">Nothing to see here yet.</p>}
+                  {!feedLoading && !feedError && feedPosts.length === 0 && (
+                    <div className="flex flex-col items-center px-6 py-16 text-center">
+                      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Plus size={30} /></span>
+                      <p className="text-left text-sm text-zinc-300">No posts yet — Tap + to share your first moment</p>
+                      <button onClick={openPostComposer} className="mt-4 rounded-lg bg-sky-500 px-5 py-2 text-sm font-bold text-white">Create a post</button>
+                    </div>
+                  )}
+                  {!feedLoading && !feedError && feedPosts.length > 0 && feed.length === 0 && (
+                    <p className="px-6 py-12 text-center text-sm text-zinc-500">No posts in {feedMode} yet.</p>
+                  )}
+                  {feedLoading && <p className="px-6 py-12 text-center text-sm text-zinc-500">Loading posts…</p>}
+                  {feedError && (
+                    <div role="alert" className="px-5 py-8 text-center">
+                      <p className="text-sm text-rose-300">{feedError}</p>
+                      <button onClick={() => fetchSocialData(currentUser?.id)} className="mt-3 text-sm font-semibold text-sky-400">Retry</button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1285,12 +1692,62 @@ useEffect(() => {
             <nav aria-label="Main navigation" className="shrink-0 relative z-10 grid grid-cols-5 border-t border-zinc-900 bg-[#0B0E14] px-3 pt-2" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}>
               <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center py-1.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
               <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center py-1.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
-              <button aria-label="Create post" onClick={() => setShowCreate(true)} className="flex items-center justify-center py-1.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
+              <button aria-label="Create post" onClick={openPostComposer} className="flex items-center justify-center py-1.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
               <button aria-label="Search" onClick={() => setTab('search')} className={`flex items-center justify-center py-1.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
               <button aria-label="Profile" onClick={() => setTab('profile')} className="flex items-center justify-center py-1.5">
-                <span className={`flex h-[25px] w-[25px] items-center justify-center rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>{initial}</span>
+                <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>
+                  {currentUser?.avatar_url ? <img src={currentUser.avatar_url} alt="" className="h-full w-full object-cover" /> : initial}
+                </span>
               </button>
             </nav>
+          </div>
+        )}
+
+        {postComposerOpen && (
+          <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => !postBusy && setPostComposerOpen(false)}>
+            <section aria-label="Create a post" className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-zinc-800 bg-[#111318] p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <header className="flex items-center justify-between">
+                <h2 className="m-0 text-lg font-bold text-white">New post</h2>
+                <button aria-label="Close post composer" disabled={postBusy} onClick={() => setPostComposerOpen(false)} className="text-zinc-400"><X size={20} /></button>
+              </header>
+              <input
+                ref={postFileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple
+                className="hidden"
+                onChange={(event) => {
+                  const files = Array.from(event.target.files || []);
+                  event.target.value = '';
+                  if (files.length > MAX_POST_IMAGES) {
+                    setPostError(`Choose no more than ${MAX_POST_IMAGES} photos.`);
+                    return;
+                  }
+                  const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+                  if (files.some((file) => !validTypes.includes(file.type) || file.size > MAX_IMAGE_BYTES)) {
+                    setPostError('Use JPG, PNG, WebP or GIF photos no larger than 10 MB each.');
+                    return;
+                  }
+                  setPostFiles(files);
+                  setPostError('');
+                }}
+              />
+              <button onClick={() => postFileRef.current?.click()} className="flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-5 text-zinc-300">
+                <Plus size={24} />
+                <span className="text-sm font-semibold">{postFiles.length ? `${postFiles.length} photo${postFiles.length === 1 ? '' : 's'} selected` : 'Choose photos'}</span>
+                <span className="text-xs text-zinc-500">JPG, PNG, WebP or GIF · Up to 10 photos</span>
+              </button>
+              {postFiles.length > 0 && (
+                <ul className="max-h-24 space-y-1 overflow-y-auto text-xs text-zinc-400">
+                  {postFiles.map((file, index) => <li key={`${file.name}-${index}`} className="truncate">{file.name}</li>)}
+                </ul>
+              )}
+              <textarea value={postCaption} maxLength={2200} onChange={(event) => setPostCaption(event.target.value)} placeholder="Write a caption..." className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-[#0b0d12] p-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
+              <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Add location (optional)" className="h-11 w-full rounded-xl border border-zinc-800 bg-[#0b0d12] px-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
+              {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
+              <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-sky-500 text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
+              <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setShowCreate(true); }} className="w-full py-2 text-xs text-zinc-500">Create a community activity instead</button>
+            </section>
           </div>
         )}
 
@@ -1301,19 +1758,10 @@ useEffect(() => {
                 <h2 className="m-0 text-lg font-bold text-white">Notifications</h2>
                 <button aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="text-zinc-300"><X size={20} /></button>
               </header>
-              <div className="space-y-1 px-3 py-3">
-                <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Today</p>
-                {[
-                  { name: 'mira.travels', action: 'liked your photo.', time: '12m', avatar: 'M', tint: 'from-rose-500 to-orange-400' },
-                  { name: 'ayaan.creates', action: 'and 3 others commented: “Love this!”', time: '1h', avatar: 'A', tint: 'from-sky-500 to-indigo-500' },
-                  { name: 'riya.reads', action: 'requested to follow you.', time: '3h', avatar: 'R', tint: 'from-violet-500 to-pink-500', request: true }
-                ].map((item) => (
-                  <div key={item.name} className="flex items-center gap-3 rounded-xl px-2 py-3">
-                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${item.tint} text-sm font-bold text-white`}>{item.avatar}</span>
-                    <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-zinc-300"><span className="font-bold text-white">{item.name}</span> {item.action} <span className="ml-1 text-zinc-500">{item.time}</span></p>
-                    {item.request && <button onClick={() => showToast('Follow request accepted.')} className="rounded-lg bg-sky-500 px-3 py-1.5 text-[11px] font-bold text-white">Confirm</button>}
-                  </div>
-                ))}
+              <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+                <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
+                <p className="text-sm font-semibold text-white">You’re all caught up</p>
+                <p className="mt-1 text-xs text-zinc-500">Notifications will appear here when the notifications service is connected.</p>
               </div>
             </section>
           </div>
@@ -1322,9 +1770,7 @@ useEffect(() => {
         {activeStory && (
           <div className="absolute inset-0 z-[80] flex flex-col bg-black">
             <div className="absolute inset-0 overflow-hidden">
-              {activeStory.isVideo
-                ? <video key={activeStory.image} src={activeStory.image} autoPlay muted playsInline className="h-full w-full object-cover" />
-                : activeStory.image && <img src={activeStory.image} alt="" className="h-full w-full object-cover" />}
+              {activeStory.image && <img src={activeStory.image} alt="" className="h-full w-full object-cover" />}
               <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/65" />
             </div>
             <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
@@ -1338,24 +1784,24 @@ useEffect(() => {
               <div className="mt-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                    {activeStory.image && !activeStory.isVideo
-                      ? <img src={activeStory.image} alt="" className="h-full w-full object-cover" />
-                      : (activeStory.username || 'C').slice(0, 1).toUpperCase()}
+                    {activeStory.avatar_url
+                      ? <img src={activeStory.avatar_url} alt="" className="h-full w-full object-cover" />
+                      : (activeStory.username || '').slice(0, 1).toUpperCase()}
                   </span>
                   <span className="text-sm font-bold text-white">{activeStory.isOwn ? 'Your story' : activeStory.username}</span>
-                  <span className="text-xs text-white/70">2h</span>
+                  {activeStory.created_at && <span className="text-xs text-white/70">{new Date(activeStory.created_at).toLocaleDateString()}</span>}
                 </div>
                 <button aria-label="Close story" onClick={() => setStoryViewerIndex(null)} className="p-1 text-white"><X size={24} /></button>
               </div>
               <div className="flex-1" onClick={advanceStory} />
               <div className="flex items-center justify-between gap-2 pb-3">
                 {['❤️', '🔥', '😂', '👏'].map((emoji) => (
-                  <button key={emoji} onClick={() => showToast(`${emoji} reaction sent.`)} className="rounded-full bg-black/25 px-2 py-1 text-2xl transition active:scale-125">{emoji}</button>
+                  <button key={emoji} disabled={activeStory.isOwn} onClick={() => sendStoryReaction(emoji)} className="rounded-full bg-black/25 px-2 py-1 text-2xl transition active:scale-125 disabled:opacity-40">{emoji}</button>
                 ))}
               </div>
-              <form onSubmit={(event) => { event.preventDefault(); if (!storyReply.trim()) return; showToast(`Reply sent to ${activeStory.username}.`); setStoryReply(''); setStoryViewerIndex(null); }} className="flex items-center gap-2">
-                <input value={storyReply} onChange={(event) => setStoryReply(event.target.value)} placeholder="Reply to story..." className="h-11 min-w-0 flex-1 rounded-full border border-white/60 bg-black/20 px-4 text-sm text-white placeholder:text-white/80 outline-none" />
-                <button aria-label="Send story reply" type="submit" className="p-2 text-white"><Send size={21} /></button>
+              <form onSubmit={(event) => { event.preventDefault(); sendStoryReply(); }} className="flex items-center gap-2">
+                <input value={storyReply} maxLength={500} onChange={(event) => setStoryReply(event.target.value)} placeholder="Reply to story..." disabled={activeStory.isOwn} className="h-11 min-w-0 flex-1 rounded-full border border-white/60 bg-black/20 px-4 text-sm text-white placeholder:text-white/80 outline-none disabled:opacity-50" />
+                <button aria-label="Send story reply" type="submit" disabled={storyReplyBusy || activeStory.isOwn || !storyReply.trim()} className="p-2 text-white disabled:opacity-40"><Send size={21} /></button>
               </form>
             </div>
           </div>
@@ -1370,17 +1816,22 @@ useEffect(() => {
                 <button aria-label="Close comments" onClick={() => setCommentPostId(null)} className="absolute right-4 text-zinc-400"><X size={18} /></button>
               </header>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-                {commentPost.comments.map((comment, index) => (
-                  <div key={`${comment.username}-${index}`} className="flex gap-2.5">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[11px] font-bold text-white">{comment.username.slice(0, 1).toUpperCase()}</span>
-                    <p className="text-[13px] leading-relaxed text-zinc-300"><span className="mr-1.5 font-bold text-white">{comment.username}</span>{comment.text}</p>
+                {commentLoading && <p className="text-center text-sm text-zinc-500">Loading comments…</p>}
+                {!commentLoading && commentError && <p role="alert" className="text-center text-sm text-rose-300">{commentError}</p>}
+                {!commentLoading && !commentError && comments.length === 0 && <p className="text-center text-sm text-zinc-500">No comments yet.</p>}
+                {!commentLoading && !commentError && comments.map((comment) => (
+                  <div key={comment.id} className="flex gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
+                      {comment.avatar_url ? <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" /> : comment.username.slice(0, 1).toUpperCase()}
+                    </span>
+                    <p className="text-left text-[13px] leading-relaxed text-zinc-300"><span className="mr-1.5 font-bold text-white">{comment.username}</span>{comment.body}</p>
                   </div>
                 ))}
               </div>
               <form onSubmit={(event) => { event.preventDefault(); submitComment(); }} className="flex items-center gap-2 border-t border-zinc-800 px-3 pt-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[11px] font-bold text-white">{initial}</span>
-                <input value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment..." className="h-10 min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none" />
-                <button type="submit" disabled={!commentDraft.trim()} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
+                <input value={commentDraft} maxLength={2000} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment..." className="h-10 min-w-0 flex-1 bg-transparent text-left text-sm text-white placeholder:text-zinc-500 outline-none" />
+                <button type="submit" disabled={!commentDraft.trim() || commentLoading} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
               </form>
             </section>
           </div>
@@ -1394,17 +1845,22 @@ useEffect(() => {
                 <h2 className="m-0 text-base font-bold text-white">Send to Pal in DM</h2>
                 <button aria-label="Close share sheet" onClick={() => setSharePostId(null)} className="text-zinc-400"><X size={19} /></button>
               </header>
+              <p className="px-4 pb-2 text-xs text-zinc-500">Direct messages are not connected yet. Copy the photo link to share it.</p>
               <div className="native-scrollbar-hidden flex gap-4 overflow-x-auto px-4 pb-3">
-                {stories.slice(0, 5).map((pal) => (
-                  <button key={pal.id} onClick={() => { showToast(`Post sent to ${pal.username}.`); setSharePostId(null); }} className="w-[66px] shrink-0 text-center">
+                {shareLoading && <p className="text-xs text-zinc-500">Loading people…</p>}
+                {!shareLoading && shareProfiles.length === 0 && <p className="text-xs text-zinc-500">No other profiles are available yet.</p>}
+                {!shareLoading && shareProfiles.map((pal) => (
+                  <button key={pal.id} onClick={() => copyShareLink(pal.username)} className="w-[66px] shrink-0 text-center">
                     <span className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                      <img src={pal.image} alt="" className="h-full w-full object-cover" />
+                      {pal.avatar_url
+                        ? <img src={pal.avatar_url} alt="" className="h-full w-full object-cover" />
+                        : (pal.username || '').slice(0, 1).toUpperCase()}
                     </span>
                     <span className="mt-1 block truncate text-[10px] text-zinc-300">{pal.username}</span>
                   </button>
                 ))}
               </div>
-              <button onClick={() => { showToast('Post link copied.'); setSharePostId(null); }} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy link</button>
+              <button onClick={() => copyShareLink()} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy photo link</button>
             </section>
           </div>
         )}
