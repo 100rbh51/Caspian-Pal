@@ -153,6 +153,9 @@ export default function App() {
   const [feedMode, setFeedMode] = useState('Home');
   const [feedMenuOpen, setFeedMenuOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationLoading, setNotificationLoading] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
   const [stories, setStories] = useState([]);
   const [viewedStoryIds, setViewedStoryIds] = useState([]);
   const [followingUserIds, setFollowingUserIds] = useState([]);
@@ -215,6 +218,8 @@ export default function App() {
   const pendingStoryViewIds = useRef(new Set());
   const postPreviewUrlsRef = useRef([]);
   const storyPreviewUrlsRef = useRef([]);
+  const pendingNotificationReadIds = useRef(new Set());
+  const pendingDeletePostIds = useRef(new Set());
 
   const showToast = useCallback((text, type = 'ok') => {
     setToast({ text, type });
@@ -275,13 +280,14 @@ export default function App() {
 
     const activeStories = storiesResult.data || [];
     const profileUserIds = [...new Set([
+      userId,
       ...(posts || []).map((post) => post.user_id),
       ...activeStories.map((story) => story.user_id)
     ])];
     const profilesResult = profileUserIds.length
-      ? await supabase.from('profiles').select('id, username').in('id', profileUserIds)
+      ? await supabase.from('profiles').select('id, username, avatar_url').in('id', profileUserIds)
       : { data: [], error: null };
-    const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile.username]));
+    const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
     const relatedError = likesResult.error || savesResult.error || favoritesResult.error || followsResult.error || storiesResult.error || profilesResult.error;
     const storyIds = activeStories.map((story) => story.id);
     const viewsResult = storyIds.length
@@ -290,7 +296,8 @@ export default function App() {
 
     setFeedPosts((posts || []).map((post) => toFeedPost({
       ...post,
-      username: displayUsername(profilesById.get(post.user_id), post.username)
+      username: displayUsername(profilesById.get(post.user_id)?.username, post.username),
+      avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url
     })));
     setLikedPostIds((likesResult.data || []).map((like) => like.post_id));
     setSavedPostIds((savesResult.data || []).map((save) => save.post_id));
@@ -298,8 +305,20 @@ export default function App() {
     setFollowingUserIds((followsResult.data || []).map((follow) => follow.following_id));
     setStories(activeStories.map((story) => toStory({
       ...story,
-      username: displayUsername(profilesById.get(story.user_id), story.username)
+      username: displayUsername(profilesById.get(story.user_id)?.username, story.username),
+      avatar_url: profilesById.get(story.user_id)?.avatar_url || story.avatar_url
     })));
+    const currentProfile = profilesById.get(userId);
+    if (currentProfile) {
+      setCurrentUser((previous) => {
+        if (!previous || previous.id !== userId) return previous;
+        const username = displayUsername(currentProfile.username, previous.username);
+        const avatarUrl = currentProfile.avatar_url || previous.avatar_url || '';
+        return username === previous.username && avatarUrl === previous.avatar_url
+          ? previous
+          : { ...previous, username, avatar_url: avatarUrl };
+      });
+    }
     setViewedStoryIds((viewsResult.data || []).map((view) => view.story_id));
     if (relatedError || viewsResult.error) {
       const error = relatedError || viewsResult.error;
@@ -308,6 +327,49 @@ export default function App() {
     }
     setFeedLoading(false);
   }, []);
+
+  const fetchNotifications = useCallback(async (userId) => {
+    if (!userId) return [];
+    setNotificationLoading(true);
+    setNotificationError('');
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('id, recipient_id, actor_id, actor_username, actor_avatar, type, post_id, text, is_read, created_at')
+      .eq('recipient_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    setNotificationLoading(false);
+    if (error) {
+      console.error('Notification load error:', error.message);
+      setNotificationError(`Could not load notifications. Run the notifications migration in Supabase. ${error.message}`);
+      setNotifications([]);
+      return [];
+    }
+    setNotifications(data || []);
+    return data || [];
+  }, []);
+
+  const markNotificationsRead = useCallback(async (notificationIds) => {
+    if (!currentUser?.id || notificationIds.length === 0) return;
+    const ids = [...new Set(notificationIds)].filter((id) => !pendingNotificationReadIds.current.has(id));
+    if (ids.length === 0) return;
+    ids.forEach((id) => pendingNotificationReadIds.current.add(id));
+
+    const { error } = await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('recipient_id', currentUser.id)
+      .in('id', ids);
+    ids.forEach((id) => pendingNotificationReadIds.current.delete(id));
+    if (error) {
+      console.error('Notification read update error:', error.message);
+      setNotificationError(`Could not mark notifications as read. ${error.message}`);
+      return;
+    }
+    setNotifications((previous) => previous.map((notification) => (
+      ids.includes(notification.id) ? { ...notification, is_read: true } : notification
+    )));
+  }, [currentUser?.id]);
 
   useEffect(() => {
     if (resend <= 0) return;
@@ -390,6 +452,78 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   }, [screen, currentUser?.id, fetchSocialData]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id) return undefined;
+    const userId = currentUser.id;
+    let active = true;
+    fetchNotifications(userId);
+
+    const channel = supabase
+      .channel(`notifications-${userId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'notifications',
+        filter: `recipient_id=eq.${userId}`
+      }, (payload) => {
+        if (!active) return;
+        setNotifications((previous) => [
+          payload.new,
+          ...previous.filter((notification) => notification.id !== payload.new.id)
+        ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 50));
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'notifications',
+        filter: `recipient_id=eq.${userId}`
+      }, (payload) => {
+        if (!active) return;
+        setNotifications((previous) => previous.map((notification) => (
+          notification.id === payload.new.id ? payload.new : notification
+        )));
+      })
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Notification realtime status:', status);
+          if (active) setNotificationError('Live notifications are unavailable. Check Supabase Realtime setup.');
+        }
+      });
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [screen, currentUser?.id, fetchNotifications]);
+
+  useEffect(() => {
+    if (!notificationOpen || !currentUser?.id) return;
+    fetchNotifications(currentUser.id);
+  }, [notificationOpen, currentUser?.id, fetchNotifications]);
+
+  useEffect(() => {
+    if (!notificationOpen) return;
+    const unreadIds = notifications.filter((notification) => !notification.is_read).map((notification) => notification.id);
+    if (unreadIds.length > 0) markNotificationsRead(unreadIds);
+  }, [notificationOpen, notifications, markNotificationsRead]);
+
+  useEffect(() => {
+    if (openPostMenuId === null) return undefined;
+    const handlePointerDown = (event) => {
+      const menuRoot = document.querySelector('[data-post-menu-open="true"]');
+      if (!menuRoot || !menuRoot.contains(event.target)) setOpenPostMenuId(null);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setOpenPostMenuId(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openPostMenuId]);
 
 useEffect(() => {
   const term = query.trim().replace(/^@/, '');
@@ -703,6 +837,7 @@ useEffect(() => {
   const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
   const commentPost = feedPosts.find((post) => post.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
+  const unreadNotificationCount = notifications.filter((notification) => !notification.is_read).length;
   const feed = useMemo(() => feedPosts.filter((post) => {
     if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.user_id)) return false;
     if (feedMode === 'Following') return followingUserIds.includes(post.user_id);
@@ -745,6 +880,9 @@ useEffect(() => {
       .select('username, avatar_url')
       .single();
     if (saveError) return { profile: null, error: saveError };
+    setCurrentUser((previous) => previous?.id === currentUser.id
+      ? { ...previous, username: savedProfile.username, avatar_url: savedProfile.avatar_url || '' }
+      : previous);
 
     return {
       profile: {
@@ -834,6 +972,42 @@ useEffect(() => {
   const hidePost = (postId) => {
     setHiddenPostIds((previous) => [...previous, postId]);
     setOpenPostMenuId(null);
+  };
+
+  const deletePost = async (post) => {
+    if (!currentUser?.id || post.user_id !== currentUser.id || pendingDeletePostIds.current.has(post.id)) return;
+    pendingDeletePostIds.current.add(post.id);
+    setOpenPostMenuId(null);
+
+    const { error } = await supabase
+      .from('posts')
+      .delete()
+      .eq('id', post.id)
+      .eq('user_id', currentUser.id);
+    if (error) {
+      pendingDeletePostIds.current.delete(post.id);
+      console.error('Post delete error:', error.message);
+      showToast(`Post could not be deleted. ${error.message}`, 'err');
+      return;
+    }
+
+    setFeedPosts((previous) => previous.filter((item) => item.id !== post.id));
+    setLikedPostIds((previous) => previous.filter((id) => id !== post.id));
+    setSavedPostIds((previous) => previous.filter((id) => id !== post.id));
+    setNotifications((previous) => previous.filter((notification) => notification.post_id !== post.id));
+    if (commentPostId === post.id) setCommentPostId(null);
+
+    const mediaPaths = Array.isArray(post.media_paths) ? post.media_paths : [];
+    const { error: storageError } = mediaPaths.length
+      ? await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(mediaPaths)
+      : { error: null };
+    pendingDeletePostIds.current.delete(post.id);
+    if (storageError) {
+      console.error('Deleted post media cleanup error:', storageError.message);
+      showToast(`Post deleted, but its media could not be fully removed. ${storageError.message}`, 'err');
+      return;
+    }
+    showToast('Post deleted.');
   };
 
   const toggleMute = (userId) => {
@@ -989,13 +1163,14 @@ useEffect(() => {
     const commentRows = data || [];
     const authorIds = [...new Set(commentRows.map((comment) => comment.user_id))];
     const profilesResult = authorIds.length
-      ? await supabase.from('profiles').select('id, username').in('id', authorIds)
+      ? await supabase.from('profiles').select('id, username, avatar_url').in('id', authorIds)
       : { data: [], error: null };
     if (profilesResult.error) console.error('Comment profile load error:', profilesResult.error.message);
-    const usernamesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile.username]));
+    const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
     setComments(commentRows.map((comment) => ({
       ...comment,
-      username: displayUsername(usernamesById.get(comment.user_id), comment.username)
+      username: displayUsername(profilesById.get(comment.user_id)?.username, comment.username),
+      avatar_url: profilesById.get(comment.user_id)?.avatar_url || comment.avatar_url
     })));
     setCommentLoading(false);
   };
@@ -1534,8 +1709,13 @@ useEffect(() => {
                 )}
               </div>
               <div className="flex items-center gap-4">
-                <button aria-label="Notifications" onClick={() => setNotificationOpen(true)} className="text-white transition active:scale-90">
+                <button
+                  aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'}
+                  onClick={() => setNotificationOpen(true)}
+                  className="relative text-white transition active:scale-90"
+                >
                   <Heart size={25} strokeWidth={1.9} />
+                  {unreadNotificationCount > 0 && <span aria-hidden="true" className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0B0E14] bg-rose-500" />}
                 </button>
                 <button aria-label="Messages" onClick={() => setTab('message')} className="text-white transition active:scale-90">
                   <Send size={24} strokeWidth={1.9} />
@@ -1612,7 +1792,7 @@ useEffect(() => {
                               {post.location && <p className="truncate text-[11px] leading-tight text-zinc-400">{post.location}</p>}
                             </div>
                           </div>
-                          <div className="relative">
+                          <div className="relative" data-post-menu-open={openPostMenuId === post.id ? 'true' : undefined}>
                             <button aria-label={`More options for ${post.username}'s post`} onClick={() => setOpenPostMenuId((id) => id === post.id ? null : post.id)} className="p-2 text-white">
                               <MoreHorizontal size={22} />
                             </button>
@@ -1622,6 +1802,7 @@ useEffect(() => {
                                 <button onClick={() => { toggleFavorite(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
                                 {post.user_id !== currentUser?.id && <button onClick={() => { toggleFollow(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : 'Follow'}</button>}
                                 {post.user_id !== currentUser?.id && <button onClick={() => toggleMute(post.user_id)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.user_id) ? 'Unmute' : 'Mute'}</button>}
+                                {post.user_id === currentUser?.id && <button onClick={() => deletePost(post)} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
                                 <button onClick={() => hidePost(post.id)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
                               </div>
                             )}
@@ -1669,9 +1850,9 @@ useEffect(() => {
                           </button>
                         </div>
                         <div className="px-3 pb-3 pt-2">
-                          <p className="text-left text-[13px] font-bold text-white">{post.likes_count} likes</p>
+                          <p className="text-left text-[13px] font-bold text-white">{post.likes_count} {post.likes_count === 1 ? 'like' : 'likes'}</p>
                           <p className="mt-1 text-left text-[13px] leading-[1.4] text-zinc-100"><span className="mr-1 font-bold text-white">{post.username}</span>{post.caption}</p>
-                          {post.comments_count > 0 && <button onClick={() => openComments(post.id)} className="mt-1.5 block text-left text-[13px] text-zinc-500">View all {post.comments_count} comments</button>}
+                          {post.comments_count > 0 && <button onClick={() => openComments(post.id)} className="mt-1.5 block text-left text-[13px] text-zinc-500">{post.comments_count === 1 ? 'View 1 comment' : `View all ${post.comments_count} comments`}</button>}
                           <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{formatRelativeTimestamp(post.created_at)}</p>
                         </div>
                       </article>
@@ -1946,10 +2127,30 @@ useEffect(() => {
                 <h2 className="m-0 text-lg font-bold text-white">Notifications</h2>
                 <button aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="text-zinc-300"><X size={20} /></button>
               </header>
-              <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-                <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
-                <p className="text-sm font-semibold text-white">You’re all caught up</p>
-                <p className="mt-1 text-xs text-zinc-500">Notifications will appear here when the notifications service is connected.</p>
+              <div className="flex-1 overflow-y-auto">
+                {notificationLoading && <p className="px-5 py-8 text-center text-sm text-zinc-500">Loading notifications…</p>}
+                {notificationError && <p role="alert" className="px-5 py-4 text-sm text-rose-300">{notificationError}</p>}
+                {!notificationLoading && !notificationError && notifications.length === 0 && (
+                  <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+                    <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
+                    <p className="text-sm font-semibold text-white">You’re all caught up</p>
+                    <p className="mt-1 text-xs text-zinc-500">Likes and comments on your posts will show up here.</p>
+                  </div>
+                )}
+                {!notificationLoading && notifications.map((notification) => (
+                  <div key={notification.id} className={`flex items-center gap-3 border-b border-zinc-900 px-4 py-3 ${notification.is_read ? '' : 'bg-white/[0.035]'}`}>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+                      {notification.actor_avatar
+                        ? <img src={notification.actor_avatar} alt="" className="h-full w-full object-cover" />
+                        : (notification.actor_username || 'M').slice(0, 1).toUpperCase()}
+                    </span>
+                    <p className="min-w-0 flex-1 text-left text-[13px] leading-snug text-zinc-200">
+                      <span className="font-bold text-white">@{notification.actor_username}</span>{' '}{notification.text}
+                      <time className="ml-2 whitespace-nowrap text-[10px] text-zinc-500">{formatRelativeTimestamp(notification.created_at)}</time>
+                    </p>
+                    {!notification.is_read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-400" />}
+                  </div>
+                ))}
               </div>
             </section>
           </div>
@@ -2012,12 +2213,20 @@ useEffect(() => {
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
                       {comment.avatar_url ? <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" /> : comment.username.slice(0, 1).toUpperCase()}
                     </span>
-                    <p className="text-left text-[13px] leading-relaxed text-zinc-300"><span className="mr-1.5 font-bold text-white">{comment.username}</span>{comment.body}</p>
+                    <p className="text-left text-[13px] leading-relaxed text-zinc-300">
+                      <span className="font-bold text-white">{comment.username}</span>
+                      <time className="ml-1.5 text-[10px] text-zinc-500">{formatRelativeTimestamp(comment.created_at)}</time>
+                      <span className="ml-1.5">{comment.body}</span>
+                    </p>
                   </div>
                 ))}
               </div>
               <form onSubmit={(event) => { event.preventDefault(); submitComment(); }} className="flex items-center gap-2 border-t border-zinc-800 px-3 pt-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[11px] font-bold text-white">{initial}</span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
+                  {currentUser?.avatar_url
+                    ? <img src={currentUser.avatar_url} alt="Your avatar" className="h-full w-full object-cover" />
+                    : initial}
+                </span>
                 <input value={commentDraft} maxLength={2000} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment..." className="h-10 min-w-0 flex-1 bg-transparent text-left text-sm text-white placeholder:text-zinc-500 outline-none" />
                 <button type="submit" disabled={!commentDraft.trim() || commentLoading} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
               </form>
