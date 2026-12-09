@@ -116,22 +116,52 @@ function ReelCard({
   likedBusy,
   savedBusy
 }) {
-  const cardRef = useRef(null);
-  const videoRef = useRef(null);
-  const audioRef = useRef(null);
-  const lastTapAt = useRef(0);
   const [visible, setVisible] = useState(false);
   const [muted, setMuted] = useState(true);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [sliderDraft, setSliderDraft] = useState(50);
   const [menuOpen, setMenuOpen] = useState(false);
-  const touchStartX = useRef(null);
   const [heartPop, setHeartPop] = useState(false);
+  const cardRef = useRef(null);
+  const videoRef = useRef(null);
+  const audioRef = useRef(null);
+  const lastTapAt = useRef(0);
+  const touchStartX = useRef(null);
   const currentVote = reel.current_vote;
   const sticker = reel.sticker;
   const optionVotes = reel.vote_counts || [0, 0];
   const voteTotal = reel.vote_total || 0;
+
+  const handleMediaTap = () => {
+    const now = Date.now();
+    if (now - lastTapAt.current < 350) {
+      onLike(reel.id, true);
+      setHeartPop(true);
+      window.setTimeout(() => setHeartPop(false), 850);
+    }
+    lastTapAt.current = now;
+  };
+
+  const handleAudio = () => {
+    if (reel.audio_url) {
+      setAudioPlaying((playing) => !playing);
+      return;
+    }
+    setMuted((previous) => !previous);
+  };
+
+  const handleTouchEnd = (event) => {
+    if (touchStartX.current === null || reel.media_type !== 'slideshow') return;
+    const delta = event.changedTouches[0].clientX - touchStartX.current;
+    if (Math.abs(delta) > 40) {
+      setSlideIndex((index) => Math.min(
+        reel.media_urls.length - 1,
+        Math.max(0, index + (delta < 0 ? 1 : -1))
+      ));
+    }
+    touchStartX.current = null;
+  };
 
   useEffect(() => {
     if (!cardRef.current || !('IntersectionObserver' in window)) return undefined;
@@ -165,36 +195,6 @@ function ReelCard({
     if (audioPlaying) audioRef.current.play().catch(() => setAudioPlaying(false));
     else audioRef.current.pause();
   }, [audioPlaying]);
-
-  const handleMediaTap = () => {
-    const now = Date.now();
-    if (now - lastTapAt.current < 350) {
-      onLike(reel.id, true);
-      setHeartPop(true);
-      window.setTimeout(() => setHeartPop(false), 850);
-    }
-    lastTapAt.current = now;
-  };
-
-  const handleAudio = () => {
-    if (reel.audio_url) {
-      setAudioPlaying((playing) => !playing);
-      return;
-    }
-    setMuted((previous) => !previous);
-  };
-
-  const handleTouchEnd = (event) => {
-    if (touchStartX.current === null || reel.media_type !== 'slideshow') return;
-    const delta = event.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(delta) > 40) {
-      setSlideIndex((index) => Math.min(
-        reel.media_urls.length - 1,
-        Math.max(0, index + (delta < 0 ? 1 : -1))
-      ));
-    }
-    touchStartX.current = null;
-  };
 
   return (
     <article ref={cardRef} className="relative h-full min-h-full snap-start overflow-hidden bg-black text-white">
@@ -342,8 +342,6 @@ function ReelCard({
 }
 
 export default function ReelsSection({ currentUser }) {
-  const userId = currentUser?.id || null;
-  const feedLoading = Boolean(userId && loading);
   const [reels, setReels] = useState([]);
   const [likedReelIds, setLikedReelIds] = useState([]);
   const [savedReelIds, setSavedReelIds] = useState([]);
@@ -363,6 +361,8 @@ export default function ReelsSection({ currentUser }) {
   const [toast, setToast] = useState('');
   const [busyLikeId, setBusyLikeId] = useState(null);
   const [busySaveId, setBusySaveId] = useState(null);
+  const userId = currentUser?.id || null;
+  const feedLoading = Boolean(userId && loading);
   const likedPending = useRef(new Set());
   const savedPending = useRef(new Set());
   const viewPending = useRef(new Set());
@@ -453,41 +453,6 @@ export default function ReelsSection({ currentUser }) {
     setFollowingIds((followsResult.data || []).map((follow) => follow.following_id));
     setLoading(false);
   }, [userId]);
-
-  useEffect(() => {
-    if (!userId) return undefined;
-    let active = true;
-    loadReels();
-    const channel = supabase
-      .channel(`reel-feed-${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => {
-        if (active) loadReels(true);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reel_likes' }, () => {
-        if (active) loadReels(true);
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reel_comments' }, () => {
-        if (active) loadReels(true);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reel_votes' }, () => {
-        if (active) loadReels(true);
-      })
-      .subscribe((status) => {
-        if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
-          setError('Live Reels updates are unavailable. Check Supabase Realtime setup.');
-        }
-      });
-    return () => {
-      active = false;
-      supabase.removeChannel(channel);
-    };
-  }, [userId, loadReels]);
-
-  const filteredReels = useMemo(() => reels.filter((reel) => {
-    if (hiddenReelIds.includes(reel.id)) return false;
-    if (reel.trial_reel && reel.user_id !== userId && followingIds.includes(reel.user_id)) return false;
-    return topic === 'For You' || (reel.topic || '').toLowerCase() === topic.toLowerCase();
-  }), [reels, hiddenReelIds, followingIds, topic, userId]);
 
   const handleLike = async (reelId, forceLike = false) => {
     if (!userId || likedPending.current.has(reelId)) return;
@@ -736,6 +701,44 @@ export default function ReelsSection({ currentUser }) {
     setStudioOpen(true);
   };
 
+  const filteredReels = useMemo(() => reels.filter((reel) => {
+    if (hiddenReelIds.includes(reel.id)) return false;
+    if (reel.trial_reel && reel.user_id !== userId && followingIds.includes(reel.user_id)) return false;
+    return topic === 'For You' || (reel.topic || '').toLowerCase() === topic.toLowerCase();
+  }), [reels, hiddenReelIds, followingIds, topic, userId]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    let active = true;
+    const initialLoad = window.setTimeout(() => {
+      if (active) loadReels();
+    }, 0);
+    const channel = supabase
+      .channel(`reel-feed-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => {
+        if (active) loadReels(true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reel_likes' }, () => {
+        if (active) loadReels(true);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reel_comments' }, () => {
+        if (active) loadReels(true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reel_votes' }, () => {
+        if (active) loadReels(true);
+      })
+      .subscribe((status) => {
+        if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+          setError('Live Reels updates are unavailable. Check Supabase Realtime setup.');
+        }
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(initialLoad);
+      supabase.removeChannel(channel);
+    };
+  }, [userId, loadReels]);
+
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
       <header className="z-20 shrink-0 border-b border-white/10 bg-[#08090d] px-3 pb-2 pt-2">
@@ -917,16 +920,6 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   const overlayDragPointer = useRef(null);
   const cameraRequestId = useRef(0);
 
-  useEffect(() => {
-    drawOptionsRef.current = {
-      greenScreenEnabled,
-      backgroundColor,
-      backgroundImageUrl,
-      overlayText,
-      overlayPosition
-    };
-  }, [greenScreenEnabled, backgroundColor, backgroundImageUrl, overlayText, overlayPosition]);
-
   const clearCamera = useCallback(() => {
     recorderRef.current = null;
     if (cameraStreamRef.current) {
@@ -970,136 +963,6 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   const handleOverlayPointerMove = (event) => {
     if (overlayDragPointer.current === event.pointerId) updateOverlayPosition(event);
   };
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      cameraRequestId.current += 1;
-      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-      [cameraStreamRef.current, secondaryStreamRef.current, compositeStreamRef.current]
-        .filter(Boolean)
-        .forEach((stream) => stream.getTracks().forEach((track) => track.stop()));
-    };
-  }, []);
-
-  useEffect(() => () => {
-    if (coverPreview) URL.revokeObjectURL(coverPreview);
-  }, [coverPreview]);
-
-  useEffect(() => () => {
-    if (backgroundImageUrl) URL.revokeObjectURL(backgroundImageUrl);
-  }, [backgroundImageUrl]);
-
-  useEffect(() => () => {
-    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
-  }, [audioPreviewUrl]);
-
-  useEffect(() => () => {
-    mediaPreviews.forEach((url) => URL.revokeObjectURL(url));
-  }, [mediaPreviews]);
-
-  useEffect(() => {
-    if (cameraVideoRef.current && cameraStream) {
-      cameraVideoRef.current.srcObject = cameraStream;
-      cameraVideoRef.current.playbackRate = Number(recordSpeed);
-      cameraVideoRef.current.play().catch(() => {});
-    }
-    if (secondaryVideoRef.current && secondaryStream) {
-      secondaryVideoRef.current.srcObject = secondaryStream;
-      secondaryVideoRef.current.play().catch(() => {});
-    }
-  }, [cameraStream, secondaryStream, recordSpeed]);
-
-  useEffect(() => {
-    if (!cameraStream || !compositeCanvasRef.current) return undefined;
-    const canvas = compositeCanvasRef.current;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    const video = cameraVideoRef.current;
-    const secondaryVideo = secondaryVideoRef.current;
-    const foreground = document.createElement('canvas');
-    foreground.width = canvas.width;
-    foreground.height = canvas.height;
-    const foregroundContext = foreground.getContext('2d', { willReadFrequently: true });
-    let active = true;
-    let backgroundImage = null;
-    let loadedBackgroundUrl = '';
-    const draw = () => {
-      if (!active || !context || !video?.videoWidth) return;
-      const options = drawOptionsRef.current;
-      if (options.backgroundImageUrl !== loadedBackgroundUrl) {
-        loadedBackgroundUrl = options.backgroundImageUrl;
-        backgroundImage = null;
-        if (loadedBackgroundUrl) {
-          backgroundImage = new Image();
-          backgroundImage.src = loadedBackgroundUrl;
-        }
-      }
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      if (options.greenScreenEnabled && backgroundImage?.complete && backgroundImage.naturalWidth) {
-        fitCover(context, backgroundImage, canvas.width, canvas.height);
-      } else {
-        context.fillStyle = options.greenScreenEnabled ? options.backgroundColor : '#050505';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-      }
-      if (foregroundContext) {
-        fitCover(foregroundContext, video, foreground.width, foreground.height);
-        if (options.greenScreenEnabled) {
-          const imageData = foregroundContext.getImageData(0, 0, foreground.width, foreground.height);
-          const pixels = imageData.data;
-          for (let index = 0; index < pixels.length; index += 4) {
-            const red = pixels[index];
-            const green = pixels[index + 1];
-            const blue = pixels[index + 2];
-            if (green > 75 && green > red * 1.28 && green > blue * 1.18) pixels[index + 3] = 0;
-          }
-          foregroundContext.putImageData(imageData, 0, 0);
-        }
-        context.drawImage(foreground, 0, 0);
-      }
-      if (secondaryVideo?.videoWidth) {
-        const pipWidth = Math.round(canvas.width * 0.26);
-        const pipHeight = Math.round(pipWidth * 1.35);
-        context.save();
-        context.beginPath();
-        context.roundRect(canvas.width - pipWidth - 14, 18, pipWidth, pipHeight, 14);
-        context.clip();
-        fitCover(context, secondaryVideo, pipWidth, pipHeight);
-        context.restore();
-        context.strokeStyle = '#ffffff';
-        context.lineWidth = 3;
-        context.strokeRect(canvas.width - pipWidth - 14, 18, pipWidth, pipHeight);
-      }
-      if (options.overlayText) {
-        context.font = 'bold 24px sans-serif';
-        context.textAlign = 'center';
-        context.fillStyle = '#ffffff';
-        context.shadowColor = '#000000';
-        context.shadowBlur = 6;
-        const overlayX = canvas.width * options.overlayPosition.x / 100;
-        const overlayY = canvas.height * options.overlayPosition.y / 100;
-        context.fillText(options.overlayText.slice(0, 60), overlayX, overlayY, canvas.width - 30);
-        context.shadowBlur = 0;
-      }
-    };
-    const drawTimer = window.setInterval(draw, 33);
-    const composite = canvas.captureStream(30);
-    cameraStream.getAudioTracks().forEach((track) => {
-      const clonedTrack = track.clone();
-      try {
-        composite.addTrack(clonedTrack);
-      } catch {
-        clonedTrack.stop();
-      }
-    });
-    compositeStreamRef.current = composite;
-    return () => {
-      active = false;
-      window.clearInterval(drawTimer);
-      composite.getTracks().forEach((track) => track.stop());
-      if (compositeStreamRef.current === composite) compositeStreamRef.current = null;
-    };
-  }, [cameraStream, secondaryStream]);
 
   const replaceMediaFiles = (files) => {
     const chosen = Array.from(files || []);
@@ -1479,6 +1342,146 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
       setUploading(false);
     }
   };
+
+  useEffect(() => {
+    drawOptionsRef.current = {
+      greenScreenEnabled,
+      backgroundColor,
+      backgroundImageUrl,
+      overlayText,
+      overlayPosition
+    };
+  }, [greenScreenEnabled, backgroundColor, backgroundImageUrl, overlayText, overlayPosition]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      cameraRequestId.current += 1;
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+      [cameraStreamRef.current, secondaryStreamRef.current, compositeStreamRef.current]
+        .filter(Boolean)
+        .forEach((stream) => stream.getTracks().forEach((track) => track.stop()));
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+  }, [coverPreview]);
+
+  useEffect(() => () => {
+    if (backgroundImageUrl) URL.revokeObjectURL(backgroundImageUrl);
+  }, [backgroundImageUrl]);
+
+  useEffect(() => () => {
+    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+  }, [audioPreviewUrl]);
+
+  useEffect(() => () => {
+    mediaPreviews.forEach((url) => URL.revokeObjectURL(url));
+  }, [mediaPreviews]);
+
+  useEffect(() => {
+    if (cameraVideoRef.current && cameraStream) {
+      cameraVideoRef.current.srcObject = cameraStream;
+      cameraVideoRef.current.playbackRate = Number(recordSpeed);
+      cameraVideoRef.current.play().catch(() => {});
+    }
+    if (secondaryVideoRef.current && secondaryStream) {
+      secondaryVideoRef.current.srcObject = secondaryStream;
+      secondaryVideoRef.current.play().catch(() => {});
+    }
+  }, [cameraStream, secondaryStream, recordSpeed]);
+
+  useEffect(() => {
+    if (!cameraStream || !compositeCanvasRef.current) return undefined;
+    const canvas = compositeCanvasRef.current;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const video = cameraVideoRef.current;
+    const secondaryVideo = secondaryVideoRef.current;
+    const foreground = document.createElement('canvas');
+    foreground.width = canvas.width;
+    foreground.height = canvas.height;
+    const foregroundContext = foreground.getContext('2d', { willReadFrequently: true });
+    let active = true;
+    let backgroundImage = null;
+    let loadedBackgroundUrl = '';
+    const draw = () => {
+      if (!active || !context || !video?.videoWidth) return;
+      const options = drawOptionsRef.current;
+      if (options.backgroundImageUrl !== loadedBackgroundUrl) {
+        loadedBackgroundUrl = options.backgroundImageUrl;
+        backgroundImage = null;
+        if (loadedBackgroundUrl) {
+          backgroundImage = new Image();
+          backgroundImage.src = loadedBackgroundUrl;
+        }
+      }
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (options.greenScreenEnabled && backgroundImage?.complete && backgroundImage.naturalWidth) {
+        fitCover(context, backgroundImage, canvas.width, canvas.height);
+      } else {
+        context.fillStyle = options.greenScreenEnabled ? options.backgroundColor : '#050505';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      if (foregroundContext) {
+        fitCover(foregroundContext, video, foreground.width, foreground.height);
+        if (options.greenScreenEnabled) {
+          const imageData = foregroundContext.getImageData(0, 0, foreground.width, foreground.height);
+          const pixels = imageData.data;
+          for (let index = 0; index < pixels.length; index += 4) {
+            const red = pixels[index];
+            const green = pixels[index + 1];
+            const blue = pixels[index + 2];
+            if (green > 75 && green > red * 1.28 && green > blue * 1.18) pixels[index + 3] = 0;
+          }
+          foregroundContext.putImageData(imageData, 0, 0);
+        }
+        context.drawImage(foreground, 0, 0);
+      }
+      if (secondaryVideo?.videoWidth) {
+        const pipWidth = Math.round(canvas.width * 0.26);
+        const pipHeight = Math.round(pipWidth * 1.35);
+        context.save();
+        context.beginPath();
+        context.roundRect(canvas.width - pipWidth - 14, 18, pipWidth, pipHeight, 14);
+        context.clip();
+        fitCover(context, secondaryVideo, pipWidth, pipHeight);
+        context.restore();
+        context.strokeStyle = '#ffffff';
+        context.lineWidth = 3;
+        context.strokeRect(canvas.width - pipWidth - 14, 18, pipWidth, pipHeight);
+      }
+      if (options.overlayText) {
+        context.font = 'bold 24px sans-serif';
+        context.textAlign = 'center';
+        context.fillStyle = '#ffffff';
+        context.shadowColor = '#000000';
+        context.shadowBlur = 6;
+        const overlayX = canvas.width * options.overlayPosition.x / 100;
+        const overlayY = canvas.height * options.overlayPosition.y / 100;
+        context.fillText(options.overlayText.slice(0, 60), overlayX, overlayY, canvas.width - 30);
+        context.shadowBlur = 0;
+      }
+    };
+    const drawTimer = window.setInterval(draw, 33);
+    const composite = canvas.captureStream(30);
+    cameraStream.getAudioTracks().forEach((track) => {
+      const clonedTrack = track.clone();
+      try {
+        composite.addTrack(clonedTrack);
+      } catch {
+        clonedTrack.stop();
+      }
+    });
+    compositeStreamRef.current = composite;
+    return () => {
+      active = false;
+      window.clearInterval(drawTimer);
+      composite.getTracks().forEach((track) => track.stop());
+      if (compositeStreamRef.current === composite) compositeStreamRef.current = null;
+    };
+  }, [cameraStream, secondaryStream]);
 
   const canRecord = cameraActive && !recording && !uploading;
   const videoSource = mediaFiles[0] && VIDEO_TYPES.includes(mediaFiles[0].type);
