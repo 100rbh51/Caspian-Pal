@@ -5,11 +5,25 @@ html, body, #root {
   min-height: 100dvh;
   width: 100%;
   margin: 0;
-  background: #07080c;
+  background: #000000;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
   -webkit-overflow-scrolling: touch;
+}
+
+:root {
+  --cp-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --cp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
+.safe-top-header {
+  padding-top: calc(0.625rem + var(--cp-safe-top));
+  background-color: #000000;
+}
+
+.safe-top-surface {
+  padding-top: calc(1.5rem + var(--cp-safe-top));
 }
 
 body {

@@ -2465,7 +2465,7 @@ export default function App() {
           <div
             role="status"
             className="absolute left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-400/30 bg-[#17191f]/95 px-3 py-1.5 text-[11px] font-medium text-amber-100 shadow-lg"
-            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+            style={{ top: 'calc(var(--cp-safe-top) + 0.75rem)' }}
           >
             You're offline — reconnecting...
           </div>
@@ -2522,7 +2522,7 @@ export default function App() {
 
         {/* AUTH */}
         {screen === 'auth' && (
-          <div className="flex flex-col h-full p-6">
+          <div className="safe-top-surface flex flex-col h-full p-6">
             <button aria-label="Back" onClick={() => setScreen('welcome')} className="self-start p-2 -ml-2 text-slate-300"><ChevronLeft /></button>
             <div className="my-auto text-center">
               <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-400 text-[#1a1300] flex items-center justify-center text-3xl font-black mb-6">CP</div>
@@ -2541,7 +2541,7 @@ export default function App() {
 
         {/* SIGNUP */}
         {screen === 'signup' && (
-          <div className="flex flex-col h-full p-6">
+          <div className="safe-top-surface flex flex-col h-full p-6">
             <div className="flex items-center gap-3 mb-8">
               <button aria-label="Back" onClick={back} className="p-2 -ml-2 text-slate-300"><ChevronLeft /></button>
               <div className="flex-1 h-1.5 rounded-full bg-[#1c2030] overflow-hidden">
@@ -2636,7 +2636,7 @@ export default function App() {
 
         {/* LOGIN */}
         {screen === 'login' && (
-          <div className="flex flex-col h-full p-6 overflow-y-auto">
+          <div className="safe-top-surface flex flex-col h-full p-6 overflow-y-auto">
             <button aria-label="Back" onClick={() => setScreen('auth')} className="self-start p-2 -ml-2 mb-6 text-slate-300"><ChevronLeft /></button>
             <h2 className="text-3xl font-extrabold">Welcome back</h2>
             <p className="text-sm text-slate-400 mt-2 mb-6">Log in with your email or your phone number.</p>
@@ -2706,7 +2706,7 @@ export default function App() {
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="flex flex-col h-full bg-[#0B0E14]">
-            {tab !== 'profile' && <header className="sticky top-0 z-30 shrink-0 px-4 py-2.5 border-b border-zinc-900 bg-zinc-950/95 will-change-transform flex items-center justify-between">
+            {tab !== 'profile' && <header className="safe-top-header sticky top-0 z-30 shrink-0 px-4 pb-2.5 border-b border-zinc-900 bg-black will-change-transform flex items-center justify-between">
               <div ref={feedMenuRef} className="relative">
                 <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1 text-white">
                   <span className="text-[20px] font-extrabold tracking-tight">Caspian Pal</span>
@@ -3048,7 +3048,7 @@ export default function App() {
               )}
             </main>
 
-            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 bg-black border-t border-zinc-900 px-3 pt-2 pb-[env(safe-area-inset-bottom)] will-change-transform sm:absolute">
+            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 bg-black border-t border-zinc-900 px-3 pt-2 pb-[var(--cp-safe-bottom)] will-change-transform sm:absolute">
               <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
               <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
               <button aria-label="Create post" onClick={openPostComposer} className="flex items-center justify-center pt-1 pb-2.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
@@ -3225,7 +3225,7 @@ export default function App() {
         {notificationOpen && (
           <div className="absolute inset-0 z-[70] bg-black/60" onClick={() => setNotificationOpen(false)}>
             <section aria-label="Notifications" className="ml-auto flex h-full w-[88%] max-w-[360px] flex-col border-l border-zinc-800 bg-[#111318] shadow-2xl" onClick={(event) => event.stopPropagation()}>
-              <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-4">
+              <header className="safe-top-header flex items-center justify-between border-b border-zinc-800 px-4 pb-4">
                 <h2 className="m-0 text-lg font-bold text-white">Notifications</h2>
                 <button aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="text-zinc-300"><X size={20} /></button>
               </header>
@@ -3298,7 +3298,7 @@ export default function App() {
                 : <img src={activeStory.image} alt="" decoding="async" className="h-full w-full object-cover" />)}
               <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/65" />
             </div>
-            <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+            <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, var(--cp-safe-top))', paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}>
               <div className="flex gap-1">
                 {storyItems.map((story, index) => (
                   <span key={story.id} className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/40">

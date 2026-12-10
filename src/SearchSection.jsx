@@ -703,7 +703,7 @@ export default function SearchSection({
 
       {selectedItem && (
         <div className="fixed inset-0 z-[100] flex flex-col bg-black">
-          <header className="flex shrink-0 items-center gap-3 border-b border-zinc-900 px-4 py-3">
+          <header className="safe-top-header flex shrink-0 items-center gap-3 border-b border-zinc-900 bg-black px-4 pb-3">
             <button aria-label="Back to Explore" onClick={closeItem} className="text-white"><ArrowLeft size={21} /></button>
             <button onClick={() => { closeItem(); onOpenProfile(selectedItem.user_id); }} className="min-w-0 flex-1 text-left">
               <span className="block truncate text-sm font-semibold">@{selectedItem.username || 'member'}</span>

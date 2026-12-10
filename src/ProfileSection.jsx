@@ -1712,7 +1712,7 @@ const ProfileSection = ({
 
   return (
     <div className="relative min-h-full bg-black pb-20 text-white">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-zinc-950/95 px-4 py-3 will-change-transform">
+      <header className="safe-top-header sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-black px-4 pb-3 will-change-transform">
         <div ref={accountMenuRef} className="relative">
           <button onClick={() => setAccountMenuOpen((open) => !open)} className="flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
             <span className="max-w-[200px] truncate text-lg font-bold">{username ? `@${username}` : 'Set username'}</span>
@@ -1856,7 +1856,7 @@ const ProfileSection = ({
       {!!controlPanel && (
         <div className="fixed inset-0 z-[75] flex justify-end bg-black/70" onClick={() => setControlPanel('')}>
           <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-[#111318] p-4" onClick={(event) => event.stopPropagation()}>
-            <header className="mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
+            <header className="safe-top-header mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
               <button onClick={() => {
                 if (settingsReturnPanel) {
                   setControlPanel('settings');
@@ -2337,7 +2337,7 @@ const ProfileSection = ({
       {!!highlightDetail && (
         <div className="fixed inset-0 z-[92] flex items-center justify-center bg-black" onClick={() => setHighlightDetail(null)}>
           <section className="relative flex h-full w-full max-w-lg flex-col justify-center" onClick={(event) => event.stopPropagation()}>
-            <header className="absolute left-0 right-0 top-0 z-10 flex items-center gap-3 p-4">
+            <header className="safe-top-header absolute left-0 right-0 top-0 z-10 flex items-center gap-3 px-4 pb-4">
               <button onClick={() => setHighlightDetail(null)} aria-label="Close"><ChevronLeft size={24} /></button>
               <Avatar profile={displayProfile} size="h-9 w-9" />
               <div><p className="text-sm font-semibold">{username ? `@${username}` : displayProfile?.full_name}</p><p className="text-xs text-zinc-400">{highlightDetail.title}</p></div>

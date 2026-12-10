@@ -1763,7 +1763,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
 
   return (
     <div className="absolute inset-0 z-[60] overflow-y-auto bg-[#090a0d] text-white">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-zinc-950/95 px-3 py-3 will-change-transform">
+      <header className="safe-top-header sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-black px-3 pb-3 will-change-transform">
         <button aria-label="Close Reels studio" onClick={onClose} disabled={recording || uploading} className="p-1 disabled:opacity-40"><ArrowLeft size={21} /></button>
         <div className="text-center">
           <h2 className="m-0 text-sm font-bold">{sourceReel?.createMode === 'remix' ? 'Remix Reel' : sourceReel?.createMode === 'template' ? 'Use Reel Template' : 'Create Reel'}</h2>

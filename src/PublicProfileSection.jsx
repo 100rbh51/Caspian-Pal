@@ -110,7 +110,7 @@ const PublicProfileSection = ({
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-y-auto bg-black text-white">
-      <header className="flex items-center gap-4 border-b border-zinc-900 px-4 py-3">
+      <header className="safe-top-header flex items-center gap-4 border-b border-zinc-900 bg-black px-4 pb-3">
         <button onClick={() => onClose?.()} aria-label="Close profile"><ArrowLeft size={21} /></button>
         <span className="truncate text-base font-bold">@{profile?.username || 'profile'}</span>
       </header>

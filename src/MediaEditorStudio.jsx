@@ -414,7 +414,7 @@ export default function MediaEditorStudio({
 
   return (
     <div className="fixed inset-0 z-[110] flex flex-col bg-[#08090d] text-white">
-      <header className="flex shrink-0 items-center justify-between border-b border-zinc-800 px-4 py-3">
+      <header className="safe-top-header flex shrink-0 items-center justify-between border-b border-zinc-800 bg-black px-4 pb-3">
         <button type="button" aria-label="Close media editor" onClick={onClose} className="flex items-center gap-2 text-sm text-zinc-300"><ArrowLeft size={19} />Back</button>
         <h2 className="m-0 text-sm font-bold">Creative Studio · {mode}</h2>
         <button type="button" disabled={working} onClick={() => void applyEdits()} className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold disabled:opacity-50">{working ? 'Exporting…' : 'Done'}</button>
