@@ -12,5 +12,6 @@ export const supabase = createClient(url, key, {
     flowType: 'pkce',
     persistSession: true,
     autoRefreshToken: true,
+    detectSessionInUrl: true,
   },
 })

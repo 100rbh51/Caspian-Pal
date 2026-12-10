@@ -133,7 +133,9 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [authResolving, setAuthResolving] = useState(false);
   const signingUp = useRef(false);
+  const profileSetupPromises = useRef(new Map());
 
   // signup
   const [step, setStep] = useState(1);
@@ -666,54 +668,168 @@ export default function App() {
     dob: u.user_metadata?.dob || 'Not set'
   });
 
-     useEffect(() => {
-    supabase.auth.getSession().then(({ data, error }) => {
-      console.log(
-        'Supabase session found:',
-        Boolean(data?.session),
-        error?.message || ''
-      );
+  const ensureAuthProfile = useCallback(async (user) => {
+    if (!user?.id) throw new Error('The signed-in account is missing its user ID.');
+    const pending = profileSetupPromises.current.get(user.id);
+    if (pending) return pending;
 
-      if (error) {
-        showToast(error.message, 'err');
-        return;
+    const setup = (async () => {
+      const { data: existing, error: profileError } = await supabase.from('profiles')
+        .select('username,full_name,avatar_url').eq('id', user.id).maybeSingle();
+      if (profileError) throw profileError;
+
+      const metadata = user.user_metadata || {};
+      const metadataUsername = String(metadata.username || '')
+        .toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 20);
+      const username = String(existing?.username || '').trim()
+        || (/^[a-z0-9_]{3,20}$/.test(metadataUsername)
+          ? metadataUsername
+          : `member_${user.id.replace(/-/g, '').slice(0, 12)}`);
+      const profile = {
+        id: user.id,
+        username,
+        full_name: existing?.full_name || metadata.name || metadata.full_name || user.email?.split('@')[0] || 'Member',
+        avatar_url: existing?.avatar_url || metadata.avatar_url || metadata.picture || null
+      };
+      const { data: savedProfile, error: upsertError } = await supabase.from('profiles')
+        .upsert(profile, { onConflict: 'id' })
+        .select('username,full_name,avatar_url')
+        .single();
+      if (upsertError) throw upsertError;
+      return savedProfile;
+    })();
+
+    profileSetupPromises.current.set(user.id, setup);
+    try {
+      return await setup;
+    } finally {
+      if (profileSetupPromises.current.get(user.id) === setup) {
+        profileSetupPromises.current.delete(user.id);
       }
+    }
+  }, []);
 
-      if (data.session) {
-        setCurrentUser(toUser(data.session.user));
+  useEffect(() => {
+    let active = true;
+    const initialUrl = new URL(window.location.href);
+    const initialCode = initialUrl.searchParams.get('code');
+    const initialHashParams = new URLSearchParams(initialUrl.hash.slice(1));
+    const initialAccessToken = initialHashParams.get('access_token');
+    const hasInitialOAuthCallback = Boolean(initialCode || initialAccessToken);
+    if (hasInitialOAuthCallback) setAuthResolving(true);
+
+    const finishSignIn = async (session) => {
+      if (!active || !session?.user) return;
+      setAuthResolving(true);
+      if (hasInitialOAuthCallback && !Capacitor.isNativePlatform()) {
+        initialUrl.searchParams.delete('code');
+        initialUrl.searchParams.delete('state');
+        ['access_token', 'refresh_token', 'expires_at', 'expires_in', 'token_type', 'type']
+          .forEach((key) => initialHashParams.delete(key));
+        initialUrl.hash = '';
+        window.history.replaceState({}, document.title, initialUrl.toString());
+      }
+      try {
+        const profile = await ensureAuthProfile(session.user);
+        if (!active) return;
+        const user = toUser(session.user);
+        setCurrentUser({
+          ...user,
+          username: profile.username || user.username,
+          name: profile.full_name || user.name,
+          avatar_url: profile.avatar_url || user.avatar_url
+        });
         setTab('home');
         setScreen('dashboard');
-      }
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      console.log('Auth event:', _event, 'Session found:', Boolean(session));
-
-      if (signingUp.current) return;
-
-      if (session) {
+      } catch (profileError) {
+        if (!active) return;
+        console.error('Signed-in profile setup error:', profileError.message);
+        showToast(`Signed in, but profile setup failed. ${profileError.message}`, 'err');
         setCurrentUser(toUser(session.user));
         setTab('home');
         setScreen('dashboard');
-      } else {
+      } finally {
+        if (active) setAuthResolving(false);
+      }
+    };
+
+    const handleCallbackUrl = async (url, closeBrowser = false) => {
+      const callbackUrl = new URL(url, window.location.origin);
+      const code = callbackUrl.searchParams.get('code');
+      const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
+      const accessToken = callbackHash.get('access_token');
+      if (!code && !accessToken) return;
+      setAuthResolving(true);
+      try {
+        const { data, error } = code
+          ? await supabase.auth.exchangeCodeForSession(code)
+          : await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: callbackHash.get('refresh_token') || ''
+          });
+        if (error) throw error;
+        if (!data.session) throw new Error('Google did not return an authenticated session.');
+        await finishSignIn(data.session);
+        if (closeBrowser) {
+          try {
+            await Browser.close();
+          } catch (closeError) {
+            console.warn('OAuth browser close error:', closeError.message);
+          }
+        }
+      } catch (callbackError) {
+        if (active) {
+          console.error('OAuth callback error:', callbackError.message);
+          showToast(`Google sign-in failed. ${callbackError.message}`, 'err');
+          setAuthResolving(false);
+        }
+      }
+    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (signingUp.current) return;
+      if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+        setAuthResolving(true);
+        window.setTimeout(() => { void finishSignIn(session); }, 0);
+      } else if (session) {
+        setCurrentUser(toUser(session.user));
+      } else if (event === 'SIGNED_OUT') {
         setCurrentUser(null);
+        setAuthResolving(false);
       }
     });
 
-    const urlHandle = CapApp.addListener('appUrlOpen', async ({ url }) => {
-      const code = new URL(url).searchParams.get('code');
-
-      if (code) {
-        await supabase.auth.exchangeCodeForSession(code);
-        await Browser.close();
+    const initializeSession = async () => {
+      try {
+        // This startup session read also warms the Supabase auth endpoint on the welcome screen.
+        const { data, error } = await supabase.auth.getSession();
+        if (error && !hasInitialOAuthCallback) throw error;
+        if (data?.session) {
+          await finishSignIn(data.session);
+        } else if (hasInitialOAuthCallback) {
+          await handleCallbackUrl(window.location.href);
+        } else if (active) {
+          setAuthResolving(false);
+        }
+      } catch (sessionError) {
+        if (!active) return;
+        console.error('Supabase session initialization error:', sessionError.message);
+        showToast(sessionError.message, 'err');
+        setAuthResolving(false);
       }
-    });
+    };
+    void initializeSession();
+
+    const urlHandle = Capacitor.isNativePlatform()
+      ? CapApp.addListener('appUrlOpen', ({ url }) => { void handleCallbackUrl(url, true); })
+      : null;
 
     return () => {
-      sub.subscription.unsubscribe();
-      urlHandle.then((handle) => handle.remove());
+      active = false;
+      subscription.unsubscribe();
+      if (urlHandle) void urlHandle.then((handle) => handle.remove());
     };
-  }, [showToast]);
+  }, [ensureAuthProfile, showToast]);
 
   const suggestUsername = (name) => {
     const base = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'caspian_user';
@@ -830,12 +946,23 @@ export default function App() {
 
   const googleLogin = async () => {
     const native = Capacitor.isNativePlatform();
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: native ? 'in.caspianpal.app://login-callback' : window.location.origin, skipBrowserRedirect: native, queryParams: { prompt: 'select_account' } }
-    });
-    if (error) { showToast(error.message, 'err'); return; }
-    if (native) await Browser.open({ url: data.url });
+    setAuthResolving(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: native ? 'in.caspianpal.app://login-callback' : window.location.origin,
+          skipBrowserRedirect: native,
+          queryParams: { prompt: 'select_account' }
+        }
+      });
+      if (error) throw error;
+      if (native) await Browser.open({ url: data.url });
+    } catch (oauthError) {
+      console.error('Google sign-in start error:', oauthError.message);
+      showToast(`Could not start Google sign-in. ${oauthError.message}`, 'err');
+      setAuthResolving(false);
+    }
   };
 
   const logout = async () => {
@@ -1656,6 +1783,13 @@ export default function App() {
         {toast && (
           <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'bg-teal-400 text-[#04201c]' : 'bg-rose-500 text-white'}`}>
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
+          </div>
+        )}
+
+        {authResolving && (
+          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#0e1017] text-slate-100">
+            <span aria-hidden className="h-9 w-9 animate-spin rounded-full border-4 border-slate-600 border-t-amber-400" />
+            <p className="text-sm font-semibold">Signing you in...</p>
           </div>
         )}
 
