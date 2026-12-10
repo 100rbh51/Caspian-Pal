@@ -3,11 +3,12 @@ import ProfileSection from './ProfileSection';
 import MessagesSection from './MessagesSection';
 import PublicProfileSection from './PublicProfileSection';
 import SearchSection from './SearchSection';
+import MediaEditorStudio, { MusicSegmentPlayer } from './MediaEditorStudio';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
   Plus, Send, MapPin, Users, Compass, X, Mail, Check,
-  AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark,
+  AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark, Music2,
   Star, MoreHorizontal
 } from 'lucide-react';
 import { supabase } from './supabase';
@@ -202,6 +203,11 @@ export default function App() {
   const [postLocation, setPostLocation] = useState('');
   const [postError, setPostError] = useState('');
   const [postBusy, setPostBusy] = useState(false);
+  const [postMusic, setPostMusic] = useState(null);
+  const [postMediaEdits, setPostMediaEdits] = useState({});
+  const [storyMusic, setStoryMusic] = useState(null);
+  const [storyMediaEdits, setStoryMediaEdits] = useState({});
+  const [mediaEditorMode, setMediaEditorMode] = useState('');
   const [storyBusy, setStoryBusy] = useState(false);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [storyFiles, setStoryFiles] = useState([]);
@@ -264,7 +270,7 @@ export default function App() {
 
     const { data: posts, error: postsError } = await supabase
       .from('posts')
-      .select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, created_at')
+      .select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at')
       .order('created_at', { ascending: false })
       .limit(50);
 
@@ -289,7 +295,7 @@ export default function App() {
       supabase.from('follows').select('following_id').eq('follower_id', userId).eq('status', 'pending'),
       supabase.from('follows').select('follower_id,created_at').eq('following_id', userId).eq('status', 'pending').order('created_at', { ascending: false }),
       supabase.from('stories')
-        .select('id, user_id, username, avatar_url, media_path, is_close_friends, created_at, expires_at')
+        .select('id, user_id, username, avatar_url, media_path, is_close_friends, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at, expires_at')
         .gt('expires_at', new Date().toISOString())
         .order('created_at', { ascending: false })
         .limit(100)
@@ -1232,7 +1238,10 @@ export default function App() {
     setNotifications((previous) => previous.filter((notification) => notification.post_id !== post.id));
     if (commentPostId === post.id) setCommentPostId(null);
 
-    const mediaPaths = Array.isArray(post.media_paths) ? post.media_paths : [];
+    const mediaPaths = [
+      ...(Array.isArray(post.media_paths) ? post.media_paths : []),
+      post.media_edits?.music_storage_path
+    ].filter(Boolean);
     const { error: storageError } = mediaPaths.length
       ? await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(mediaPaths)
       : { error: null };
@@ -1340,6 +1349,23 @@ export default function App() {
       return;
     }
 
+    let musicPreviewUrl = storyMusic?.previewUrl || null;
+    let uploadedMusicPath = '';
+    if (storyMusic?.file) {
+      const audioExtension = storyMusic.file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() || 'mp3';
+      uploadedMusicPath = `${currentUser.id}/stories/${crypto.randomUUID()}.${audioExtension}`;
+      const { error: musicUploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET)
+        .upload(uploadedMusicPath, storyMusic.file, { contentType: storyMusic.file.type, upsert: false });
+      if (musicUploadError) {
+        const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path]);
+        if (cleanupError) console.error('Failed to remove incomplete story upload:', cleanupError.message);
+        setStoryBusy(false);
+        setStoryError(`Story audio upload failed. ${musicUploadError.message}`);
+        return;
+      }
+      musicPreviewUrl = supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(uploadedMusicPath).data.publicUrl;
+    }
+
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     const { data, error: insertError } = await supabase.from('stories').insert({
       user_id: currentUser.id,
@@ -1347,11 +1373,21 @@ export default function App() {
       avatar_url: profile.avatar_url,
       media_path: path,
       is_close_friends: storyCloseFriends,
+      music_title: storyMusic?.title || null,
+      music_artist: storyMusic?.artist || null,
+      music_cover: storyMusic?.cover || null,
+      music_preview_url: musicPreviewUrl,
+      music_start_sec: storyMusic?.startSec || 0,
+      music_duration: storyMusic?.duration || 30,
+      media_edits: {
+        ...storyMediaEdits,
+        ...(uploadedMusicPath ? { music_storage_path: uploadedMusicPath } : {})
+      },
       expires_at: expiresAt
-    }).select('id, user_id, username, avatar_url, media_path, is_close_friends, created_at, expires_at').single();
+    }).select('id, user_id, username, avatar_url, media_path, is_close_friends, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at, expires_at').single();
 
     if (insertError) {
-      const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path]);
+      const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path, uploadedMusicPath].filter(Boolean));
       if (cleanupError) console.error('Failed to remove orphaned story image:', cleanupError.message);
       setStoryBusy(false);
       setStoryError(`Story could not be saved. ${insertError.message}`);
@@ -1360,6 +1396,8 @@ export default function App() {
 
     setStories((previous) => [toStory(data), ...previous.filter((story) => story.id !== data.id)]);
     replaceStoryFiles([]);
+    setStoryMusic(null);
+    setStoryMediaEdits({});
     setStoryCloseFriends(false);
     setStoryComposerOpen(false);
     setStoryError('');
@@ -1647,6 +1685,7 @@ export default function App() {
       return;
     }
 
+    const mediaPaths = [];
     const uploadedPaths = [];
     for (const file of postFiles) {
       const extension = file.type.split('/')[1] === 'jpeg' ? 'jpg' : file.type.split('/')[1];
@@ -1664,19 +1703,48 @@ export default function App() {
           : `Photo upload failed. ${error.message}`);
         return;
       }
+      mediaPaths.push(path);
       uploadedPaths.push(path);
+    }
+
+    let musicPreviewUrl = postMusic?.previewUrl || null;
+    let uploadedMusicPath = '';
+    if (postMusic?.file) {
+      const audioExtension = postMusic.file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() || 'mp3';
+      uploadedMusicPath = `${currentUser.id}/posts/${crypto.randomUUID()}.${audioExtension}`;
+      const { error: musicUploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET)
+        .upload(uploadedMusicPath, postMusic.file, { contentType: postMusic.file.type, upsert: false });
+      if (musicUploadError) {
+        const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
+        if (cleanupError) console.error('Failed to remove incomplete post upload:', cleanupError.message);
+        setPostBusy(false);
+        setPostError(`Post audio upload failed. ${musicUploadError.message}`);
+        return;
+      }
+      uploadedPaths.push(uploadedMusicPath);
+      musicPreviewUrl = supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(uploadedMusicPath).data.publicUrl;
     }
 
     const { data, error } = await supabase.from('posts').insert({
       user_id: currentUser.id,
       username: profile.username,
       avatar_url: profile.avatar_url,
-      media_paths: uploadedPaths,
+      media_paths: mediaPaths,
       caption: postCaption.trim(),
       location: postLocation.trim() || null,
       likes_count: 0,
-      comments_count: 0
-    }).select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, created_at').single();
+      comments_count: 0,
+      music_title: postMusic?.title || null,
+      music_artist: postMusic?.artist || null,
+      music_cover: postMusic?.cover || null,
+      music_preview_url: musicPreviewUrl,
+      music_start_sec: postMusic?.startSec || 0,
+      music_duration: postMusic?.duration || 30,
+      media_edits: {
+        ...postMediaEdits,
+        ...(uploadedMusicPath ? { music_storage_path: uploadedMusicPath } : {})
+      }
+    }).select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at').single();
 
     if (error) {
       const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
@@ -1690,6 +1758,8 @@ export default function App() {
     replacePostFiles([]);
     setPostCaption('');
     setPostLocation('');
+    setPostMusic(null);
+    setPostMediaEdits({});
     setPostComposerOpen(false);
     setFeedMode('Home');
     setTab('home');
@@ -1711,8 +1781,26 @@ export default function App() {
     setPostComposerOpen(true);
   };
 
+  const applyPostMediaEdits = ({ files, music, edits }) => {
+    replacePostFiles(files);
+    setPostMusic(music);
+    setPostMediaEdits(edits);
+    setMediaEditorMode('');
+  };
+
+  const applyStoryMediaEdits = ({ files, music, edits }) => {
+    replaceStoryFiles(files);
+    setStoryMusic(music);
+    setStoryMediaEdits(edits);
+    setMediaEditorMode('');
+  };
+
   useEffect(() => {
     if (storyViewerIndex === null) return undefined;
+    const activeStory = storyItems[storyViewerIndex];
+    const storyDuration = activeStory?.music_preview_url
+      ? Math.max(5, Math.min(90, Number(activeStory.music_duration) || 5)) * 1000
+      : 5000;
     const timer = setTimeout(() => {
       const nextIndex = storyViewerIndex + 1;
       if (nextIndex < storyItems.length) {
@@ -1721,7 +1809,7 @@ export default function App() {
       } else {
         setStoryViewerIndex(null);
       }
-    }, 5000);
+    }, storyDuration);
     return () => clearTimeout(timer);
   }, [markStoryViewed, storyItems, storyViewerIndex]);
 
@@ -2131,6 +2219,7 @@ export default function App() {
                                 <span className="truncate text-[13px] font-bold text-white">{post.username}</span>
                                 {isFavorite && <Star size={13} fill="currentColor" className="text-amber-300" />}
                               </div>
+                              {post.music_title && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{post.music_title}{post.music_artist ? ` · ${post.music_artist}` : ''}</span></div>}
                               {post.location && <p className="truncate text-[11px] leading-tight text-zinc-400">{post.location}</p>}
                             </div>
                           </div>
@@ -2168,6 +2257,15 @@ export default function App() {
                           className="relative aspect-square w-full select-none overflow-hidden bg-zinc-900"
                         >
                           <img src={post.media[slideIndex]} alt="" draggable="false" className="h-full w-full object-cover" />
+                          {post.music_preview_url && <MusicSegmentPlayer
+                            src={post.music_preview_url}
+                            title={post.music_title}
+                            artist={post.music_artist}
+                            startSec={post.music_start_sec}
+                            duration={post.music_duration}
+                            volume={post.media_edits?.musicVolume ?? 100}
+                            className="absolute bottom-3 right-3 z-10"
+                          />}
                           {post.media.length > 1 && (
                             <>
                               <span className="absolute right-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">{slideIndex + 1}/{post.media.length}</span>
@@ -2324,6 +2422,17 @@ export default function App() {
           </div>
         )}
 
+        {mediaEditorMode && (
+          <MediaEditorStudio
+            mode={mediaEditorMode}
+            files={mediaEditorMode === 'story' ? storyFiles : postFiles}
+            initialMusic={mediaEditorMode === 'story' ? storyMusic : postMusic}
+            initialEdits={mediaEditorMode === 'story' ? storyMediaEdits : postMediaEdits}
+            onClose={() => setMediaEditorMode('')}
+            onApply={mediaEditorMode === 'story' ? applyStoryMediaEdits : applyPostMediaEdits}
+          />
+        )}
+
         {postComposerOpen && (
           <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => !postBusy && setPostComposerOpen(false)}>
             <section aria-label="Create a post" className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-zinc-800 bg-[#111318] p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
@@ -2377,6 +2486,9 @@ export default function App() {
                   ))}
                 </div>
               )}
+              <button type="button" disabled={!postFiles.length || postBusy} onClick={() => setMediaEditorMode('post')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 py-3 text-xs font-semibold text-zinc-100 disabled:opacity-40">
+                <Music2 size={16} />{postMusic?.title ? `Edit · ${postMusic.title}` : 'Edit photos & add music'}
+              </button>
               <textarea value={postCaption} maxLength={2200} onChange={(event) => setPostCaption(event.target.value)} placeholder="Write a caption..." className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-[#0b0d12] p-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
               <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Add location (optional)" className="h-11 w-full rounded-xl border border-zinc-800 bg-[#0b0d12] px-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
@@ -2443,6 +2555,9 @@ export default function App() {
                   <span className="text-xs text-zinc-500">JPG, PNG, WebP or GIF · Up to 10 MB</span>
                 </button>
               )}
+              <button type="button" disabled={!storyFiles.length || storyBusy} onClick={() => setMediaEditorMode('story')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 py-3 text-xs font-semibold text-zinc-100 disabled:opacity-40">
+                <Music2 size={16} />{storyMusic?.title ? `Edit · ${storyMusic.title}` : 'Edit photo & add music'}
+              </button>
               {(privacyProfile?.close_friends || []).length > 0 && (
                 <label className="flex items-center gap-3 rounded-lg border border-zinc-800 p-3 text-sm text-zinc-200">
                   <input type="checkbox" checked={storyCloseFriends} onChange={(event) => setStoryCloseFriends(event.target.checked)} className="accent-emerald-500" />
@@ -2558,6 +2673,17 @@ export default function App() {
                 </div>
                 <button aria-label="Close story" onClick={() => setStoryViewerIndex(null)} className="p-1 text-white"><X size={24} /></button>
               </div>
+              {activeStory.music_title && <div className="mt-2 flex items-center gap-1 overflow-hidden text-[11px] text-white/90"><Music2 size={13} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{activeStory.music_title}{activeStory.music_artist ? ` · ${activeStory.music_artist}` : ''}</span></div>}
+              {activeStory.music_preview_url && <MusicSegmentPlayer
+                src={activeStory.music_preview_url}
+                title={activeStory.music_title}
+                artist={activeStory.music_artist}
+                startSec={activeStory.music_start_sec}
+                duration={activeStory.music_duration}
+                volume={activeStory.media_edits?.musicVolume ?? 100}
+                autoPlay
+                className="absolute bottom-28 right-4 z-20"
+              />}
               <div className="flex-1" onClick={advanceStory} />
               <div className="flex items-center justify-between gap-2 pb-3">
                 {['❤️', '🔥', '😂', '👏'].map((emoji) => (

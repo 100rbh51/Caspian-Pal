@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bookmark, Camera, Heart, ImagePlus, MapPin, MessageCircle,
-  MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X
+  MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X, Volume2, VolumeX
 } from 'lucide-react';
 import { supabase } from './supabase';
+import MediaEditorStudio from './MediaEditorStudio';
 
 const REELS_BUCKET = 'reels';
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
@@ -13,6 +14,20 @@ const TOPICS = ['For You', 'Tech', 'Study', 'Travel', 'Lifestyle', 'Entertainmen
 const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const AUDIO_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/wav', 'audio/x-wav'];
+const MEDIA_FILTERS = {
+  Normal: '',
+  Vivid: 'saturate(1.3) contrast(1.08)',
+  'Golden Hour': 'sepia(.24) saturate(1.2) brightness(1.05)',
+  Moody: 'contrast(1.2) saturate(.78) brightness(.92)',
+  Vintage: 'sepia(.4) saturate(.78) contrast(.94)',
+  'B&W': 'grayscale(1) contrast(1.12)',
+  Cyberpunk: 'hue-rotate(285deg) saturate(1.55) contrast(1.1)'
+};
+
+const reelFilter = (edits = {}) => {
+  const preset = MEDIA_FILTERS[edits.filter] || '';
+  return `${preset} brightness(${edits.brightness ?? 100}%) contrast(${edits.contrast ?? 100}%) saturate(${edits.saturation ?? 100}%)`.trim();
+};
 
 const getExtension = (file) => {
   const extension = file.name.split('.').pop()?.toLowerCase();
@@ -131,6 +146,13 @@ function ReelCard({
   const touchStartX = useRef(null);
   const currentVote = reel.current_vote;
   const sticker = reel.sticker;
+  const mediaEdits = reel.media_edits || {};
+  const trimStart = Number(mediaEdits.trimStart) || 0;
+  const trimEnd = Number(mediaEdits.trimEnd) || 0;
+  const musicStart = Number(reel.music_start_sec) || 0;
+  const musicDuration = Number(reel.music_duration) || 30;
+  const originalVolume = Math.max(0, Math.min(100, Number(mediaEdits.originalVolume ?? 100)));
+  const addedMusicVolume = Math.max(0, Math.min(100, Number(mediaEdits.musicVolume ?? 100)));
   const optionVotes = reel.vote_counts || [0, 0];
   const voteTotal = reel.vote_total || 0;
 
@@ -176,12 +198,22 @@ function ReelCard({
   useEffect(() => {
     if (!visible) {
       videoRef.current?.pause();
+      audioRef.current?.pause();
       return undefined;
     }
-    if (reel.media_type === 'video') videoRef.current?.play().catch(() => {});
+    if (reel.media_type === 'video' && videoRef.current) {
+      const video = videoRef.current;
+      video.playbackRate = Number(mediaEdits.speed) || 1;
+      video.volume = originalVolume / 100;
+      const segmentStart = Math.min(trimStart, video.duration || trimStart);
+      if (video.currentTime < segmentStart || (trimEnd > segmentStart && video.currentTime >= trimEnd)) {
+        video.currentTime = segmentStart;
+      }
+      video.play().catch(() => {});
+    }
     const timer = setTimeout(() => onView(reel.id), 2000);
     return () => clearTimeout(timer);
-  }, [visible, reel.id, reel.media_type, onView]);
+  }, [visible, reel.id, reel.media_type, onView, mediaEdits.speed, originalVolume, trimEnd, trimStart]);
 
   useEffect(() => {
     if (!visible || reel.media_type !== 'slideshow' || reel.media_urls.length < 2) return undefined;
@@ -192,10 +224,31 @@ function ReelCard({
   }, [visible, reel.media_type, reel.media_urls.length]);
 
   useEffect(() => {
-    if (!audioRef.current) return;
-    if (audioPlaying) audioRef.current.play().catch(() => setAudioPlaying(false));
-    else audioRef.current.pause();
-  }, [audioPlaying]);
+    const audio = audioRef.current;
+    if (!audio) return undefined;
+    if (!visible || !audioPlaying) {
+      audio.pause();
+      return undefined;
+    }
+    const start = () => {
+      audio.currentTime = Math.min(musicStart, Math.max(0, audio.duration - 0.1));
+      audio.volume = addedMusicVolume / 100;
+      audio.play().catch(() => setAudioPlaying(false));
+    };
+    const stopAtClipEnd = () => {
+      if (audio.currentTime >= Math.min(audio.duration || Infinity, musicStart + musicDuration)) {
+        audio.pause();
+        setAudioPlaying(false);
+      }
+    };
+    if (audio.readyState >= 1) start();
+    else audio.addEventListener('loadedmetadata', start, { once: true });
+    audio.addEventListener('timeupdate', stopAtClipEnd);
+    return () => {
+      audio.removeEventListener('loadedmetadata', start);
+      audio.removeEventListener('timeupdate', stopAtClipEnd);
+    };
+  }, [addedMusicVolume, audioPlaying, musicDuration, musicStart, visible]);
 
   return (
     <article ref={cardRef} className="relative h-full min-h-full snap-start overflow-hidden bg-black text-white">
@@ -206,24 +259,48 @@ function ReelCard({
         onTouchEnd={handleTouchEnd}
       >
         {reel.media_type === 'video'
-          ? <video
+          ?           <video
               ref={videoRef}
               src={reel.media_urls[0]}
               poster={reel.cover_url || undefined}
               autoPlay={visible}
-              loop
               muted={muted}
               playsInline
               preload="metadata"
+              onLoadedMetadata={(event) => {
+                if (trimStart > 0) event.currentTarget.currentTime = Math.min(trimStart, event.currentTarget.duration || trimStart);
+                event.currentTarget.playbackRate = Number(mediaEdits.speed) || 1;
+                event.currentTarget.volume = originalVolume / 100;
+              }}
+              onTimeUpdate={(event) => {
+                if (trimEnd > trimStart && event.currentTarget.currentTime >= trimEnd) {
+                  event.currentTarget.currentTime = trimStart;
+                  if (visible) event.currentTarget.play().catch(() => {});
+                }
+              }}
+              onEnded={(event) => {
+                event.currentTarget.currentTime = trimEnd > trimStart ? trimStart : 0;
+                if (visible) event.currentTarget.play().catch(() => {});
+              }}
               className="h-full w-full object-cover"
+              style={{ filter: reelFilter(mediaEdits) }}
             />
           : <img
               src={reel.media_urls[slideIndex] || reel.cover_url}
               alt=""
               draggable="false"
               className="h-full w-full object-cover"
+              style={{ filter: reelFilter(reel.media_edits || {}) }}
             />}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/75" />
+        {(mediaEdits.overlayText || reel.text_overlay?.text) && <span
+          className="pointer-events-none absolute z-[2] max-w-[85%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/55 px-3 py-1.5 text-center text-sm font-bold"
+          style={{
+            left: `${mediaEdits.overlayPosition?.x ?? reel.text_overlay?.position?.x ?? 50}%`,
+            top: `${mediaEdits.overlayPosition?.y ?? reel.text_overlay?.position?.y ?? 50}%`,
+            fontFamily: mediaEdits.font || 'Arial'
+          }}
+        >{mediaEdits.overlayText || reel.text_overlay?.text}{mediaEdits.overlayEmoji ? ` ${mediaEdits.overlayEmoji}` : ''}</span>}
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/50 to-transparent" />
@@ -261,8 +338,13 @@ function ReelCard({
         <button aria-label={reel.audio_url ? 'Toggle added audio' : muted ? 'Unmute original audio' : 'Mute original audio'} onClick={handleAudio} className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-black/50">
           <span className="absolute inset-0 rounded-full border border-dashed border-white/60 animate-spin" />
           <Music2 size={17} />
-          {reel.audio_url && <audio ref={audioRef} src={reel.audio_url} loop />}
+          {reel.audio_url && <audio ref={audioRef} src={reel.audio_url} />}
         </button>
+        {reel.audio_url && reel.media_type === 'video' && <button
+          aria-label={muted ? 'Unmute original video audio' : 'Mute original video audio'}
+          onClick={(event) => { event.stopPropagation(); setMuted((value) => !value); }}
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-black/50"
+        >{muted ? <VolumeX size={15} /> : <Volume2 size={15} />}</button>}
       </div>
 
       <div className="absolute bottom-5 left-3 right-[4.5rem] z-10 space-y-3">
@@ -324,7 +406,7 @@ function ReelCard({
         )}
         <div className="flex items-center gap-2 overflow-hidden text-[11px] text-white/85">
           <Music2 size={13} className="shrink-0" />
-          <span className="reel-marquee whitespace-nowrap">{reel.audio_track || `Original audio · @${reel.author_username}`}</span>
+          <span className="reel-marquee whitespace-nowrap">{reel.music_title ? `${reel.music_title}${reel.music_artist ? ` · ${reel.music_artist}` : ''}` : reel.audio_track || `Original audio · @${reel.author_username}`}</span>
         </div>
         <p className="text-[10px] font-medium text-white/75">{reel.author_privacy_settings?.hide_like_counts && reel.user_id !== userId ? 'Views hidden' : `${reel.views_count || 0} views`} · {relativeTime(reel.created_at)}</p>
       </div>
@@ -387,7 +469,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
     setError('');
     const { data: rows, error: loadError } = await supabase
       .from('reels')
-      .select('id, user_id, username, avatar_url, media_type, media_paths, video_path, caption, topic, location, audio_track, audio_path, cover_path, collaborator_id, trial_reel, source_reel_id, text_overlay, sticker, likes_count, comments_count, views_count, created_at')
+      .select('id, user_id, username, avatar_url, media_type, media_paths, video_path, caption, topic, location, audio_track, audio_path, cover_path, collaborator_id, trial_reel, source_reel_id, text_overlay, sticker, likes_count, comments_count, views_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at')
       .order('created_at', { ascending: false })
       .limit(60);
     if (loadError) {
@@ -434,7 +516,8 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
         media_type: reel.media_type || 'video',
         media_urls: paths.map(publicUrl),
         cover_url: publicUrl(reel.cover_path),
-        audio_url: publicUrl(reel.audio_path),
+        audio_url: reel.music_preview_url || publicUrl(reel.audio_path),
+        audio_track: reel.music_title || reel.audio_track,
         author_username: profileName(author, reel.username),
         author_avatar: author?.avatar_url || reel.avatar_url || '',
         author_is_private: Boolean(author?.is_private),
@@ -913,6 +996,9 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   const [studioError, setStudioError] = useState('');
   const [coverFrameSeconds, setCoverFrameSeconds] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorMusic, setEditorMusic] = useState(null);
+  const [mediaEdits, setMediaEdits] = useState({});
   const videoInputRef = useRef(null);
   const coverInputRef = useRef(null);
   const audioInputRef = useRef(null);
@@ -1329,6 +1415,15 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
         location: location.trim() || null,
         audio_track: audioTrack.trim() || (audioFile ? audioFile.name.replace(/\.[^.]+$/, '') : 'Original audio'),
         audio_path: audioPath,
+        music_title: editorMusic?.title || (audioFile ? audioTrack.trim() || audioFile.name.replace(/\.[^.]+$/, '') : null),
+        music_artist: editorMusic?.artist || (audioFile ? 'Original audio' : null),
+        music_cover: editorMusic?.cover || null,
+        music_preview_url: editorMusic?.file
+          ? publicUrl(audioPath)
+          : editorMusic?.previewUrl || (audioPath ? publicUrl(audioPath) : null),
+        music_start_sec: editorMusic?.startSec || 0,
+        music_duration: editorMusic?.duration || 30,
+        media_edits: mediaEdits,
         cover_path: coverPath,
         collaborator_id: collaboratorId,
         trial_reel: trialReel,
@@ -1628,6 +1723,9 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
         <form id="reels-create-form" onSubmit={publishReel} className="space-y-4">
           <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
             <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><Sparkles size={14} />Edit Reel</h3>
+            <button type="button" disabled={!mediaFiles.length} onClick={() => setEditorOpen(true)} className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600/20 px-3 py-2.5 text-xs font-semibold text-sky-200 disabled:opacity-40">
+              <Music2 size={15} />{editorMusic?.title ? `Open Creative Studio · ${editorMusic.title}` : 'Open Pro Photo, Video & Music Studio'}
+            </button>
             <label className="block space-y-1 text-[10px] text-zinc-400">Text overlay
               <div className="flex gap-2">
                 <input value={overlayText} onChange={(event) => setOverlayText(event.target.value.slice(0, 60))} placeholder="Add text to your Reel" className="min-w-0 flex-1 rounded-lg bg-zinc-800 px-3 py-2 text-xs text-white outline-none" />
@@ -1712,6 +1810,34 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
           </button>
         </form>
       </main>
+      {editorOpen && (
+        <MediaEditorStudio
+          mode="reel"
+          files={mediaFiles}
+          initialMusic={editorMusic}
+          initialEdits={mediaEdits}
+          onClose={() => setEditorOpen(false)}
+          onApply={({ files, music, edits }) => {
+            replaceMediaFiles(files);
+            setMediaEdits(edits);
+            setOverlayText(edits.overlayText || '');
+            setOverlayPosition(edits.overlayPosition || { x: 50, y: 50 });
+            if (music) {
+              setEditorMusic(music);
+              setAudioTrack(music.title);
+              if (music.file) {
+                setAudioFile(music.file);
+                setAudioPreviewUrl(URL.createObjectURL(music.file));
+              } else {
+                setAudioFile(null);
+                setAudioPreviewUrl('');
+              }
+            }
+            setStudioError('');
+            setEditorOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
