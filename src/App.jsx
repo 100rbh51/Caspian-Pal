@@ -599,11 +599,7 @@ export default function App() {
         const statusUserId = payload.new?.user_id || payload.old?.user_id;
         if (statusUserId !== userId) fetchSocialData(userId, true);
       })
-      .subscribe((status) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          setFeedError('Live feed updates are unavailable. Pull to refresh or check Supabase Realtime setup.');
-        }
-      });
+      .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
