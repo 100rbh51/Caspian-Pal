@@ -1,4 +1,4 @@
-import ReelsSection from './ReelsSection';
+﻿import ReelsSection from './ReelsSection';
 import ProfileSection from './ProfileSection';
 import MessagesSection from './MessagesSection';
 import PublicProfileSection from './PublicProfileSection';
@@ -782,20 +782,42 @@ export default function App() {
     const initialCode = initialUrl.searchParams.get('code');
     const initialHashParams = new URLSearchParams(initialUrl.hash.slice(1));
     const initialAccessToken = initialHashParams.get('access_token');
-    const hasInitialOAuthCallback = Boolean(initialCode || initialAccessToken);
+    const initialOAuthError = initialUrl.searchParams.get('error')
+      || initialHashParams.get('error')
+      || initialHashParams.get('error_description');
+    const hasInitialOAuthCallback = Boolean(initialCode || initialAccessToken || initialOAuthError);
     if (hasInitialOAuthCallback) setAuthResolving(true);
+
+    const cleanOAuthCallbackUrl = () => {
+      if (Capacitor.isNativePlatform()) return;
+      const currentUrl = new URL(window.location.href);
+      let changed = false;
+      ['code', 'state', 'error', 'error_description', 'error_code'].forEach((key) => {
+        if (currentUrl.searchParams.has(key)) {
+          currentUrl.searchParams.delete(key);
+          changed = true;
+        }
+      });
+      const hashParams = new URLSearchParams(currentUrl.hash.slice(1));
+      ['access_token', 'refresh_token', 'expires_at', 'expires_in', 'token_type', 'type',
+        'provider_token', 'provider_refresh_token', 'state', 'error', 'error_description', 'error_code']
+        .forEach((key) => {
+          if (hashParams.has(key)) {
+            hashParams.delete(key);
+            changed = true;
+          }
+        });
+      if (changed) {
+        const remainingHash = hashParams.toString();
+        currentUrl.hash = remainingHash ? `#${remainingHash}` : '';
+        window.history.replaceState({}, document.title, currentUrl.toString());
+      }
+    };
 
     const finishSignIn = async (session) => {
       if (!active || !session?.user) return;
       setAuthResolving(true);
-      if (hasInitialOAuthCallback && !Capacitor.isNativePlatform()) {
-        initialUrl.searchParams.delete('code');
-        initialUrl.searchParams.delete('state');
-        ['access_token', 'refresh_token', 'expires_at', 'expires_in', 'token_type', 'type']
-          .forEach((key) => initialHashParams.delete(key));
-        initialUrl.hash = '';
-        window.history.replaceState({}, document.title, initialUrl.toString());
-      }
+      if (hasInitialOAuthCallback) cleanOAuthCallbackUrl();
       try {
         const profile = await ensureAuthProfile(session.user);
         if (!active) return;
@@ -822,21 +844,37 @@ export default function App() {
 
     const handleCallbackUrl = async (url, closeBrowser = false) => {
       const callbackUrl = new URL(url, window.location.origin);
-      const code = callbackUrl.searchParams.get('code');
       const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
       const accessToken = callbackHash.get('access_token');
-      if (!code && !accessToken) return;
+      const callbackError = callbackUrl.searchParams.get('error')
+        || callbackHash.get('error_description')
+        || callbackHash.get('error');
+      if (callbackError) {
+        showToast(`Google sign-in failed. ${callbackError}`, 'err');
+        setAuthResolving(false);
+        if (closeBrowser) {
+          try {
+            await Browser.close();
+          } catch (closeError) {
+            console.warn('OAuth browser close error:', closeError.message);
+          }
+        }
+        return;
+      }
+      if (!accessToken) {
+        if (callbackUrl.searchParams.has('code')) {
+          showToast('Google sign-in did not return a session. Please try again.', 'err');
+          setAuthResolving(false);
+        }
+        return;
+      }
       setAuthResolving(true);
       try {
-        const { data, error } = code
-          ? await supabase.auth.exchangeCodeForSession(code)
-          : await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: callbackHash.get('refresh_token') || ''
-          });
+        const { error } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: callbackHash.get('refresh_token') || ''
+        });
         if (error) throw error;
-        if (!data.session) throw new Error('Google did not return an authenticated session.');
-        await finishSignIn(data.session);
         if (closeBrowser) {
           try {
             await Browser.close();
@@ -856,10 +894,17 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (signingUp.current) return;
       if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+        cleanOAuthCallbackUrl();
         setAuthResolving(true);
         window.setTimeout(() => { void finishSignIn(session); }, 0);
       } else if (session) {
         setCurrentUser(toUser(session.user));
+      } else if (event === 'INITIAL_SESSION') {
+        if (hasInitialOAuthCallback) {
+          cleanOAuthCallbackUrl();
+          if (initialOAuthError) showToast(`Google sign-in failed. ${initialOAuthError}`, 'err');
+        }
+        setAuthResolving(false);
       } else if (event === 'SIGNED_OUT') {
         setCurrentUser(null);
         setAuthResolving(false);
@@ -873,9 +918,7 @@ export default function App() {
         if (error && !hasInitialOAuthCallback) throw error;
         if (data?.session) {
           await finishSignIn(data.session);
-        } else if (hasInitialOAuthCallback) {
-          await handleCallbackUrl(window.location.href);
-        } else if (active) {
+        } else if (!hasInitialOAuthCallback && active) {
           setAuthResolving(false);
         }
       } catch (sessionError) {
@@ -2844,7 +2887,7 @@ export default function App() {
               </div>
               {shareSending && <p className="px-4 text-xs text-zinc-500">Sending post…</p>}
               <button onClick={() => copyShareLink()} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy media link</button>
-            </section>
+                                                CVNHHJBGCFZDFSMNJKLK;HJ            </section>
           </div>
         )}
 
