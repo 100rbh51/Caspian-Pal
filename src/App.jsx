@@ -9,7 +9,7 @@ import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
   Plus, Send, MapPin, Users, Compass, X, Mail, Check,
   AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark, Music2,
-  Star, MoreHorizontal, Copy, Download, Camera
+  Star, MoreHorizontal, Copy, Download, Camera, Repeat2
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -203,6 +203,7 @@ export default function App() {
   const [feedError, setFeedError] = useState('');
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
+  const [repostedPostIds, setRepostedPostIds] = useState([]);
   const [mutedAuthors, setMutedAuthors] = useState([]);
   const [hiddenPostIds, setHiddenPostIds] = useState([]);
   const [openPostMenuId, setOpenPostMenuId] = useState(null);
@@ -264,6 +265,7 @@ export default function App() {
   const heartPopTimer = useRef(null);
   const pendingLikeIds = useRef(new Set());
   const pendingSaveIds = useRef(new Set());
+  const pendingRepostIds = useRef(new Set());
   const pendingStoryViewIds = useRef(new Set());
   const postPreviewUrlsRef = useRef([]);
   const storyPreviewUrlsRef = useRef([]);
@@ -316,12 +318,15 @@ export default function App() {
 
     const postIds = (posts || []).map((post) => post.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
-    const [likesResult, savesResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult] = await Promise.all([
+    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult] = await Promise.all([
       postIds.length
         ? supabase.from('post_likes').select('post_id').eq('user_id', userId).in('post_id', postIds)
         : emptyResult,
       postIds.length
         ? supabase.from('post_saves').select('post_id').eq('user_id', userId).in('post_id', postIds)
+        : emptyResult,
+      postIds.length
+        ? supabase.from('reposts').select('user_id,post_id,created_at').in('post_id', postIds).order('created_at', { ascending: false }).limit(2000)
         : emptyResult,
       supabase.from('user_favorites').select('favorite_id').eq('user_id', userId),
       supabase.from('follows').select('following_id').eq('follower_id', userId).eq('status', 'accepted'),
@@ -335,9 +340,16 @@ export default function App() {
     ]);
 
     const activeStories = storiesResult.data || [];
+    const latestRepostersByPost = new Map();
+    (repostsResult.data || []).forEach((repost) => {
+      if (repost.post_id && !latestRepostersByPost.has(repost.post_id)) {
+        latestRepostersByPost.set(repost.post_id, repost.user_id);
+      }
+    });
     const profileUserIds = [...new Set([
       userId,
       ...(posts || []).map((post) => post.user_id),
+      ...latestRepostersByPost.values(),
       ...activeStories.map((story) => story.user_id),
       ...(incomingFollowsResult.data || []).map((request) => request.follower_id)
     ])];
@@ -352,7 +364,7 @@ export default function App() {
         .in('user_id', profileUserIds)
         .eq('is_online', true)
         .gte('updated_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
-    const relatedError = likesResult.error || savesResult.error || favoritesResult.error || followsResult.error || pendingFollowsResult.error || incomingFollowsResult.error || storiesResult.error || profilesResult.error || activityResult.error;
+    const relatedError = likesResult.error || savesResult.error || repostsResult.error || favoritesResult.error || followsResult.error || pendingFollowsResult.error || incomingFollowsResult.error || storiesResult.error || profilesResult.error || activityResult.error;
     const storyIds = activeStories.map((story) => story.id);
     const viewsResult = storyIds.length
       ? await supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
@@ -371,14 +383,29 @@ export default function App() {
         && owner?.privacy_settings?.account_suggestions === false) return false;
       return true;
     });
-    setFeedPosts(visiblePosts.map((post) => toFeedPost({
-      ...post,
-      username: displayUsername(profilesById.get(post.user_id)?.username, post.username),
-      avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url,
-      hide_like_counts: profilesById.get(post.user_id)?.privacy_settings?.hide_like_counts === true
-    })));
+    const repostRows = repostsResult.data || [];
+    setFeedPosts(visiblePosts.map((post) => {
+      const postReposts = repostRows.filter((repost) => repost.post_id === post.id);
+      const visibleReposter = postReposts.find((repost) => {
+        if (repost.user_id === userId) return true;
+        const reposter = profilesById.get(repost.user_id);
+        return !blockedIds.has(repost.user_id)
+          && !(reposter?.blocked_users || []).includes(userId);
+      });
+      return toFeedPost({
+        ...post,
+        username: displayUsername(profilesById.get(post.user_id)?.username, post.username),
+        avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url,
+        hide_like_counts: profilesById.get(post.user_id)?.privacy_settings?.hide_like_counts === true,
+        repost_count: postReposts.length,
+        reposted_by_username: visibleReposter
+          ? displayUsername(profilesById.get(visibleReposter.user_id)?.username, '')
+          : ''
+      });
+    }));
     setLikedPostIds((likesResult.data || []).map((like) => like.post_id));
     setSavedPostIds((savesResult.data || []).map((save) => save.post_id));
+    setRepostedPostIds(repostRows.filter((repost) => repost.user_id === userId).map((repost) => repost.post_id));
     setFavoriteUserIds((favoritesResult.data || []).map((favorite) => favorite.favorite_id));
     setFollowingUserIds((followsResult.data || []).map((follow) => follow.following_id));
     setPendingFollowUserIds((pendingFollowsResult.data || []).map((follow) => follow.following_id));
@@ -603,6 +630,9 @@ export default function App() {
     const channel = supabase
       .channel(`social-feed-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => {
+        fetchSocialData(userId, true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reposts' }, () => {
         fetchSocialData(userId, true);
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, () => {
@@ -1307,6 +1337,40 @@ export default function App() {
       setSavedPostIds((previous) => wasSaved ? [...previous, postId] : previous.filter((id) => id !== postId));
       showToast(`Save could not be updated. ${result.error.message}`, 'err');
     }
+  };
+
+  const togglePostRepost = async (postId) => {
+    if (!currentUser?.id || pendingRepostIds.current.has(postId)) return;
+    const wasReposted = repostedPostIds.includes(postId);
+    pendingRepostIds.current.add(postId);
+    setRepostedPostIds((previous) => wasReposted
+      ? previous.filter((id) => id !== postId)
+      : [...previous, postId]);
+    setFeedPosts((previous) => previous.map((post) => post.id === postId
+      ? {
+        ...post,
+        repost_count: Math.max(0, (post.repost_count || 0) + (wasReposted ? -1 : 1)),
+        reposted_by_username: wasReposted ? '' : displayUsername(currentUser.username, '')
+      }
+      : post));
+
+    const result = wasReposted
+      ? await supabase.from('reposts').delete().eq('user_id', currentUser.id).eq('post_id', postId)
+      : await supabase.from('reposts').insert({ user_id: currentUser.id, post_id: postId });
+    pendingRepostIds.current.delete(postId);
+    if (result.error) {
+      console.error('Post repost update error:', result.error.message);
+      setRepostedPostIds((previous) => wasReposted
+        ? [...previous, postId]
+        : previous.filter((id) => id !== postId));
+      setFeedPosts((previous) => previous.map((post) => post.id === postId
+        ? { ...post, repost_count: Math.max(0, (post.repost_count || 0) + (wasReposted ? 1 : -1)) }
+        : post));
+      showToast(`Repost could not be updated. ${result.error.message}`, 'err');
+      return;
+    }
+
+    fetchSocialData(currentUser.id, true);
   };
 
   const toggleFavorite = async (userId) => {
@@ -2529,6 +2593,7 @@ export default function App() {
                   {feed.map((post) => {
                     const isLiked = likedPostIds.includes(post.id);
                     const isSaved = savedPostIds.includes(post.id);
+                    const isReposted = repostedPostIds.includes(post.id);
                     const isFavorite = favoriteUserIds.includes(post.user_id);
                     const isFollowing = followingUserIds.includes(post.user_id);
                     const isSuggested = post.user_id !== currentUser?.id && !isFollowing;
@@ -2572,6 +2637,12 @@ export default function App() {
                             )}
                           </div>
                         </div>
+                        {post.repost_count > 0 && post.reposted_by_username && (
+                          <p className="flex items-center gap-1.5 px-4 pb-2 text-[11px] text-zinc-400">
+                            <Repeat2 size={13} className="text-emerald-400" />
+                            Reposted by @{post.reposted_by_username.replace(/^@/, '')}
+                          </p>
+                        )}
 
                         <div
                           role="button"
@@ -2618,6 +2689,16 @@ export default function App() {
                           </button>
                           <button aria-label="Open comments" onClick={() => openComments(post.id)} className="text-white"><MessageCircle size={24} /></button>
                           <button aria-label="Share post" onClick={() => openShare(post.id)} className="text-white"><Send size={23} /></button>
+                          <button
+                            aria-label={isReposted ? 'Undo repost' : 'Repost'}
+                            aria-pressed={isReposted}
+                            onClick={() => togglePostRepost(post.id)}
+                            className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-emerald-400' : 'text-white'}`}
+                          >
+                            <Repeat2 size={22} />
+                            <span>{post.repost_count || 0}</span>
+                            {isReposted && <span>Reposted ✓</span>}
+                          </button>
                           <button aria-label={isSaved ? 'Remove saved post' : 'Save post'} onClick={() => toggleSaved(post.id)} className={`ml-auto ${isSaved ? 'text-white' : 'text-white'}`}>
                             <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
                           </button>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bookmark, Camera, Heart, ImagePlus, MapPin, MessageCircle,
-  MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X, Volume2, VolumeX
+  MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X, Volume2, VolumeX, Repeat2
 } from 'lucide-react';
 import { supabase } from './supabase';
 import MediaEditorStudio from './MediaEditorStudio';
@@ -125,12 +125,14 @@ function ReelCard({
   onComment,
   onShare,
   onSave,
+  onRepost,
   onFollow,
   onMore,
   onVote,
   onView,
   likedBusy,
-  savedBusy
+  savedBusy,
+  repostBusy
 }) {
   const [visible, setVisible] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -313,6 +315,17 @@ function ReelCard({
           <MessageCircle size={26} />
           <span className="text-[11px] font-semibold">{reel.comments_count || 0}</span>
         </button>
+        <button
+          aria-label={reel.reposted_by_me ? 'Reposted ✓, undo Reel repost' : 'Repost Reel'}
+          aria-pressed={Boolean(reel.reposted_by_me)}
+          onClick={() => onRepost(reel.id)}
+          disabled={repostBusy}
+          className={`flex flex-col items-center gap-1 disabled:opacity-60 ${reel.reposted_by_me ? 'text-emerald-400' : 'text-white'}`}
+        >
+          <Repeat2 size={25} />
+          <span className="text-[10px]">{reel.repost_count || 0}</span>
+          {reel.reposted_by_me && <span className="text-[9px]">Reposted ✓</span>}
+        </button>
         <button aria-label="Share Reel" onClick={() => onShare(reel)} className="flex flex-col items-center gap-1">
           <Send size={25} />
           <span className="text-[10px]">Share</span>
@@ -366,6 +379,12 @@ function ReelCard({
         </div>
         {reel.caption && <p className="line-clamp-3 text-left text-[13px] leading-snug">{reel.caption}</p>}
         {reel.location && <p className="flex items-center gap-1 text-[11px]"><MapPin size={12} />{reel.location}</p>}
+        {reel.repost_count > 0 && reel.reposted_by_username && (
+          <p className="flex items-center gap-1.5 text-[10px] text-white/70">
+            <Repeat2 size={12} className="text-emerald-400" />
+            Reposted by @{reel.reposted_by_username.replace(/^@/, '')}
+          </p>
+        )}
 
         {sticker?.type && (
           <div className="max-w-[250px] rounded-xl border border-white/20 bg-black/65 p-3 backdrop-blur-sm">
@@ -444,10 +463,12 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
   const [toast, setToast] = useState('');
   const [busyLikeId, setBusyLikeId] = useState(null);
   const [busySaveId, setBusySaveId] = useState(null);
+  const [busyRepostId, setBusyRepostId] = useState(null);
   const userId = currentUser?.id || null;
   const feedLoading = Boolean(userId && loading);
   const likedPending = useRef(new Set());
   const savedPending = useRef(new Set());
+  const repostPending = useRef(new Set());
   const viewPending = useRef(new Set());
   const viewedThisSession = useRef(new Set());
   const commentSending = useRef(false);
@@ -479,16 +500,29 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
     }
 
     const reelIds = (rows || []).map((reel) => reel.id);
-    const profileIds = [...new Set([userId, ...(rows || []).flatMap((reel) => [reel.user_id, reel.collaborator_id].filter(Boolean))])];
     const emptyResult = Promise.resolve({ data: [], error: null });
-    const [likesResult, savesResult, followsResult, profilesResult, votesResult] = await Promise.all([
+    const [likesResult, savesResult, repostsResult, followsResult, votesResult] = await Promise.all([
       reelIds.length ? supabase.from('reel_likes').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
       reelIds.length ? supabase.from('reel_saves').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
+      reelIds.length ? supabase.from('reposts').select('user_id,reel_id,created_at').in('reel_id', reelIds).order('created_at', { ascending: false }).limit(2000) : emptyResult,
       supabase.from('follows').select('following_id,status').eq('follower_id', userId),
-      profileIds.length ? supabase.from('profiles').select('id, username, avatar_url, is_private, privacy_settings, blocked_users, muted_users').in('id', profileIds) : emptyResult,
       reelIds.length ? supabase.rpc('get_reel_vote_results', { p_reel_ids: reelIds }) : emptyResult
     ]);
-    const relatedError = likesResult.error || savesResult.error || followsResult.error || profilesResult.error || votesResult.error;
+    const latestRepostersByReel = new Map();
+    (repostsResult.data || []).forEach((repost) => {
+      if (repost.reel_id && !latestRepostersByReel.has(repost.reel_id)) {
+        latestRepostersByReel.set(repost.reel_id, repost.user_id);
+      }
+    });
+    const profileIds = [...new Set([
+      userId,
+      ...(rows || []).flatMap((reel) => [reel.user_id, reel.collaborator_id].filter(Boolean)),
+      ...latestRepostersByReel.values()
+    ])];
+    const profilesResult = profileIds.length
+      ? await supabase.from('profiles').select('id, username, avatar_url, is_private, privacy_settings, blocked_users, muted_users').in('id', profileIds)
+      : { data: [], error: null };
+    const relatedError = likesResult.error || savesResult.error || repostsResult.error || followsResult.error || profilesResult.error || votesResult.error;
     if (relatedError) {
       console.error('Reels related data load error:', relatedError.message);
       setError(`Could not load all Reel activity. Check the Reels Studio migration and RLS policies. ${relatedError.message}`);
@@ -510,6 +544,13 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
       const paths = reel.media_paths?.length ? reel.media_paths : reel.video_path ? [reel.video_path] : [];
       const author = profiles.get(reel.user_id);
       const collaborator = reel.collaborator_id ? profiles.get(reel.collaborator_id) : null;
+      const reelReposts = (repostsResult.data || []).filter((repost) => repost.reel_id === reel.id);
+      const visibleReposter = reelReposts.find((repost) => {
+        if (repost.user_id === userId) return true;
+        const reposter = profiles.get(repost.user_id);
+        return !blockedIds.has(repost.user_id)
+          && !(reposter?.blocked_users || []).includes(userId);
+      });
       return {
         ...reel,
         media_type: reel.media_type || 'video',
@@ -524,6 +565,11 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
         collaborator_username: collaborator?.username || '',
         liked_by_me: (likesResult.data || []).some((like) => like.reel_id === reel.id),
         saved_by_me: (savesResult.data || []).some((save) => save.reel_id === reel.id),
+        reposted_by_me: reelReposts.some((repost) => repost.user_id === userId),
+        repost_count: reelReposts.length,
+        reposted_by_username: visibleReposter
+          ? profileName(profiles.get(visibleReposter.user_id))
+          : '',
         vote_counts: voteResults.get(reel.id)?.option_counts || [0, 0],
         vote_total: voteResults.get(reel.id)?.vote_total || 0,
         slider_average: voteResults.get(reel.id)?.slider_average || 0,
@@ -604,6 +650,41 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
       setReels((previous) => previous.map((reel) => reel.id === reelId ? { ...reel, saved_by_me: wasSaved } : reel));
       notify(`Reel save could not be updated. ${result.error.message}`);
     }
+  };
+
+  const handleRepost = async (reelId) => {
+    if (!userId || repostPending.current.has(reelId)) return;
+    const reel = reels.find((item) => item.id === reelId);
+    if (!reel) return;
+    const wasReposted = Boolean(reel.reposted_by_me);
+    repostPending.current.add(reelId);
+    setBusyRepostId(reelId);
+    setReels((previous) => previous.map((item) => item.id === reelId
+      ? {
+        ...item,
+        reposted_by_me: !wasReposted,
+        repost_count: Math.max(0, (item.repost_count || 0) + (wasReposted ? -1 : 1)),
+        reposted_by_username: wasReposted ? '' : profileName(currentUser, '')
+      }
+      : item));
+    const result = wasReposted
+      ? await supabase.from('reposts').delete().eq('user_id', userId).eq('reel_id', reelId)
+      : await supabase.from('reposts').insert({ user_id: userId, reel_id: reelId });
+    repostPending.current.delete(reelId);
+    setBusyRepostId(null);
+    if (result.error) {
+      console.error('Reel repost error:', result.error.message);
+      setReels((previous) => previous.map((item) => item.id === reelId
+        ? {
+          ...item,
+          reposted_by_me: wasReposted,
+          repost_count: Math.max(0, (item.repost_count || 0) + (wasReposted ? 1 : -1))
+        }
+        : item));
+      notify(`Reel repost could not be updated. ${result.error.message}`);
+      return;
+    }
+    loadReels(true);
   };
 
   const handleFollow = async (creatorId) => {
@@ -812,6 +893,9 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reel_likes' }, () => {
         if (active) loadReels(true);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reposts' }, () => {
+        if (active) loadReels(true);
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reel_comments' }, () => {
         if (active) loadReels(true);
       })
@@ -863,12 +947,14 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
             onComment={openComments}
             onShare={share}
             onSave={handleSave}
+            onRepost={handleRepost}
             onFollow={handleFollow}
             onMore={handleMore}
             onVote={handleVote}
             onView={handleView}
             likedBusy={busyLikeId === reel.id}
             savedBusy={busySaveId === reel.id}
+            repostBusy={busyRepostId === reel.id}
           />
         ))}
         {feedLoading && <div className="flex h-full min-h-full items-center justify-center text-sm text-zinc-400">Loading Reels…</div>}

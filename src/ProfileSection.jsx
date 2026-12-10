@@ -308,7 +308,7 @@ const ProfileSection = ({
         db.from('stories').select('*').eq('user_id', userId).gt('expires_at', now).order('created_at', { ascending: true }).limit(200),
         db.from('stories').select('*').eq('user_id', userId).lte('expires_at', now).order('created_at', { ascending: false }).limit(200),
         db.from('story_highlights').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
-        db.from('reposts').select('post_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
+        db.from('reposts').select('post_id,reel_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
         db.from('post_tags').select('post_id,created_at').eq('tagged_user_id', userId).order('created_at', { ascending: false }).limit(300),
         db.from('saved_posts').select('post_id,reel_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
         db.from('archived_posts').select('post_id,created_at', { count: 'exact' }).eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
@@ -353,6 +353,7 @@ const ProfileSection = ({
         ...commentedRows.map((row) => row.post_id)
       ].filter(Boolean))];
       const reelIds = [...new Set([
+        ...repostRows.map((row) => row.reel_id),
         ...savedRows.map((row) => row.reel_id),
         ...likedReelRows.map((row) => row.reel_id),
         ...commentedReelRows.map((row) => row.reel_id)
@@ -398,7 +399,14 @@ const ProfileSection = ({
       setActiveStories(activeRows.map((row) => ({ ...row, image_url: getMediaUrl(db, row.media_path) })));
       setExpiredStories(expiredRows.map((row) => ({ ...row, image_url: getMediaUrl(db, row.media_path) })));
       setHighlights(highlightRows.map((row) => ({ ...row, cover_url: getMediaUrl(db, row.cover_path) })));
-      setReposts(repostRows.map((row) => postMap.get(row.post_id)).filter(Boolean));
+      setReposts(repostRows.map((row) => {
+        const content = row.post_id ? postMap.get(row.post_id) : reelMap.get(row.reel_id);
+        return content ? {
+          ...content,
+          repost_kind: row.reel_id ? 'reel' : 'post',
+          reposted_at: row.created_at
+        } : null;
+      }).filter(Boolean));
       setTaggedPosts(tagRows.map((row) => postMap.get(row.post_id)).filter(Boolean));
       setSavedItems(savedRows.map((row) => {
         const content = row.post_id ? postMap.get(row.post_id) : reelMap.get(row.reel_id);
@@ -1258,6 +1266,26 @@ const ProfileSection = ({
     }
   }, [db, detailBusy, detailSaved, profileDetail, setMessage, userId]);
 
+  const undoProfileRepost = useCallback(async () => {
+    if (!profileDetail?.repost_kind || detailBusy || !userId) return;
+    const kind = profileDetail.repost_kind;
+    const idColumn = kind === 'reel' ? 'reel_id' : 'post_id';
+    setDetailBusy(true);
+    try {
+      const { error: deleteError } = await db.from('reposts').delete()
+        .eq('user_id', userId)
+        .eq(idColumn, profileDetail.id);
+      if (deleteError) throw deleteError;
+      setReposts((items) => items.filter((item) => !(item.id === profileDetail.id && item.repost_kind === kind)));
+      setProfileDetail(null);
+      setMessage('Repost removed.');
+    } catch (repostError) {
+      setMessage(formatError(repostError, 'Could not undo repost.'), true);
+    } finally {
+      setDetailBusy(false);
+    }
+  }, [db, detailBusy, profileDetail, setMessage, userId]);
+
   const submitDetailComment = useCallback(async (event) => {
     event?.preventDefault();
     const body = detailComment.trim();
@@ -1349,26 +1377,27 @@ const ProfileSection = ({
         : pinnedIds.indexOf(b.id) >= 0 ? 1 : new Date(b.created_at) - new Date(a.created_at))
       : items;
     return (
-      <div className={`grid grid-cols-3 gap-[2px] ${kind === 'reel' ? 'items-start' : ''}`}>
+      <div className={`grid grid-cols-3 gap-[2px] ${kind === 'reel' || kind === 'repost' ? 'items-start' : ''}`}>
         {sortedItems.map((item) => {
-          const src = kind === 'reel' ? item.video_url || item.media_urls?.[0] : item.media_urls?.[0];
-          const isVideo = kind === 'reel'
+          const itemKind = kind === 'repost' ? item.repost_kind : kind;
+          const src = itemKind === 'reel' ? item.video_url || item.media_urls?.[0] : item.media_urls?.[0];
+          const isVideo = itemKind === 'reel'
             ? item.media_type !== 'slideshow'
             : item.media_type === 'video';
           return (
             <button
               type="button"
-              key={item.id}
-              onClick={() => openDetail(item, kind)}
-              className={`group relative block w-full overflow-hidden bg-zinc-900 text-left ${kind === 'reel' ? 'aspect-[9/16]' : 'aspect-square'}`}
+              key={`${itemKind}-${item.id}`}
+              onClick={() => openDetail(item, itemKind)}
+              className={`group relative block w-full overflow-hidden bg-zinc-900 text-left ${itemKind === 'reel' ? 'aspect-[9/16]' : 'aspect-square'}`}
             >
               {src && isVideo
                 ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                 : src
                   ? <img src={src} alt={item.caption || ''} loading="lazy" className="h-full w-full object-cover" />
                   : <span className="flex h-full w-full items-center justify-center text-zinc-600"><ImagePlus size={24} /></span>}
-              {kind === 'reel' && <span className="absolute bottom-2 left-2 flex items-center gap-1 text-xs font-medium text-white drop-shadow"><Eye size={14} />{item.views_count || 0}</span>}
-              {kind === 'post' && pinnedIds.includes(item.id) && <Pin size={16} className="absolute right-2 top-2 fill-white text-white drop-shadow" />}
+              {itemKind === 'reel' && <span className="absolute bottom-2 left-2 flex items-center gap-1 text-xs font-medium text-white drop-shadow"><Eye size={14} />{item.views_count || 0}</span>}
+              {itemKind === 'post' && pinnedIds.includes(item.id) && <Pin size={16} className="absolute right-2 top-2 fill-white text-white drop-shadow" />}
               {item.media_urls?.length > 1 && <span className="absolute right-2 top-2 rounded bg-black/55 px-1.5 py-1 text-[10px] text-white">▧</span>}
               <span className="absolute inset-0 flex items-center justify-center gap-5 bg-black/35 text-sm font-semibold text-white opacity-0 transition group-hover:opacity-100">
                 <span className="flex items-center gap-1"><Heart size={16} fill="white" />{item.likes_count || 0}</span>
@@ -1551,6 +1580,11 @@ const ProfileSection = ({
         table: 'follows',
         filter: `follower_id=eq.${userId}`
       }, () => { void fetchProfileData(false); })
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'reposts'
+      }, () => { void fetchProfileData(false); })
       .subscribe();
     return () => { void db.removeChannel(channel); };
   }, [db, fetchProfileData, userId]);
@@ -1731,7 +1765,7 @@ const ProfileSection = ({
           </section>
           {activeTab === 'posts' && renderGrid(orderedPosts, 'post', 'No posts yet. Share a moment to get started.')}
           {activeTab === 'reels' && renderGrid(reels, 'reel', 'No Reels yet. Create your first Reel.')}
-          {activeTab === 'reposts' && renderGrid(reposts, 'post', 'No reposts yet.')}
+          {activeTab === 'reposts' && renderGrid(reposts, 'repost', 'No reposts yet.')}
           {activeTab === 'tagged' && renderGrid(taggedPosts, 'post', 'No tagged posts yet.')}
 
           <section className="border-t border-zinc-900 px-4 py-5">
@@ -2210,6 +2244,11 @@ const ProfileSection = ({
                 <div className="flex gap-4">
                   <button disabled={detailBusy} onClick={() => void toggleDetailLike()} aria-label={detailLiked ? 'Unlike' : 'Like'} className={detailLiked ? 'text-rose-500' : 'text-white'}><Heart size={23} fill={detailLiked ? 'currentColor' : 'none'} /></button>
                   <span className="flex items-center gap-1 text-sm text-zinc-300"><MessageCircle size={21} />{profileDetail.comments_count || 0}</span>
+                  {profileDetail.repost_kind && (
+                    <button disabled={detailBusy} onClick={() => void undoProfileRepost()} className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+                      <Repeat2 size={18} />Undo repost
+                    </button>
+                  )}
                 </div>
                 <button disabled={detailBusy} onClick={() => void toggleDetailSave()} aria-label={detailSaved ? 'Remove from saved' : 'Save'}><Bookmark size={22} fill={detailSaved ? 'currentColor' : 'none'} /></button>
               </div>
