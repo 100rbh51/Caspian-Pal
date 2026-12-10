@@ -128,6 +128,18 @@ const Photo = ({ local, remote, alt, className }) => {
   );
 };
 
+const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full object-cover' }) => {
+  const [failedSrc, setFailedSrc] = useState('');
+  if (!src || failedSrc === src) {
+    return (
+      <span aria-label={alt || undefined} aria-hidden={!alt} className="flex h-full w-full items-center justify-center rounded-full bg-zinc-700 text-xs font-bold text-white">
+        {initial}
+      </span>
+    );
+  }
+  return <img src={src} alt={alt} className={className} onError={() => setFailedSrc(src)} />;
+};
+
 const getStrength = (p) => {
   let s = 0;
   if (p.length >= 8) s++;
@@ -1128,6 +1140,11 @@ export default function App() {
   };
 
   const initial = (currentUser?.name || 'C').charAt(0).toUpperCase();
+  const resolvedAvatarUrl = privacyProfile?.avatar_url
+    || currentUser?.user_metadata?.avatar_url
+    || currentUser?.user_metadata?.picture
+    || currentUser?.avatar_url
+    || '';
   const storyItems = useMemo(() => [
     (() => {
       const activeOwnStory = stories.find((story) => story.user_id === currentUser?.id);
@@ -1136,7 +1153,7 @@ export default function App() {
         storyId: activeOwnStory?.id,
         user_id: currentUser?.id,
         username: activeOwnStory?.username || currentUser?.username || '',
-        avatar_url: activeOwnStory?.avatar_url || currentUser?.avatar_url || '',
+        avatar_url: resolvedAvatarUrl,
         image: activeOwnStory?.image || '',
         isOwn: true,
         viewed: true
@@ -1145,7 +1162,7 @@ export default function App() {
     ...stories
       .filter((story) => story.user_id !== currentUser?.id)
       .map((story) => ({ ...story, storyId: story.id, viewed: viewedStoryIds.includes(story.id) }))
-  ], [currentUser?.avatar_url, currentUser?.id, currentUser?.username, stories, viewedStoryIds]);
+  ], [currentUser?.id, currentUser?.username, resolvedAvatarUrl, stories, viewedStoryIds]);
   const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
   const commentPost = feedPosts.find((post) => post.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
@@ -2291,11 +2308,10 @@ export default function App() {
                             <button onClick={() => openStory(index)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block">
                               <span className={`block h-[62px] w-[62px] rounded-full ${ring}`}>
                                 <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
-                                  {story.avatar_url
-                                    ? <img src={story.avatar_url} alt="" className="h-full w-full object-cover" />
-                                    : story.image
-                                      ? <img src={story.image} alt="" className="h-full w-full object-cover" />
-                                      : (story.username || currentUser?.name || '').slice(0, 1).toUpperCase()}
+                                  <AvatarImage
+                                    src={story.avatar_url}
+                                    initial={(story.username || currentUser?.name || 'C').slice(0, 1).toUpperCase()}
+                                  />
                                 </span>
                               </span>
                             </button>
@@ -2330,9 +2346,7 @@ export default function App() {
                         <div className="flex items-center justify-between px-3 py-2.5">
                           <div className="flex min-w-0 items-center gap-2.5">
                             <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-500 to-zinc-800 text-xs font-bold text-white">
-                              {post.avatar_url
-                                ? <img src={post.avatar_url} alt="" className="h-full w-full rounded-full object-cover" />
-                                : (post.username || '').slice(0, 1).toUpperCase()}
+                              <AvatarImage src={post.avatar_url} initial={(post.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
                               {onlineUserIds.includes(post.user_id) && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
                             </div>
                             <div className="min-w-0">
@@ -2537,7 +2551,7 @@ export default function App() {
               }} className={`flex items-center justify-center py-1.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
               <button aria-label="Profile" onClick={() => setTab('profile')} className="flex items-center justify-center py-1.5">
                 <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>
-                  {currentUser?.avatar_url ? <img src={currentUser.avatar_url} alt="" className="h-full w-full object-cover" /> : initial}
+                  <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                 </span>
               </button>
             </nav>
@@ -2719,9 +2733,7 @@ export default function App() {
                 {visibleFollowRequests.map((request) => (
                   <div key={`follow-${request.follower_id}`} className="flex items-center gap-3 border-b border-zinc-900 px-4 py-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                      {request.profile?.avatar_url
-                        ? <img src={request.profile.avatar_url} alt="" className="h-full w-full object-cover" />
-                        : (request.profile?.username || 'M').slice(0, 1).toUpperCase()}
+                      <AvatarImage src={request.profile?.avatar_url} initial={(request.profile?.username || 'M').slice(0, 1).toUpperCase()} />
                     </span>
                     <div className="min-w-0 flex-1 text-left">
                       <p className="text-[13px] text-zinc-200"><span className="font-bold text-white">@{request.profile?.username || request.profile?.full_name || 'Member'}</span> requested to follow you.</p>
@@ -2734,9 +2746,7 @@ export default function App() {
                 {!notificationLoading && visibleNotifications.map((notification) => (
                   <div key={notification.id} className={`flex items-center gap-3 border-b border-zinc-900 px-4 py-3 ${notification.is_read ? '' : 'bg-white/[0.035]'}`}>
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                      {notification.actor_avatar
-                        ? <img src={notification.actor_avatar} alt="" className="h-full w-full object-cover" />
-                        : (notification.actor_username || 'M').slice(0, 1).toUpperCase()}
+                      <AvatarImage src={notification.actor_avatar} initial={(notification.actor_username || 'M').slice(0, 1).toUpperCase()} />
                     </span>
                     <p className="min-w-0 flex-1 text-left text-[13px] leading-snug text-zinc-200">
                       <span className="font-bold text-white">@{notification.actor_username}</span>{' '}{notification.text}
@@ -2786,9 +2796,7 @@ export default function App() {
               <div className="mt-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                    {activeStory.avatar_url
-                      ? <img src={activeStory.avatar_url} alt="" className="h-full w-full object-cover" />
-                      : (activeStory.username || '').slice(0, 1).toUpperCase()}
+                    <AvatarImage src={activeStory.avatar_url} initial={(activeStory.username || 'M').slice(0, 1).toUpperCase()} />
                   </span>
                   <span className="text-sm font-bold text-white">{activeStory.isOwn ? 'Your story' : activeStory.username}</span>
                   {activeStory.created_at && <span className="text-xs text-white/70">{new Date(activeStory.created_at).toLocaleDateString()}</span>}
@@ -2835,7 +2843,7 @@ export default function App() {
                 {!commentLoading && !commentError && comments.map((comment) => (
                   <div key={comment.id} className="flex gap-2.5">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
-                      {comment.avatar_url ? <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" /> : comment.username.slice(0, 1).toUpperCase()}
+                      <AvatarImage src={comment.avatar_url} initial={(comment.username || 'M').slice(0, 1).toUpperCase()} />
                     </span>
                     <p className="text-left text-[13px] leading-relaxed text-zinc-300">
                       <span className="font-bold text-white">{comment.username}</span>
@@ -2847,9 +2855,7 @@ export default function App() {
               </div>
               <form onSubmit={(event) => { event.preventDefault(); submitComment(); }} className="flex items-center gap-2 border-t border-zinc-800 px-3 pt-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
-                  {currentUser?.avatar_url
-                    ? <img src={currentUser.avatar_url} alt="Your avatar" className="h-full w-full object-cover" />
-                    : initial}
+                  <AvatarImage src={resolvedAvatarUrl} initial={initial} alt="Your avatar" />
                 </span>
                 <input value={commentDraft} maxLength={2000} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment..." className="h-10 min-w-0 flex-1 bg-transparent text-left text-sm text-white placeholder:text-zinc-500 outline-none" />
                 <button type="submit" disabled={!commentDraft.trim() || commentLoading} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
@@ -2873,9 +2879,7 @@ export default function App() {
                 {!shareLoading && shareProfiles.map((pal) => (
                   <button key={pal.id} disabled={shareSending} onClick={() => void (shareReel ? sendReelInDM(pal.id) : sendPostInDM(pal.id))} className="w-[66px] shrink-0 text-center disabled:opacity-50">
                     <span className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                      {pal.avatar_url
-                        ? <img src={pal.avatar_url} alt="" className="h-full w-full object-cover" />
-                        : (pal.username || '').slice(0, 1).toUpperCase()}
+                      <AvatarImage src={pal.avatar_url} initial={(pal.username || 'M').slice(0, 1).toUpperCase()} />
                     </span>
                     <span className="mt-1 block truncate text-[10px] text-zinc-300">{pal.username}</span>
                   </button>
