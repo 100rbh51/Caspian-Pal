@@ -18,6 +18,8 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
 
+const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
+
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const CURRENT_YEAR = new Date().getFullYear();
 const MIN_AGE = 13;
@@ -951,45 +953,61 @@ export default function App() {
       }
     };
 
-    const handleCallbackUrl = async (url, closeBrowser = false) => {
-      const callbackUrl = new URL(url, window.location.origin);
-      const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
-      const accessToken = callbackHash.get('access_token');
-      const callbackError = callbackUrl.searchParams.get('error')
-        || callbackHash.get('error_description')
-        || callbackHash.get('error');
-      if (callbackError) {
-        showToast(`Google sign-in failed. ${callbackError}`, 'err');
-        setAuthResolving(false);
-        if (closeBrowser) {
-          try {
-            await Browser.close();
-          } catch (closeError) {
-            console.warn('OAuth browser close error:', closeError.message);
-          }
-        }
-        return;
+    let handledOAuthUrl = '';
+    let handlingOAuthCallback = false;
+
+    const closeOAuthBrowser = async () => {
+      try {
+        await Browser.close();
+      } catch (closeError) {
+        console.warn('OAuth browser close error:', closeError.message);
       }
-      if (!accessToken) {
-        if (callbackUrl.searchParams.has('code')) {
+    };
+
+    const handleCallbackUrl = async (url, closeBrowser = false) => {
+      if (!url || !url.startsWith(NATIVE_OAUTH_CALLBACK_URL) || url === handledOAuthUrl) return;
+      handledOAuthUrl = url;
+      handlingOAuthCallback = true;
+      setAuthResolving(true);
+      if (closeBrowser) await closeOAuthBrowser();
+
+      try {
+        const callbackUrl = new URL(url);
+        const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
+        const accessToken = callbackHash.get('access_token');
+        const refreshToken = callbackHash.get('refresh_token') || '';
+        const authCode = callbackUrl.searchParams.get('code');
+        const callbackError = callbackUrl.searchParams.get('error')
+          || callbackUrl.searchParams.get('error_description')
+          || callbackHash.get('error_description')
+          || callbackHash.get('error');
+
+        if (callbackError) {
+          if (active) {
+            showToast(`Google sign-in failed. ${callbackError}`, 'err');
+            setAuthResolving(false);
+          }
+          return;
+        }
+
+        if (accessToken) {
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken
+          });
+          if (error) throw error;
+          return;
+        }
+
+        if (authCode) {
+          const { error } = await supabase.auth.exchangeCodeForSession(authCode);
+          if (error) throw error;
+          return;
+        }
+
+        if (active) {
           showToast('Google sign-in did not return a session. Please try again.', 'err');
           setAuthResolving(false);
-        }
-        return;
-      }
-      setAuthResolving(true);
-      try {
-        const { error } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: callbackHash.get('refresh_token') || ''
-        });
-        if (error) throw error;
-        if (closeBrowser) {
-          try {
-            await Browser.close();
-          } catch (closeError) {
-            console.warn('OAuth browser close error:', closeError.message);
-          }
         }
       } catch (callbackError) {
         if (active) {
@@ -997,6 +1015,8 @@ export default function App() {
           showToast(`Google sign-in failed. ${callbackError.message}`, 'err');
           setAuthResolving(false);
         }
+      } finally {
+        handlingOAuthCallback = false;
       }
     };
 
@@ -1039,14 +1059,34 @@ export default function App() {
     };
     void initializeSession();
 
-    const urlHandle = Capacitor.isNativePlatform()
-      ? CapApp.addListener('appUrlOpen', ({ url }) => { void handleCallbackUrl(url, true); })
+    const isNative = Capacitor.isNativePlatform();
+    const urlHandle = isNative
+      ? CapApp.addListener('appUrlOpen', async ({ url }) => {
+          if (url?.startsWith(NATIVE_OAUTH_CALLBACK_URL)) {
+            await handleCallbackUrl(url, true);
+          }
+        })
       : null;
+    const browserFinishedHandle = isNative
+      ? Browser.addListener('browserFinished', () => {
+          if (active && !handlingOAuthCallback) setAuthResolving(false);
+        })
+      : null;
+    if (isNative) {
+      void CapApp.getLaunchUrl()
+        .then((launch) => {
+          if (active && launch?.url?.startsWith(NATIVE_OAUTH_CALLBACK_URL)) {
+            void handleCallbackUrl(launch.url, true);
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       active = false;
       subscription.unsubscribe();
       if (urlHandle) void urlHandle.then((handle) => handle.remove());
+      if (browserFinishedHandle) void browserFinishedHandle.then((handle) => handle.remove());
     };
   }, [ensureAuthProfile, showToast]);
 
@@ -1170,13 +1210,16 @@ export default function App() {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: native ? 'in.caspianpal.app://login-callback' : window.location.origin,
+          redirectTo: native ? NATIVE_OAUTH_CALLBACK_URL : window.location.origin,
           skipBrowserRedirect: native,
           queryParams: { prompt: 'select_account' }
         }
       });
       if (error) throw error;
-      if (native) await Browser.open({ url: data.url });
+      if (native) {
+        if (!data?.url) throw new Error('No OAuth URL returned.');
+        await Browser.open({ url: data.url });
+      }
     } catch (oauthError) {
       console.error('Google sign-in start error:', oauthError.message);
       showToast(`Could not start Google sign-in. ${oauthError.message}`, 'err');
