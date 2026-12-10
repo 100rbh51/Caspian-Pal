@@ -257,6 +257,7 @@ const ProfileSection = ({
   const mountedRef = useRef(false);
   const avatarPreviewRef = useRef('');
   const highlightPreviewRef = useRef('');
+  const accountMenuRef = useRef(null);
   const activeOwnStory = activeStories.length > 0;
   const ownStoryIds = [...activeStories, ...expiredStories].map((story) => story.id);
 
@@ -1508,6 +1509,19 @@ const ProfileSection = ({
   }, [profile?.note_expires_at, profile?.profile_note]);
 
   useEffect(() => {
+    if (!accountMenuOpen) return undefined;
+    const closeOutside = (event) => {
+      if (!accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', closeOutside);
+    document.addEventListener('touchstart', closeOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', closeOutside);
+      document.removeEventListener('touchstart', closeOutside);
+    };
+  }, [accountMenuOpen]);
+
+  useEffect(() => {
     if (!userId || !db?.channel) return undefined;
     const channel = db.channel(`profile-stories-${userId}`)
       .on('postgres_changes', {
@@ -1608,18 +1622,18 @@ const ProfileSection = ({
   return (
     <div className="relative min-h-full bg-black text-white">
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-black/95 px-4 py-3 backdrop-blur">
-        <div className="relative">
+        <div ref={accountMenuRef} className="relative">
           <button onClick={() => setAccountMenuOpen((open) => !open)} className="flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
             <span className="max-w-[200px] truncate text-lg font-bold">{username ? `@${username}` : 'Set username'}</span>
             {profile?.is_private && <Lock size={15} className="text-zinc-300" />}
             <ChevronDown size={17} className={`transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
           </button>
           {accountMenuOpen && (
-            <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-zinc-800 bg-[#17191f] p-3 shadow-2xl">
-              <p className="text-sm font-semibold">{displayProfile?.full_name || 'Your account'}</p>
-              <p className="mt-1 text-xs text-zinc-400">{currentUser?.email || currentUser?.phone || ''}</p>
-              <button onClick={openEditor} className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><Settings size={16} />Edit profile</button>
-              <button onClick={() => void signOut()} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-rose-300 hover:bg-white/5"><LogOut size={16} />Sign out</button>
+            <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-zinc-800 bg-[#17191f] p-3 text-left shadow-2xl">
+              <p className="text-left text-sm font-semibold">{displayProfile?.full_name || 'Your account'}</p>
+              <p className="mt-1 text-left text-xs text-zinc-400">{currentUser?.email || currentUser?.phone || ''}</p>
+              <button onClick={() => { setAccountMenuOpen(false); openEditor(); }} className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><Settings size={16} />Edit profile</button>
+              <button onClick={() => { setAccountMenuOpen(false); void signOut(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-rose-300 hover:bg-white/5"><LogOut size={16} />Sign out</button>
             </div>
           )}
         </div>

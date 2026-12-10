@@ -257,6 +257,7 @@ export default function App() {
   const [inCall, setInCall] = useState(false);
   const chatEnd = useRef(null);
   const feedScrollRef = useRef(null);
+  const feedMenuRef = useRef(null);
   const storyFileRef = useRef(null);
   const postFileRef = useRef(null);
   const lastPostTapAt = useRef({});
@@ -716,21 +717,28 @@ export default function App() {
   }, [notificationOpen, notifications, markNotificationsRead, privacyProfile]);
 
   useEffect(() => {
-    if (openPostMenuId === null) return undefined;
-    const handlePointerDown = (event) => {
-      const menuRoot = document.querySelector('[data-post-menu-open="true"]');
-      if (!menuRoot || !menuRoot.contains(event.target)) setOpenPostMenuId(null);
+    if (!feedMenuOpen && openPostMenuId === null) return undefined;
+    const closeOutside = (event) => {
+      if (feedMenuOpen && !feedMenuRef.current?.contains(event.target)) setFeedMenuOpen(false);
+      if (openPostMenuId !== null) {
+        const menuRoot = document.querySelector('[data-post-menu-open="true"]');
+        if (!menuRoot || !menuRoot.contains(event.target)) setOpenPostMenuId(null);
+      }
     };
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setOpenPostMenuId(null);
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setFeedMenuOpen(false);
+      setOpenPostMenuId(null);
     };
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', closeOutside);
+    document.addEventListener('touchstart', closeOutside, { passive: true });
+    document.addEventListener('keydown', closeOnEscape);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', closeOutside);
+      document.removeEventListener('touchstart', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
     };
-  }, [openPostMenuId]);
+  }, [feedMenuOpen, openPostMenuId]);
 
   useEffect(() => {
     if (!currentUser?.id || stories.length === 0) return undefined;
@@ -2445,7 +2453,7 @@ export default function App() {
         {screen === 'dashboard' && (
           <div className="flex flex-col h-full bg-[#0B0E14]">
             {tab !== 'profile' && <header className="sticky top-0 z-30 shrink-0 px-4 py-2.5 border-b border-zinc-900 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-between">
-              <div className="relative">
+              <div ref={feedMenuRef} className="relative">
                 <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1 text-white">
                   <span className="text-[20px] font-extrabold tracking-tight">Caspian Pal</span>
                   <ChevronDown size={17} className={`mt-1 text-zinc-300 transition-transform ${feedMenuOpen ? 'rotate-180' : ''}`} />
@@ -2557,9 +2565,9 @@ export default function App() {
                                 <button onClick={() => { toggleSaved(post.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
                                 <button onClick={() => { toggleFavorite(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
                                 {post.user_id !== currentUser?.id && <button onClick={() => { void toggleFollow(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : pendingFollowUserIds.includes(post.user_id) ? 'Cancel follow request' : 'Follow'}</button>}
-                                {post.user_id !== currentUser?.id && <button onClick={() => toggleMute(post.user_id)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.user_id) ? 'Unmute' : 'Mute'}</button>}
-                                {post.user_id === currentUser?.id && <button onClick={() => deletePost(post)} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
-                                <button onClick={() => hidePost(post.id)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
+                                {post.user_id !== currentUser?.id && <button onClick={() => { toggleMute(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.user_id) ? 'Unmute' : 'Mute'}</button>}
+                                {post.user_id === currentUser?.id && <button onClick={() => { void deletePost(post); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
+                                <button onClick={() => { hidePost(post.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
                               </div>
                             )}
                           </div>
