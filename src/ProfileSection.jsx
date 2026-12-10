@@ -1665,7 +1665,7 @@ const ProfileSection = ({
   ));
 
   return (
-    <div className="relative min-h-full bg-black text-white">
+    <div className="relative min-h-full bg-black pb-20 text-white">
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-black/95 px-4 py-3 backdrop-blur">
         <div ref={accountMenuRef} className="relative">
           <button onClick={() => setAccountMenuOpen((open) => !open)} className="flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>

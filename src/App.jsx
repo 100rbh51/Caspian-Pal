@@ -974,8 +974,8 @@ export default function App() {
       try {
         const callbackUrl = new URL(url);
         const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
-        const accessToken = callbackHash.get('access_token');
-        const refreshToken = callbackHash.get('refresh_token') || '';
+        const accessToken = callbackHash.get('access_token') || callbackUrl.searchParams.get('access_token');
+        const refreshToken = callbackHash.get('refresh_token') || callbackUrl.searchParams.get('refresh_token') || '';
         const authCode = callbackUrl.searchParams.get('code');
         const callbackError = callbackUrl.searchParams.get('error')
           || callbackUrl.searchParams.get('error_description')
@@ -991,17 +991,19 @@ export default function App() {
         }
 
         if (accessToken) {
-          const { error } = await supabase.auth.setSession({
+          const { data, error } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken
           });
           if (error) throw error;
+          if (data?.session && active) void finishSignIn(data.session);
           return;
         }
 
         if (authCode) {
-          const { error } = await supabase.auth.exchangeCodeForSession(authCode);
+          const { data, error } = await supabase.auth.exchangeCodeForSession(authCode);
           if (error) throw error;
+          if (data?.session && active) void finishSignIn(data.session);
           return;
         }
 
@@ -2389,8 +2391,8 @@ export default function App() {
   const strength = getStrength(f.password);
 
   return (
-    <div className="min-h-screen bg-[#07080c] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
-      <div className="w-full sm:max-w-[430px] h-screen sm:h-[860px] bg-[#0e1017] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-[#1c2030] shadow-2xl">
+    <div className="min-h-[100dvh] bg-[#07080c] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
+      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0e1017] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-[#1c2030] shadow-2xl">
 
         {toast && (
           <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'bg-teal-400 text-[#04201c]' : 'bg-rose-500 text-white'}`}>
@@ -2684,10 +2686,10 @@ export default function App() {
             </header>}
 
             <input ref={storyFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={addOwnStory} />
-            <main ref={feedScrollRef} className="native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain">
+            <main ref={feedScrollRef} className={`native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain ${tab === 'reels' || tab === 'message' || tab === 'search' ? 'pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : ''}`}>
               {tab === 'home' && (
                 <ErrorBoundary>
-                <div className="pb-3">
+                <div className="pb-20">
                   <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3.5">
                     {storyItems.map((story, index) => {
                       const ring = story.isOwn
@@ -2970,16 +2972,16 @@ export default function App() {
               )}
             </main>
 
-            <nav aria-label="Main navigation" className="shrink-0 relative z-10 grid grid-cols-5 border-t border-zinc-900 bg-[#0B0E14] px-3 pt-2" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}>
-              <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center py-1.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
-              <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center py-1.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
-              <button aria-label="Create post" onClick={openPostComposer} className="flex items-center justify-center py-1.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
+            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 bg-black border-t border-zinc-900 px-3 pt-2 pb-[env(safe-area-inset-bottom)] sm:absolute">
+              <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
+              <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
+              <button aria-label="Create post" onClick={openPostComposer} className="flex items-center justify-center pt-1 pb-2.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
               <button aria-label="Search" onClick={() => {
                 if (tab === 'search') setSearchRefreshToken((token) => token + 1);
                 else setTab('search');
-              }} className={`flex items-center justify-center py-1.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
-              <button aria-label="Profile" onClick={() => setTab('profile')} className="flex items-center justify-center py-1.5">
-                <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>
+              }} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
+              <button aria-label="Profile" onClick={() => setTab('profile')} className="flex items-center justify-center pt-1 pb-2.5">
+                <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-black' : ''}`}>
                   <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                 </span>
               </button>

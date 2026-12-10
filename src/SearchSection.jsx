@@ -500,7 +500,7 @@ export default function SearchSection({
   [accountResults.length, activeTab, audioResults.length, hashtagResults.length, matchingItems.length, placeResults.length, selectedAudio, selectedItems.length, selectedPlace, selectedTag]);
 
   return (
-    <section className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black text-white">
+    <section className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black pb-20 text-white">
       <header className="sticky top-0 z-30 border-b border-zinc-900 bg-black/95 px-3 py-3 backdrop-blur">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
