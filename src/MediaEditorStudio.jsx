@@ -3,6 +3,7 @@ import {
   ArrowLeft, FlipHorizontal, Mic, Music2, Pause, Play,
   RotateCw, Search, Sparkles, Upload, Volume2, X
 } from 'lucide-react';
+import { prepareMediaForUpload } from './mediaUploadUtils';
 
 const CLIP_LENGTHS = [5, 15, 30, 60, 90];
 const ASPECT_RATIOS = {
@@ -374,7 +375,8 @@ export default function MediaEditorStudio({
           canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Could not export the edited photo.')), 'image/jpeg', 0.92);
         });
         const basename = file.name.replace(/\.[^.]+$/, '') || 'edited-photo';
-        return new File([blob], `${basename}-edited.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+        const editedFile = new File([blob], `${basename}-edited.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+        return prepareMediaForUpload(editedFile);
       } finally {
         URL.revokeObjectURL(sourceUrl);
       }

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase as defaultSupabase } from './supabase';
+import { prepareMediaForUpload } from './mediaUploadUtils';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -162,7 +163,8 @@ const ProfileSection = ({
   onCreateStory = null,
   onOpenOwnStory = null,
   onProfileUpdated = null,
-  onPrivacyUpdated = null
+  onPrivacyUpdated = null,
+  refreshToken = 0
 }) => {
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -258,6 +260,7 @@ const ProfileSection = ({
   const avatarPreviewRef = useRef('');
   const highlightPreviewRef = useRef('');
   const accountMenuRef = useRef(null);
+  const refreshTokenRef = useRef(refreshToken);
   const activeOwnStory = activeStories.length > 0;
   const ownStoryIds = [...activeStories, ...expiredStories].map((story) => story.id);
 
@@ -614,10 +617,11 @@ const ProfileSection = ({
       }
       let avatarUrl = profile?.avatar_url || currentUser?.avatar_url || null;
       if (avatarFile) {
-        const extension = avatarFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const uploadFile = await prepareMediaForUpload(avatarFile);
+        const extension = uploadFile.name.split('.').pop()?.toLowerCase() || 'jpg';
         uploadedPath = `${userId}/avatars/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await db.storage.from(MEDIA_BUCKET).upload(uploadedPath, avatarFile, {
-          contentType: avatarFile.type,
+        const { error: uploadError } = await db.storage.from(MEDIA_BUCKET).upload(uploadedPath, uploadFile, {
+          contentType: uploadFile.type,
           upsert: false
         });
         if (uploadError) throw uploadError;
@@ -703,10 +707,11 @@ const ProfileSection = ({
     let uploadedPath = '';
     try {
       if (highlightCover) {
-        const extension = highlightCover.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const uploadFile = await prepareMediaForUpload(highlightCover);
+        const extension = uploadFile.name.split('.').pop()?.toLowerCase() || 'jpg';
         uploadedPath = `${userId}/highlights/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await db.storage.from(MEDIA_BUCKET).upload(uploadedPath, highlightCover, {
-          contentType: highlightCover.type,
+        const { error: uploadError } = await db.storage.from(MEDIA_BUCKET).upload(uploadedPath, uploadFile, {
+          contentType: uploadFile.type,
           upsert: false
         });
         if (uploadError) throw uploadError;
@@ -1460,6 +1465,12 @@ const ProfileSection = ({
     }
     return () => { mountedRef.current = false; };
   }, [fetchProfileData, userId]);
+
+  useEffect(() => {
+    if (refreshTokenRef.current === refreshToken) return;
+    refreshTokenRef.current = refreshToken;
+    void fetchProfileData(false);
+  }, [fetchProfileData, refreshToken]);
 
   useEffect(() => {
     if (controlPanel !== 'people' || !peopleManagerMode) return;

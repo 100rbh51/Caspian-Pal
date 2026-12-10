@@ -85,6 +85,7 @@ export default function SearchSection({
   viewerProfile,
   supabase,
   refreshToken = 0,
+  autoRefreshToken = 0,
   followingUserIds = [],
   pendingFollowUserIds = [],
   onToggleFollow = () => {},
@@ -302,7 +303,7 @@ export default function SearchSection({
 
   useEffect(() => {
     void loadExplore();
-  }, [loadExplore, refreshToken]);
+  }, [autoRefreshToken, loadExplore, refreshToken]);
 
   useEffect(() => {
     if (!refreshToken) return;

@@ -3,9 +3,11 @@ import {
   ArrowLeft, Camera, Check, CheckCheck, ChevronDown, ImagePlus,
   Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, X
 } from 'lucide-react';
+import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
 
 const profileLabel = (profile) => profile?.username ? `@${profile.username}` : profile?.full_name || 'Conversation';
@@ -18,7 +20,8 @@ export default function MessagesSection({
   supabase,
   initialRecipientId = '',
   sharedPostId = '',
-  onSharedPostConsumed = () => {}
+  onSharedPostConsumed = () => {},
+  refreshToken = 0
 }) {
   const [threads, setThreads] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -82,6 +85,7 @@ export default function MessagesSection({
   const typingChannelRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const activeCallRef = useRef(null);
+  const refreshTokenRef = useRef(refreshToken);
   const initialRecipientRef = useRef(initialRecipientId);
   const remoteWatchControlRef = useRef(false);
   const userId = currentUser?.id || '';
@@ -304,10 +308,16 @@ export default function MessagesSection({
     let uploadedPath = '';
     try {
       if (mediaFile) {
-        if (mediaFile.size > MAX_UPLOAD_BYTES) throw new Error('Media files must be 50 MB or smaller.');
-        uploadedPath = `${userId}/messages/${crypto.randomUUID()}-${mediaFile.name.replace(/[^\w.-]/g, '_')}`;
-        const { error: uploadError } = await bucket.upload(uploadedPath, mediaFile, {
-          contentType: mediaFile.type,
+        if (mediaFile.type.startsWith('video/') && mediaFile.size > MAX_VIDEO_BYTES) {
+          throw new Error('Please choose a video under 25 MB');
+        }
+        if (!mediaFile.type.startsWith('video/') && mediaFile.size > MAX_UPLOAD_BYTES) {
+          throw new Error('Media files must be 50 MB or smaller.');
+        }
+        const uploadFile = await prepareMediaForUpload(mediaFile);
+        uploadedPath = `${userId}/messages/${crypto.randomUUID()}-${uploadFile.name.replace(/[^\w.-]/g, '_')}`;
+        const { error: uploadError } = await bucket.upload(uploadedPath, uploadFile, {
+          contentType: uploadFile.type,
           upsert: false
         });
         if (uploadError) throw uploadError;
@@ -533,6 +543,12 @@ export default function MessagesSection({
   }, [activeGroupId, activeUserId, loadConversation, supabase, userId]);
 
   const uploadMedia = useCallback(async (file, asVoiceNote = false, waveform = []) => {
+    if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
+      setMediaFile(null);
+      setError('Please choose a video under 25 MB');
+      return;
+    }
+    setError('');
     setMediaFile(file);
     if (asVoiceNote) {
       setDraft('Voice note');
@@ -890,6 +906,13 @@ export default function MessagesSection({
   useEffect(() => {
     void loadInbox();
   }, [loadInbox]);
+
+  useEffect(() => {
+    if (refreshTokenRef.current === refreshToken) return;
+    refreshTokenRef.current = refreshToken;
+    void loadInbox();
+    if (activeUserId || activeGroupId) void loadConversation(activeUserId, activeGroupId);
+  }, [activeGroupId, activeUserId, loadConversation, loadInbox, refreshToken]);
 
   useEffect(() => {
     if (initialRecipientRef.current !== initialRecipientId) {

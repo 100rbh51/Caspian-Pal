@@ -5,9 +5,10 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabase';
 import MediaEditorStudio from './MediaEditorStudio';
+import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 
 const REELS_BUCKET = 'reels';
-const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_MEDIA_FILES = 10;
 const TOPICS = ['For You', 'Tech', 'Study', 'Travel', 'Lifestyle', 'Entertainment'];
@@ -443,7 +444,7 @@ function ReelCard({
   );
 }
 
-export default function ReelsSection({ currentUser, onShareToMessages = null }) {
+export default function ReelsSection({ currentUser, onShareToMessages = null, refreshToken = 0 }) {
   const [reels, setReels] = useState([]);
   const [likedReelIds, setLikedReelIds] = useState([]);
   const [savedReelIds, setSavedReelIds] = useState([]);
@@ -464,6 +465,8 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
   const [busyLikeId, setBusyLikeId] = useState(null);
   const [busySaveId, setBusySaveId] = useState(null);
   const [busyRepostId, setBusyRepostId] = useState(null);
+  const [hasMoreReels, setHasMoreReels] = useState(true);
+  const [loadingMoreReels, setLoadingMoreReels] = useState(false);
   const userId = currentUser?.id || null;
   const feedLoading = Boolean(userId && loading);
   const likedPending = useRef(new Set());
@@ -473,13 +476,16 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
   const viewedThisSession = useRef(new Set());
   const commentSending = useRef(false);
   const scrollerRef = useRef(null);
+  const reelPageRef = useRef(0);
+  const loadMorePendingRef = useRef(false);
+  const refreshTokenRef = useRef(refreshToken);
 
   const notify = useCallback((text) => {
     setToast(text);
     window.setTimeout(() => setToast(''), 3000);
   }, []);
 
-  const loadReels = useCallback(async (silent = false) => {
+  const loadReels = useCallback(async (silent = false, append = false) => {
     if (!userId) {
       setReels([]);
       setLoading(false);
@@ -487,17 +493,21 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
     }
     if (!silent) setLoading(true);
     setError('');
+    const page = append ? reelPageRef.current + 1 : 0;
+    if (!append) reelPageRef.current = 0;
     const { data: rows, error: loadError } = await supabase
       .from('reels')
       .select('id, user_id, username, avatar_url, media_type, media_paths, video_path, caption, topic, location, audio_track, audio_path, cover_path, collaborator_id, trial_reel, source_reel_id, text_overlay, sticker, likes_count, comments_count, views_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at')
       .order('created_at', { ascending: false })
-      .limit(60);
+      .range(page * 10, page * 10 + 9);
     if (loadError) {
       console.error('Reels load error:', loadError.message);
       setError(`Could not load Reels. Run the full Reels Studio migration in Supabase. ${loadError.message}`);
       setLoading(false);
       return;
     }
+    reelPageRef.current = page;
+    setHasMoreReels((rows || []).length === 10);
 
     const reelIds = (rows || []).map((reel) => reel.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
@@ -590,13 +600,31 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
             : null
       };
     });
-    setReels(loadedReels);
-    setLikedReelIds((likesResult.data || []).map((like) => like.reel_id));
-    setSavedReelIds((savesResult.data || []).map((save) => save.reel_id));
+    setReels((previous) => append
+      ? [...previous, ...loadedReels.filter((reel) => !previous.some((item) => item.id === reel.id))]
+      : loadedReels);
+    setLikedReelIds((previous) => append
+      ? [...new Set([...previous, ...(likesResult.data || []).map((like) => like.reel_id)])]
+      : (likesResult.data || []).map((like) => like.reel_id));
+    setSavedReelIds((previous) => append
+      ? [...new Set([...previous, ...(savesResult.data || []).map((save) => save.reel_id)])]
+      : (savesResult.data || []).map((save) => save.reel_id));
     setFollowingIds([...acceptedFollowing]);
     setPendingFollowIds([...pendingFollowing]);
     setLoading(false);
   }, [userId]);
+
+  const loadMoreReels = useCallback(async () => {
+    if (!hasMoreReels || loading || error || loadMorePendingRef.current) return;
+    loadMorePendingRef.current = true;
+    setLoadingMoreReels(true);
+    try {
+      await loadReels(true, true);
+    } finally {
+      loadMorePendingRef.current = false;
+      setLoadingMoreReels(false);
+    }
+  }, [error, hasMoreReels, loadReels, loading]);
 
   const handleLike = async (reelId, forceLike = false) => {
     if (!userId || likedPending.current.has(reelId)) return;
@@ -880,6 +908,24 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
   }), [reels, hiddenReelIds, followingIds, topic, userId]);
 
   useEffect(() => {
+    if (refreshTokenRef.current === refreshToken) return;
+    refreshTokenRef.current = refreshToken;
+    void loadReels(true);
+  }, [loadReels, refreshToken]);
+
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (!node) return undefined;
+    const checkNearBottom = () => {
+      if (loading) return;
+      if (node.scrollHeight - node.scrollTop - node.clientHeight < 700) void loadMoreReels();
+    };
+    node.addEventListener('scroll', checkNearBottom, { passive: true });
+    checkNearBottom();
+    return () => node.removeEventListener('scroll', checkNearBottom);
+  }, [filteredReels.length, loadMoreReels, loading, loadingMoreReels]);
+
+  useEffect(() => {
     if (!userId) return undefined;
     let active = true;
     const initialLoad = window.setTimeout(() => {
@@ -974,6 +1020,12 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
         {!feedLoading && !error && reels.length > 0 && filteredReels.length === 0 && (
           <div className="flex h-full min-h-full items-center justify-center px-6 text-center text-sm text-zinc-400">
             No Reels in {topic} yet.
+          </div>
+        )}
+        {loadingMoreReels && <div role="status" className="flex h-24 items-center justify-center text-xs text-zinc-400">Loading more Reels…</div>}
+        {!loadingMoreReels && hasMoreReels && !error && (
+          <div className="flex h-24 snap-start items-center justify-center">
+            <button onClick={() => void loadMoreReels()} className="rounded-full border border-white/30 px-5 py-2 text-xs font-semibold text-white">Load more</button>
           </div>
         )}
       </div>
@@ -1147,7 +1199,9 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
     }
     const oversizedFile = chosen.find((file) => file.size > (VIDEO_TYPES.includes(file.type) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES));
     if (oversizedFile) {
-      setStudioError(`${oversizedFile.name} is too large. Videos must be under 100 MB and images under 15 MB.`);
+      setStudioError(VIDEO_TYPES.includes(oversizedFile.type)
+        ? 'Please choose a video under 25 MB'
+        : `${oversizedFile.name} is too large. Images must be under 15 MB.`);
       return;
     }
     setStudioError('');
@@ -1285,11 +1339,21 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
     const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
       .find((type) => MediaRecorder.isTypeSupported(type));
     const chunks = [];
+    let recordedBytes = 0;
+    let recordingLimitExceeded = false;
     try {
       const recorder = new MediaRecorder(sourceStream, mimeType ? { mimeType } : undefined);
       recorderRef.current = recorder;
       recorder.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
+        if (!event.data.size) return;
+        recordedBytes += event.data.size;
+        if (recordedBytes > MAX_VIDEO_BYTES) {
+          recordingLimitExceeded = true;
+          if (isMountedRef.current) setStudioError('Please choose a video under 25 MB');
+          if (recorder.state === 'recording') recorder.stop();
+          return;
+        }
+        chunks.push(event.data);
       };
       recorder.onerror = (event) => {
         console.error('Reels recorder error:', event.error);
@@ -1297,8 +1361,8 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
       };
       recorder.onstop = () => {
         const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
-        if (blob.size > MAX_VIDEO_BYTES) {
-          if (isMountedRef.current) setStudioError('This recording exceeds the 100 MB upload limit.');
+        if (recordingLimitExceeded || blob.size > MAX_VIDEO_BYTES) {
+          if (isMountedRef.current) setStudioError('Please choose a video under 25 MB');
         } else if (blob.size && isMountedRef.current) {
           const extension = blob.type.includes('mp4') ? 'mp4' : 'webm';
           replaceMediaFiles([new File([blob], `caspian-reel-${Date.now()}.${extension}`, { type: blob.type })]);
@@ -1368,13 +1432,18 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   };
 
   const uploadFile = async (file, path) => {
-    const { error: uploadError } = await supabase.storage.from(REELS_BUCKET).upload(path, file, {
+    if (VIDEO_TYPES.includes(file.type) && file.size > MAX_VIDEO_BYTES) {
+      throw new Error('Please choose a video under 25 MB');
+    }
+    const uploadFile = await prepareMediaForUpload(file);
+    const uploadPath = path.replace(/\.[^.]+$/, `.${getExtension(uploadFile)}`);
+    const { error: uploadError } = await supabase.storage.from(REELS_BUCKET).upload(uploadPath, uploadFile, {
       cacheControl: '3600',
       upsert: false,
-      contentType: file.type
+      contentType: uploadFile.type
     });
     if (uploadError) throw uploadError;
-    return path;
+    return uploadPath;
   };
 
   const makeSelectedVideoCover = async () => {
@@ -1443,22 +1512,23 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
       const mediaPaths = [];
       for (const file of mediaFiles) {
         const path = `${userId}/media/${crypto.randomUUID()}.${getExtension(file)}`;
-        mediaPaths.push(await uploadFile(file, path));
-        uploadedPaths.push(path);
+        const uploadedPath = await uploadFile(file, path);
+        mediaPaths.push(uploadedPath);
+        uploadedPaths.push(uploadedPath);
       }
       const selectedCoverFile = coverFile || (VIDEO_TYPES.includes(mediaFiles[0].type)
         ? await makeSelectedVideoCover()
         : mediaFiles[coverIndex]);
       let coverPath = null;
       if (selectedCoverFile) {
-        coverPath = `${userId}/covers/${crypto.randomUUID()}.${getExtension(selectedCoverFile)}`;
-        await uploadFile(selectedCoverFile, coverPath);
+        const path = `${userId}/covers/${crypto.randomUUID()}.${getExtension(selectedCoverFile)}`;
+        coverPath = await uploadFile(selectedCoverFile, path);
         uploadedPaths.push(coverPath);
       }
       let audioPath = null;
       if (audioFile) {
-        audioPath = `${userId}/audio/${crypto.randomUUID()}.${getExtension(audioFile)}`;
-        await uploadFile(audioFile, audioPath);
+        const path = `${userId}/audio/${crypto.randomUUID()}.${getExtension(audioFile)}`;
+        audioPath = await uploadFile(audioFile, path);
         uploadedPaths.push(audioPath);
       }
       const collaboratorHandle = collaborator.trim().replace(/^@/, '');

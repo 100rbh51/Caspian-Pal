@@ -4,6 +4,8 @@ import MessagesSection from './MessagesSection';
 import PublicProfileSection from './PublicProfileSection';
 import SearchSection from './SearchSection';
 import MediaEditorStudio, { MusicSegmentPlayer } from './MediaEditorStudio';
+import ErrorBoundary from './ErrorBoundary';
+import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
@@ -179,6 +181,8 @@ export default function App() {
 
   // dashboard
   const [tab, setTab] = useState('home');
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+  const [networkRefreshKey, setNetworkRefreshKey] = useState(0);
   const [feedMode, setFeedMode] = useState('Home');
   const [feedMenuOpen, setFeedMenuOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
@@ -201,6 +205,8 @@ export default function App() {
   const [feedPosts, setFeedPosts] = useState([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
+  const [feedHasMore, setFeedHasMore] = useState(true);
+  const [feedLoadingMore, setFeedLoadingMore] = useState(false);
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [repostedPostIds, setRepostedPostIds] = useState([]);
@@ -258,6 +264,8 @@ export default function App() {
   const [inCall, setInCall] = useState(false);
   const chatEnd = useRef(null);
   const feedScrollRef = useRef(null);
+  const feedPageRef = useRef(0);
+  const feedMorePendingRef = useRef(false);
   const feedMenuRef = useRef(null);
   const storyFileRef = useRef(null);
   const postFileRef = useRef(null);
@@ -298,16 +306,18 @@ export default function App() {
     setStoryPreviewUrls(urls);
   };
 
-  const fetchSocialData = useCallback(async (userId, silent = false) => {
+  const fetchSocialData = useCallback(async (userId, silent = false, append = false) => {
     if (!userId) return;
     if (!silent) setFeedLoading(true);
     setFeedError('');
+    const page = append ? feedPageRef.current + 1 : 0;
+    if (page === 0) feedPageRef.current = 0;
 
     const { data: posts, error: postsError } = await supabase
       .from('posts')
       .select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at')
       .order('created_at', { ascending: false })
-      .limit(50);
+      .range(page * 10, page * 10 + 9);
 
     if (postsError) {
       console.error('Social feed load error:', postsError.message);
@@ -315,6 +325,8 @@ export default function App() {
       setFeedLoading(false);
       return;
     }
+    feedPageRef.current = page;
+    setFeedHasMore((posts || []).length === 10);
 
     const postIds = (posts || []).map((post) => post.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
@@ -384,7 +396,7 @@ export default function App() {
       return true;
     });
     const repostRows = repostsResult.data || [];
-    setFeedPosts(visiblePosts.map((post) => {
+    const loadedPosts = visiblePosts.map((post) => {
       const postReposts = repostRows.filter((repost) => repost.post_id === post.id);
       const visibleReposter = postReposts.find((repost) => {
         if (repost.user_id === userId) return true;
@@ -402,10 +414,16 @@ export default function App() {
           ? displayUsername(profilesById.get(visibleReposter.user_id)?.username, '')
           : ''
       });
-    }));
-    setLikedPostIds((likesResult.data || []).map((like) => like.post_id));
-    setSavedPostIds((savesResult.data || []).map((save) => save.post_id));
-    setRepostedPostIds(repostRows.filter((repost) => repost.user_id === userId).map((repost) => repost.post_id));
+    });
+    setFeedPosts((previous) => {
+      if (!page) return loadedPosts;
+      const seen = new Set(previous.map((post) => post.id));
+      return [...previous, ...loadedPosts.filter((post) => !seen.has(post.id))];
+    });
+    const mergeIds = (previous, next) => page ? [...new Set([...previous, ...next])] : next;
+    setLikedPostIds((previous) => mergeIds(previous, (likesResult.data || []).map((like) => like.post_id)));
+    setSavedPostIds((previous) => mergeIds(previous, (savesResult.data || []).map((save) => save.post_id)));
+    setRepostedPostIds((previous) => mergeIds(previous, repostRows.filter((repost) => repost.user_id === userId).map((repost) => repost.post_id)));
     setFavoriteUserIds((favoritesResult.data || []).map((favorite) => favorite.favorite_id));
     setFollowingUserIds((followsResult.data || []).map((follow) => follow.following_id));
     setPendingFollowUserIds((pendingFollowsResult.data || []).map((follow) => follow.following_id));
@@ -453,6 +471,45 @@ export default function App() {
     }
     setFeedLoading(false);
   }, []);
+
+  const loadMoreFeed = useCallback(async () => {
+    if (!currentUser?.id || !feedHasMore || feedLoading || feedError || feedMorePendingRef.current) return;
+    feedMorePendingRef.current = true;
+    setFeedLoadingMore(true);
+    try {
+      await fetchSocialData(currentUser.id, true, true);
+    } finally {
+      feedMorePendingRef.current = false;
+      setFeedLoadingMore(false);
+    }
+  }, [currentUser?.id, feedError, feedHasMore, feedLoading, fetchSocialData]);
+
+  useEffect(() => {
+    const handleOffline = () => setIsOffline(true);
+    const handleOnline = () => {
+      setIsOffline(false);
+      setNetworkRefreshKey((key) => key + 1);
+      if (currentUser?.id) void fetchSocialData(currentUser.id, true);
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [currentUser?.id, fetchSocialData]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || tab !== 'home') return undefined;
+    const node = feedScrollRef.current;
+    if (!node) return undefined;
+    const checkNearBottom = () => {
+      if (node.scrollHeight - node.scrollTop - node.clientHeight < 500) void loadMoreFeed();
+    };
+    node.addEventListener('scroll', checkNearBottom, { passive: true });
+    checkNearBottom();
+    return () => node.removeEventListener('scroll', checkNearBottom);
+  }, [feedLoadingMore, feedPosts.length, loadMoreFeed, screen, tab]);
 
   const fetchNotifications = useCallback(async (userId) => {
     if (!userId) return [];
@@ -1550,10 +1607,18 @@ export default function App() {
       return;
     }
 
-    const extension = file.type.split('/')[1] === 'jpeg' ? 'jpg' : file.type.split('/')[1];
+    let uploadFile = file;
+    try {
+      uploadFile = await prepareMediaForUpload(file);
+    } catch (compressionError) {
+      setStoryBusy(false);
+      setStoryError(compressionError.message);
+      return;
+    }
+    const extension = uploadFile.type.split('/')[1] === 'jpeg' ? 'jpg' : uploadFile.type.split('/')[1];
     const path = `${currentUser.id}/stories/${crypto.randomUUID()}.${extension}`;
-    const { error: uploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(path, file, {
-      contentType: file.type,
+    const { error: uploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(path, uploadFile, {
+      contentType: uploadFile.type,
       upsert: false
     });
     if (uploadError) {
@@ -1964,16 +2029,22 @@ export default function App() {
       if (downloadError) throw downloadError;
       const { profile, error: profileError } = await getCurrentProfile();
       if (profileError) throw profileError;
-      const extension = sourcePath.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-      const storyPath = `${currentUser.id}/stories/${crypto.randomUUID()}.${extension}`;
-      const { error: uploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(storyPath, sourceBlob, {
-        contentType: sourceBlob.type || (shareReel?.media_type === 'video' ? 'video/mp4' : 'image/jpeg'),
-        upsert: false
-      });
-      if (uploadError) throw uploadError;
       const sourceType = shareReel ? 'reel' : 'post';
       const mediaType = sourceBlob.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(sourcePath)
         ? 'video' : 'image';
+      if (mediaType === 'video' && sourceBlob.size > MAX_VIDEO_UPLOAD_BYTES) {
+        throw new Error('Please choose a video under 25 MB');
+      }
+      const preparedBlob = await prepareMediaForUpload(sourceBlob);
+      const extension = preparedBlob.type.startsWith('image/')
+        ? (preparedBlob.type === 'image/webp' ? 'webp' : preparedBlob.type.split('/')[1] === 'jpeg' ? 'jpg' : preparedBlob.type.split('/')[1])
+        : sourcePath.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+      const storyPath = `${currentUser.id}/stories/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(storyPath, preparedBlob, {
+        contentType: preparedBlob.type || (mediaType === 'video' ? 'video/mp4' : 'image/jpeg'),
+        upsert: false
+      });
+      if (uploadError) throw uploadError;
       const { data, error: insertError } = await supabase.from('stories').insert({
         user_id: currentUser.id,
         username: profile.username,
@@ -2088,10 +2159,20 @@ export default function App() {
     const mediaPaths = [];
     const uploadedPaths = [];
     for (const file of postFiles) {
-      const extension = file.type.split('/')[1] === 'jpeg' ? 'jpg' : file.type.split('/')[1];
+      let uploadFile;
+      try {
+        uploadFile = await prepareMediaForUpload(file);
+      } catch (compressionError) {
+        const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
+        if (cleanupError) console.error('Failed to remove incomplete post upload:', cleanupError.message);
+        setPostBusy(false);
+        setPostError(compressionError.message);
+        return;
+      }
+      const extension = uploadFile.type.split('/')[1] === 'jpeg' ? 'jpg' : uploadFile.type.split('/')[1];
       const path = `${currentUser.id}/posts/${crypto.randomUUID()}.${extension}`;
-      const { error } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(path, file, {
-        contentType: file.type,
+      const { error } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(path, uploadFile, {
+        contentType: uploadFile.type,
         upsert: false
       });
       if (error) {
@@ -2278,6 +2359,16 @@ export default function App() {
           <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#0e1017] text-slate-100">
             <span aria-hidden className="h-9 w-9 animate-spin rounded-full border-4 border-slate-600 border-t-amber-400" />
             <p className="text-sm font-semibold">Signing you in...</p>
+          </div>
+        )}
+
+        {isOffline && (
+          <div
+            role="status"
+            className="absolute left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-400/30 bg-[#17191f]/95 px-3 py-1.5 text-[11px] font-medium text-amber-100 shadow-lg"
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          >
+            You're offline — reconnecting...
           </div>
         )}
 
@@ -2552,6 +2643,7 @@ export default function App() {
             <input ref={storyFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={addOwnStory} />
             <main ref={feedScrollRef} className="native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain">
               {tab === 'home' && (
+                <ErrorBoundary>
                 <div className="pb-3">
                   <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3.5">
                     {storyItems.map((story, index) => {
@@ -2723,6 +2815,12 @@ export default function App() {
                     <p className="px-6 py-12 text-center text-sm text-zinc-500">No posts in {feedMode} yet.</p>
                   )}
                   {feedLoading && <p className="px-6 py-12 text-center text-sm text-zinc-500">Loading posts…</p>}
+                  {feedLoadingMore && <p role="status" className="px-6 py-5 text-center text-xs text-zinc-500">Loading more posts…</p>}
+                  {!feedLoadingMore && feedHasMore && !feedError && feedPosts.length > 0 && (
+                    <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block rounded-full border border-zinc-700 px-5 py-2 text-xs font-semibold text-zinc-300">
+                      Load more
+                    </button>
+                  )}
                   {feedError && (
                     <div role="alert" className="px-5 py-8 text-center">
                       <p className="text-sm text-rose-300">{feedError}</p>
@@ -2730,18 +2828,20 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                </ErrorBoundary>
               )}
 
-             {tab === 'reels' && <ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} />}
+             {tab === 'reels' && <ErrorBoundary><ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} refreshToken={networkRefreshKey} /></ErrorBoundary>}
 
               {tab === 'message' && (
+                <ErrorBoundary>
                 <div className="flex flex-col h-full">
                   <div className="grid grid-cols-2 border-b border-zinc-900 p-2">
                     <button onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Community</button>
                     <button onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Direct</button>
                   </div>
                   {messageMode === 'direct' ? (
-                        <div className="min-h-0 flex-1"><MessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} /></div>
+                        <div className="min-h-0 flex-1"><MessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} refreshToken={networkRefreshKey} /></div>
                   ) : (
                     <>
                   <div className="px-4 py-3 border-b border-[#1c2030] flex items-center justify-between">
@@ -2781,22 +2881,27 @@ export default function App() {
                     </>
                   )}
                 </div>
+                </ErrorBoundary>
               )}
 
               {tab === 'search' && (
+                <ErrorBoundary>
                 <SearchSection
                   currentUser={currentUser}
                   viewerProfile={privacyProfile}
                   supabase={supabase}
                   refreshToken={searchRefreshToken}
+                  autoRefreshToken={networkRefreshKey}
                   followingUserIds={followingUserIds}
                   pendingFollowUserIds={pendingFollowUserIds}
                   onToggleFollow={toggleFollow}
                   onOpenProfile={setSelectedProfileId}
                 />
+                </ErrorBoundary>
               )}
 
               {tab === 'profile' && (
+                <ErrorBoundary>
                 <ProfileSection
                   currentUser={currentUser}
                   viewerProfile={privacyProfile}
@@ -2816,7 +2921,9 @@ export default function App() {
                     setPrivacyProfile(profile);
                     void fetchSocialData(currentUser?.id, true);
                   }}
+                  refreshToken={networkRefreshKey}
                 />
+                </ErrorBoundary>
               )}
             </main>
 
