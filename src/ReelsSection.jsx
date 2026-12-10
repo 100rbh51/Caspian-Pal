@@ -441,7 +441,6 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentError, setCommentError] = useState('');
-  const [shareReel, setShareReel] = useState(null);
   const [toast, setToast] = useState('');
   const [busyLikeId, setBusyLikeId] = useState(null);
   const [busySaveId, setBusySaveId] = useState(null);
@@ -737,22 +736,21 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
   };
 
   const share = (reel) => {
-    setShareReel(reel);
-  };
-
-  const copyShareLink = async () => {
-    if (!shareReel || !navigator.clipboard?.writeText) {
-      notify('Clipboard access is unavailable in this browser.');
+    if (onShareToMessages) {
+      onShareToMessages(reel);
       return;
     }
-    try {
-      await navigator.clipboard.writeText(shareReel.media_urls[0]);
-      setShareReel(null);
-      notify('Reel link copied.');
-    } catch (shareError) {
-      console.error('Reel link copy error:', shareError);
-      notify('Could not copy the Reel link.');
+    if (!navigator.share) {
+      notify('System sharing is not available on this device.');
+      return;
     }
+    void navigator.share({
+      title: 'Caspian Pal Reel',
+      text: `${reel.caption || ''}${reel.caption ? '\n\n' : ''}https://caspianpal.me`,
+      url: 'https://caspianpal.me'
+    }).catch((shareError) => {
+      if (shareError.name !== 'AbortError') notify(`Could not share the Reel. ${shareError.message}`);
+    });
   };
 
   const deleteReel = async (reel) => {
@@ -942,20 +940,6 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
         </div>
       )}
 
-      {shareReel && (
-        <div className="absolute inset-0 z-[70] flex items-end bg-black/70" onClick={() => setShareReel(null)}>
-          <section className="w-full rounded-t-2xl bg-[#17191f] p-4 pb-7" onClick={(event) => event.stopPropagation()}>
-            <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-zinc-600" />
-            <div className="flex items-center justify-between">
-              <h3 className="m-0 text-sm font-bold text-white">Share Reel</h3>
-              <button aria-label="Close share sheet" onClick={() => setShareReel(null)}><X size={18} /></button>
-            </div>
-            <p className="mt-2 text-xs text-zinc-500">Send this Reel in a private message or copy its public link.</p>
-            {onShareToMessages && <button onClick={() => { onShareToMessages(shareReel); setShareReel(null); }} className="mt-4 w-full rounded-lg bg-sky-600 py-3 text-sm font-bold text-white">Send in Messages</button>}
-            <button onClick={copyShareLink} className="mt-2 w-full rounded-lg bg-zinc-800 py-3 text-sm font-bold text-white">Copy link</button>
-          </section>
-        </div>
-      )}
     </section>
   );
 }

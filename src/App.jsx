@@ -9,7 +9,7 @@ import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
   Plus, Send, MapPin, Users, Compass, X, Mail, Check,
   AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark, Music2,
-  Star, MoreHorizontal
+  Star, MoreHorizontal, Copy, Download, Camera
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -30,6 +30,7 @@ const PHONE_RE = /^\+\d{10,15}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const SOCIAL_MEDIA_BUCKET = 'social-media';
+const REELS_BUCKET = 'reels';
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_POST_IMAGES = 10;
 const FEED_TOPIC_TERMS = {
@@ -214,8 +215,13 @@ export default function App() {
   const [sharePostId, setSharePostId] = useState(null);
   const [shareReel, setShareReel] = useState(null);
   const [shareProfiles, setShareProfiles] = useState([]);
+  const [shareRecentIds, setShareRecentIds] = useState([]);
+  const [shareSearch, setShareSearch] = useState('');
+  const [shareSentIds, setShareSentIds] = useState([]);
   const [shareLoading, setShareLoading] = useState(false);
   const [shareSending, setShareSending] = useState(false);
+  const [shareActionBusy, setShareActionBusy] = useState('');
+  const [shareCopied, setShareCopied] = useState(false);
   const [directMessageTargetId, setDirectMessageTargetId] = useState('');
   const [postComposerOpen, setPostComposerOpen] = useState(false);
   const [postFiles, setPostFiles] = useState([]);
@@ -1659,131 +1665,315 @@ export default function App() {
     showToast(`Reply sent to ${activeStory.username}.`);
   };
 
-  const openShare = async (postId) => {
-    setSharePostId(postId);
+  const loadShareContacts = async () => {
+    if (!currentUser?.id) return;
     setShareLoading(true);
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id, username, avatar_url, blocked_users')
-      .neq('id', currentUser?.id || '')
-      .order('username', { ascending: true })
-      .limit(30);
-    setShareLoading(false);
-    if (error) {
-      console.error('Share profiles load error:', error.message);
+    setShareSearch('');
+    setShareSentIds([]);
+    setShareCopied(false);
+    try {
+      const [messagesResult, followingResult, followersResult] = await Promise.all([
+        supabase.from('direct_messages').select('sender_id,recipient_id,created_at')
+          .or(`sender_id.eq.${currentUser.id},recipient_id.eq.${currentUser.id}`)
+          .order('created_at', { ascending: false }).limit(200),
+        supabase.from('follows').select('following_id,created_at')
+          .eq('follower_id', currentUser.id).eq('status', 'accepted')
+          .order('created_at', { ascending: false }).limit(200),
+        supabase.from('follows').select('follower_id,created_at')
+          .eq('following_id', currentUser.id).eq('status', 'accepted')
+          .order('created_at', { ascending: false }).limit(200)
+      ]);
+      const queryError = messagesResult.error || followingResult.error || followersResult.error;
+      if (queryError) throw queryError;
+
+      const recentIds = [...new Set((messagesResult.data || []).map((message) => (
+        message.sender_id === currentUser.id ? message.recipient_id : message.sender_id
+      )).filter((id) => id && id !== currentUser.id))];
+      const followedIds = (followingResult.data || []).map((row) => row.following_id);
+      const followerIds = (followersResult.data || []).map((row) => row.follower_id);
+      const candidateIds = [...new Set([...recentIds, ...followedIds, ...followerIds])]
+        .filter((id) => id && id !== currentUser.id);
+      if (!candidateIds.length) {
+        setShareProfiles([]);
+        setShareRecentIds([]);
+        return;
+      }
+
+      const { data, error } = await supabase.from('profiles')
+        .select('id,username,full_name,avatar_url,blocked_users')
+        .in('id', candidateIds);
+      if (error) throw error;
+      const hiddenIds = new Set(privacyProfile?.blocked_users || []);
+      const availableProfiles = (data || []).filter((person) => (
+        !hiddenIds.has(person.id) && !(person.blocked_users || []).includes(currentUser.id)
+      ));
+      const profileById = new Map(availableProfiles.map((person) => [person.id, person]));
+      const orderedIds = [...new Set([...recentIds, ...followedIds, ...followerIds])];
+      setShareRecentIds(recentIds.filter((id) => profileById.has(id)));
+      setShareProfiles(orderedIds.map((id) => profileById.get(id)).filter(Boolean));
+    } catch (error) {
+      console.error('Share contacts load error:', error.message);
       setShareProfiles([]);
+      setShareRecentIds([]);
       showToast(`Could not load people to share with. ${error.message}`, 'err');
-      return;
+    } finally {
+      setShareLoading(false);
     }
-    const hiddenIds = new Set(privacyProfile?.blocked_users || []);
-    setShareProfiles((data || []).filter((person) => !hiddenIds.has(person.id)
-      && !(person.blocked_users || []).includes(currentUser?.id)));
   };
 
-  const openReelShare = async (reel) => {
+  const openShare = (postId) => {
+    setShareReel(null);
+    setSharePostId(postId);
+    void loadShareContacts();
+  };
+
+  const openReelShare = (reel) => {
+    setSharePostId(null);
     setShareReel(reel);
-    setShareLoading(true);
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id, username, avatar_url, blocked_users')
-      .neq('id', currentUser?.id || '')
-      .order('username', { ascending: true })
-      .limit(30);
-    setShareLoading(false);
-    if (error) {
-      console.error('Reel share profiles load error:', error.message);
-      setShareProfiles([]);
-      showToast(`Could not load people to share with. ${error.message}`, 'err');
-      return;
-    }
-    const hiddenIds = new Set(privacyProfile?.blocked_users || []);
-    setShareProfiles((data || []).filter((person) => !hiddenIds.has(person.id)
-      && !(person.blocked_users || []).includes(currentUser?.id)));
+    void loadShareContacts();
   };
 
   const sendPostInDM = async (recipientId) => {
-    if (!currentUser?.id || !sharePost || !recipientId || shareSending) return;
+    if (!currentUser?.id || !sharePost || !recipientId || shareSending || shareSentIds.includes(recipientId)) return;
     setShareSending(true);
-    const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
-      supabase.from('follows').select('follower_id')
-        .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
-      supabase.from('follows').select('following_id')
-        .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
-    ]);
-    if (recipientFollowsSender.error || senderFollowsRecipient.error) {
-      setShareSending(false);
-      showToast(`Could not check message request settings. ${(recipientFollowsSender.error || senderFollowsRecipient.error).message}`, 'err');
-      return;
-    }
-    const { error } = await supabase.from('direct_messages').insert({
-      sender_id: currentUser.id,
-      recipient_id: recipientId,
-      body: 'Shared a post',
-      shared_post_id: sharePost.id,
-      is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
-    });
-    setShareSending(false);
-    if (error) {
+    try {
+      const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
+        supabase.from('follows').select('follower_id')
+          .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
+        supabase.from('follows').select('following_id')
+          .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
+      ]);
+      if (recipientFollowsSender.error || senderFollowsRecipient.error) {
+        throw recipientFollowsSender.error || senderFollowsRecipient.error;
+      }
+      const { error } = await supabase.from('direct_messages').insert({
+        sender_id: currentUser.id,
+        recipient_id: recipientId,
+        body: 'Shared a post',
+        shared_post_id: sharePost.id,
+        is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
+      });
+      if (error) throw error;
+      setShareSentIds((ids) => [...new Set([...ids, recipientId])]);
+      showToast('Post sent in a direct message.');
+    } catch (error) {
       showToast(`Post could not be sent. ${error.message}`, 'err');
-      return;
+    } finally {
+      setShareSending(false);
     }
-    setDirectMessageTargetId(recipientId);
-    setSharePostId(null);
-    setMessageMode('direct');
-    setTab('message');
-    showToast('Post sent in a direct message.');
   };
 
   const sendReelInDM = async (recipientId) => {
-    if (!currentUser?.id || !shareReel || !recipientId || shareSending) return;
+    if (!currentUser?.id || !shareReel || !recipientId || shareSending || shareSentIds.includes(recipientId)) return;
     setShareSending(true);
-    const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
-      supabase.from('follows').select('follower_id')
-        .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
-      supabase.from('follows').select('following_id')
-        .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
-    ]);
-    if (recipientFollowsSender.error || senderFollowsRecipient.error) {
-      setShareSending(false);
-      showToast(`Could not check message request settings. ${(recipientFollowsSender.error || senderFollowsRecipient.error).message}`, 'err');
-      return;
-    }
-    const mediaUrl = shareReel.media_urls?.[0] || '';
-    const { error } = await supabase.from('direct_messages').insert({
-      sender_id: currentUser.id,
-      recipient_id: recipientId,
-      body: `Shared a Reel${shareReel.caption ? `: ${shareReel.caption}` : ''}`.slice(0, 2000),
-      media_url: mediaUrl || null,
-      media_type: shareReel.media_type === 'video' ? 'video' : 'image',
-      is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
-    });
-    setShareSending(false);
-    if (error) {
+    try {
+      const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
+        supabase.from('follows').select('follower_id')
+          .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
+        supabase.from('follows').select('following_id')
+          .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
+      ]);
+      if (recipientFollowsSender.error || senderFollowsRecipient.error) {
+        throw recipientFollowsSender.error || senderFollowsRecipient.error;
+      }
+      const mediaUrl = shareReel.media_urls?.[0] || '';
+      const { error } = await supabase.from('direct_messages').insert({
+        sender_id: currentUser.id,
+        recipient_id: recipientId,
+        body: `Shared a Reel${shareReel.caption ? `: ${shareReel.caption}` : ''}`.slice(0, 2000),
+        media_url: mediaUrl || null,
+        media_type: shareReel.media_type === 'video' ? 'video' : 'image',
+        is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
+      });
+      if (error) throw error;
+      setShareSentIds((ids) => [...new Set([...ids, recipientId])]);
+      showToast('Reel sent in a direct message.');
+    } catch (error) {
       showToast(`Reel could not be sent. ${error.message}`, 'err');
-      return;
+    } finally {
+      setShareSending(false);
     }
-    setDirectMessageTargetId(recipientId);
-    setShareReel(null);
-    setMessageMode('direct');
-    setTab('message');
-    showToast('Reel sent in a direct message.');
   };
 
-  const copyShareLink = async (username = '') => {
-    const mediaUrl = shareReel?.media_urls?.[0] || sharePost?.media?.[0];
-    if (!mediaUrl) return;
+  const shareUrl = 'https://caspianpal.me';
+  const shareCaption = shareReel?.caption || sharePost?.caption || '';
+  const shareTitle = `Caspian Pal ${shareReel ? 'Reel' : 'post'}`;
+  const matchingShareProfiles = shareProfiles.filter((person) => (
+    `${person.username || ''} ${person.full_name || ''}`.toLowerCase().includes(shareSearch.trim().toLowerCase().replace(/^@/, ''))
+  ));
+  const shareRecentProfiles = matchingShareProfiles.filter((person) => shareRecentIds.includes(person.id));
+  const shareOtherProfiles = matchingShareProfiles.filter((person) => !shareRecentIds.includes(person.id));
+  const renderShareContact = (pal) => {
+    const sent = shareSentIds.includes(pal.id);
+    return (
+      <button key={pal.id} type="button" disabled={shareSending || sent}
+        onClick={() => void (shareReel ? sendReelInDM(pal.id) : sendPostInDM(pal.id))}
+        className="min-w-0 text-center disabled:opacity-70">
+        <span className="relative mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+          <AvatarImage src={pal.avatar_url} initial={(pal.username || pal.full_name || 'M').slice(0, 1).toUpperCase()} />
+          {sent && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[10px] font-bold text-emerald-300">Sent ✓</span>}
+        </span>
+        <span className="mt-1 block truncate text-[11px] font-medium text-zinc-200">{pal.username ? `@${pal.username}` : pal.full_name || 'Member'}</span>
+      </button>
+    );
+  };
+
+  const copyShareLink = async () => {
     if (!navigator.clipboard?.writeText) {
       showToast('Clipboard access is unavailable in this browser.', 'err');
       return;
     }
     try {
-      await navigator.clipboard.writeText(mediaUrl);
-      showToast(username ? `Media link copied to share with @${username}.` : 'Media link copied.');
-      setSharePostId(null);
-      setShareReel(null);
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      showToast('Copied ✓');
     } catch (error) {
       console.error('Share link copy error:', error);
-      showToast('Could not copy the photo link. Check clipboard permissions.', 'err');
+      showToast('Could not copy the link. Check clipboard permissions.', 'err');
+    }
+  };
+
+  const shareExternally = async () => {
+    if (!navigator.share) {
+      showToast('System sharing is not available on this device.', 'err');
+      return false;
+    }
+    try {
+      await navigator.share({
+        title: shareTitle,
+        text: `${shareCaption}${shareCaption ? '\n\n' : ''}${shareUrl}`,
+        url: shareUrl
+      });
+      return true;
+    } catch (error) {
+      if (error.name !== 'AbortError') showToast(`Sharing failed. ${error.message}`, 'err');
+      return false;
+    }
+  };
+
+  const shareToWhatsApp = () => {
+    const text = `${shareCaption}${shareCaption ? '\n\n' : ''}${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const shareToSnapchat = async () => {
+    if (navigator.share) {
+      await shareExternally();
+      return;
+    }
+    window.open('https://www.snapchat.com/', '_blank', 'noopener,noreferrer');
+    showToast('Snapchat opened. Share the Caspian Pal link from the system share sheet on mobile.');
+  };
+
+  const shareToStory = async () => {
+    if (!currentUser?.id || shareActionBusy) return;
+    const sourcePath = shareReel
+      ? (shareReel.media_type === 'video'
+        ? shareReel.media_paths?.[0] || shareReel.video_path || shareReel.cover_path
+        : shareReel.media_paths?.[0] || shareReel.cover_path)
+      : sharePost?.media_paths?.[0];
+    if (!sourcePath) {
+      showToast('This post does not have media available to share to your story.', 'err');
+      return;
+    }
+    setShareActionBusy('story');
+    try {
+      const content = shareReel || sharePost;
+      if (content.user_id !== currentUser.id) {
+        const { data: creator, error: creatorError } = await supabase.from('profiles')
+          .select('privacy_settings').eq('id', content.user_id).maybeSingle();
+        if (creatorError) throw creatorError;
+        if (creator?.privacy_settings?.allow_story_sharing === false) {
+          throw new Error('The creator does not allow story resharing.');
+        }
+      }
+      const { data: sourceBlob, error: downloadError } = await supabase.storage
+        .from(shareReel ? REELS_BUCKET : SOCIAL_MEDIA_BUCKET).download(sourcePath);
+      if (downloadError) throw downloadError;
+      const { profile, error: profileError } = await getCurrentProfile();
+      if (profileError) throw profileError;
+      const extension = sourcePath.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      const storyPath = `${currentUser.id}/stories/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).upload(storyPath, sourceBlob, {
+        contentType: sourceBlob.type || (shareReel?.media_type === 'video' ? 'video/mp4' : 'image/jpeg'),
+        upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const sourceType = shareReel ? 'reel' : 'post';
+      const mediaType = sourceBlob.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(sourcePath)
+        ? 'video' : 'image';
+      const { data, error: insertError } = await supabase.from('stories').insert({
+        user_id: currentUser.id,
+        username: profile.username,
+        avatar_url: profile.avatar_url,
+        media_path: storyPath,
+        is_close_friends: false,
+        music_title: content.music_title || null,
+        music_artist: content.music_artist || null,
+        music_cover: content.music_cover || null,
+        music_preview_url: content.music_preview_url || null,
+        music_start_sec: content.music_start_sec || 0,
+        music_duration: content.music_duration || 30,
+        media_edits: {
+          shared_source_type: sourceType,
+          shared_source_id: content.id,
+          shared_media_type: mediaType
+        },
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      }).select('id,user_id,username,avatar_url,media_path,is_close_friends,music_title,music_artist,music_cover,music_preview_url,music_start_sec,music_duration,media_edits,created_at,expires_at').single();
+      if (insertError) {
+        const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([storyPath]);
+        if (cleanupError) console.error('Shared story cleanup error:', cleanupError.message);
+        throw insertError;
+      }
+      setStories((previous) => [toStory(data), ...previous.filter((story) => story.id !== data.id)]);
+      setSharePostId(null);
+      setShareReel(null);
+      showToast('Added to your story.');
+    } catch (error) {
+      console.error('Share to story error:', error.message);
+      showToast(`Could not add this to your story. ${error.message}`, 'err');
+    } finally {
+      setShareActionBusy('');
+    }
+  };
+
+  const downloadShareItem = async () => {
+    const content = shareReel || sharePost;
+    if (!content?.user_id || shareActionBusy) return;
+    const sourcePath = shareReel
+      ? (shareReel.media_paths?.[0] || shareReel.video_path)
+      : sharePost?.media_paths?.[0];
+    if (!sourcePath) {
+      showToast('Media file is unavailable for download.', 'err');
+      return;
+    }
+    setShareActionBusy('download');
+    try {
+      const { data: owner, error: ownerError } = await supabase.from('profiles')
+        .select('privacy_settings').eq('id', content.user_id).maybeSingle();
+      if (ownerError) throw ownerError;
+      if (owner?.privacy_settings?.allow_downloads === false) {
+        showToast('The creator does not allow downloads.', 'err');
+        return;
+      }
+      const { data: blob, error: downloadError } = await supabase.storage
+        .from(shareReel ? REELS_BUCKET : SOCIAL_MEDIA_BUCKET).download(sourcePath);
+      if (downloadError) throw downloadError;
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = `caspianpal-${shareReel ? 'reel' : 'post'}-${content.id}.${sourcePath.split('.').pop()?.toLowerCase() || 'media'}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      showToast('Download started.');
+    } catch (error) {
+      console.error('Media download error:', error.message);
+      showToast(`Could not download media. ${error.message}`, 'err');
+    } finally {
+      setShareActionBusy('');
     }
   };
 
@@ -2782,7 +2972,9 @@ export default function App() {
         {activeStory && (
           <div className="absolute inset-0 z-[80] flex flex-col bg-black">
             <div className="absolute inset-0 overflow-hidden">
-              {activeStory.image && <img src={activeStory.image} alt="" className="h-full w-full object-cover" />}
+              {activeStory.image && (activeStory.media_edits?.shared_media_type === 'video'
+                ? <video src={activeStory.image} autoPlay playsInline muted className="h-full w-full object-cover" />
+                : <img src={activeStory.image} alt="" className="h-full w-full object-cover" />)}
               <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/65" />
             </div>
             <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
@@ -2866,28 +3058,66 @@ export default function App() {
 
         {(sharePost || shareReel) && (
           <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => { setSharePostId(null); setShareReel(null); }}>
-            <section aria-label="Share post" className="w-full rounded-t-2xl bg-[#17191f] pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+            <section aria-label="Share post" className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-[#17191f] pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
               <header className="flex items-center justify-between px-4 py-4">
                 <h2 className="m-0 text-base font-bold text-white">Send {shareReel ? 'Reel' : 'post'} to Pal in DM</h2>
                 <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="text-zinc-400"><X size={19} /></button>
               </header>
-              <p className="px-4 pb-2 text-xs text-zinc-500">Send this {shareReel ? 'Reel' : 'post'} in a private conversation or copy its media link.</p>
-              <div className="native-scrollbar-hidden flex gap-4 overflow-x-auto px-4 pb-3">
-                {shareLoading && <p className="text-xs text-zinc-500">Loading people…</p>}
-                {!shareLoading && shareProfiles.length === 0 && <p className="text-xs text-zinc-500">No other profiles are available yet.</p>}
-                {!shareLoading && shareProfiles.map((pal) => (
-                  <button key={pal.id} disabled={shareSending} onClick={() => void (shareReel ? sendReelInDM(pal.id) : sendPostInDM(pal.id))} className="w-[66px] shrink-0 text-center disabled:opacity-50">
-                    <span className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                      <AvatarImage src={pal.avatar_url} initial={(pal.username || 'M').slice(0, 1).toUpperCase()} />
-                    </span>
-                    <span className="mt-1 block truncate text-[10px] text-zinc-300">{pal.username}</span>
-                  </button>
-                ))}
+              <p className="px-4 pb-3 text-xs text-zinc-500">Send privately or share this {shareReel ? 'Reel' : 'post'} outside Caspian Pal.</p>
+              <label className="mx-4 mb-3 flex h-10 shrink-0 items-center gap-2 rounded-xl border border-zinc-700 bg-black/20 px-3 text-zinc-400">
+                <Search size={16} />
+                <input value={shareSearch} onChange={(event) => setShareSearch(event.target.value)} placeholder="Search friends" aria-label="Search share contacts" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-zinc-500" />
+                {shareSearch && <button type="button" aria-label="Clear search" onClick={() => setShareSearch('')} className="text-zinc-400"><X size={15} /></button>}
+              </label>
+              <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+                {shareLoading && <p className="py-8 text-center text-sm text-zinc-500">Loading recent chats and pals…</p>}
+                {!shareLoading && matchingShareProfiles.length === 0 && (
+                  <p className="py-8 text-center text-sm text-zinc-500">
+                    {shareProfiles.length ? 'No pals match your search.' : 'No recent chats or followed pals yet.'}
+                  </p>
+                )}
+                {!shareLoading && shareRecentProfiles.length > 0 && (
+                  <>
+                    <h3 className="mb-3 text-xs font-semibold text-zinc-400">Recent chats</h3>
+                    <div className="grid grid-cols-3 gap-x-3 gap-y-4">{shareRecentProfiles.map(renderShareContact)}</div>
+                  </>
+                )}
+                {!shareLoading && shareOtherProfiles.length > 0 && (
+                  <>
+                    <h3 className="mb-3 mt-5 text-xs font-semibold text-zinc-400">Pals</h3>
+                    <div className="grid grid-cols-3 gap-x-3 gap-y-4">{shareOtherProfiles.map(renderShareContact)}</div>
+                  </>
+                )}
               </div>
               {shareSending && <p className="px-4 text-xs text-zinc-500">Sending post…</p>}
-              <button onClick={() => copyShareLink()} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy media link</button>
-                                                CVNHHJBGCFZDFSMNJKLK;HJ            </section>
+              <div className="native-scrollbar-hidden flex shrink-0 gap-4 overflow-x-auto border-t border-zinc-800 px-4 pt-3">
+                <button type="button" disabled={Boolean(shareActionBusy)} onClick={() => void shareToStory()} className="w-[62px] shrink-0 text-center disabled:opacity-50">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-600 text-white"><Plus size={22} /></span>
+                  <span className="mt-1 block text-[10px] text-zinc-300">{shareActionBusy === 'story' ? 'Adding…' : 'Add to Story'}</span>
+                </button>
+                <button type="button" onClick={shareToWhatsApp} className="w-[62px] shrink-0 text-center">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white"><MessageCircle size={21} /></span>
+                  <span className="mt-1 block text-[10px] text-zinc-300">WhatsApp</span>
+                </button>
+                <button type="button" onClick={() => void shareExternally()} className="w-[62px] shrink-0 text-center">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 via-pink-500 to-purple-600 text-white"><Camera size={21} /></span>
+                  <span className="mt-1 block text-[10px] text-zinc-300">Instagram / Share</span>
+                </button>
+                <button type="button" onClick={() => void shareToSnapchat()} className="w-[62px] shrink-0 text-center">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-yellow-300 text-xl text-black">👻</span>
+                  <span className="mt-1 block text-[10px] text-zinc-300">Snapchat</span>
+                </button>
+                <button type="button" onClick={() => void copyShareLink()} className="w-[62px] shrink-0 text-center">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-700 text-white">{shareCopied ? <Check size={21} /> : <Copy size={20} />}</span>
+                  <span className="mt-1 block text-[10px] text-zinc-300">{shareCopied ? 'Copied ✓' : 'Copy Link'}</span>
+                </button>
+                <button type="button" disabled={Boolean(shareActionBusy)} onClick={() => void downloadShareItem()} className="w-[62px] shrink-0 text-center disabled:opacity-50">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-700 text-white"><Download size={20} /></span>
+                  <span className="mt-1 block text-[10px] text-zinc-300">{shareActionBusy === 'download' ? 'Saving…' : 'Download'}</span>
+                </button>
+              </div>
+            </section>
           </div>
         )}
 
