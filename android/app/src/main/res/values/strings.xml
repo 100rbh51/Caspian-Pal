@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Caspian Pal</string>
+    <string name="title_activity_main">Caspian Pal</string>
+    <string name="package_name">me.caspianpal.app</string>
+    <string name="custom_url_scheme">me.caspianpal.app</string>
+</resources>
