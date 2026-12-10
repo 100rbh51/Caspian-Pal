@@ -154,10 +154,7 @@ export default function SearchSection({
       const followingIds = new Set((followsResult.data || [])
         .filter((follow) => follow.status === 'accepted')
         .map((follow) => follow.following_id));
-      const blockedIds = new Set([
-        ...(ownProfile?.blocked_users || []),
-        ...(ownProfile?.muted_users || [])
-      ]);
+      const blockedIds = new Set(ownProfile?.blocked_users || []);
       const isVisible = (ownerId) => {
         if (ownerId === userId) return true;
         const owner = profilesById.get(ownerId);
@@ -366,10 +363,7 @@ export default function SearchSection({
         if (queryError) throw queryError;
 
         const ownProfile = profileRows.find((profile) => profile.id === userId) || viewerProfile;
-        const blockedIds = new Set([
-          ...(ownProfile?.blocked_users || []),
-          ...(ownProfile?.muted_users || [])
-        ]);
+        const blockedIds = new Set(ownProfile?.blocked_users || []);
         const visibleProfiles = new Map();
         [...(usernameResult.data || []), ...(fullNameResult.data || [])].forEach((profile) => {
           if (profile.id !== userId && !blockedIds.has(profile.id)

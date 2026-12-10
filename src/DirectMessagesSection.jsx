@@ -122,7 +122,7 @@ const DirectMessagesSection = ({ currentUser = null, supabase = defaultSupabase,
         return;
       }
       setReadReceiptsEnabled(data?.privacy_settings?.read_receipts !== false);
-      setBlockedIds([...new Set([...(data?.blocked_users || []), ...(data?.muted_users || [])])]);
+      setBlockedIds([...new Set(data?.blocked_users || [])]);
     };
     void loadSettings();
     void loadThreads();

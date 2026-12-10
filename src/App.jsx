@@ -32,6 +32,15 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SOCIAL_MEDIA_BUCKET = 'social-media';
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_POST_IMAGES = 10;
+const FEED_TOPIC_TERMS = {
+  Tech: ['tech', 'technology', 'coding', 'software', 'ai', 'gadget'],
+  Study: ['study', 'school', 'college', 'class', 'learning', 'exam'],
+  Travel: ['travel', 'trip', 'vacation', 'journey', 'destination'],
+  Fitness: ['fitness', 'workout', 'gym', 'running', 'training'],
+  Music: ['music', 'song', 'concert', 'album', 'singing'],
+  Comedy: ['comedy', 'funny', 'joke', 'meme', 'humor'],
+  Art: ['art', 'drawing', 'painting', 'design', 'creative']
+};
 const toFeedPost = (row) => ({
   ...row,
   media: (row.media_paths || []).map((path) =>
@@ -241,6 +250,11 @@ export default function App() {
   const storyPreviewUrlsRef = useRef([]);
   const pendingNotificationReadIds = useRef(new Set());
   const pendingDeletePostIds = useRef(new Set());
+  const privacyProfileRef = useRef(privacyProfile);
+  const screenTimeBusyRef = useRef(false);
+  const screenTimeReminderDateRef = useRef('');
+  const screenTimeErrorShownRef = useRef(false);
+  privacyProfileRef.current = privacyProfile;
 
   const showToast = useCallback((text, type = 'ok') => {
     setToast({ text, type });
@@ -325,15 +339,14 @@ export default function App() {
       ? await supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
       : { data: [], error: null };
 
-    const blockedIds = new Set([
-      ...(ownProfile?.blocked_users || []),
-      ...(ownProfile?.muted_users || [])
-    ]);
+    const blockedIds = new Set(ownProfile?.blocked_users || []);
+    const mutedIds = new Set(ownProfile?.muted_users || []);
     const acceptedFollowing = new Set((followsResult.data || []).map((follow) => follow.following_id));
     const visiblePosts = (posts || []).filter((post) => {
       const owner = profilesById.get(post.user_id);
       if (post.user_id !== userId && (blockedIds.has(post.user_id)
         || (owner?.blocked_users || []).includes(userId))) return false;
+      if (post.user_id !== userId && mutedIds.has(post.user_id)) return false;
       if (post.user_id !== userId && owner?.is_private && !acceptedFollowing.has(post.user_id)) return false;
       if (post.user_id !== userId && !acceptedFollowing.has(post.user_id)
         && owner?.privacy_settings?.account_suggestions === false) return false;
@@ -365,6 +378,7 @@ export default function App() {
       if (story.user_id === userId) return true;
       const owner = profilesById.get(story.user_id);
       if (!owner || blockedIds.has(story.user_id) || (owner.blocked_users || []).includes(userId)) return false;
+      if (mutedIds.has(story.user_id)) return false;
       if (owner.is_private && !acceptedFollowing.has(story.user_id)) return false;
       if ((owner.privacy_settings?.hide_story_from || []).includes(userId)) return false;
       if (story.is_close_friends && !(owner.close_friends || []).includes(userId)) return false;
@@ -436,6 +450,49 @@ export default function App() {
       ids.includes(notification.id) ? { ...notification, is_read: true } : notification
     )));
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id) return undefined;
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState === 'hidden' || screenTimeBusyRef.current) return;
+      const ownerProfile = privacyProfileRef.current;
+      if (!ownerProfile) return;
+      screenTimeBusyRef.current = true;
+      const day = new Date().toISOString().slice(0, 10);
+      const settings = ownerProfile.privacy_settings || {};
+      const priorSeconds = Number(settings.screen_time_by_day?.[day]) || 0;
+      try {
+        const { data: nextDays, error: updateError } = await supabase.rpc('caspian_record_screen_time', {
+          p_day: day,
+          p_increment: 60
+        });
+        if (updateError) throw updateError;
+        const nextSeconds = Number(nextDays?.[day]) || priorSeconds + 60;
+        const updatedProfile = {
+          ...ownerProfile,
+          privacy_settings: { ...settings, screen_time_by_day: nextDays }
+        };
+        privacyProfileRef.current = updatedProfile;
+        setPrivacyProfile(updatedProfile);
+        const reminderMinutes = { '15m': 15, '30m': 30, '1h': 60 }[settings.daily_usage_reminder];
+        const reminderKey = `${day}-${settings.daily_usage_reminder}`;
+        if (reminderMinutes && priorSeconds < reminderMinutes * 60 && nextSeconds >= reminderMinutes * 60
+          && screenTimeReminderDateRef.current !== reminderKey) {
+          screenTimeReminderDateRef.current = reminderKey;
+          showToast(`You’ve used Caspian Pal for ${settings.daily_usage_reminder} today.`);
+        }
+      } catch (timeError) {
+        console.error('Could not persist daily screen time:', timeError);
+        if (!screenTimeErrorShownRef.current) {
+          screenTimeErrorShownRef.current = true;
+          showToast(`Daily usage tracking is unavailable. ${timeError.message}`, 'err');
+        }
+      } finally {
+        screenTimeBusyRef.current = false;
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [currentUser?.id, screen, showToast]);
 
   const respondToFollowRequest = async (request, approve) => {
     if (!currentUser?.id || !request?.follower_id || followRequestBusyId) return;
@@ -636,9 +693,13 @@ export default function App() {
 
   useEffect(() => {
     if (!notificationOpen) return;
-    const unreadIds = notifications.filter((notification) => !notification.is_read).map((notification) => notification.id);
+    const prefs = privacyProfile?.privacy_settings?.notifications || {};
+    if (prefs.paused) return;
+    const unreadIds = notifications.filter((notification) => (
+      !notification.is_read && prefs[notification.type === 'like' ? 'likes' : 'comments'] !== false
+    )).map((notification) => notification.id);
     if (unreadIds.length > 0) markNotificationsRead(unreadIds);
-  }, [notificationOpen, notifications, markNotificationsRead]);
+  }, [notificationOpen, notifications, markNotificationsRead, privacyProfile]);
 
   useEffect(() => {
     if (openPostMenuId === null) return undefined;
@@ -1049,17 +1110,38 @@ export default function App() {
   const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
   const commentPost = feedPosts.find((post) => post.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
-  const unreadNotificationCount = notifications.filter((notification) => !notification.is_read).length + incomingFollowRequests.length;
-  const feed = useMemo(() => feedPosts.filter((post) => {
-    const hiddenByPrivacy = [
-      ...(privacyProfile?.blocked_users || []),
-      ...(privacyProfile?.muted_users || [])
-    ].includes(post.user_id);
-    if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.user_id) || hiddenByPrivacy) return false;
-    if (feedMode === 'Following') return followingUserIds.includes(post.user_id);
-    if (feedMode === 'Favorites') return favoriteUserIds.includes(post.user_id);
-    return true;
-  }), [feedMode, feedPosts, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors, privacyProfile]);
+  const notificationPrefs = privacyProfile?.privacy_settings?.notifications || {};
+  const visibleNotifications = notifications.filter((notification) => (
+    !notificationPrefs.paused
+    && notificationPrefs[notification.type === 'like' ? 'likes' : 'comments'] !== false
+  ));
+  const visibleFollowRequests = notificationPrefs.paused || notificationPrefs.new_followers === false
+    ? [] : incomingFollowRequests;
+  const unreadNotificationCount = visibleNotifications.filter((notification) => !notification.is_read).length + visibleFollowRequests.length;
+  const feed = useMemo(() => {
+    const visiblePosts = feedPosts.filter((post) => {
+      const hiddenByPrivacy = [
+        ...(privacyProfile?.blocked_users || []),
+        ...(privacyProfile?.muted_users || [])
+      ].includes(post.user_id);
+      if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.user_id) || hiddenByPrivacy) return false;
+      if (feedMode === 'Following') return followingUserIds.includes(post.user_id);
+      if (feedMode === 'Favorites') return favoriteUserIds.includes(post.user_id);
+      return true;
+    });
+    const selectedTopics = privacyProfile?.privacy_settings?.feed_topics || [];
+    if (feedMode !== 'Home' || !selectedTopics.length) return visiblePosts;
+    const score = (post) => {
+      const content = `${post.caption || ''} ${post.location || ''}`.toLowerCase();
+      return selectedTopics.reduce((total, topic) => total + (
+        (FEED_TOPIC_TERMS[topic] || [topic.toLowerCase()]).some((term) => content.includes(term)) ? 1 : 0
+      ), 0);
+    };
+    return visiblePosts.sort((first, second) => (
+      score(second) - score(first)
+      || new Date(second.created_at).getTime() - new Date(first.created_at).getTime()
+    ));
+  }, [feedMode, feedPosts, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors, privacyProfile]);
 
   const getCurrentProfile = async () => {
     if (!currentUser?.id) return { profile: null, error: new Error('Sign in before creating a post or story.') };
@@ -2385,6 +2467,7 @@ export default function App() {
               {tab === 'profile' && (
                 <ProfileSection
                   currentUser={currentUser}
+                  viewerProfile={privacyProfile}
                   supabase={supabase}
                   onNavigate={setTab}
                   onSignOut={logout}
@@ -2587,14 +2670,14 @@ export default function App() {
               <div className="flex-1 overflow-y-auto">
                 {notificationLoading && <p className="px-5 py-8 text-center text-sm text-zinc-500">Loading notifications…</p>}
                 {notificationError && <p role="alert" className="px-5 py-4 text-sm text-rose-300">{notificationError}</p>}
-                {!notificationLoading && !notificationError && notifications.length === 0 && incomingFollowRequests.length === 0 && (
+                {!notificationLoading && !notificationError && visibleNotifications.length === 0 && visibleFollowRequests.length === 0 && (
                   <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                     <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
                     <p className="text-sm font-semibold text-white">You’re all caught up</p>
                     <p className="mt-1 text-xs text-zinc-500">Likes and comments on your posts will show up here.</p>
                   </div>
                 )}
-                {incomingFollowRequests.map((request) => (
+                {visibleFollowRequests.map((request) => (
                   <div key={`follow-${request.follower_id}`} className="flex items-center gap-3 border-b border-zinc-900 px-4 py-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
                       {request.profile?.avatar_url
@@ -2609,7 +2692,7 @@ export default function App() {
                     <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, false)} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Decline</button>
                   </div>
                 ))}
-                {!notificationLoading && notifications.map((notification) => (
+                {!notificationLoading && visibleNotifications.map((notification) => (
                   <div key={notification.id} className={`flex items-center gap-3 border-b border-zinc-900 px-4 py-3 ${notification.is_read ? '' : 'bg-white/[0.035]'}`}>
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
                       {notification.actor_avatar

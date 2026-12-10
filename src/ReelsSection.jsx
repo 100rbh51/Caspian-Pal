@@ -499,7 +499,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null }) 
     const acceptedFollowing = new Set((followsResult.data || []).filter((row) => row.status === 'accepted').map((row) => row.following_id));
     const pendingFollowing = new Set((followsResult.data || []).filter((row) => row.status === 'pending').map((row) => row.following_id));
     const ownProfile = profiles.get(userId);
-    const blockedIds = new Set([...(ownProfile?.blocked_users || []), ...(ownProfile?.muted_users || [])]);
+    const blockedIds = new Set(ownProfile?.blocked_users || []);
     const loadedReels = (rows || []).filter((reel) => {
       if (reel.user_id === userId) return true;
       const owner = profiles.get(reel.user_id);

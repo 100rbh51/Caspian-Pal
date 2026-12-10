@@ -115,14 +115,16 @@ export default function MessagesSection({
           .select('id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users')
           .neq('id', userId).limit(500),
         supabase.from('follows').select('following_id,status').eq('follower_id', userId),
-        supabase.from('profiles').select('username,privacy_settings,blocked_users,muted_users')
+        supabase.from('profiles').select('username,privacy_settings,blocked_users,muted_users,hidden_words')
           .eq('id', userId).maybeSingle()
       ]);
       const queryError = messageResult.error || membershipResult.error || profileResult.error || followResult.error || ownResult.error;
       if (queryError) throw queryError;
 
       const own = ownResult.data || {};
-      const hidden = new Set([...(own.blocked_users || []), ...(own.muted_users || [])]);
+      const hidden = new Set(own.blocked_users || []);
+      const hiddenWords = (own.hidden_words || []).map((word) => String(word).trim().toLowerCase()).filter(Boolean);
+      const containsHiddenWord = (body) => hiddenWords.some((word) => String(body || '').toLowerCase().includes(word));
       setReadReceiptsEnabled(own.privacy_settings?.read_receipts !== false);
       setShowActivityStatus(own.privacy_settings?.show_activity_status !== false);
       setBlockedIds([...hidden]);
@@ -141,6 +143,7 @@ export default function MessagesSection({
         const partnerId = message.sender_id === userId ? message.recipient_id : message.sender_id;
         if (!profileMap.has(partnerId)) continue;
         if (message.recipient_id === userId && message.is_request && !follows.has(message.sender_id)) {
+          if (containsHiddenWord(message.body)) continue;
           if (!incomingRequestsByUser.has(partnerId)) incomingRequestsByUser.set(partnerId, { ...message, partnerId });
           continue;
         }
@@ -227,7 +230,7 @@ export default function MessagesSection({
           .select('id,group_id,sender_id,body,media_url,media_type,waveform,is_vanish,reply_to_id,reactions,edited_at,message_type,poll_options,poll_votes,created_at')
           .eq('group_id', groupId).order('created_at', { ascending: true }).limit(500);
         if (queryError) throw queryError;
-        setMessages(data || []);
+        setMessages((data || []).filter((message) => !blockedIds.includes(message.sender_id)));
       } else {
         const { data, error: queryError } = await supabase.from('direct_messages')
           .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,waveform,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
@@ -257,7 +260,7 @@ export default function MessagesSection({
     } finally {
       setLoadingMessages(false);
     }
-  }, [loadInbox, readReceiptsEnabled, supabase, userId]);
+  }, [blockedIds, loadInbox, readReceiptsEnabled, supabase, userId]);
 
   const openDirectChat = useCallback((profileId) => {
     setActiveGroupId('');
@@ -326,10 +329,25 @@ export default function MessagesSection({
         if (insertError) throw insertError;
       } else {
         const [ownFollowResult, incomingFollowResult] = await Promise.all([
-          supabase.from('follows').select('following_id').eq('follower_id', userId).eq('following_id', activeUserId).eq('status', 'accepted').maybeSingle(),
+          supabase.from('follows').select('following_id,created_at').eq('follower_id', userId).eq('following_id', activeUserId).eq('status', 'accepted').maybeSingle(),
           supabase.from('follows').select('follower_id').eq('follower_id', activeUserId).eq('following_id', userId).eq('status', 'accepted').maybeSingle()
         ]);
         if (ownFollowResult.error || incomingFollowResult.error) throw ownFollowResult.error || incomingFollowResult.error;
+        const messagePrivacy = activeProfile?.privacy_settings?.who_can_message || 'everyone';
+        if (messagePrivacy === 'no_one'
+          || (messagePrivacy === 'people_you_follow' && !incomingFollowResult.data)) {
+          throw new Error('This person’s message privacy settings do not allow your message.');
+        }
+        const limitUntil = activeProfile?.privacy_settings?.limit_interactions_until;
+        const limitIsActive = Boolean(activeProfile?.privacy_settings?.limit_interactions)
+          && (!limitUntil || new Date(limitUntil).getTime() > Date.now());
+        if (limitIsActive) {
+          const days = Math.min(30, Math.max(1, Number(activeProfile.privacy_settings.limit_interactions_days) || 7));
+          const followedAt = new Date(ownFollowResult.data?.created_at || 0).getTime();
+          if (!ownFollowResult.data || followedAt > Date.now() - days * 86_400_000) {
+            throw new Error('This person is temporarily limiting messages from non-followers and recent followers.');
+          }
+        }
         const isRequest = !ownFollowResult.data && !incomingFollowResult.data;
         const { error: insertError } = await supabase.from('direct_messages').insert({
           sender_id: userId,
@@ -366,7 +384,7 @@ export default function MessagesSection({
     } finally {
       setSending(false);
     }
-  }, [activeGroupId, activeUserId, draft, loadConversation, loadInbox, mediaFile, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
+  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
 
   const acceptRequest = useCallback(async (request) => {
     const { error: acceptError } = await supabase.from('direct_messages')
@@ -403,6 +421,11 @@ export default function MessagesSection({
     if (blockError) {
       setError(`Could not block this account. ${blockError.message}`);
       return;
+    }
+    const { error: relationError } = await supabase.from('blocked_users')
+      .upsert({ user_id: userId, blocked_user_id: request.partnerId }, { onConflict: 'user_id,blocked_user_id' });
+    if (relationError) {
+      setError(`Account blocked, but the block list could not be synchronized. ${relationError.message}`);
     }
     setBlockedIds(blocked);
     await deleteRequest(request);
@@ -640,6 +663,23 @@ export default function MessagesSection({
       || !allowedByFollow) {
       setCallError('This person’s call privacy settings do not allow your call.');
       return;
+    }
+    const limitUntil = privacy.limit_interactions_until;
+    const limitIsActive = Boolean(privacy.limit_interactions)
+      && (!limitUntil || new Date(limitUntil).getTime() > Date.now());
+    if (limitIsActive) {
+      const { data: callerFollow, error: limitFollowError } = await supabase.from('follows')
+        .select('created_at').eq('follower_id', userId).eq('following_id', activeUserId)
+        .eq('status', 'accepted').maybeSingle();
+      if (limitFollowError) {
+        setCallError(`Could not check interaction limits. ${limitFollowError.message}`);
+        return;
+      }
+      const days = Math.min(30, Math.max(1, Number(privacy.limit_interactions_days) || 7));
+      if (!callerFollow || new Date(callerFollow.created_at).getTime() > Date.now() - days * 86_400_000) {
+        setCallError('This person is temporarily limiting calls from non-followers and recent followers.');
+        return;
+      }
     }
     setCallError('');
     const callId = crypto.randomUUID();

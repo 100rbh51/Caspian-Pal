@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft,
-  ChevronRight, CirclePlus, Copy, Eye, EyeOff, ExternalLink, Film, Grid3X3,
+  Activity, Archive, ArrowLeft, BadgeCheck, Bell, Bookmark, Check, ChevronDown, ChevronLeft,
+  ChevronRight, CirclePlus, Clock3, Copy, Download, Eye, EyeOff, ExternalLink, Film, Grid3X3,
   Heart, ImagePlus, Lock, LogOut, Menu, MessageCircle, Music2, Pin, Plus,
-  QrCode, Repeat2, Search, Settings, Share2, Shield, Tag, Users, X
+  QrCode, Repeat2, Search, Settings, Share2, Shield, Tag, Trash2, Users, X
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase as defaultSupabase } from './supabase';
@@ -19,11 +19,89 @@ const DEFAULT_PRIVACY_SETTINGS = {
   hide_like_counts: false,
   allow_remix: true,
   allow_story_sharing: true,
+  allow_downloads: true,
+  who_can_message: 'everyone',
+  who_can_call: 'everyone',
+  limit_interactions: false,
+  limit_interactions_until: null,
+  activity_feed: true,
+  feed_topics: [],
+  daily_usage_reminder: 'off',
+  notifications: {
+    paused: false,
+    likes: true,
+    comments: true,
+    new_followers: true,
+    direct_messages: true
+  },
   tagging: 'everyone',
   manual_tag_approval: false,
   who_can_comment: 'everyone',
   hide_story_from: []
 };
+
+const SETTINGS_GROUPS = [
+  {
+    title: 'Caspian Accounts Center',
+    rows: [
+      ['account-center', 'Accounts Center', 'Personal details, security, and your information', Users],
+      ['security', 'Password & security', 'Password and signed-in sessions', Shield],
+      ['export-data', 'Download your information', 'Export a JSON copy of your account data', Download],
+      ['delete-account', 'Delete account', 'Permanently remove your Caspian Pal account', Trash2]
+    ]
+  },
+  {
+    title: 'How you use Caspian Pal',
+    rows: [
+      ['saved', 'Saved', 'Posts and Reels you bookmarked', Bookmark],
+      ['archive', 'Archive', 'Archived posts and expired stories', Archive],
+      ['activity', 'Your activity', 'Likes, comments, and daily screen time', Activity],
+      ['notifications', 'Notifications', 'Choose which activity can notify you', Bell],
+      ['time-management', 'Time management', 'Set a daily usage reminder', Clock3]
+    ]
+  },
+  {
+    title: 'Who can see your content',
+    rows: [
+      ['account-privacy', 'Account privacy', 'Private account and follow approval', Lock],
+      ['close-friends', 'Close Friends', 'Choose followers who can see close-friends stories', Users],
+      ['blocked', 'Blocked accounts', 'Review and unblock accounts', Shield],
+      ['story-location', 'Story, Live and location', 'Manage story visibility and sharing', EyeOff],
+      ['friends-activity', 'Activity in friends feed', 'Control whether your activity is shared', Activity]
+    ]
+  },
+  {
+    title: 'How others can interact with you',
+    rows: [
+      ['messages-replies', 'Messages and story replies', 'Activity status, read receipts, messages, and calls', MessageCircle],
+      ['tags-mentions', 'Tags and mentions', 'Choose who can tag or mention you', Tag],
+      ['comments', 'Comments', 'Choose who can comment on your posts', MessageCircle],
+      ['sharing-reuse', 'Sharing and reuse', 'Remix, story resharing, and downloads', Repeat2],
+      ['restricted', 'Restricted accounts', 'Manage people whose comments are limited', Shield],
+      ['hidden-words', 'Hidden words', 'Filter comments and message requests', EyeOff],
+      ['limit-interactions', 'Limit interactions', 'Temporarily limit comments and messages', Shield]
+    ]
+  },
+  {
+    title: 'What you see',
+    rows: [
+      ['favorites', 'Favorites', 'Prioritize accounts you care about', Heart],
+      ['muted', 'Muted accounts', 'Hide their posts and stories without unfollowing', EyeOff],
+      ['content-preferences', 'Content preferences', 'Tune topics used for feed recommendations', Settings],
+      ['count-privacy', 'Like and share counts', 'Hide engagement totals on your content', Eye]
+    ]
+  },
+  {
+    title: 'More information',
+    rows: [
+      ['privacy-center', 'Privacy Center & profile status', 'Read our policies and view account status', BadgeCheck]
+    ]
+  }
+];
+
+const SETTINGS_PAGE_TITLES = Object.fromEntries(
+  SETTINGS_GROUPS.flatMap((group) => group.rows.map(([page, title]) => [page, title]))
+);
 
 const getMediaUrl = (db, path) => {
   if (!path) return '';
@@ -54,6 +132,13 @@ const Avatar = ({ profile, size = 'h-10 w-10', ring = false, className = '' }) =
   );
 };
 
+const SettingSwitch = ({ title, description = '', checked, disabled = false, onChange }) => (
+  <button type="button" disabled={disabled} onClick={onChange} aria-pressed={checked} className="flex w-full items-center justify-between gap-4 py-3 text-left disabled:opacity-50">
+    <span><span className="block text-sm font-semibold">{title}</span>{description && <span className="mt-1 block text-xs text-zinc-500">{description}</span>}</span>
+    <span className={`h-6 w-11 shrink-0 rounded-full p-1 ${checked ? 'bg-sky-500' : 'bg-zinc-700'}`}><span className={`block h-4 w-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : ''}`} /></span>
+  </button>
+);
+
 const formatError = (error, fallback) => error?.message || fallback;
 
 const toHttpUrl = (value) => {
@@ -68,6 +153,7 @@ const toHttpUrl = (value) => {
 
 const ProfileSection = ({
   currentUser = null,
+  viewerProfile = null,
   supabase = defaultSupabase,
   onNavigate = null,
   onSignOut = null,
@@ -124,6 +210,18 @@ const ProfileSection = ({
   const [passwordDraft, setPasswordDraft] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [settingsPage, setSettingsPage] = useState('');
+  const [settingsReturnPanel, setSettingsReturnPanel] = useState(false);
+  const [accountEmailDraft, setAccountEmailDraft] = useState(currentUser?.email || '');
+  const [accountDisplayNameDraft, setAccountDisplayNameDraft] = useState('');
+  const [accountUsernameDraft, setAccountUsernameDraft] = useState('');
+  const [accountDetailsBusy, setAccountDetailsBusy] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [deleteAccountText, setDeleteAccountText] = useState('');
+  const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
+  const [activityTab, setActivityTab] = useState('likes');
+  const [favoriteIds, setFavoriteIds] = useState([]);
+  const [favoriteBusyId, setFavoriteBusyId] = useState('');
   const [profileDetail, setProfileDetail] = useState(null);
   const [detailComments, setDetailComments] = useState([]);
   const [detailComment, setDetailComment] = useState('');
@@ -199,6 +297,7 @@ const ProfileSection = ({
         profileResult, ownPostsResult, ownReelsResult, activeStoriesResult,
         expiredStoriesResult, highlightsResult, repostRowsResult, taggedRowsResult,
         savedRowsResult, archivedRowsResult, likedRowsResult, commentedRowsResult,
+        likedReelRowsResult, commentedReelRowsResult,
         followerResult, followingResult, outgoingRequestsResult, peopleResult,
         blockedRowsResult
       ] = await Promise.all([
@@ -214,6 +313,8 @@ const ProfileSection = ({
         db.from('archived_posts').select('post_id,created_at', { count: 'exact' }).eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
         db.from('post_likes').select('post_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
         db.from('post_comments').select('post_id,body,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
+        db.from('reel_likes').select('reel_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
+        db.from('reel_comments').select('reel_id,body,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
         db.from('follows').select('follower_id,following_id,created_at,status', { count: 'exact' }).eq('following_id', userId).eq('status', 'accepted').order('created_at', { ascending: false }).limit(500),
         db.from('follows').select('follower_id,following_id,created_at,status', { count: 'exact' }).eq('follower_id', userId).eq('status', 'accepted').order('created_at', { ascending: false }).limit(500),
         db.from('follows').select('following_id').eq('follower_id', userId).eq('status', 'pending').limit(500),
@@ -234,6 +335,8 @@ const ProfileSection = ({
       const archivedRows = checkResult(archivedRowsResult, 'Could not load archived posts');
       const likedRows = checkResult(likedRowsResult, 'Could not load liked posts');
       const commentedRows = checkResult(commentedRowsResult, 'Could not load commented posts');
+      const likedReelRows = checkResult(likedReelRowsResult, 'Could not load liked Reels');
+      const commentedReelRows = checkResult(commentedReelRowsResult, 'Could not load Reel comments');
       const followerRowsRaw = checkResult(followerResult, 'Could not load followers');
       const followingRowsRaw = checkResult(followingResult, 'Could not load following');
       const outgoingRequests = checkResult(outgoingRequestsResult, 'Could not load follow requests');
@@ -248,7 +351,11 @@ const ProfileSection = ({
         ...likedRows.map((row) => row.post_id),
         ...commentedRows.map((row) => row.post_id)
       ].filter(Boolean))];
-      const reelIds = [...new Set(savedRows.map((row) => row.reel_id).filter(Boolean))];
+      const reelIds = [...new Set([
+        ...savedRows.map((row) => row.reel_id),
+        ...likedReelRows.map((row) => row.reel_id),
+        ...commentedReelRows.map((row) => row.reel_id)
+      ].filter(Boolean))];
       const relatedIds = [...new Set([
         ...followerRowsRaw.map((row) => row.follower_id),
         ...followingRowsRaw.map((row) => row.following_id),
@@ -273,7 +380,9 @@ const ProfileSection = ({
       const archivedIds = new Set(archivedRows.map((row) => row.post_id));
       const activity = [
         ...likedRows.map((row) => ({ ...row, type: 'like', post: postMap.get(row.post_id) })),
-        ...commentedRows.map((row) => ({ ...row, type: 'comment', post: postMap.get(row.post_id) }))
+        ...commentedRows.map((row) => ({ ...row, type: 'comment', post: postMap.get(row.post_id) })),
+        ...likedReelRows.map((row) => ({ ...row, type: 'like', content_kind: 'reel', post: reelMap.get(row.reel_id) })),
+        ...commentedReelRows.map((row) => ({ ...row, type: 'comment', content_kind: 'reel', post: reelMap.get(row.reel_id) }))
       ].filter((row) => row.post).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
       if (!mountedRef.current) return;
@@ -667,6 +776,15 @@ const ProfileSection = ({
     setPrivacyBusy(true);
     try {
       await savePrivacyPatch({ [field]: nextIds });
+      if (field === 'close_friends') {
+        const relationResult = hasId
+          ? await db.from('close_friends').delete().eq('user_id', userId).eq('close_friend_id', targetId)
+          : await db.from('close_friends').upsert({ user_id: userId, close_friend_id: targetId }, { onConflict: 'user_id,close_friend_id' });
+        if (relationResult.error) {
+          await savePrivacyPatch({ [field]: currentIds });
+          throw relationResult.error;
+        }
+      }
       if (field === (peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users')) {
         setManagerList((rows) => hasId
           ? rows.filter((row) => row.id !== targetId)
@@ -678,7 +796,7 @@ const ProfileSection = ({
     } finally {
       setPrivacyBusy(false);
     }
-  }, [discoverPeople, peopleManagerMode, privacyBusy, profile, savePrivacyPatch, setMessage, userId]);
+  }, [db, discoverPeople, peopleManagerMode, privacyBusy, profile, savePrivacyPatch, setMessage, userId]);
 
   const togglePrivate = useCallback(async () => {
     if (!userId || !profile) return;
@@ -691,6 +809,31 @@ const ProfileSection = ({
     }
   }, [profile, savePrivacyPatch, setMessage, userId]);
 
+  const toggleLimitInteractions = useCallback(async () => {
+    if (privacyBusy) return;
+    const currentSettings = { ...DEFAULT_PRIVACY_SETTINGS, ...(profile?.privacy_settings || {}) };
+    const active = Boolean(currentSettings.limit_interactions)
+      && (!currentSettings.limit_interactions_until
+        || new Date(currentSettings.limit_interactions_until).getTime() > Date.now());
+    const nextActive = !active;
+    setPrivacyBusy(true);
+    try {
+      await savePrivacyPatch({
+        privacy_settings: {
+          ...currentSettings,
+          limit_interactions: nextActive,
+          limit_interactions_until: nextActive
+            ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+            : null
+        }
+      });
+      setMessage(nextActive ? 'Interactions are limited for the next 24 hours.' : 'Interaction limits are off.');
+    } catch (limitError) {
+      setMessage(formatError(limitError, 'Could not update interaction limits.'), true);
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }, [privacyBusy, profile?.privacy_settings, savePrivacyPatch, setMessage]);
   const toggleBlocked = useCallback(async (target) => {
     if (!userId || !target?.id) return;
     const blocked = blockedUsers.some((row) => row.id === target.id);
@@ -749,9 +892,27 @@ const ProfileSection = ({
       await toggleBlocked(member);
       return;
     }
+    if (peopleManagerMode === 'favorites') {
+      setFavoriteBusyId(member.id);
+      const isFavorite = favoriteIds.includes(member.id);
+      try {
+        const result = isFavorite
+          ? await db.from('user_favorites').delete().eq('user_id', userId).eq('favorite_id', member.id)
+          : await db.from('user_favorites').insert({ user_id: userId, favorite_id: member.id });
+        if (result.error) throw result.error;
+        setFavoriteIds((ids) => isFavorite ? ids.filter((id) => id !== member.id) : [...ids, member.id]);
+        setManagerList((rows) => isFavorite ? rows.filter((row) => row.id !== member.id) : [...rows, member]);
+        setMessage(isFavorite ? 'Account removed from Favorites.' : 'Account added to Favorites.');
+      } catch (favoriteError) {
+        setMessage(formatError(favoriteError, 'Could not update Favorites.'), true);
+      } finally {
+        setFavoriteBusyId('');
+      }
+      return;
+    }
     const field = peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
     await toggleProfileId(field, member.id);
-  }, [peopleManagerMode, toggleBlocked, toggleProfileId]);
+  }, [db, favoriteIds, peopleManagerMode, setMessage, toggleBlocked, toggleProfileId, userId]);
 
   const saveHiddenWords = useCallback(async (event) => {
     event?.preventDefault();
@@ -767,6 +928,126 @@ const ProfileSection = ({
       setPrivacyBusy(false);
     }
   }, [hiddenWordsDraft, privacyBusy, savePrivacyPatch, setMessage]);
+
+  const saveAccountDetails = useCallback(async (event) => {
+    event?.preventDefault();
+    if (!userId || accountDetailsBusy) return;
+    const usernameValue = accountUsernameDraft.trim().replace(/^@/, '').toLowerCase();
+    const fullName = accountDisplayNameDraft.trim().slice(0, 100);
+    const email = accountEmailDraft.trim();
+    if (!/^[a-z0-9._]{3,30}$/.test(usernameValue)) {
+      setMessage('Username must be 3–30 characters using letters, numbers, periods, or underscores.', true);
+      return;
+    }
+    setAccountDetailsBusy(true);
+    try {
+      const { data: duplicate, error: usernameError } = await db.from('profiles')
+        .select('id').eq('username', usernameValue).neq('id', userId).limit(1).maybeSingle();
+      if (usernameError) throw usernameError;
+      if (duplicate) throw new Error('That username is already taken.');
+      const { data, error: profileError } = await db.from('profiles')
+        .update({ username: usernameValue, full_name: fullName || null })
+        .eq('id', userId).select('*').single();
+      if (profileError) throw profileError;
+      setProfile(data);
+      if (typeof onPrivacyUpdated === 'function') onPrivacyUpdated(data);
+      if (typeof onProfileUpdated === 'function') {
+        onProfileUpdated({ username: data.username, name: data.full_name, full_name: data.full_name });
+      }
+      if (email && email !== (currentUser?.email || '')) {
+        const { error: emailError } = await db.auth.updateUser({ email });
+        if (emailError) throw emailError;
+        setMessage('Profile updated. Confirm the email change using the link sent to your new address.');
+      } else {
+        setMessage('Personal details updated.');
+      }
+    } catch (saveError) {
+      setMessage(formatError(saveError, 'Could not save personal details.'), true);
+    } finally {
+      setAccountDetailsBusy(false);
+    }
+  }, [accountDetailsBusy, accountDisplayNameDraft, accountEmailDraft, accountUsernameDraft, currentUser?.email, db, onPrivacyUpdated, onProfileUpdated, setMessage, userId]);
+
+  const exportAccountData = useCallback(async () => {
+    if (!userId || exportingData) return;
+    setExportingData(true);
+    try {
+      const fetchAll = async (table, ownerField = 'user_id') => {
+        const rows = [];
+        for (let offset = 0; ; offset += 1000) {
+          const { data, error: queryError } = await db.from(table).select('*')
+            .eq(ownerField, userId).range(offset, offset + 999);
+          if (queryError) throw queryError;
+          rows.push(...(data || []));
+          if (!data || data.length < 1000) return rows;
+        }
+      };
+      const [profileResult, postsData, reelsData, postComments, reelComments] = await Promise.all([
+        db.from('profiles').select('*').eq('id', userId).single(),
+        fetchAll('posts'),
+        fetchAll('reels'),
+        fetchAll('post_comments'),
+        fetchAll('reel_comments')
+      ]);
+      if (profileResult.error) throw profileResult.error;
+      const backup = {
+        exported_at: new Date().toISOString(),
+        account: profileResult.data,
+        posts: postsData,
+        reels: reelsData,
+        comments: { posts: postComments, reels: reelComments }
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `caspian-pal-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage('Your data export has been downloaded.');
+    } catch (exportError) {
+      setMessage(formatError(exportError, 'Could not export your information.'), true);
+    } finally {
+      setExportingData(false);
+    }
+  }, [db, exportingData, setMessage, userId]);
+
+  const deleteAccount = useCallback(async () => {
+    if (deleteAccountText.trim() !== 'DELETE' || deleteAccountBusy) return;
+    setDeleteAccountBusy(true);
+    try {
+      const { error: deleteError } = await db.functions.invoke('delete-account', {
+        body: { confirmation: 'DELETE' }
+      });
+      if (deleteError) throw deleteError;
+      if (typeof onSignOut === 'function') await onSignOut();
+      else {
+        const { error: signOutError } = await db.auth.signOut({ scope: 'local' });
+        if (signOutError) throw new Error(`Account deleted, but this device could not be signed out. ${signOutError.message}`);
+      }
+    } catch (deleteError) {
+      setMessage(formatError(deleteError, 'Account deletion is unavailable. Please contact support.'), true);
+    } finally {
+      setDeleteAccountBusy(false);
+    }
+  }, [db, deleteAccountBusy, deleteAccountText, onSignOut, setMessage]);
+
+  const restoreExpiredStory = useCallback(async (story) => {
+    if (!userId || !story?.id) return;
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const { data, error: restoreError } = await db.from('stories')
+      .update({ expires_at: expiresAt }).eq('id', story.id).eq('user_id', userId)
+      .select('*').single();
+    if (restoreError) {
+      setMessage(formatError(restoreError, 'Could not restore this story.'), true);
+      return;
+    }
+    setExpiredStories((rows) => rows.filter((row) => row.id !== story.id));
+    setActiveStories((rows) => [...rows, { ...data, image_url: getMediaUrl(db, data.media_path) }]);
+    setMessage('Story restored to your profile for 24 hours.');
+  }, [db, setMessage, userId]);
 
   const loadSessionInfo = useCallback(async () => {
     if (!db?.auth?.getSession) return;
@@ -808,6 +1089,31 @@ const ProfileSection = ({
       setSecurityLoading(false);
     }
   }, [db, loadSessionInfo, setMessage]);
+
+  const openSettingsPage = useCallback((page) => {
+    setSettingsPage(page);
+    setSettingsReturnPanel(true);
+    setAccountMenuOpen(false);
+    setManagerSearch('');
+    if (['saved', 'archive', 'activity'].includes(page)) {
+      setControlPanel(page);
+      return;
+    }
+    if (['blocked', 'restricted', 'muted', 'favorites'].includes(page)) {
+      setPeopleManagerMode(page);
+      setManagerResults([]);
+      setManagerList([]);
+      setControlPanel('people');
+      return;
+    }
+    if (page === 'personal-details') {
+      setAccountEmailDraft(currentUser?.email || '');
+      setAccountDisplayNameDraft(profile?.full_name || currentUser?.name || currentUser?.full_name || '');
+      setAccountUsernameDraft(profile?.username || currentUser?.username || '');
+    }
+    if (page === 'security') void loadSessionInfo();
+    setControlPanel('setting-detail');
+  }, [currentUser, loadSessionInfo, profile]);
 
   const changePassword = useCallback(async (event) => {
     event?.preventDefault();
@@ -1132,7 +1438,9 @@ const ProfileSection = ({
       : peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
     const ids = peopleManagerMode === 'blocked'
       ? blockedUsers.map((member) => member.id)
-      : (Array.isArray(profile?.[field]) ? profile[field] : []);
+      : peopleManagerMode === 'favorites'
+        ? favoriteIds
+        : (Array.isArray(profile?.[field]) ? profile[field] : []);
     if (!ids.length) return;
     let active = true;
     db.from('profiles').select('id,username,full_name,avatar_url,is_private').in('id', ids)
@@ -1145,7 +1453,22 @@ const ProfileSection = ({
         setManagerList(data || []);
       });
     return () => { active = false; };
-  }, [blockedUsers, controlPanel, db, peopleManagerMode, profile, setMessage]);
+  }, [blockedUsers, controlPanel, db, favoriteIds, peopleManagerMode, profile, setMessage]);
+
+  useEffect(() => {
+    if (controlPanel !== 'people' || peopleManagerMode !== 'favorites' || !userId) return undefined;
+    let active = true;
+    db.from('user_favorites').select('favorite_id').eq('user_id', userId)
+      .then(({ data, error: favoriteError }) => {
+        if (!active) return;
+        if (favoriteError) {
+          setMessage(formatError(favoriteError, 'Could not load Favorites.'), true);
+          return;
+        }
+        setFavoriteIds((data || []).map((row) => row.favorite_id));
+      });
+    return () => { active = false; };
+  }, [controlPanel, db, peopleManagerMode, setMessage, userId]);
 
   useEffect(() => {
     if (!profileLink) return undefined;
@@ -1259,16 +1582,28 @@ const ProfileSection = ({
   const managedField = peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
   const managedIds = peopleManagerMode === 'blocked'
     ? new Set(blockedUsers.map((member) => member.id))
-    : new Set(Array.isArray(profile?.[managedField]) ? profile[managedField] : []);
-  const privacyToggles = [
-    ['account_suggestions', 'Account suggestions', 'Allow your profile to appear in Discover and suggestions.'],
-    ['show_activity_status', 'Show activity status', 'Let people you follow see when you are active.'],
-    ['read_receipts', 'Read receipts', 'Allow Seen indicators in direct messages.'],
-    ['hide_like_counts', 'Hide like and view counts', 'Hide public engagement totals on your posts.'],
-    ['allow_remix', 'Allow remix', 'Allow other people to remix your content.'],
-    ['allow_story_sharing', 'Allow story sharing', 'Allow other people to share your posts to stories.'],
-    ['manual_tag_approval', 'Manually approve tags', 'Review tags before they appear on your profile.']
-  ];
+    : peopleManagerMode === 'favorites'
+      ? new Set(favoriteIds)
+      : new Set(Array.isArray(profile?.[managedField]) ? profile[managedField] : []);
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const screenTimePrivacy = viewerProfile?.id === userId
+    ? viewerProfile.privacy_settings || privacySettings
+    : privacySettings;
+  const todayScreenTime = Number(screenTimePrivacy.screen_time_by_day?.[todayKey]) || 0;
+  const notificationSettings = {
+    paused: false,
+    likes: true,
+    comments: true,
+    new_followers: true,
+    direct_messages: true,
+    ...(privacySettings.notifications || {})
+  };
+  const limitInteractionsActive = Boolean(privacySettings.limit_interactions)
+    && (!privacySettings.limit_interactions_until
+      || new Date(privacySettings.limit_interactions_until).getTime() > Date.now());
+  const settingsFollowerRows = followerRows.filter((member) => (
+    `${member.username || ''} ${member.full_name || ''}`.toLowerCase().includes(managerSearch.toLowerCase())
+  ));
 
   return (
     <div className="relative min-h-full bg-black text-white">
@@ -1417,82 +1752,236 @@ const ProfileSection = ({
         <div className="fixed inset-0 z-[75] flex justify-end bg-black/70" onClick={() => setControlPanel('')}>
           <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-[#111318] p-4" onClick={(event) => event.stopPropagation()}>
             <header className="mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
-              <button onClick={() => setControlPanel('')} aria-label="Close control center"><ArrowLeft size={20} /></button>
-              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control center' : controlPanel === 'settings' ? 'Settings & privacy' : controlPanel === 'saved' ? 'Saved' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : controlPanel === 'qr' ? 'Profile QR code' : controlPanel === 'people' ? `${peopleManagerMode[0]?.toUpperCase()}${peopleManagerMode.slice(1)} accounts` : 'Blocked users'}</h2>
+              <button onClick={() => {
+                if (settingsReturnPanel) {
+                  setControlPanel('settings');
+                  setSettingsReturnPanel(false);
+                } else setControlPanel('');
+              }} aria-label={settingsReturnPanel ? 'Back to settings' : 'Close control center'}><ArrowLeft size={20} /></button>
+              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control center' : controlPanel === 'settings' ? 'Settings and activity' : controlPanel === 'setting-detail' ? (SETTINGS_PAGE_TITLES[settingsPage] || 'Settings') : controlPanel === 'saved' ? 'Saved' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : controlPanel === 'qr' ? 'Profile QR code' : controlPanel === 'people' ? `${peopleManagerMode[0]?.toUpperCase()}${peopleManagerMode.slice(1)} accounts` : 'Blocked users'}</h2>
             </header>
             {controlPanel === 'control' && (
               <div className="space-y-1">
-                <button onClick={() => { setControlPanel('settings'); void loadSessionInfo(); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Settings size={19} />Settings & privacy</button>
-                <button onClick={() => setControlPanel('saved')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Bookmark size={19} />Saved</button>
-                <button onClick={() => setControlPanel('archive')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Archive size={19} />Archive</button>
-                <button onClick={() => setControlPanel('activity')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Activity size={19} />Your activity</button>
+                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('settings'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Settings size={19} />Settings and activity</button>
+                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('saved'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Bookmark size={19} />Saved</button>
+                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('archive'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Archive size={19} />Archive</button>
+                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('activity'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Activity size={19} />Your activity</button>
                 <button onClick={() => setControlPanel('qr')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><QrCode size={19} />QR code</button>
                 <button onClick={() => void signOut()} className="mt-4 flex w-full items-center gap-3 rounded-lg p-3 text-left text-rose-300 hover:bg-white/5"><LogOut size={19} />Sign out</button>
               </div>
             )}
             {controlPanel === 'settings' && (
-              <div className="divide-y divide-zinc-800">
-                <button onClick={() => void togglePrivate()} className="flex w-full items-center justify-between border-b border-zinc-800 py-4 text-left">
-                  <span><span className="block text-sm font-semibold">Private account</span><span className="mt-1 block text-xs text-zinc-500">Only approved followers can see your posts and stories.</span></span>
-                  <span className={`h-6 w-11 rounded-full p-1 ${profile?.is_private ? 'bg-sky-500' : 'bg-zinc-700'}`}><span className={`block h-4 w-4 rounded-full bg-white transition-transform ${profile?.is_private ? 'translate-x-5' : ''}`} /></span>
-                </button>
-                <section className="space-y-1 py-4">
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Account and activity</h3>
-                  {privacyToggles.map(([key, title, description]) => (
-                    <button key={key} type="button" disabled={privacyBusy} onClick={() => togglePrivacySetting(key)} aria-pressed={Boolean(privacySettings[key])} className="flex w-full items-center justify-between gap-4 rounded-lg py-3 text-left disabled:opacity-50">
-                      <span><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs text-zinc-500">{description}</span></span>
-                      <span className={`h-6 w-11 shrink-0 rounded-full p-1 ${privacySettings[key] ? 'bg-sky-500' : 'bg-zinc-700'}`}><span className={`block h-4 w-4 rounded-full bg-white transition-transform ${privacySettings[key] ? 'translate-x-5' : ''}`} /></span>
-                    </button>
-                  ))}
-                </section>
-                <section className="space-y-3 py-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-500">Content and stories</h3>
-                  <label className="block text-sm font-semibold">Tags and mentions
-                    <select value={privacySettings.tagging} onChange={(event) => void updatePrivacySetting('tagging', event.target.value)} disabled={privacyBusy} className="mt-2 h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white">
-                      <option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="no_one">No one</option>
-                    </select>
-                  </label>
-                  <label className="block text-sm font-semibold">Who can comment
-                    <select value={privacySettings.who_can_comment} onChange={(event) => void updatePrivacySetting('who_can_comment', event.target.value)} disabled={privacyBusy} className="mt-2 h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white">
-                      <option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="your_followers">Your followers</option>
-                    </select>
-                  </label>
-                  <button type="button" onClick={() => setCloseFriendsOpen(true)} className="flex w-full items-center gap-3 py-2 text-left text-sm"><Users size={17} />Close Friends <span className="ml-auto text-xs text-zinc-500">{(profile?.close_friends || []).length} selected</span><ChevronRight size={16} /></button>
-                  <button type="button" onClick={() => setHideStoryOpen(true)} className="flex w-full items-center gap-3 py-2 text-left text-sm"><EyeOff size={17} />Hide story from <span className="ml-auto text-xs text-zinc-500">{(privacySettings.hide_story_from || []).length} selected</span><ChevronRight size={16} /></button>
-                  <form onSubmit={saveHiddenWords} className="space-y-2">
-                    <label className="block text-sm font-semibold" htmlFor="hidden-words">Hidden words</label>
-                    <textarea id="hidden-words" rows={3} value={hiddenWordsDraft} onChange={(event) => setHiddenWordsDraft(event.target.value)} placeholder="One word or phrase per line" className="w-full rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
-                    <p className="text-xs text-zinc-500">Comments containing these words are hidden from other viewers.</p>
-                    <button disabled={privacyBusy} className="rounded-lg bg-zinc-800 px-4 py-2 text-xs font-semibold disabled:opacity-50">Save hidden words</button>
-                  </form>
-                </section>
-                <section className="space-y-2 py-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-500">People management</h3>
-                  {[
-                    ['blocked', 'Blocked accounts', blockedUsers.length],
-                    ['muted', 'Muted accounts', (profile?.muted_users || []).length],
-                    ['restricted', 'Restricted users', (profile?.restricted_users || []).length]
-                  ].map(([mode, label, count]) => (
-                    <button key={mode} onClick={() => { setPeopleManagerMode(mode); setManagerSearch(''); setManagerResults([]); setManagerList([]); setControlPanel('people'); }} className="flex w-full items-center gap-2 rounded-lg py-2 text-left text-sm">
-                      <Shield size={17} />{label}<span className="ml-auto text-xs text-zinc-500">{count}</span><ChevronRight size={16} />
-                    </button>
-                  ))}
-                </section>
-                <section className="space-y-3 py-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-500">Security and login</h3>
-                  <div className="rounded-lg bg-white/[0.03] p-3 text-sm">
-                    <p className="font-semibold">{securityLoading ? 'Checking current session…' : `${sessionInfo?.browser || 'Current browser'} · ${sessionInfo?.device || 'Current device'}`}</p>
-                    {sessionInfo?.email && <p className="mt-1 text-xs text-zinc-500">{sessionInfo.email}</p>}
-                    {sessionInfo?.expiresAt && <p className="mt-1 text-xs text-zinc-500">Session expires: {sessionInfo.expiresAt}</p>}
+              <div className="space-y-6">
+                {SETTINGS_GROUPS.map((group) => (
+                  <section key={group.title}>
+                    <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-zinc-500">{group.title}</h3>
+                    <div className="divide-y divide-zinc-800/80">
+                      {group.rows.map(([page, title, description, Icon]) => (
+                        <button key={page} type="button" onClick={() => openSettingsPage(page)} className="flex w-full items-center gap-3 py-3.5 text-left hover:bg-white/[0.025]">
+                          <Icon size={18} className="shrink-0 text-zinc-400" />
+                          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs text-zinc-500">{description}</span></span>
+                          <ChevronRight size={17} className="shrink-0 text-zinc-500" />
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                <button onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg py-3 text-left text-rose-300"><LogOut size={18} />Sign out</button>
+              </div>
+            )}
+            {controlPanel === 'setting-detail' && (
+              <div className="space-y-5">
+                {settingsPage === 'account-center' && (
+                  <div className="divide-y divide-zinc-800">
+                    {[
+                      ['personal-details', 'Personal details', 'Email, display name, and username'],
+                      ['security', 'Password & security', 'Password and active session information'],
+                      ['export-data', 'Download your information', 'Export your Supabase profile and content'],
+                      ['delete-account', 'Delete account', 'Permanently remove your account']
+                    ].map(([page, title, description]) => <button key={page} onClick={() => openSettingsPage(page)} className="flex w-full items-center justify-between gap-3 py-4 text-left"><span><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs text-zinc-500">{description}</span></span><ChevronRight size={17} className="text-zinc-500" /></button>)}
                   </div>
-                  <button type="button" disabled={securityLoading} onClick={() => void signOutOtherSessions()} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold disabled:opacity-50">Log out of all other sessions</button>
-                  <form onSubmit={changePassword} className="space-y-2">
-                    <input type="password" autoComplete="new-password" minLength={8} value={passwordDraft} onChange={(event) => setPasswordDraft(event.target.value)} placeholder="New password" className="h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
-                    <input type="password" autoComplete="new-password" minLength={8} value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Confirm new password" className="h-10 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
-                    <button disabled={passwordSaving} className="rounded-lg bg-zinc-800 px-4 py-2 text-xs font-semibold disabled:opacity-50">{passwordSaving ? 'Updating…' : 'Change password'}</button>
+                )}
+
+                {settingsPage === 'personal-details' && (
+                  <form onSubmit={saveAccountDetails} className="space-y-4">
+                    <p className="text-xs text-zinc-400">Changes to your email may require confirmation from your new address.</p>
+                    <label className="block text-xs font-semibold text-zinc-400">Email address<input type="email" required autoComplete="email" value={accountEmailDraft} onChange={(event) => setAccountEmailDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white outline-none focus:border-sky-500" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Display name<input maxLength={100} value={accountDisplayNameDraft} onChange={(event) => setAccountDisplayNameDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white outline-none focus:border-sky-500" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Username<input maxLength={30} value={accountUsernameDraft} onChange={(event) => setAccountUsernameDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white outline-none focus:border-sky-500" /></label>
+                    <button disabled={accountDetailsBusy} className="h-11 w-full rounded-lg bg-sky-500 text-sm font-semibold disabled:opacity-50">{accountDetailsBusy ? 'Saving…' : 'Save personal details'}</button>
                   </form>
-                </section>
-                <button onClick={() => void signOut()} className="flex w-full items-center gap-3 py-4 text-left text-rose-300"><LogOut size={18} />Sign out</button>
+                )}
+
+                {settingsPage === 'security' && (
+                  <div className="space-y-5">
+                    <section className="rounded-xl border border-zinc-800 p-4">
+                      <h3 className="text-sm font-bold">Active session</h3>
+                      <p className="mt-2 text-sm">{securityLoading ? 'Checking current session…' : `${sessionInfo?.browser || 'Current browser'} · ${sessionInfo?.device || 'Current device'}`}</p>
+                      <p className="mt-1 break-all text-xs text-zinc-500">{sessionInfo?.email || currentUser?.email || ''}</p>
+                      <p className="mt-1 text-xs text-zinc-500">Expires: {sessionInfo?.expiresAt || 'Unavailable'}</p>
+                      <p className="mt-3 text-[11px] text-zinc-500">Supabase exposes the current session to this client; other sessions are revoked with the button below.</p>
+                    </section>
+                    <button type="button" disabled={securityLoading} onClick={() => void signOutOtherSessions()} className="w-full rounded-lg border border-zinc-700 px-3 py-3 text-sm font-semibold disabled:opacity-50">Log out of all other devices</button>
+                    <form onSubmit={changePassword} className="space-y-3 rounded-xl border border-zinc-800 p-4">
+                      <h3 className="text-sm font-bold">Change password</h3>
+                      <input type="password" autoComplete="new-password" minLength={8} required value={passwordDraft} onChange={(event) => setPasswordDraft(event.target.value)} placeholder="New password (8+ characters)" className="h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
+                      <input type="password" autoComplete="new-password" minLength={8} required value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Confirm new password" className="h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
+                      <button disabled={passwordSaving} className="rounded-lg bg-zinc-800 px-4 py-2.5 text-sm font-semibold disabled:opacity-50">{passwordSaving ? 'Updating…' : 'Update password'}</button>
+                    </form>
+                  </div>
+                )}
+
+                {settingsPage === 'export-data' && (
+                  <section className="space-y-4">
+                    <p className="text-sm leading-6 text-zinc-300">Download a JSON copy of your profile, posts, Reels, and comments authored by you.</p>
+                    <button type="button" disabled={exportingData} onClick={() => void exportAccountData()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-3 text-sm font-semibold disabled:opacity-50"><Download size={17} />{exportingData ? 'Preparing your export…' : 'Export My Data (JSON)'}</button>
+                  </section>
+                )}
+
+                {settingsPage === 'delete-account' && (
+                  <section className="space-y-4">
+                    <p className="text-sm leading-6 text-zinc-300">Account deletion permanently removes your authentication account and associated records. This action cannot be undone.</p>
+                    <p className="text-xs text-zinc-400">Type <strong className="text-white">DELETE</strong> to confirm. You may export your information first.</p>
+                    <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" placeholder="Type DELETE" className="h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-rose-500" />
+                    <button type="button" disabled={deleteAccountText.trim() !== 'DELETE' || deleteAccountBusy} onClick={() => void deleteAccount()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-3 text-sm font-semibold disabled:opacity-40"><Trash2 size={17} />{deleteAccountBusy ? 'Deleting account…' : 'Permanently delete account'}</button>
+                  </section>
+                )}
+
+                {settingsPage === 'notifications' && (
+                  <section className="divide-y divide-zinc-800">
+                    <SettingSwitch title="Pause all notifications" description="Pause in-app activity notifications." checked={notificationSettings.paused} disabled={privacyBusy} onChange={() => void updatePrivacySetting('notifications', { ...notificationSettings, paused: !notificationSettings.paused })} />
+                    {[
+                      ['likes', 'Likes'],
+                      ['comments', 'Comments'],
+                      ['new_followers', 'New followers'],
+                      ['direct_messages', 'Direct messages']
+                    ].map(([key, title]) => <SettingSwitch key={key} title={title} checked={notificationSettings[key]} disabled={privacyBusy || notificationSettings.paused} onChange={() => void updatePrivacySetting('notifications', { ...notificationSettings, [key]: !notificationSettings[key] })} />)}
+                  </section>
+                )}
+
+                {settingsPage === 'time-management' && (
+                  <section className="space-y-3">
+                    <p className="text-sm text-zinc-400">We’ll show a reminder after your daily time in Caspian Pal reaches the selected limit.</p>
+                    <label className="block text-sm font-semibold">Daily usage reminder<select value={privacySettings.daily_usage_reminder || 'off'} onChange={(event) => void updatePrivacySetting('daily_usage_reminder', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm">
+                      <option value="off">Off</option><option value="15m">15 minutes</option><option value="30m">30 minutes</option><option value="1h">1 hour</option>
+                    </select></label>
+                    <p className="text-xs text-zinc-500">Today: {Math.floor(todayScreenTime / 60)} minutes of active app time.</p>
+                  </section>
+                )}
+
+                {settingsPage === 'account-privacy' && (
+                  <section className="space-y-2">
+                    <SettingSwitch title="Private account" description="Only approved followers can see your posts, Reels, and stories." checked={Boolean(profile?.is_private)} disabled={privacyBusy} onChange={() => void togglePrivate()} />
+                    <p className="text-xs leading-5 text-zinc-500">New follow requests must be approved before followers can access private content.</p>
+                  </section>
+                )}
+
+                {settingsPage === 'close-friends' && (
+                  <section>
+                    <p className="mb-3 text-xs text-zinc-400">Only people on this list can see stories shared to Close Friends.</p>
+                    <label className="mb-3 flex items-center gap-2 rounded-lg border border-zinc-800 px-3"><Search size={16} className="text-zinc-500" /><input value={managerSearch} onChange={(event) => setManagerSearch(event.target.value)} placeholder="Search followers" className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
+                    {settingsFollowerRows.length ? settingsFollowerRows.map((member) => {
+                      const selected = (profile?.close_friends || []).includes(member.id);
+                      return <button key={member.id} type="button" disabled={privacyBusy} onClick={() => void toggleProfileId('close_friends', member.id)} className="flex w-full items-center gap-3 border-b border-zinc-800 py-3 text-left disabled:opacity-50"><Avatar profile={member} /><span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span></button>;
+                    }) : <p className="py-8 text-center text-sm text-zinc-500">{followerRows.length ? 'No matching followers.' : 'Only followers can be added to Close Friends.'}</p>}
+                  </section>
+                )}
+
+                {settingsPage === 'story-location' && (
+                  <section>
+                    <p className="mb-3 text-xs text-zinc-400">Selected followers won’t see your active stories or live content.</p>
+                    <label className="mb-3 flex items-center gap-2 rounded-lg border border-zinc-800 px-3"><Search size={16} className="text-zinc-500" /><input value={managerSearch} onChange={(event) => setManagerSearch(event.target.value)} placeholder="Search followers" className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
+                    {settingsFollowerRows.length ? settingsFollowerRows.map((member) => {
+                      const selected = (privacySettings.hide_story_from || []).includes(member.id);
+                      return <button key={member.id} type="button" disabled={privacyBusy} onClick={() => toggleHiddenStoryFrom(member.id)} className="flex w-full items-center gap-3 border-b border-zinc-800 py-3 text-left disabled:opacity-50"><Avatar profile={member} /><span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span></button>;
+                    }) : <p className="py-8 text-center text-sm text-zinc-500">{followerRows.length ? 'No matching followers.' : 'No followers to manage yet.'}</p>}
+                  </section>
+                )}
+
+                {settingsPage === 'friends-activity' && (
+                  <section className="space-y-2">
+                    <SettingSwitch title="Share likes and comments activity" description="Allow your post likes and comments to create activity notifications for other people." checked={privacySettings.activity_feed !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('activity_feed')} />
+                    <SettingSwitch title="Account suggestions" description="Allow your account to appear in search and recommendations." checked={privacySettings.account_suggestions !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('account_suggestions')} />
+                  </section>
+                )}
+
+                {settingsPage === 'messages-replies' && (
+                  <section className="space-y-4">
+                    <SettingSwitch title="Show activity status" description="Let people you follow see when you’re active." checked={privacySettings.show_activity_status !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('show_activity_status')} />
+                    <SettingSwitch title="Read receipts" description="Send Seen receipts in one-to-one messages." checked={privacySettings.read_receipts !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('read_receipts')} />
+                    <label className="block text-sm font-semibold">Who can message you<select value={privacySettings.who_can_message || 'everyone'} onChange={(event) => void updatePrivacySetting('who_can_message', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="no_one">No one</option></select></label>
+                    <label className="block text-sm font-semibold">Who can call you<select value={privacySettings.who_can_call || 'everyone'} onChange={(event) => void updatePrivacySetting('who_can_call', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="no_one">No one</option></select></label>
+                  </section>
+                )}
+
+                {settingsPage === 'tags-mentions' && (
+                  <section className="space-y-4">
+                    <label className="block text-sm font-semibold">Allow tags and mentions from<select value={privacySettings.tagging} onChange={(event) => void updatePrivacySetting('tagging', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="no_one">No one</option></select></label>
+                    <SettingSwitch title="Manually approve tags" description="Review tags before they appear on your profile." checked={Boolean(privacySettings.manual_tag_approval)} disabled={privacyBusy} onChange={() => void togglePrivacySetting('manual_tag_approval')} />
+                  </section>
+                )}
+
+                {settingsPage === 'comments' && (
+                  <label className="block text-sm font-semibold">Who can comment on your posts and Reels<select value={privacySettings.who_can_comment} onChange={(event) => void updatePrivacySetting('who_can_comment', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="your_followers">Your followers</option></select></label>
+                )}
+
+                {settingsPage === 'sharing-reuse' && (
+                  <section className="divide-y divide-zinc-800">
+                    <SettingSwitch title="Allow Reels remix" checked={privacySettings.allow_remix !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('allow_remix')} />
+                    <SettingSwitch title="Allow story resharing" checked={privacySettings.allow_story_sharing !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('allow_story_sharing')} />
+                    <SettingSwitch title="Allow downloads" checked={privacySettings.allow_downloads !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('allow_downloads')} />
+                  </section>
+                )}
+
+                {settingsPage === 'hidden-words' && (
+                  <form onSubmit={saveHiddenWords} className="space-y-3">
+                    <p className="text-xs leading-5 text-zinc-400">Comments containing these words are hidden from other viewers. Matching message requests are filtered from your Requests inbox.</p>
+                    <textarea rows={7} value={hiddenWordsDraft} onChange={(event) => setHiddenWordsDraft(event.target.value)} placeholder="Add words or phrases, one per line" className="w-full rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
+                    <button disabled={privacyBusy} className="rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Save hidden words</button>
+                  </form>
+                )}
+
+                {settingsPage === 'limit-interactions' && (
+                  <section className="space-y-3">
+                    <SettingSwitch title="Limit interactions" description="Temporarily limit comments and messages from non-followers and recent followers. Automatically turns off after 24 hours." checked={limitInteractionsActive} disabled={privacyBusy} onChange={() => void toggleLimitInteractions()} />
+                    <label className="block text-sm font-semibold">Recent follower limit<select value={privacySettings.limit_interactions_days || 7} onChange={(event) => void updatePrivacySetting('limit_interactions_days', Number(event.target.value))} disabled={privacyBusy || !limitInteractionsActive} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value={1}>Followed in the last day</option><option value={7}>Followed in the last 7 days</option><option value={30}>Followed in the last 30 days</option></select></label>
+                  </section>
+                )}
+
+                {settingsPage === 'content-preferences' && (
+                  <section>
+                    <p className="mb-3 text-sm text-zinc-400">Choose topics to prioritize in Home recommendations.</p>
+                    <div className="flex flex-wrap gap-2">{['Tech', 'Study', 'Travel', 'Fitness', 'Music', 'Comedy', 'Art'].map((topic) => {
+                      const selected = (privacySettings.feed_topics || []).includes(topic);
+                      return <button key={topic} type="button" disabled={privacyBusy} onClick={() => {
+                        const nextTopics = selected
+                          ? privacySettings.feed_topics.filter((item) => item !== topic)
+                          : [...(privacySettings.feed_topics || []), topic];
+                        void updatePrivacySetting('feed_topics', nextTopics);
+                      }} className={`rounded-full px-4 py-2 text-sm font-semibold ${selected ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-300'}`}>{topic}</button>;
+                    })}</div>
+                    <button type="button" disabled={privacyBusy || !(privacySettings.feed_topics || []).length} onClick={() => void updatePrivacySetting('feed_topics', [])} className="mt-4 text-sm text-sky-400 disabled:opacity-40">Reset recommendations</button>
+                  </section>
+                )}
+
+                {settingsPage === 'count-privacy' && (
+                  <SettingSwitch title="Hide like and view counts" description="Hide engagement totals on your own posts and Reels." checked={Boolean(privacySettings.hide_like_counts)} disabled={privacyBusy} onChange={() => void togglePrivacySetting('hide_like_counts')} />
+                )}
+
+                {settingsPage === 'privacy-center' && (
+                  <section className="space-y-5 text-sm leading-6 text-zinc-300">
+                    <div className="flex items-center gap-2 rounded-lg border border-emerald-700/50 bg-emerald-950/30 p-3 text-emerald-300">
+                      <BadgeCheck size={18} />
+                      {profile?.account_status === 'good_standing'
+                        ? 'Account is in good standing'
+                        : 'Account status information is not available'}
+                    </div>
+                    <article><h3 className="mb-1 font-bold text-white">Privacy</h3><p>Caspian Pal uses account information and content you choose to share to provide profiles, feeds, messaging, and safety controls. You can make your account private, manage blocked and muted accounts, and export or request deletion of your account data from Settings.</p></article>
+                    <article><h3 className="mb-1 font-bold text-white">Child safety</h3><p>Caspian Pal does not allow sexual exploitation or abuse of minors. Report unsafe content or behavior through the app and do not share private information about a child.</p></article>
+                    <article><h3 className="mb-1 font-bold text-white">Community guidelines</h3><p>Be respectful, do not threaten or harass others, do not impersonate people, and share only content you have permission to post. Content that violates safety rules may be removed.</p></article>
+                    <a href="https://caspianpal.me" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sky-400">Visit caspianpal.me <ExternalLink size={14} /></a>
+                  </section>
+                )}
               </div>
             )}
             {controlPanel === 'people' && (
@@ -1506,7 +1995,7 @@ const ProfileSection = ({
                   return <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3">
                     <Avatar profile={member} />
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
-                    <button disabled={privacyBusy || membersBusyId === member.id} onClick={() => void toggleManagedPerson(member)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${isManaged ? 'border border-zinc-700' : 'bg-sky-500'} disabled:opacity-50`}>{isManaged ? 'Remove' : peopleManagerMode === 'muted' ? 'Mute' : peopleManagerMode === 'restricted' ? 'Restrict' : 'Block'}</button>
+                    <button disabled={privacyBusy || membersBusyId === member.id || favoriteBusyId === member.id} onClick={() => void toggleManagedPerson(member)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${isManaged ? 'border border-zinc-700' : 'bg-sky-500'} disabled:opacity-50`}>{isManaged ? 'Remove' : peopleManagerMode === 'muted' ? 'Mute' : peopleManagerMode === 'restricted' ? 'Restrict' : 'Block'}</button>
                   </div>;
                 })}
                 <h3 className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-zinc-500">Currently {peopleManagerMode}</h3>
@@ -1514,7 +2003,7 @@ const ProfileSection = ({
                   <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3">
                     <Avatar profile={member} />
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
-                    <button onClick={() => void toggleManagedPerson(member)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold">Remove</button>
+                    <button disabled={favoriteBusyId === member.id} onClick={() => void toggleManagedPerson(member)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Remove</button>
                   </div>
                 )) : <p className="py-5 text-center text-sm text-zinc-500">No accounts in this list.</p>}
               </div>
@@ -1546,20 +2035,31 @@ const ProfileSection = ({
                 )) : <p className="py-4 text-sm text-zinc-500">No archived posts.</p>}
                 <h3 className="mb-2 mt-6 text-sm font-semibold">Expired stories</h3>
                 {expiredStories.length
-                  ? <div className="grid grid-cols-3 gap-1">{expiredStories.map((story) => <button key={story.id} onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="aspect-square overflow-hidden bg-zinc-900"><img src={story.image_url} alt="" className="h-full w-full object-cover" /></button>)}</div>
+                  ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold">Restore to Profile</button></div>)}</div>
                   : <p className="py-4 text-sm text-zinc-500">No expired stories to show.</p>}
               </div>
             )}
             {controlPanel === 'activity' && (
-              activityItems.length
-                ? <div className="divide-y divide-zinc-800">{activityItems.map((item, index) => (
-                    <button key={`${item.type}-${item.post_id}-${item.created_at}-${index}`} onClick={() => openDetail(item.post, 'post')} className="flex w-full items-center gap-3 py-3 text-left">
+              <div>
+                <section className="mb-5 rounded-xl border border-zinc-800 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} />Today’s screen time</div>
+                  <p className="mt-2 text-2xl font-bold">{Math.floor(todayScreenTime / 3600)}h {Math.floor((todayScreenTime % 3600) / 60)}m</p>
+                  <p className="mt-1 text-xs text-zinc-500">Tracked while Caspian Pal is open and visible.</p>
+                  <button onClick={() => openSettingsPage('time-management')} className="mt-3 text-xs font-semibold text-sky-400">Manage daily reminder</button>
+                </section>
+                <div className="mb-3 grid grid-cols-2 rounded-lg bg-zinc-900 p-1">
+                  {['likes', 'comments'].map((type) => <button key={type} onClick={() => setActivityTab(type)} className={`rounded-md py-2 text-xs font-semibold capitalize ${activityTab === type ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}>{type}</button>)}
+                </div>
+                {activityItems.filter((item) => item.type === (activityTab === 'likes' ? 'like' : 'comment')).length
+                ? <div className="divide-y divide-zinc-800">{activityItems.filter((item) => item.type === (activityTab === 'likes' ? 'like' : 'comment')).map((item, index) => (
+                    <button key={`${item.type}-${item.post_id || item.reel_id}-${item.created_at}-${index}`} onClick={() => openDetail(item.post, item.content_kind || 'post')} className="flex w-full items-center gap-3 py-3 text-left">
                       {item.post.media_urls?.[0] && <img src={item.post.media_urls[0]} alt="" className="h-12 w-12 rounded object-cover" />}
                       <span className="min-w-0 flex-1"><span className="block text-sm">{item.type === 'like' ? 'You liked a post' : `You commented: ${item.body}`}</span><span className="mt-1 block text-xs text-zinc-500">{relativeTime(item.created_at)}</span></span>
                       {item.type === 'like' ? <Heart size={17} /> : <MessageCircle size={17} />}
                     </button>
                   ))}</div>
-                : <p className="py-10 text-center text-sm text-zinc-500">Your likes and comments will appear here.</p>
+                : <p className="py-10 text-center text-sm text-zinc-500">No {activityTab} yet.</p>}
+              </div>
             )}
             {controlPanel === 'qr' && (
               <div className="flex flex-col items-center py-4 text-center">
