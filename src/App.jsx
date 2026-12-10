@@ -2,6 +2,7 @@ import ReelsSection from './ReelsSection';
 import ProfileSection from './ProfileSection';
 import DirectMessagesSection from './DirectMessagesSection';
 import PublicProfileSection from './PublicProfileSection';
+import SearchSection from './SearchSection';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
@@ -204,10 +205,8 @@ export default function App() {
   const [storyPreviewUrls, setStoryPreviewUrls] = useState([]);
   const [storyError, setStoryError] = useState('');
   const [storyCloseFriends, setStoryCloseFriends] = useState(false);
-  const [query, setQuery] = useState('');
-  const [userResults, setUserResults] = useState([]);
   const [selectedProfileId, setSelectedProfileId] = useState('');
-  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchRefreshToken, setSearchRefreshToken] = useState(0);
   const [activities, setActivities] = useState([]);
   const [joined, setJoined] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -649,52 +648,6 @@ export default function App() {
     };
   }, [openPostMenuId]);
 
-useEffect(() => {
-  const term = query.trim().replace(/^@/, '');
-
-  if (term.length < 2) {
-    setUserResults([]);
-    setSearchBusy(false);
-    return;
-  }
-
-  let cancelled = false;
-
-  const timer = setTimeout(async () => {
-    setSearchBusy(true);
-
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id, username, full_name, avatar_url, bio, is_private, privacy_settings, blocked_users')
-      .ilike('username', `%${term}%`)
-      .limit(20);
-
-    if (cancelled) return;
-
-    setSearchBusy(false);
-
-    if (error) {
-      console.error('Profile search error:', error.message);
-      setUserResults([]);
-      return;
-    }
-
-    const locallyBlocked = new Set([
-      ...(privacyProfile?.blocked_users || []),
-      ...(privacyProfile?.muted_users || [])
-    ]);
-    setUserResults((data || []).filter((person) => person.id !== currentUser?.id
-      && !locallyBlocked.has(person.id)
-      && !(person.blocked_users || []).includes(currentUser?.id)
-      && person.privacy_settings?.account_suggestions !== false));
-  }, 300);
-
-  return () => {
-    cancelled = true;
-    clearTimeout(timer);
-  };
-}, [currentUser?.id, privacyProfile, query]);
-
   useEffect(() => {
     if (!currentUser?.id || stories.length === 0) return undefined;
     const expiresAt = Math.min(...stories.map((story) => new Date(story.expires_at).getTime()));
@@ -888,12 +841,6 @@ useEffect(() => {
     await supabase.auth.signOut();
     setCurrentUser(null); setLoginId(''); setLoginPw(''); setTab('home'); setScreen('welcome');
   };
-
-  /* data */
-  const searched = activities.filter((a) => {
-    const q = query.toLowerCase();
-    return [a.title, a.desc, a.category, a.location].some((s) => s.toLowerCase().includes(q));
-  });
 
   const publish = () => {
     if (!draft.title.trim() || !draft.desc.trim()) { setDraftErr('Add a title and a short description.'); return; }
@@ -2120,46 +2067,16 @@ useEffect(() => {
               )}
 
               {tab === 'search' && (
-                <div className="p-4 space-y-4">
-                  <h3 className="font-bold text-lg">Discover</h3>
-                  <div className="relative">
-                    <Search size={18} className="absolute left-4 top-3.5 text-slate-500" />
-                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by title, place or topic" className={inputCls + ' pl-11'} />
-                  </div>
-                  <h4 className="font-bold text-sm">People</h4>
-
-{searchBusy && (
-  <p className="text-sm text-slate-400">Searching people...</p>
-)}
-
-{userResults.map((person) => (
-  <div
-    key={person.id}
-    className="flex items-center gap-3 rounded-xl border border-[#222736] bg-[#13161f] p-3"
-  >
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-bold">
-      {person.avatar_url ? <img src={person.avatar_url} alt="" className="h-full w-full object-cover" /> : (person.username || 'M').slice(0, 1).toUpperCase()}
-    </span>
-    <div className="min-w-0 flex-1">
-      <button onClick={() => setSelectedProfileId(person.id)} className="block max-w-full truncate text-left font-semibold">{person.full_name || person.username}</button>
-      <button onClick={() => setSelectedProfileId(person.id)} className="block max-w-full truncate text-left text-sm text-teal-300">@{person.username}</button>
-      {person.bio && <p className="mt-1 line-clamp-2 text-xs text-slate-400">{person.bio}</p>}
-      {person.is_private && <p className="mt-1 text-[11px] text-slate-500">Private account</p>}
-    </div>
-    <button onClick={() => void toggleFollow(person.id)} className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold ${followingUserIds.includes(person.id) || pendingFollowUserIds.includes(person.id) ? 'border border-zinc-700 text-zinc-200' : 'bg-sky-500 text-white'}`}>
-      {followingUserIds.includes(person.id) ? 'Following' : pendingFollowUserIds.includes(person.id) ? 'Requested' : 'Follow'}
-    </button>
-  </div>
-))}
-
-{query.trim().length >= 2 && !searchBusy && userResults.length === 0 && (
-  <p className="text-sm text-slate-400">No matching users found.</p>
-)}
-
-<h4 className="mt-4 font-bold text-sm">Activities</h4>
-                  {searched.map((a) => <ActivityCard key={a.id} a={a} />)}
-                  {searched.length === 0 && <p className="text-center text-sm text-slate-400 py-8">No activities match "{query}". Try a different word.</p>}
-                </div>
+                <SearchSection
+                  currentUser={currentUser}
+                  viewerProfile={privacyProfile}
+                  supabase={supabase}
+                  refreshToken={searchRefreshToken}
+                  followingUserIds={followingUserIds}
+                  pendingFollowUserIds={pendingFollowUserIds}
+                  onToggleFollow={toggleFollow}
+                  onOpenProfile={setSelectedProfileId}
+                />
               )}
 
               {tab === 'profile' && (
@@ -2189,7 +2106,10 @@ useEffect(() => {
               <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center py-1.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
               <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center py-1.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
               <button aria-label="Create post" onClick={openPostComposer} className="flex items-center justify-center py-1.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
-              <button aria-label="Search" onClick={() => setTab('search')} className={`flex items-center justify-center py-1.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
+              <button aria-label="Search" onClick={() => {
+                if (tab === 'search') setSearchRefreshToken((token) => token + 1);
+                else setTab('search');
+              }} className={`flex items-center justify-center py-1.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
               <button aria-label="Profile" onClick={() => setTab('profile')} className="flex items-center justify-center py-1.5">
                 <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>
                   {currentUser?.avatar_url ? <img src={currentUser.avatar_url} alt="" className="h-full w-full object-cover" /> : initial}
