@@ -120,7 +120,7 @@ const PublicProfileSection = ({
         <>
           <div className="flex items-center gap-5 px-5 py-6">
             <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-2xl font-bold">
-              {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : (profile?.username || 'M').slice(0, 1).toUpperCase()}
+              {profile?.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (profile?.username || 'M').slice(0, 1).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-bold">{profile?.full_name || `@${profile?.username || 'Member'}`}</h1>
@@ -149,7 +149,7 @@ const PublicProfileSection = ({
             <>
               {posts.length ? <div className="grid grid-cols-3 gap-[2px]">{posts.map((post) => (
                 <div key={post.id} className="aspect-square bg-zinc-900">
-                  {post.media?.[0] && <img src={post.media[0]} alt={post.caption || ''} loading="lazy" className="h-full w-full object-cover" />}
+                  {post.media?.[0] && <img src={post.media[0]} alt={post.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                 </div>
               ))}</div> : <p className="py-14 text-center text-sm text-zinc-500">No posts yet.</p>}
             </>

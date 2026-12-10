@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bookmark, Camera, Heart, ImagePlus, MapPin, MessageCircle,
   MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X, Volume2, VolumeX, Repeat2
 } from 'lucide-react';
 import { supabase } from './supabase';
-import MediaEditorStudio from './MediaEditorStudio';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
+
+const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
 
 const REELS_BUCKET = 'reels';
 const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
@@ -120,6 +121,10 @@ const createRoyaltyFreeTrack = async (style) => {
 function ReelCard({
   reel,
   userId,
+  scrollerRef,
+  activeReelId,
+  isTabActive,
+  onVisibilityChange,
   isFollowing,
   isFollowPending,
   onLike,
@@ -192,20 +197,28 @@ function ReelCard({
   useEffect(() => {
     if (!cardRef.current || !('IntersectionObserver' in window)) return undefined;
     const observer = new IntersectionObserver(([entry]) => {
-      setVisible(entry.isIntersecting && entry.intersectionRatio >= 0.6);
-    }, { threshold: [0, 0.6, 1] });
+      const isNowVisible = entry.isIntersecting && entry.intersectionRatio >= 0.6;
+      setVisible(isNowVisible);
+      onVisibilityChange?.(reel.id, isNowVisible);
+    }, { root: scrollerRef?.current || null, threshold: [0, 0.6, 1] });
     observer.observe(cardRef.current);
     return () => observer.disconnect();
-  }, []);
+  }, [onVisibilityChange, reel.id, scrollerRef]);
+
+  const isActiveReel = visible && isTabActive && activeReelId === reel.id;
 
   useEffect(() => {
-    if (!visible) {
-      videoRef.current?.pause();
+    if (!isActiveReel) {
+      if (videoRef.current) {
+        videoRef.current.pause();
+        videoRef.current.muted = true;
+      }
       audioRef.current?.pause();
       return undefined;
     }
     if (reel.media_type === 'video' && videoRef.current) {
       const video = videoRef.current;
+      video.muted = muted;
       video.playbackRate = Number(mediaEdits.speed) || 1;
       video.volume = originalVolume / 100;
       const segmentStart = Math.min(trimStart, video.duration || trimStart);
@@ -216,20 +229,20 @@ function ReelCard({
     }
     const timer = setTimeout(() => onView(reel.id), 2000);
     return () => clearTimeout(timer);
-  }, [visible, reel.id, reel.media_type, onView, mediaEdits.speed, originalVolume, trimEnd, trimStart]);
+  }, [isActiveReel, muted, reel.id, reel.media_type, onView, mediaEdits.speed, originalVolume, trimEnd, trimStart]);
 
   useEffect(() => {
-    if (!visible || reel.media_type !== 'slideshow' || reel.media_urls.length < 2) return undefined;
+    if (!isActiveReel || reel.media_type !== 'slideshow' || reel.media_urls.length < 2) return undefined;
     const timer = setInterval(() => {
       setSlideIndex((index) => (index + 1) % reel.media_urls.length);
     }, 3500);
     return () => clearInterval(timer);
-  }, [visible, reel.media_type, reel.media_urls.length]);
+  }, [isActiveReel, reel.media_type, reel.media_urls.length]);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return undefined;
-    if (!visible || !audioPlaying) {
+    if (!isActiveReel || !audioPlaying) {
       audio.pause();
       return undefined;
     }
@@ -251,7 +264,7 @@ function ReelCard({
       audio.removeEventListener('loadedmetadata', start);
       audio.removeEventListener('timeupdate', stopAtClipEnd);
     };
-  }, [addedMusicVolume, audioPlaying, musicDuration, musicStart, visible]);
+  }, [addedMusicVolume, audioPlaying, isActiveReel, musicDuration, musicStart]);
 
   return (
     <article ref={cardRef} className="relative h-full min-h-full snap-start overflow-hidden bg-black text-white">
@@ -266,10 +279,10 @@ function ReelCard({
               ref={videoRef}
               src={reel.media_urls[0]}
               poster={reel.cover_url || undefined}
-              autoPlay={visible}
-              muted={muted}
+              autoPlay={isActiveReel}
+              muted={!isActiveReel || muted}
               playsInline
-              preload="metadata"
+              preload={isActiveReel ? 'auto' : 'metadata'}
               onLoadedMetadata={(event) => {
                 if (trimStart > 0) event.currentTarget.currentTime = Math.min(trimStart, event.currentTarget.duration || trimStart);
                 event.currentTarget.playbackRate = Number(mediaEdits.speed) || 1;
@@ -278,12 +291,12 @@ function ReelCard({
               onTimeUpdate={(event) => {
                 if (trimEnd > trimStart && event.currentTarget.currentTime >= trimEnd) {
                   event.currentTarget.currentTime = trimStart;
-                  if (visible) event.currentTarget.play().catch(() => {});
+                  if (isActiveReel) event.currentTarget.play().catch(() => {});
                 }
               }}
               onEnded={(event) => {
                 event.currentTarget.currentTime = trimEnd > trimStart ? trimStart : 0;
-                if (visible) event.currentTarget.play().catch(() => {});
+                if (isActiveReel) event.currentTarget.play().catch(() => {});
               }}
               className="h-full w-full object-cover"
               style={{ filter: reelFilter(mediaEdits) }}
@@ -291,6 +304,8 @@ function ReelCard({
           : <img
               src={reel.media_urls[slideIndex] || reel.cover_url}
               alt=""
+              loading="lazy"
+              decoding="async"
               draggable="false"
               className="h-full w-full object-cover"
               style={{ filter: reelFilter(reel.media_edits || {}) }}
@@ -365,7 +380,7 @@ function ReelCard({
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold">
             {reel.author_avatar
-              ? <img src={reel.author_avatar} alt="" className="h-full w-full object-cover" />
+              ? <img src={reel.author_avatar} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               : reel.author_username.slice(0, 1).toUpperCase()}
           </span>
           <span className="max-w-[45%] truncate text-sm font-bold">@{reel.author_username}</span>
@@ -388,7 +403,7 @@ function ReelCard({
         )}
 
         {sticker?.type && (
-          <div className="max-w-[250px] rounded-xl border border-white/20 bg-black/65 p-3 backdrop-blur-sm">
+          <div className="max-w-[250px] rounded-xl border border-white/20 bg-zinc-950/95 p-3">
             <p className="mb-2 text-left text-xs font-bold">{sticker.question || sticker.emoji || 'Vote'}</p>
             {sticker.type === 'slider' ? (
               <div>
@@ -444,8 +459,9 @@ function ReelCard({
   );
 }
 
-export default function ReelsSection({ currentUser, onShareToMessages = null, refreshToken = 0 }) {
+export default function ReelsSection({ currentUser, onShareToMessages = null, refreshToken = 0, isActive = true }) {
   const [reels, setReels] = useState([]);
+  const [activeReelId, setActiveReelId] = useState(null);
   const [likedReelIds, setLikedReelIds] = useState([]);
   const [savedReelIds, setSavedReelIds] = useState([]);
   const [followingIds, setFollowingIds] = useState([]);
@@ -960,9 +976,16 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     };
   }, [userId, loadReels]);
 
+  const handleReelVisibility = useCallback((reelId, isVisible) => {
+    setActiveReelId((current) => {
+      if (isVisible) return reelId;
+      return current === reelId ? null : current;
+    });
+  }, []);
+
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
-      <header className="z-20 shrink-0 border-b border-white/10 bg-[#08090d] px-3 pb-2 pt-2">
+      <header className="z-20 shrink-0 border-b border-white/10 bg-[#08090d] px-3 pb-2 pt-2 will-change-transform">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="m-0 text-lg font-bold text-white">Reels</h2>
@@ -987,6 +1010,10 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
             key={reel.id}
             reel={reel}
             userId={userId}
+            scrollerRef={scrollerRef}
+            activeReelId={activeReelId || filteredReels[0]?.id || null}
+            isTabActive={isActive && !studioOpen}
+            onVisibilityChange={handleReelVisibility}
             isFollowing={followingIds.includes(reel.user_id)}
             isFollowPending={pendingFollowIds.includes(reel.user_id)}
             onLike={handleLike}
@@ -1736,7 +1763,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
 
   return (
     <div className="absolute inset-0 z-[60] overflow-y-auto bg-[#090a0d] text-white">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#090a0d]/95 px-3 py-3 backdrop-blur">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-zinc-950/95 px-3 py-3 will-change-transform">
         <button aria-label="Close Reels studio" onClick={onClose} disabled={recording || uploading} className="p-1 disabled:opacity-40"><ArrowLeft size={21} /></button>
         <div className="text-center">
           <h2 className="m-0 text-sm font-bold">{sourceReel?.createMode === 'remix' ? 'Remix Reel' : sourceReel?.createMode === 'template' ? 'Use Reel Template' : 'Create Reel'}</h2>
@@ -1951,32 +1978,34 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
         </form>
       </main>
       {editorOpen && (
-        <MediaEditorStudio
-          mode="reel"
-          files={mediaFiles}
-          initialMusic={editorMusic}
-          initialEdits={mediaEdits}
-          onClose={() => setEditorOpen(false)}
-          onApply={({ files, music, edits }) => {
-            replaceMediaFiles(files);
-            setMediaEdits(edits);
-            setOverlayText(edits.overlayText || '');
-            setOverlayPosition(edits.overlayPosition || { x: 50, y: 50 });
-            if (music) {
-              setEditorMusic(music);
-              setAudioTrack(music.title);
-              if (music.file) {
-                setAudioFile(music.file);
-                setAudioPreviewUrl(URL.createObjectURL(music.file));
-              } else {
-                setAudioFile(null);
-                setAudioPreviewUrl('');
+        <Suspense fallback={<div className="fixed inset-0 z-[70] flex items-center justify-center bg-black text-sm text-zinc-400">Loading editor…</div>}>
+          <MediaEditorStudio
+            mode="reel"
+            files={mediaFiles}
+            initialMusic={editorMusic}
+            initialEdits={mediaEdits}
+            onClose={() => setEditorOpen(false)}
+            onApply={({ files, music, edits }) => {
+              replaceMediaFiles(files);
+              setMediaEdits(edits);
+              setOverlayText(edits.overlayText || '');
+              setOverlayPosition(edits.overlayPosition || { x: 50, y: 50 });
+              if (music) {
+                setEditorMusic(music);
+                setAudioTrack(music.title);
+                if (music.file) {
+                  setAudioFile(music.file);
+                  setAudioPreviewUrl(URL.createObjectURL(music.file));
+                } else {
+                  setAudioFile(null);
+                  setAudioPreviewUrl('');
+                }
               }
-            }
-            setStudioError('');
-            setEditorOpen(false);
-          }}
-        />
+              setStudioError('');
+              setEditorOpen(false);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

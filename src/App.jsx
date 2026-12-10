@@ -1,12 +1,7 @@
-﻿import ReelsSection from './ReelsSection';
-import ProfileSection from './ProfileSection';
-import MessagesSection from './MessagesSection';
-import PublicProfileSection from './PublicProfileSection';
-import SearchSection from './SearchSection';
-import MediaEditorStudio, { MusicSegmentPlayer } from './MediaEditorStudio';
+﻿import { MusicSegmentPlayer } from './MusicSegmentPlayer';
 import ErrorBoundary from './ErrorBoundary';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
   Plus, Send, MapPin, Users, Compass, X, Mail, Check,
@@ -17,6 +12,20 @@ import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
+
+const ReelsSection = lazy(() => import('./ReelsSection'));
+const ProfileSection = lazy(() => import('./ProfileSection'));
+const MessagesSection = lazy(() => import('./MessagesSection'));
+const PublicProfileSection = lazy(() => import('./PublicProfileSection'));
+const SearchSection = lazy(() => import('./SearchSection'));
+const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
+
+const socialFeedCache = new Map();
+const TAB_FALLBACK = (
+  <div className="flex h-full items-center justify-center bg-black text-xs text-zinc-500">
+    Loading…
+  </div>
+);
 
 const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
 
@@ -127,7 +136,7 @@ const OtpInput = ({ value, onChange, error }) => (
 const Photo = ({ local, remote, alt, className }) => {
   const [src, setSrc] = useState(local);
   return (
-    <img src={src} alt={alt} className={className}
+    <img src={src} alt={alt} decoding="async" className={className}
       onError={() => setSrc((cur) => (cur === local ? remote : ''))}
       style={src ? undefined : { display: 'none' }} />
   );
@@ -142,7 +151,7 @@ const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full 
       </span>
     );
   }
-  return <img src={src} alt={alt} className={className} onError={() => setFailedSrc(src)} />;
+  return <img src={src} alt={alt} loading="lazy" decoding="async" className={className} onError={() => setFailedSrc(src)} />;
 };
 
 const getStrength = (p) => {
@@ -183,6 +192,7 @@ export default function App() {
 
   // dashboard
   const [tab, setTab] = useState('home');
+  const [mountedTabs, setMountedTabs] = useState({ home: true });
   const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [networkRefreshKey, setNetworkRefreshKey] = useState(0);
   const [feedMode, setFeedMode] = useState('Home');
@@ -310,7 +320,22 @@ export default function App() {
 
   const fetchSocialData = useCallback(async (userId, silent = false, append = false) => {
     if (!userId) return;
-    if (!silent) setFeedLoading(true);
+    const cached = !append ? socialFeedCache.get(userId) : null;
+    if (cached && !silent) {
+      setFeedPosts(cached.feedPosts);
+      setStories(cached.stories);
+      setPrivacyProfile(cached.privacyProfile);
+      setLikedPostIds(cached.likedPostIds);
+      setSavedPostIds(cached.savedPostIds);
+      setRepostedPostIds(cached.repostedPostIds);
+      setFavoriteUserIds(cached.favoriteUserIds);
+      setFollowingUserIds(cached.followingUserIds);
+      setPendingFollowUserIds(cached.pendingFollowUserIds);
+      setViewedStoryIds(cached.viewedStoryIds);
+      setFeedLoading(false);
+    } else if (!silent) {
+      setFeedLoading(true);
+    }
     setFeedError('');
     const page = append ? feedPageRef.current + 1 : 0;
     if (page === 0) feedPageRef.current = 0;
@@ -417,30 +442,14 @@ export default function App() {
           : ''
       });
     });
-    setFeedPosts((previous) => {
-      if (!page) return loadedPosts;
-      const seen = new Set(previous.map((post) => post.id));
-      return [...previous, ...loadedPosts.filter((post) => !seen.has(post.id))];
-    });
-    const mergeIds = (previous, next) => page ? [...new Set([...previous, ...next])] : next;
-    setLikedPostIds((previous) => mergeIds(previous, (likesResult.data || []).map((like) => like.post_id)));
-    setSavedPostIds((previous) => mergeIds(previous, (savesResult.data || []).map((save) => save.post_id)));
-    setRepostedPostIds((previous) => mergeIds(previous, repostRows.filter((repost) => repost.user_id === userId).map((repost) => repost.post_id)));
-    setFavoriteUserIds((favoritesResult.data || []).map((favorite) => favorite.favorite_id));
-    setFollowingUserIds((followsResult.data || []).map((follow) => follow.following_id));
-    setPendingFollowUserIds((pendingFollowsResult.data || []).map((follow) => follow.following_id));
-    setIncomingFollowRequests((incomingFollowsResult.data || []).map((request) => ({
-      ...request,
-      profile: profilesById.get(request.follower_id)
-    })).filter((request) => request.profile));
-    setPrivacyProfile(ownProfile || null);
-    setOnlineUserIds((activityResult.data || []).map((status) => status.user_id).filter((id) => {
-      const owner = profilesById.get(id);
-      return owner?.privacy_settings?.show_activity_status !== false
-        && !blockedIds.has(id)
-        && !(owner?.blocked_users || []).includes(userId);
-    }));
-    setStories(activeStories.filter((story) => {
+    const nextLikedIds = (likesResult.data || []).map((like) => like.post_id);
+    const nextSavedIds = (savesResult.data || []).map((save) => save.post_id);
+    const nextRepostedIds = repostRows.filter((repost) => repost.user_id === userId).map((repost) => repost.post_id);
+    const nextFavoriteIds = (favoritesResult.data || []).map((favorite) => favorite.favorite_id);
+    const nextFollowingIds = (followsResult.data || []).map((follow) => follow.following_id);
+    const nextPendingIds = (pendingFollowsResult.data || []).map((follow) => follow.following_id);
+    const nextViewedStoryIds = (viewsResult.data || []).map((view) => view.story_id);
+    const nextStories = activeStories.filter((story) => {
       if (story.user_id === userId) return true;
       const owner = profilesById.get(story.user_id);
       if (!owner || blockedIds.has(story.user_id) || (owner.blocked_users || []).includes(userId)) return false;
@@ -453,7 +462,32 @@ export default function App() {
       ...story,
       username: displayUsername(profilesById.get(story.user_id)?.username, story.username),
       avatar_url: profilesById.get(story.user_id)?.avatar_url || story.avatar_url
-    })));
+    }));
+
+    setFeedPosts((previous) => {
+      if (!page) return loadedPosts;
+      const seen = new Set(previous.map((post) => post.id));
+      return [...previous, ...loadedPosts.filter((post) => !seen.has(post.id))];
+    });
+    const mergeIds = (previous, next) => page ? [...new Set([...previous, ...next])] : next;
+    setLikedPostIds((previous) => mergeIds(previous, nextLikedIds));
+    setSavedPostIds((previous) => mergeIds(previous, nextSavedIds));
+    setRepostedPostIds((previous) => mergeIds(previous, nextRepostedIds));
+    setFavoriteUserIds(nextFavoriteIds);
+    setFollowingUserIds(nextFollowingIds);
+    setPendingFollowUserIds(nextPendingIds);
+    setIncomingFollowRequests((incomingFollowsResult.data || []).map((request) => ({
+      ...request,
+      profile: profilesById.get(request.follower_id)
+    })).filter((request) => request.profile));
+    setPrivacyProfile(ownProfile || null);
+    setOnlineUserIds((activityResult.data || []).map((status) => status.user_id).filter((id) => {
+      const owner = profilesById.get(id);
+      return owner?.privacy_settings?.show_activity_status !== false
+        && !blockedIds.has(id)
+        && !(owner?.blocked_users || []).includes(userId);
+    }));
+    setStories(nextStories);
     const currentProfile = profilesById.get(userId);
     if (currentProfile) {
       setCurrentUser((previous) => {
@@ -465,7 +499,21 @@ export default function App() {
           : { ...previous, username, avatar_url: avatarUrl };
       });
     }
-    setViewedStoryIds((viewsResult.data || []).map((view) => view.story_id));
+    setViewedStoryIds(nextViewedStoryIds);
+    if (!page && !relatedError && !viewsResult.error) {
+      socialFeedCache.set(userId, {
+        feedPosts: loadedPosts,
+        stories: nextStories,
+        privacyProfile: ownProfile || null,
+        likedPostIds: nextLikedIds,
+        savedPostIds: nextSavedIds,
+        repostedPostIds: nextRepostedIds,
+        favoriteUserIds: nextFavoriteIds,
+        followingUserIds: nextFollowingIds,
+        pendingFollowUserIds: nextPendingIds,
+        viewedStoryIds: nextViewedStoryIds
+      });
+    }
     if (relatedError || viewsResult.error) {
       const error = relatedError || viewsResult.error;
       console.error('Social feed related data load error:', error.message);
@@ -500,6 +548,10 @@ export default function App() {
       window.removeEventListener('online', handleOnline);
     };
   }, [currentUser?.id, fetchSocialData]);
+
+  useEffect(() => {
+    setMountedTabs((previous) => (previous[tab] ? previous : { ...previous, [tab]: true }));
+  }, [tab]);
 
   useEffect(() => {
     if (screen !== 'dashboard' || tab !== 'home') return undefined;
@@ -1231,6 +1283,8 @@ export default function App() {
 
   const logout = async () => {
     await supabase.auth.signOut();
+    socialFeedCache.clear();
+    setMountedTabs({ home: true });
     setCurrentUser(null); setLoginId(''); setLoginPw(''); setTab('home'); setScreen('welcome');
   };
 
@@ -2448,7 +2502,7 @@ export default function App() {
 
               <h1 className="cp-in text-3xl font-extrabold text-center mt-9" style={{ animationDelay: '.35s' }}>Welcome to Caspian Pal</h1>
 
-              <div className="cp-in mt-5 space-y-3 bg-white/90 backdrop-blur p-5 rounded-3xl border border-slate-100 shadow-[0_12px_40px_-16px_rgba(30,64,175,.35)] text-sm text-slate-600 text-center" style={{ animationDelay: '.55s' }}>
+              <div className="cp-in mt-5 space-y-3 bg-white/95 p-5 rounded-3xl border border-slate-100 shadow-[0_12px_40px_-16px_rgba(30,64,175,.35)] text-sm text-slate-600 text-center" style={{ animationDelay: '.55s' }}>
                 <p className="font-bold text-slate-900 text-lg cp-in" style={{ animationDelay: '.7s' }}>Namaskar Dosto!</p>
                 <p className="cp-in" style={{ animationDelay: '.85s' }}>Find companions for travel, sports, study guidance and interesting activities.</p>
                 <p className="cp-in" style={{ animationDelay: '1s' }}>Connect with people who share your interests and discover new experiences together.</p>
@@ -2652,7 +2706,7 @@ export default function App() {
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="flex flex-col h-full bg-[#0B0E14]">
-            {tab !== 'profile' && <header className="sticky top-0 z-30 shrink-0 px-4 py-2.5 border-b border-zinc-900 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-between">
+            {tab !== 'profile' && <header className="sticky top-0 z-30 shrink-0 px-4 py-2.5 border-b border-zinc-900 bg-zinc-950/95 will-change-transform flex items-center justify-between">
               <div ref={feedMenuRef} className="relative">
                 <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1 text-white">
                   <span className="text-[20px] font-extrabold tracking-tight">Caspian Pal</span>
@@ -2686,8 +2740,8 @@ export default function App() {
             </header>}
 
             <input ref={storyFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={addOwnStory} />
-            <main ref={feedScrollRef} className={`native-scrollbar-hidden flex-1 overflow-y-auto min-h-0 overscroll-contain ${tab === 'reels' || tab === 'message' || tab === 'search' ? 'pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : ''}`}>
-              {tab === 'home' && (
+            <main className="relative flex-1 min-h-0 overflow-hidden">
+              <div ref={feedScrollRef} className={tab === 'home' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
                 <ErrorBoundary>
                 <div className="pb-20">
                   <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3.5">
@@ -2797,7 +2851,7 @@ export default function App() {
                           }}
                           className="relative aspect-square w-full select-none overflow-hidden bg-zinc-900"
                         >
-                          <img src={post.media[slideIndex]} alt="" draggable="false" className="h-full w-full object-cover" />
+                          <img src={post.media[slideIndex]} alt="" loading="lazy" decoding="async" draggable="false" className="h-full w-full object-cover" />
                           {post.music_preview_url && <MusicSegmentPlayer
                             src={post.music_preview_url}
                             title={post.music_title}
@@ -2874,11 +2928,20 @@ export default function App() {
                   )}
                 </div>
                 </ErrorBoundary>
+              </div>
+
+              {mountedTabs.reels && (
+                <div className={tab === 'reels' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
+                  <ErrorBoundary>
+                    <Suspense fallback={TAB_FALLBACK}>
+                      <ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} refreshToken={networkRefreshKey} isActive={tab === 'reels'} />
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
               )}
 
-             {tab === 'reels' && <ErrorBoundary><ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} refreshToken={networkRefreshKey} /></ErrorBoundary>}
-
-              {tab === 'message' && (
+              {mountedTabs.message && (
+                <div className={tab === 'message' ? 'flex h-full flex-col pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
                   <div className="grid grid-cols-2 border-b border-zinc-900 p-2">
@@ -2886,7 +2949,11 @@ export default function App() {
                     <button onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Direct</button>
                   </div>
                   {messageMode === 'direct' ? (
-                        <div className="min-h-0 flex-1"><MessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} refreshToken={networkRefreshKey} /></div>
+                        <div className="min-h-0 flex-1">
+                          <Suspense fallback={TAB_FALLBACK}>
+                            <MessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} refreshToken={networkRefreshKey} />
+                          </Suspense>
+                        </div>
                   ) : (
                     <>
                   <div className="px-4 py-3 border-b border-[#1c2030] flex items-center justify-between">
@@ -2927,52 +2994,61 @@ export default function App() {
                   )}
                 </div>
                 </ErrorBoundary>
+                </div>
               )}
 
-              {tab === 'search' && (
-                <ErrorBoundary>
-                <SearchSection
-                  currentUser={currentUser}
-                  viewerProfile={privacyProfile}
-                  supabase={supabase}
-                  refreshToken={searchRefreshToken}
-                  autoRefreshToken={networkRefreshKey}
-                  followingUserIds={followingUserIds}
-                  pendingFollowUserIds={pendingFollowUserIds}
-                  onToggleFollow={toggleFollow}
-                  onOpenProfile={setSelectedProfileId}
-                />
-                </ErrorBoundary>
+              {mountedTabs.search && (
+                <div className={tab === 'search' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
+                  <ErrorBoundary>
+                    <Suspense fallback={TAB_FALLBACK}>
+                      <SearchSection
+                        currentUser={currentUser}
+                        viewerProfile={privacyProfile}
+                        supabase={supabase}
+                        refreshToken={searchRefreshToken}
+                        autoRefreshToken={networkRefreshKey}
+                        followingUserIds={followingUserIds}
+                        pendingFollowUserIds={pendingFollowUserIds}
+                        onToggleFollow={toggleFollow}
+                        onOpenProfile={setSelectedProfileId}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
               )}
 
-              {tab === 'profile' && (
-                <ErrorBoundary>
-                <ProfileSection
-                  currentUser={currentUser}
-                  viewerProfile={privacyProfile}
-                  supabase={supabase}
-                  onNavigate={setTab}
-                  onSignOut={logout}
-                  onCreatePost={openPostComposer}
-                  onCreateReel={() => setTab('reels')}
-                  onCreateStory={() => storyFileRef.current?.click()}
-                  onOpenOwnStory={() => { setTab('home'); openStory(0); }}
-                  onProfileUpdated={(updates) => setCurrentUser((user) => user ? {
-                    ...user,
-                    ...updates,
-                    name: updates.full_name ?? updates.name ?? user.name
-                  } : user)}
-                  onPrivacyUpdated={(profile) => {
-                    setPrivacyProfile(profile);
-                    void fetchSocialData(currentUser?.id, true);
-                  }}
-                  refreshToken={networkRefreshKey}
-                />
-                </ErrorBoundary>
+              {mountedTabs.profile && (
+                <div className={tab === 'profile' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
+                  <ErrorBoundary>
+                    <Suspense fallback={TAB_FALLBACK}>
+                      <ProfileSection
+                        currentUser={currentUser}
+                        viewerProfile={privacyProfile}
+                        supabase={supabase}
+                        onNavigate={setTab}
+                        onSignOut={logout}
+                        onCreatePost={openPostComposer}
+                        onCreateReel={() => setTab('reels')}
+                        onCreateStory={() => storyFileRef.current?.click()}
+                        onOpenOwnStory={() => { setTab('home'); openStory(0); }}
+                        onProfileUpdated={(updates) => setCurrentUser((user) => user ? {
+                          ...user,
+                          ...updates,
+                          name: updates.full_name ?? updates.name ?? user.name
+                        } : user)}
+                        onPrivacyUpdated={(profile) => {
+                          setPrivacyProfile(profile);
+                          void fetchSocialData(currentUser?.id, true);
+                        }}
+                        refreshToken={networkRefreshKey}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
               )}
             </main>
 
-            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 bg-black border-t border-zinc-900 px-3 pt-2 pb-[env(safe-area-inset-bottom)] sm:absolute">
+            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 bg-black border-t border-zinc-900 px-3 pt-2 pb-[env(safe-area-inset-bottom)] will-change-transform sm:absolute">
               <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
               <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
               <button aria-label="Create post" onClick={openPostComposer} className="flex items-center justify-center pt-1 pb-2.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
@@ -2990,14 +3066,16 @@ export default function App() {
         )}
 
         {mediaEditorMode && (
-          <MediaEditorStudio
-            mode={mediaEditorMode}
-            files={mediaEditorMode === 'story' ? storyFiles : postFiles}
-            initialMusic={mediaEditorMode === 'story' ? storyMusic : postMusic}
-            initialEdits={mediaEditorMode === 'story' ? storyMediaEdits : postMediaEdits}
-            onClose={() => setMediaEditorMode('')}
-            onApply={mediaEditorMode === 'story' ? applyStoryMediaEdits : applyPostMediaEdits}
-          />
+          <Suspense fallback={<div className="fixed inset-0 z-[80] flex items-center justify-center bg-black text-sm text-zinc-400">Loading editor…</div>}>
+            <MediaEditorStudio
+              mode={mediaEditorMode}
+              files={mediaEditorMode === 'story' ? storyFiles : postFiles}
+              initialMusic={mediaEditorMode === 'story' ? storyMusic : postMusic}
+              initialEdits={mediaEditorMode === 'story' ? storyMediaEdits : postMediaEdits}
+              onClose={() => setMediaEditorMode('')}
+              onApply={mediaEditorMode === 'story' ? applyStoryMediaEdits : applyPostMediaEdits}
+            />
+          </Suspense>
         )}
 
         {postComposerOpen && (
@@ -3038,7 +3116,7 @@ export default function App() {
                 <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
                   {postFiles.map((file, index) => (
                     <div key={`${file.name}-${index}`} className="relative aspect-square overflow-hidden rounded-lg bg-zinc-900">
-                      {postPreviewUrls.length === postFiles.length && <img src={postPreviewUrls[index]} alt={`Preview of ${file.name}`} className="h-full w-full object-cover" />}
+                      {postPreviewUrls.length === postFiles.length && <img src={postPreviewUrls[index]} alt={`Preview of ${file.name}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                       <button
                         type="button"
                         aria-label={`Remove ${file.name}`}
@@ -3100,7 +3178,7 @@ export default function App() {
               </header>
               {storyFiles.length > 0 && storyPreviewUrls.length === 1 ? (
                 <div className="relative mx-auto aspect-[9/16] max-h-[52vh] overflow-hidden rounded-xl bg-zinc-900">
-                  <img src={storyPreviewUrls[0]} alt="Story photo preview" className="h-full w-full object-contain" />
+                  <img src={storyPreviewUrls[0]} alt="Story photo preview" decoding="async" className="h-full w-full object-contain" />
                   <button
                     type="button"
                     aria-label="Remove story photo"
@@ -3193,20 +3271,22 @@ export default function App() {
 
         {selectedProfileId && (
           <div className="fixed inset-0 z-[90] bg-black">
-            <PublicProfileSection
-              key={selectedProfileId}
-              profileId={selectedProfileId}
-              currentUser={currentUser}
-              viewerProfile={privacyProfile}
-              supabase={supabase}
-              onClose={() => setSelectedProfileId('')}
-              onMessage={(recipientId) => {
-                setDirectMessageTargetId(recipientId);
-                setMessageMode('direct');
-                setSelectedProfileId('');
-                setTab('message');
-              }}
-            />
+            <Suspense fallback={TAB_FALLBACK}>
+              <PublicProfileSection
+                key={selectedProfileId}
+                profileId={selectedProfileId}
+                currentUser={currentUser}
+                viewerProfile={privacyProfile}
+                supabase={supabase}
+                onClose={() => setSelectedProfileId('')}
+                onMessage={(recipientId) => {
+                  setDirectMessageTargetId(recipientId);
+                  setMessageMode('direct');
+                  setSelectedProfileId('');
+                  setTab('message');
+                }}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -3215,7 +3295,7 @@ export default function App() {
             <div className="absolute inset-0 overflow-hidden">
               {activeStory.image && (activeStory.media_edits?.shared_media_type === 'video'
                 ? <video src={activeStory.image} autoPlay playsInline muted className="h-full w-full object-cover" />
-                : <img src={activeStory.image} alt="" className="h-full w-full object-cover" />)}
+                : <img src={activeStory.image} alt="" decoding="async" className="h-full w-full object-cover" />)}
               <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/65" />
             </div>
             <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>

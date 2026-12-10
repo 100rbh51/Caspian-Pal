@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, FlipHorizontal, Mic, Music2, Pause, Play,
-  RotateCw, Search, Sparkles, Upload, Volume2, X
+  RotateCw, Search, Sparkles, Upload, X
 } from 'lucide-react';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 
@@ -34,76 +34,7 @@ const loadImage = (src) => new Promise((resolve, reject) => {
   image.src = src;
 });
 
-export function MusicSegmentPlayer({
-  src,
-  title,
-  artist,
-  startSec = 0,
-  duration = 30,
-  volume = 100,
-  autoPlay = false,
-  className = ''
-}) {
-  const [playing, setPlaying] = useState(autoPlay);
-  const audioRef = useRef(null);
-
-  useEffect(() => {
-    setPlaying(autoPlay);
-  }, [autoPlay, src]);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !src || !playing) {
-      audio?.pause();
-      return undefined;
-    }
-
-    let active = true;
-    const start = () => {
-      const startAt = Math.max(0, Math.min(Number(startSec) || 0, audio.duration || Number(startSec) || 0));
-      audio.currentTime = startAt;
-      audio.volume = Math.max(0, Math.min(1, Number(volume) / 100));
-      void audio.play().catch(() => {
-        if (active) setPlaying(false);
-      });
-    };
-    const stopAtSegmentEnd = () => {
-      const endAt = Math.min(audio.duration || Infinity, (Number(startSec) || 0) + (Number(duration) || 30));
-      if (audio.currentTime >= endAt) {
-        audio.pause();
-        setPlaying(false);
-      }
-    };
-
-    if (audio.readyState >= 1) start();
-    else audio.addEventListener('loadedmetadata', start, { once: true });
-    audio.addEventListener('timeupdate', stopAtSegmentEnd);
-    return () => {
-      active = false;
-      audio.removeEventListener('loadedmetadata', start);
-      audio.removeEventListener('timeupdate', stopAtSegmentEnd);
-      audio.pause();
-    };
-  }, [duration, playing, src, startSec, volume]);
-
-  if (!src) return null;
-  return (
-    <span className={`inline-flex items-center gap-1.5 ${className}`}>
-      <audio ref={audioRef} src={src} preload="metadata" />
-      <button
-        type="button"
-        aria-label={`${playing ? 'Pause' : 'Play'} ${title || 'music'}${artist ? ` by ${artist}` : ''}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          setPlaying((current) => !current);
-        }}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/60 bg-black/60 text-white"
-      >
-        {playing ? <Volume2 size={17} /> : <Play size={16} fill="currentColor" />}
-      </button>
-    </span>
-  );
-}
+export { MusicSegmentPlayer } from './MusicSegmentPlayer';
 
 export default function MediaEditorStudio({
   files = [],
@@ -525,7 +456,7 @@ export default function MediaEditorStudio({
               >{overlayText} {overlayEmoji}</span>}
               {vignette > 0 && <span className="pointer-events-none absolute inset-0" style={{ boxShadow: `inset 0 0 80px rgba(0,0,0,${vignette / 100})` }} />}
             </div>
-            {files.length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto">{previews.map((url, index) => <img key={url} src={url} alt={`Selected photo ${index + 1}`} className="h-14 w-14 shrink-0 rounded-lg object-cover" />)}</div>}
+            {files.length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto">{previews.map((url, index) => <img key={url} src={url} alt={`Selected photo ${index + 1}`} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg object-cover" />)}</div>}
           </div>
         )}
 
@@ -548,7 +479,7 @@ export default function MediaEditorStudio({
             {selectedTrack && (
               <div className="rounded-xl border border-sky-500/40 bg-sky-950/30 p-3">
                 <div className="flex items-center gap-3">
-                  {selectedTrack.cover ? <img src={selectedTrack.cover} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-zinc-800"><Music2 size={19} /></span>}
+                  {selectedTrack.cover ? <img src={selectedTrack.cover} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-zinc-800"><Music2 size={19} /></span>}
                   <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{selectedTrack.title}</p><p className="truncate text-xs text-zinc-400">{selectedTrack.artist}</p></div>
                   <button type="button" aria-label={previewPlaying ? 'Pause preview' : 'Play preview'} onClick={() => setPreviewPlaying((value) => !value)} className="rounded-full bg-zinc-800 p-2">{previewPlaying ? <Pause size={17} /> : <Play size={17} />}</button>
                   <button type="button" aria-label="Remove selected track" onClick={() => { setSelectedTrack(null); setPreviewPlaying(false); }} className="text-zinc-500"><X size={17} /></button>
@@ -570,7 +501,7 @@ export default function MediaEditorStudio({
             {searching && <p className="text-center text-xs text-zinc-500">Searching Apple Music previews…</p>}
             {tracks.length > 0 && <div className="max-h-64 divide-y divide-zinc-800 overflow-y-auto rounded-xl border border-zinc-800">
               {tracks.map((track) => <button key={`${track.title}-${track.artist}-${track.previewUrl}`} type="button" onClick={() => chooseTrack(track)} className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-zinc-900">
-                <img src={track.cover} alt="" className="h-11 w-11 rounded-md object-cover" />
+                <img src={track.cover} alt="" loading="lazy" decoding="async" className="h-11 w-11 rounded-md object-cover" />
                 <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{track.title}</span><span className="block truncate text-[10px] text-zinc-400">{track.artist}</span></span>
                 <span className="rounded-full bg-zinc-800 p-2"><Play size={14} /></span>
               </button>)}

@@ -6,12 +6,19 @@ html, body, #root {
   width: 100%;
   margin: 0;
   background: #07080c;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
 }
 
 body {
-  -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
   overflow-x: clip;
+}
+
+button, a, [role="button"], input, select, textarea {
+  touch-action: manipulation;
 }
 
 .native-scrollbar-hidden {

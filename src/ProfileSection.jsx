@@ -126,7 +126,7 @@ const Avatar = ({ profile, size = 'h-10 w-10', ring = false, className = '' }) =
     <span className={`${size} ${ring ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]' : 'bg-zinc-800'} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
         {profile?.avatar_url
-          ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
+          ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
           : username.slice(0, 1).toUpperCase()}
       </span>
     </span>
@@ -152,6 +152,8 @@ const toHttpUrl = (value) => {
   }
 };
 
+const profileDataCache = new Map();
+
 const ProfileSection = ({
   currentUser = null,
   viewerProfile = null,
@@ -166,27 +168,28 @@ const ProfileSection = ({
   onPrivacyUpdated = null,
   refreshToken = 0
 }) => {
-  const [profile, setProfile] = useState(null);
-  const [posts, setPosts] = useState([]);
-  const [reels, setReels] = useState([]);
-  const [postsCount, setPostsCount] = useState(0);
-  const [reelsCount, setReelsCount] = useState(0);
-  const [activeStories, setActiveStories] = useState([]);
-  const [expiredStories, setExpiredStories] = useState([]);
-  const [highlights, setHighlights] = useState([]);
-  const [reposts, setReposts] = useState([]);
-  const [taggedPosts, setTaggedPosts] = useState([]);
-  const [savedItems, setSavedItems] = useState([]);
-  const [archivedPosts, setArchivedPosts] = useState([]);
-  const [activityItems, setActivityItems] = useState([]);
-  const [blockedUsers, setBlockedUsers] = useState([]);
-  const [discoverPeople, setDiscoverPeople] = useState([]);
-  const [followerRows, setFollowerRows] = useState([]);
-  const [followingRows, setFollowingRows] = useState([]);
-  const [followersCount, setFollowersCount] = useState(0);
-  const [followingCount, setFollowingCount] = useState(0);
-  const [followingIds, setFollowingIds] = useState([]);
-  const [loading, setLoading] = useState(Boolean(currentUser?.id));
+  const initialCache = currentUser?.id ? profileDataCache.get(currentUser.id) : null;
+  const [profile, setProfile] = useState(initialCache?.profile ?? null);
+  const [posts, setPosts] = useState(initialCache?.posts ?? []);
+  const [reels, setReels] = useState(initialCache?.reels ?? []);
+  const [postsCount, setPostsCount] = useState(initialCache?.postsCount ?? 0);
+  const [reelsCount, setReelsCount] = useState(initialCache?.reelsCount ?? 0);
+  const [activeStories, setActiveStories] = useState(initialCache?.activeStories ?? []);
+  const [expiredStories, setExpiredStories] = useState(initialCache?.expiredStories ?? []);
+  const [highlights, setHighlights] = useState(initialCache?.highlights ?? []);
+  const [reposts, setReposts] = useState(initialCache?.reposts ?? []);
+  const [taggedPosts, setTaggedPosts] = useState(initialCache?.taggedPosts ?? []);
+  const [savedItems, setSavedItems] = useState(initialCache?.savedItems ?? []);
+  const [archivedPosts, setArchivedPosts] = useState(initialCache?.archivedPosts ?? []);
+  const [activityItems, setActivityItems] = useState(initialCache?.activityItems ?? []);
+  const [blockedUsers, setBlockedUsers] = useState(initialCache?.blockedUsers ?? []);
+  const [discoverPeople, setDiscoverPeople] = useState(initialCache?.discoverPeople ?? []);
+  const [followerRows, setFollowerRows] = useState(initialCache?.followerRows ?? []);
+  const [followingRows, setFollowingRows] = useState(initialCache?.followingRows ?? []);
+  const [followersCount, setFollowersCount] = useState(initialCache?.followersCount ?? 0);
+  const [followingCount, setFollowingCount] = useState(initialCache?.followingCount ?? 0);
+  const [followingIds, setFollowingIds] = useState(initialCache?.followingIds ?? []);
+  const [loading, setLoading] = useState(Boolean(currentUser?.id && !initialCache));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [activeTab, setActiveTab] = useState('posts');
@@ -391,53 +394,95 @@ const ProfileSection = ({
       ].filter((row) => row.post).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
       if (!mountedRef.current) return;
-      setProfile(currentProfile || null);
-      setPostsCount(Math.max(0, (ownPostsResult?.count ?? ownPosts.length) - (archivedRowsResult?.count ?? archivedRows.length)));
-      setReelsCount(ownReelsResult?.count ?? ownReels.length);
-      setNoteIsActive(Boolean(currentProfile?.profile_note
-        && currentProfile?.note_expires_at
-        && new Date(currentProfile.note_expires_at).getTime() > Date.now()));
-      setPosts(ownPosts.filter((post) => !archivedIds.has(post.id)));
-      setReels(ownReels);
-      setActiveStories(activeRows.map((row) => ({ ...row, image_url: getMediaUrl(db, row.media_path) })));
-      setExpiredStories(expiredRows.map((row) => ({ ...row, image_url: getMediaUrl(db, row.media_path) })));
-      setHighlights(highlightRows.map((row) => ({ ...row, cover_url: getMediaUrl(db, row.cover_path) })));
-      setReposts(repostRows.map((row) => {
+      const nextPostsCount = Math.max(0, (ownPostsResult?.count ?? ownPosts.length) - (archivedRowsResult?.count ?? archivedRows.length));
+      const nextReelsCount = ownReelsResult?.count ?? ownReels.length;
+      const nextPosts = ownPosts.filter((post) => !archivedIds.has(post.id));
+      const nextActiveStories = activeRows.map((row) => ({ ...row, image_url: getMediaUrl(db, row.media_path) }));
+      const nextExpiredStories = expiredRows.map((row) => ({ ...row, image_url: getMediaUrl(db, row.media_path) }));
+      const nextHighlights = highlightRows.map((row) => ({ ...row, cover_url: getMediaUrl(db, row.cover_path) }));
+      const nextReposts = repostRows.map((row) => {
         const content = row.post_id ? postMap.get(row.post_id) : reelMap.get(row.reel_id);
         return content ? {
           ...content,
           repost_kind: row.reel_id ? 'reel' : 'post',
           reposted_at: row.created_at
         } : null;
-      }).filter(Boolean));
-      setTaggedPosts(tagRows.map((row) => postMap.get(row.post_id)).filter(Boolean));
-      setSavedItems(savedRows.map((row) => {
+      }).filter(Boolean);
+      const nextTaggedPosts = tagRows.map((row) => postMap.get(row.post_id)).filter(Boolean);
+      const nextSavedItems = savedRows.map((row) => {
         const content = row.post_id ? postMap.get(row.post_id) : reelMap.get(row.reel_id);
         return content ? { ...content, saved_at: row.created_at, saved_kind: row.post_id ? 'post' : 'reel' } : null;
-      }).filter(Boolean));
-      setArchivedPosts(archivedRows.map((row) => ({
+      }).filter(Boolean);
+      const nextArchivedPosts = archivedRows.map((row) => ({
         ...row,
         post: postMap.get(row.post_id)
-      })).filter((row) => row.post));
-      setActivityItems(activity);
-      setFollowerRows(followerRowsRaw.map((row) => profileMap.get(row.follower_id)).filter(Boolean));
-      setFollowingRows(followingRowsRaw.map((row) => profileMap.get(row.following_id)).filter(Boolean));
-      setFollowersCount(followerResult?.count ?? followerRowsRaw.length);
-      setFollowingCount(followingResult?.count ?? followingRowsRaw.length);
-      setFollowingIds(followingRowsRaw.map((row) => row.following_id));
-      setPendingFollowIds(outgoingRequests.map((row) => row.following_id));
+      })).filter((row) => row.post);
+      const nextFollowerRows = followerRowsRaw.map((row) => profileMap.get(row.follower_id)).filter(Boolean);
+      const nextFollowingRows = followingRowsRaw.map((row) => profileMap.get(row.following_id)).filter(Boolean);
+      const nextFollowersCount = followerResult?.count ?? followerRowsRaw.length;
+      const nextFollowingCount = followingResult?.count ?? followingRowsRaw.length;
+      const nextFollowingIds = followingRowsRaw.map((row) => row.following_id);
+      const nextPendingFollowIds = outgoingRequests.map((row) => row.following_id);
       const currentBlockedIds = new Set([
         ...blockedRows.map((row) => row.blocked_user_id),
         ...(currentProfile?.blocked_users || [])
       ]);
       const currentMutedIds = new Set(currentProfile?.muted_users || []);
-      setDiscoverPeople(peopleRows.filter((row) => row.privacy_settings?.account_suggestions !== false
+      const nextDiscoverPeople = peopleRows.filter((row) => row.privacy_settings?.account_suggestions !== false
         && !currentBlockedIds.has(row.id)
         && !currentMutedIds.has(row.id)
-        && !(row.blocked_users || []).includes(userId)));
-      setBlockedUsers([...currentBlockedIds].map((id) => profileMap.get(id) || { id }));
+        && !(row.blocked_users || []).includes(userId));
+      const nextBlockedUsers = [...currentBlockedIds].map((id) => profileMap.get(id) || { id });
+
+      setProfile(currentProfile || null);
+      setPostsCount(nextPostsCount);
+      setReelsCount(nextReelsCount);
+      setNoteIsActive(Boolean(currentProfile?.profile_note
+        && currentProfile?.note_expires_at
+        && new Date(currentProfile.note_expires_at).getTime() > Date.now()));
+      setPosts(nextPosts);
+      setReels(ownReels);
+      setActiveStories(nextActiveStories);
+      setExpiredStories(nextExpiredStories);
+      setHighlights(nextHighlights);
+      setReposts(nextReposts);
+      setTaggedPosts(nextTaggedPosts);
+      setSavedItems(nextSavedItems);
+      setArchivedPosts(nextArchivedPosts);
+      setActivityItems(activity);
+      setFollowerRows(nextFollowerRows);
+      setFollowingRows(nextFollowingRows);
+      setFollowersCount(nextFollowersCount);
+      setFollowingCount(nextFollowingCount);
+      setFollowingIds(nextFollowingIds);
+      setPendingFollowIds(nextPendingFollowIds);
+      setDiscoverPeople(nextDiscoverPeople);
+      setBlockedUsers(nextBlockedUsers);
       setHiddenWordsDraft((currentProfile?.hidden_words || []).join('\n'));
       setError('');
+
+      profileDataCache.set(userId, {
+        profile: currentProfile || null,
+        posts: nextPosts,
+        reels: ownReels,
+        postsCount: nextPostsCount,
+        reelsCount: nextReelsCount,
+        activeStories: nextActiveStories,
+        expiredStories: nextExpiredStories,
+        highlights: nextHighlights,
+        reposts: nextReposts,
+        taggedPosts: nextTaggedPosts,
+        savedItems: nextSavedItems,
+        archivedPosts: nextArchivedPosts,
+        activityItems: activity,
+        followerRows: nextFollowerRows,
+        followingRows: nextFollowingRows,
+        followersCount: nextFollowersCount,
+        followingCount: nextFollowingCount,
+        followingIds: nextFollowingIds,
+        discoverPeople: nextDiscoverPeople,
+        blockedUsers: nextBlockedUsers
+      });
     } catch (loadError) {
       if (mountedRef.current) setError(formatError(loadError, 'Could not load this profile.'));
     } finally {
@@ -1399,7 +1444,7 @@ const ProfileSection = ({
               {src && isVideo
                 ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                 : src
-                  ? <img src={src} alt={item.caption || ''} loading="lazy" className="h-full w-full object-cover" />
+                  ? <img src={src} alt={item.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   : <span className="flex h-full w-full items-center justify-center text-zinc-600"><ImagePlus size={24} /></span>}
               {itemKind === 'reel' && <span className="absolute bottom-2 left-2 flex items-center gap-1 text-xs font-medium text-white drop-shadow"><Eye size={14} />{item.views_count || 0}</span>}
               {itemKind === 'post' && pinnedIds.includes(item.id) && <Pin size={16} className="absolute right-2 top-2 fill-white text-white drop-shadow" />}
@@ -1455,8 +1500,9 @@ const ProfileSection = ({
   useEffect(() => {
     mountedRef.current = true;
     if (userId) {
+      const hasCached = profileDataCache.has(userId);
       const timer = window.setTimeout(() => {
-        if (mountedRef.current) void fetchProfileData(true);
+        if (mountedRef.current) void fetchProfileData(!hasCached);
       }, 0);
       return () => {
         mountedRef.current = false;
@@ -1666,7 +1712,7 @@ const ProfileSection = ({
 
   return (
     <div className="relative min-h-full bg-black pb-20 text-white">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-black/95 px-4 py-3 backdrop-blur">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-zinc-950/95 px-4 py-3 will-change-transform">
         <div ref={accountMenuRef} className="relative">
           <button onClick={() => setAccountMenuOpen((open) => !open)} className="flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
             <span className="max-w-[200px] truncate text-lg font-bold">{username ? `@${username}` : 'Set username'}</span>
@@ -1752,7 +1798,7 @@ const ProfileSection = ({
                   <button key={highlight.id} onClick={() => setHighlightDetail({ ...highlight, stories: [...activeStories, ...expiredStories].filter((story) => highlight.story_ids?.includes(story.id)) })} className="w-[66px] shrink-0 text-center">
                     <span className="mx-auto block h-[62px] w-[62px] rounded-full border border-zinc-700 p-1">
                       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-lg text-zinc-500">
-                        {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : <ImagePlus size={20} />}
+                        {cover ? <img src={cover} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <ImagePlus size={20} />}
                       </span>
                     </span>
                     <span className="mt-1 block truncate text-[11px]">{highlight.title}</span>
@@ -2077,7 +2123,7 @@ const ProfileSection = ({
                     {savedItems.map((item) => {
                       const kind = item.saved_kind === 'reel' ? 'reel' : 'post';
                       const src = kind === 'reel' ? item.video_url || item.media_urls?.[0] : item.media_urls?.[0];
-                      return <button key={`${kind}-${item.id}`} onClick={() => openDetail(item, kind)} className="aspect-square overflow-hidden bg-zinc-900">{src ? kind === 'reel' && item.media_type !== 'slideshow' ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={src} alt="" className="h-full w-full object-cover" /> : <Bookmark className="mx-auto text-zinc-500" />}</button>;
+                      return <button key={`${kind}-${item.id}`} onClick={() => openDetail(item, kind)} className="aspect-square overflow-hidden bg-zinc-900">{src ? kind === 'reel' && item.media_type !== 'slideshow' ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Bookmark className="mx-auto text-zinc-500" />}</button>;
                     })}
                   </div>
                 : <p className="py-10 text-center text-sm text-zinc-500">Posts and Reels you save appear here.</p>
@@ -2087,14 +2133,14 @@ const ProfileSection = ({
                 <h3 className="mb-2 text-sm font-semibold">Archived posts</h3>
                 {archivedPosts.length ? archivedPosts.map((row) => (
                   <div key={row.post.id} className="flex items-center gap-3 border-b border-zinc-800 py-3">
-                    <button onClick={() => openDetail(row.post, 'post')} className="h-14 w-14 overflow-hidden bg-zinc-900">{row.post.media_urls?.[0] && <img src={row.post.media_urls[0]} alt="" className="h-full w-full object-cover" />}</button>
+                    <button onClick={() => openDetail(row.post, 'post')} className="h-14 w-14 overflow-hidden bg-zinc-900">{row.post.media_urls?.[0] && <img src={row.post.media_urls[0]} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}</button>
                     <p className="min-w-0 flex-1 truncate text-sm">{row.post.caption || 'Post'}</p>
                     <button onClick={() => void toggleArchivePost(row.post, true)} className="text-xs text-sky-400">Restore</button>
                   </div>
                 )) : <p className="py-4 text-sm text-zinc-500">No archived posts.</p>}
                 <h3 className="mb-2 mt-6 text-sm font-semibold">Expired stories</h3>
                 {expiredStories.length
-                  ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold">Restore to Profile</button></div>)}</div>
+                  ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold">Restore to Profile</button></div>)}</div>
                   : <p className="py-4 text-sm text-zinc-500">No expired stories to show.</p>}
               </div>
             )}
@@ -2112,7 +2158,7 @@ const ProfileSection = ({
                 {activityItems.filter((item) => item.type === (activityTab === 'likes' ? 'like' : 'comment')).length
                 ? <div className="divide-y divide-zinc-800">{activityItems.filter((item) => item.type === (activityTab === 'likes' ? 'like' : 'comment')).map((item, index) => (
                     <button key={`${item.type}-${item.post_id || item.reel_id}-${item.created_at}-${index}`} onClick={() => openDetail(item.post, item.content_kind || 'post')} className="flex w-full items-center gap-3 py-3 text-left">
-                      {item.post.media_urls?.[0] && <img src={item.post.media_urls[0]} alt="" className="h-12 w-12 rounded object-cover" />}
+                      {item.post.media_urls?.[0] && <img src={item.post.media_urls[0]} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded object-cover" />}
                       <span className="min-w-0 flex-1"><span className="block text-sm">{item.type === 'like' ? 'You liked a post' : `You commented: ${item.body}`}</span><span className="mt-1 block text-xs text-zinc-500">{relativeTime(item.created_at)}</span></span>
                       {item.type === 'like' ? <Heart size={17} /> : <MessageCircle size={17} />}
                     </button>
@@ -2226,7 +2272,7 @@ const ProfileSection = ({
                     }
                     setHighlightStoryIds((ids) => ids.includes(story.id) ? ids.filter((id) => id !== story.id) : [...ids, story.id]);
                   }} className={`relative aspect-square overflow-hidden rounded-lg border ${highlightStoryIds.includes(story.id) ? 'border-sky-500' : 'border-zinc-800'}`}>
-                    <img src={story.image_url} alt="" className="h-full w-full object-cover" />
+                    <img src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     {highlightStoryIds.includes(story.id) && <span className="absolute right-1 top-1 rounded-full bg-sky-500 p-1"><Check size={12} /></span>}
                   </button>
                 ))}</div>
@@ -2246,10 +2292,10 @@ const ProfileSection = ({
               ? profileDetail.media_type !== 'slideshow'
               : profileDetail.media_type === 'video')
               ? <video src={profileDetail.video_url || profileDetail.media_urls[detailMediaIndex]} controls playsInline className="mx-auto max-h-[55vh] w-full object-contain" />
-              : <img src={profileDetail.media_urls[detailMediaIndex]} alt={profileDetail.caption || ''} onDoubleClick={() => void toggleDetailLike()} className="mx-auto max-h-[55vh] w-full object-contain" />}
+              : <img src={profileDetail.media_urls[detailMediaIndex]} alt={profileDetail.caption || ''} loading="lazy" decoding="async" onDoubleClick={() => void toggleDetailLike()} className="mx-auto max-h-[55vh] w-full object-contain" />}
               </div>
             )}
-            {profileDetail.media_urls?.length > 1 && <div className="flex gap-2 overflow-x-auto p-2">{profileDetail.media_urls.map((src, index) => <button key={`${src}-${index}`} onClick={() => setDetailMediaIndex(index)} className={`h-16 w-16 shrink-0 overflow-hidden rounded border ${detailMediaIndex === index ? 'border-white' : 'border-transparent'}`}><img src={src} alt="" className="h-full w-full object-cover" /></button>)}</div>}
+            {profileDetail.media_urls?.length > 1 && <div className="flex gap-2 overflow-x-auto p-2">{profileDetail.media_urls.map((src, index) => <button key={`${src}-${index}`} onClick={() => setDetailMediaIndex(index)} className={`h-16 w-16 shrink-0 overflow-hidden rounded border ${detailMediaIndex === index ? 'border-white' : 'border-transparent'}`}><img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /></button>)}</div>}
             <div className="p-4">
               <div className="flex items-center justify-between">
                 <div className="flex gap-4">
@@ -2297,7 +2343,7 @@ const ProfileSection = ({
               <div><p className="text-sm font-semibold">{username ? `@${username}` : displayProfile?.full_name}</p><p className="text-xs text-zinc-400">{highlightDetail.title}</p></div>
             </header>
             {highlightDetail.stories?.length
-              ? <div className="flex h-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{highlightDetail.stories.map((story) => <img key={story.id} src={story.image_url} alt="" className="h-full w-full shrink-0 snap-center object-contain" />)}</div>
+              ? <div className="flex h-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{highlightDetail.stories.map((story) => <img key={story.id} src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full shrink-0 snap-center object-contain" />)}</div>
               : <p className="px-8 text-center text-zinc-400">These stories are no longer available.</p>}
             <button onClick={() => setHighlightDetail(null)} className="absolute right-4 top-4 rounded-full bg-black/50 p-2" aria-label="Close highlight"><X size={21} /></button>
           </section>

@@ -41,7 +41,7 @@ function MediaGrid({ items, onOpen }) {
               item.type === 'reel' && item.media_type !== 'slideshow' ? (
                 <video src={item.tileUrl} poster={item.cover_url || undefined} muted playsInline preload="metadata" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
               ) : (
-                <img src={item.tileUrl} alt={item.caption || ''} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+                <img src={item.tileUrl} alt={item.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
               )
             ) : <span className="flex h-full items-center justify-center text-zinc-600"><Compass size={24} /></span>}
             <span className="absolute inset-0 bg-black/0 transition group-hover:bg-black/10" />
@@ -62,7 +62,7 @@ function ProfileResult({ profile, onOpen, following, requested, onToggleFollow, 
   return (
     <div className="flex min-w-0 items-center gap-3 px-4 py-3">
       <button onClick={() => onOpen(profile.id)} aria-label={`View @${profile.username}`} className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-bold">
-        {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : (profile.username || 'M').slice(0, 1).toUpperCase()}
+        {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (profile.username || 'M').slice(0, 1).toUpperCase()}
       </button>
       <button onClick={() => onOpen(profile.id)} className="min-w-0 flex-1 text-left">
         <span className="block truncate text-sm font-semibold text-white">{profile.full_name || profile.username}</span>
@@ -501,7 +501,7 @@ export default function SearchSection({
 
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black pb-20 text-white">
-      <header className="sticky top-0 z-30 border-b border-zinc-900 bg-black/95 px-3 py-3 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/95 px-3 py-3 will-change-transform">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
             <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
@@ -715,7 +715,7 @@ export default function SearchSection({
             {selectedItemIsVideo && selectedMediaUrl ? (
               <video key={selectedMediaUrl} src={selectedMediaUrl} poster={selectedItem.cover_url || undefined} controls autoPlay playsInline className="max-h-full max-w-full" />
             ) : selectedMediaUrl ? (
-              <img src={selectedMediaUrl} alt={selectedItem.caption || ''} className="max-h-full max-w-full object-contain" />
+              <img src={selectedMediaUrl} alt={selectedItem.caption || ''} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
             ) : <p className="text-sm text-zinc-500">Media unavailable.</p>}
             {selectedItem.type === 'post' && selectedItem.media_urls.length > 1 && (
               <>

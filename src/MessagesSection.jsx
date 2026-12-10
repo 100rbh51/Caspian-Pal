@@ -1166,7 +1166,7 @@ export default function MessagesSection({
               <input value={watchSearch} onChange={(event) => setWatchSearch(event.target.value)} placeholder="Search public posts and Reels" className="mb-3 h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
               {watchItems.filter((item) => `${item.caption || ''} ${item.username || ''} ${item.location || ''}`.toLowerCase().includes(watchSearch.toLowerCase())).map((item) => (
                 <button key={`${item.type}-${item.id}`} onClick={() => void selectWatchItem(item)} className="flex w-full items-center gap-3 border-b border-zinc-900 py-2 text-left">
-                  {(item.coverUrl || item.mediaUrl) && <img src={item.coverUrl || item.mediaUrl} alt="" className="h-12 w-12 rounded object-cover" />}
+                  {(item.coverUrl || item.mediaUrl) && <img src={item.coverUrl || item.mediaUrl} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded object-cover" />}
                   <span className="min-w-0 flex-1 truncate text-sm">{item.type === 'reel' ? 'Reel' : 'Post'} · @{item.username || 'member'} · {item.caption}</span>
                 </button>
               ))}
@@ -1202,14 +1202,14 @@ export default function MessagesSection({
               {activeNotes.map((profile) => (
                 <button key={`note-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-16 shrink-0 text-center">
                   <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-sky-400 bg-zinc-800 text-sm font-semibold">
-                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
+                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
                   </span><span className="mt-1 block truncate text-[10px]">{profile.profile_note}</span><span className="block truncate text-[10px] text-zinc-500">@{profile.username}</span>
                 </button>
               ))}
               {onlinePals.filter((profile) => !activeNotes.some((note) => note.id === profile.id)).map((profile) => (
                 <button key={`online-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-14 shrink-0 text-center">
                   <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-emerald-500 bg-zinc-800 text-sm font-semibold">
-                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
+                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
                   </span><span className="mt-1 block truncate text-[10px] text-zinc-400">@{profile.username}</span>
                 </button>
               ))}
@@ -1227,7 +1227,7 @@ export default function MessagesSection({
                   <button onClick={() => groupComposerOpen
                     ? setSelectedGroupMembers((previous) => previous.includes(profile.id) ? previous.filter((id) => id !== profile.id) : [...previous, profile.id])
                     : openDirectChat(profile.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                    <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}</span>
+                    <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}</span>
                     <span className="truncate text-sm">{profileLabel(profile)}</span>
                   </button>
                 </div>
@@ -1258,7 +1258,7 @@ export default function MessagesSection({
             {tab === 'Primary' && visibleThreads.map((thread) => (
               <button key={thread.partnerId} onClick={() => openDirectChat(thread.partnerId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 font-semibold">
-                  {thread.profile?.avatar_url ? <img src={thread.profile.avatar_url} alt="" className="h-full w-full object-cover" /> : thread.profile?.username?.slice(0, 1).toUpperCase()}
+                  {thread.profile?.avatar_url ? <img src={thread.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : thread.profile?.username?.slice(0, 1).toUpperCase()}
                   {onlinePals.some((profile) => profile.id === thread.partnerId) && <i className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
                 </span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(thread.profile)}</span><span className="block truncate text-xs text-zinc-500">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span></span>
@@ -1274,7 +1274,7 @@ export default function MessagesSection({
             {tab === 'Requests' && visibleRequests.map((request) => (
               <article key={request.id} className="border-b border-zinc-900 px-4 py-3">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
                   <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{profileLabel(request.profile)}</p><p className="truncate text-xs text-zinc-500">{request.body}</p></div>
                 </div>
                 <div className="mt-3 flex gap-2">
@@ -1335,7 +1335,7 @@ export default function MessagesSection({
                                 else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: new Date().toISOString() } : item));
                               }
                               window.open(message.media_url, '_blank', 'noopener,noreferrer');
-                            }}><img src={message.media_url} alt="Shared media" className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
+                            }}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
                             {message.media_url && message.media_type === 'video' && <video src={message.media_url} controls playsInline className="max-h-64 max-w-full rounded-lg" onPlay={async () => {
                               if (message.is_view_once && !mine && !message.viewed_at) {
                                 const viewedAt = new Date().toISOString();
