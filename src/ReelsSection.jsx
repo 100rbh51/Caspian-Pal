@@ -342,7 +342,7 @@ function ReelCard({
   );
 }
 
-export default function ReelsSection({ currentUser }) {
+export default function ReelsSection({ currentUser, onShareToMessages = null }) {
   const [reels, setReels] = useState([]);
   const [likedReelIds, setLikedReelIds] = useState([]);
   const [savedReelIds, setSavedReelIds] = useState([]);
@@ -653,23 +653,8 @@ export default function ReelsSection({ currentUser }) {
     setCommentError('');
   };
 
-  const share = async (reel) => {
-    const link = reel.media_urls[0];
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: `Reel by @${reel.author_username}`, text: reel.caption, url: link });
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(link);
-        notify('Reel link copied.');
-      } else {
-        setShareReel(reel);
-      }
-    } catch (shareError) {
-      if (shareError.name !== 'AbortError') {
-        console.error('Reel share error:', shareError);
-        notify('Could not share this Reel. Check browser permissions.');
-      }
-    }
+  const share = (reel) => {
+    setShareReel(reel);
   };
 
   const copyShareLink = async () => {
@@ -882,8 +867,9 @@ export default function ReelsSection({ currentUser }) {
               <h3 className="m-0 text-sm font-bold text-white">Share Reel</h3>
               <button aria-label="Close share sheet" onClick={() => setShareReel(null)}><X size={18} /></button>
             </div>
-            <p className="mt-2 text-xs text-zinc-500">Direct messages are not connected in this app yet. Copy the public Reel link to share it.</p>
-            <button onClick={copyShareLink} className="mt-4 w-full rounded-lg bg-sky-500 py-3 text-sm font-bold text-white">Copy link</button>
+            <p className="mt-2 text-xs text-zinc-500">Send this Reel in a private message or copy its public link.</p>
+            {onShareToMessages && <button onClick={() => { onShareToMessages(shareReel); setShareReel(null); }} className="mt-4 w-full rounded-lg bg-sky-600 py-3 text-sm font-bold text-white">Send in Messages</button>}
+            <button onClick={copyShareLink} className="mt-2 w-full rounded-lg bg-zinc-800 py-3 text-sm font-bold text-white">Copy link</button>
           </section>
         </div>
       )}

@@ -1,6 +1,6 @@
 import ReelsSection from './ReelsSection';
 import ProfileSection from './ProfileSection';
-import DirectMessagesSection from './DirectMessagesSection';
+import MessagesSection from './MessagesSection';
 import PublicProfileSection from './PublicProfileSection';
 import SearchSection from './SearchSection';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -188,6 +188,7 @@ export default function App() {
   const [commentLoading, setCommentLoading] = useState(false);
   const [commentError, setCommentError] = useState('');
   const [sharePostId, setSharePostId] = useState(null);
+  const [shareReel, setShareReel] = useState(null);
   const [shareProfiles, setShareProfiles] = useState([]);
   const [shareLoading, setShareLoading] = useState(false);
   const [shareSending, setShareSending] = useState(false);
@@ -1376,14 +1377,47 @@ export default function App() {
       && !(person.blocked_users || []).includes(currentUser?.id)));
   };
 
+  const openReelShare = async (reel) => {
+    setShareReel(reel);
+    setShareLoading(true);
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, username, avatar_url, blocked_users')
+      .neq('id', currentUser?.id || '')
+      .order('username', { ascending: true })
+      .limit(30);
+    setShareLoading(false);
+    if (error) {
+      console.error('Reel share profiles load error:', error.message);
+      setShareProfiles([]);
+      showToast(`Could not load people to share with. ${error.message}`, 'err');
+      return;
+    }
+    const hiddenIds = new Set(privacyProfile?.blocked_users || []);
+    setShareProfiles((data || []).filter((person) => !hiddenIds.has(person.id)
+      && !(person.blocked_users || []).includes(currentUser?.id)));
+  };
+
   const sendPostInDM = async (recipientId) => {
     if (!currentUser?.id || !sharePost || !recipientId || shareSending) return;
     setShareSending(true);
+    const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
+      supabase.from('follows').select('follower_id')
+        .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
+      supabase.from('follows').select('following_id')
+        .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
+    ]);
+    if (recipientFollowsSender.error || senderFollowsRecipient.error) {
+      setShareSending(false);
+      showToast(`Could not check message request settings. ${(recipientFollowsSender.error || senderFollowsRecipient.error).message}`, 'err');
+      return;
+    }
     const { error } = await supabase.from('direct_messages').insert({
       sender_id: currentUser.id,
       recipient_id: recipientId,
       body: 'Shared a post',
-      shared_post_id: sharePost.id
+      shared_post_id: sharePost.id,
+      is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
     });
     setShareSending(false);
     if (error) {
@@ -1397,16 +1431,53 @@ export default function App() {
     showToast('Post sent in a direct message.');
   };
 
+  const sendReelInDM = async (recipientId) => {
+    if (!currentUser?.id || !shareReel || !recipientId || shareSending) return;
+    setShareSending(true);
+    const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
+      supabase.from('follows').select('follower_id')
+        .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
+      supabase.from('follows').select('following_id')
+        .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
+    ]);
+    if (recipientFollowsSender.error || senderFollowsRecipient.error) {
+      setShareSending(false);
+      showToast(`Could not check message request settings. ${(recipientFollowsSender.error || senderFollowsRecipient.error).message}`, 'err');
+      return;
+    }
+    const mediaUrl = shareReel.media_urls?.[0] || '';
+    const { error } = await supabase.from('direct_messages').insert({
+      sender_id: currentUser.id,
+      recipient_id: recipientId,
+      body: `Shared a Reel${shareReel.caption ? `: ${shareReel.caption}` : ''}`.slice(0, 2000),
+      media_url: mediaUrl || null,
+      media_type: shareReel.media_type === 'video' ? 'video' : 'image',
+      is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
+    });
+    setShareSending(false);
+    if (error) {
+      showToast(`Reel could not be sent. ${error.message}`, 'err');
+      return;
+    }
+    setDirectMessageTargetId(recipientId);
+    setShareReel(null);
+    setMessageMode('direct');
+    setTab('message');
+    showToast('Reel sent in a direct message.');
+  };
+
   const copyShareLink = async (username = '') => {
-    if (!sharePost?.media[0]) return;
+    const mediaUrl = shareReel?.media_urls?.[0] || sharePost?.media?.[0];
+    if (!mediaUrl) return;
     if (!navigator.clipboard?.writeText) {
       showToast('Clipboard access is unavailable in this browser.', 'err');
       return;
     }
     try {
-      await navigator.clipboard.writeText(sharePost.media[0]);
-      showToast(username ? `Photo link copied to share with @${username}.` : 'Photo link copied.');
+      await navigator.clipboard.writeText(mediaUrl);
+      showToast(username ? `Media link copied to share with @${username}.` : 'Media link copied.');
       setSharePostId(null);
+      setShareReel(null);
     } catch (error) {
       console.error('Share link copy error:', error);
       showToast('Could not copy the photo link. Check clipboard permissions.', 'err');
@@ -1850,7 +1921,7 @@ export default function App() {
                   <Heart size={25} strokeWidth={1.9} />
                   {unreadNotificationCount > 0 && <span aria-hidden="true" className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0B0E14] bg-rose-500" />}
                 </button>
-                <button aria-label="Messages" onClick={() => setTab('message')} className="text-white transition active:scale-90">
+                <button aria-label="Messages" onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); setTab('message'); }} className="text-white transition active:scale-90">
                   <Send size={24} strokeWidth={1.9} />
                 </button>
               </div>
@@ -2015,16 +2086,16 @@ export default function App() {
                 </div>
               )}
 
-             {tab === 'reels' && <ReelsSection currentUser={currentUser} />}
+             {tab === 'reels' && <ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} />}
 
               {tab === 'message' && (
                 <div className="flex flex-col h-full">
                   <div className="grid grid-cols-2 border-b border-zinc-900 p-2">
                     <button onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Community</button>
-                    <button onClick={() => setMessageMode('direct')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Direct</button>
+                    <button onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Direct</button>
                   </div>
                   {messageMode === 'direct' ? (
-                    <div className="min-h-0 flex-1"><DirectMessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} /></div>
+                        <div className="min-h-0 flex-1"><MessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} /></div>
                   ) : (
                     <>
                   <div className="px-4 py-3 border-b border-[#1c2030] flex items-center justify-between">
@@ -2405,20 +2476,20 @@ export default function App() {
           </div>
         )}
 
-        {sharePost && (
-          <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => setSharePostId(null)}>
+        {(sharePost || shareReel) && (
+          <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => { setSharePostId(null); setShareReel(null); }}>
             <section aria-label="Share post" className="w-full rounded-t-2xl bg-[#17191f] pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
               <header className="flex items-center justify-between px-4 py-4">
-                <h2 className="m-0 text-base font-bold text-white">Send to Pal in DM</h2>
-                <button aria-label="Close share sheet" onClick={() => setSharePostId(null)} className="text-zinc-400"><X size={19} /></button>
+                <h2 className="m-0 text-base font-bold text-white">Send {shareReel ? 'Reel' : 'post'} to Pal in DM</h2>
+                <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="text-zinc-400"><X size={19} /></button>
               </header>
-              <p className="px-4 pb-2 text-xs text-zinc-500">Send this post in a private conversation or copy its media link.</p>
+              <p className="px-4 pb-2 text-xs text-zinc-500">Send this {shareReel ? 'Reel' : 'post'} in a private conversation or copy its media link.</p>
               <div className="native-scrollbar-hidden flex gap-4 overflow-x-auto px-4 pb-3">
                 {shareLoading && <p className="text-xs text-zinc-500">Loading people…</p>}
                 {!shareLoading && shareProfiles.length === 0 && <p className="text-xs text-zinc-500">No other profiles are available yet.</p>}
                 {!shareLoading && shareProfiles.map((pal) => (
-                  <button key={pal.id} disabled={shareSending} onClick={() => void sendPostInDM(pal.id)} className="w-[66px] shrink-0 text-center disabled:opacity-50">
+                  <button key={pal.id} disabled={shareSending} onClick={() => void (shareReel ? sendReelInDM(pal.id) : sendPostInDM(pal.id))} className="w-[66px] shrink-0 text-center disabled:opacity-50">
                     <span className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
                       {pal.avatar_url
                         ? <img src={pal.avatar_url} alt="" className="h-full w-full object-cover" />
@@ -2429,7 +2500,7 @@ export default function App() {
                 ))}
               </div>
               {shareSending && <p className="px-4 text-xs text-zinc-500">Sending post…</p>}
-              <button onClick={() => copyShareLink()} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy photo link</button>
+              <button onClick={() => copyShareLink()} className="mx-4 mt-2 w-[calc(100%-2rem)] rounded-lg bg-zinc-800 py-3 text-sm font-semibold text-white">Copy media link</button>
             </section>
           </div>
         )}

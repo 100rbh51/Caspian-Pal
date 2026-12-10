@@ -1,0 +1,1331 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft, Camera, Check, CheckCheck, ChevronDown, ImagePlus,
+  Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, X
+} from 'lucide-react';
+
+const MEDIA_BUCKET = 'social-media';
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
+
+const profileLabel = (profile) => profile?.username ? `@${profile.username}` : profile?.full_name || 'Conversation';
+const getMediaType = (file) => (
+  file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
+);
+
+export default function MessagesSection({
+  currentUser,
+  supabase,
+  initialRecipientId = '',
+  sharedPostId = '',
+  onSharedPostConsumed = () => {}
+}) {
+  const [threads, setThreads] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [profiles, setProfiles] = useState([]);
+  const [onlinePals, setOnlinePals] = useState([]);
+  const [activeNotes, setActiveNotes] = useState([]);
+  const [activeUserId, setActiveUserId] = useState(initialRecipientId);
+  const [activeGroupId, setActiveGroupId] = useState('');
+  const [search, setSearch] = useState('');
+  const [profileResults, setProfileResults] = useState([]);
+  const [selectedGroupMembers, setSelectedGroupMembers] = useState([]);
+  const [groupName, setGroupName] = useState('');
+  const [draft, setDraft] = useState('');
+  const [tab, setTab] = useState('Primary');
+  const [loading, setLoading] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [blockedIds, setBlockedIds] = useState([]);
+  const [voiceWaveform, setVoiceWaveform] = useState([]);
+  const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(true);
+  const [showActivityStatus, setShowActivityStatus] = useState(true);
+  const [vanishMode, setVanishMode] = useState(false);
+  const [viewOnce, setViewOnce] = useState(false);
+  const [actionMessageId, setActionMessageId] = useState('');
+  const [replyMessage, setReplyMessage] = useState(null);
+  const [editingMessageId, setEditingMessageId] = useState('');
+  const [editDraft, setEditDraft] = useState('');
+  const [typingUserId, setTypingUserId] = useState('');
+  const [groupComposerOpen, setGroupComposerOpen] = useState(false);
+  const [mediaFile, setMediaFile] = useState(null);
+  const [recording, setRecording] = useState(false);
+  const [pendingCall, setPendingCall] = useState(null);
+  const [activeCall, setActiveCall] = useState(null);
+  const [callError, setCallError] = useState('');
+  const [micMuted, setMicMuted] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [watchOpen, setWatchOpen] = useState(false);
+  const [watchItems, setWatchItems] = useState([]);
+  const [watchItem, setWatchItem] = useState(null);
+  const [watchSearch, setWatchSearch] = useState('');
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState(['', '']);
+  const [pollComposerOpen, setPollComposerOpen] = useState(false);
+
+  const scrollRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const recorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const pcRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const remoteStreamRef = useRef(null);
+  const localVideoRef = useRef(null);
+  const remoteVideoRef = useRef(null);
+  const remoteAudioRef = useRef(null);
+  const watchVideoRef = useRef(null);
+  const rtcInboxRef = useRef(null);
+  const pendingIceRef = useRef([]);
+  const typingChannelRef = useRef(null);
+  const typingTimeoutRef = useRef(null);
+  const activeCallRef = useRef(null);
+  const initialRecipientRef = useRef(initialRecipientId);
+  const remoteWatchControlRef = useRef(false);
+  const userId = currentUser?.id || '';
+
+  const activeProfile = profiles.find((profile) => profile.id === activeUserId) || null;
+  const activeGroup = groups.find((group) => group.id === activeGroupId) || null;
+  const isGroupChat = Boolean(activeGroupId);
+  const activeConversationKey = activeGroupId || [userId, activeUserId].sort().join('-');
+  const isOnlineVisible = showActivityStatus && onlinePals.some((profile) => profile.id === activeUserId);
+
+  const loadInbox = useCallback(async () => {
+    if (!userId) {
+      setThreads([]);
+      setRequests([]);
+      setGroups([]);
+      setProfiles([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const [messageResult, membershipResult, profileResult, followResult, ownResult] = await Promise.all([
+        supabase.from('direct_messages')
+          .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
+          .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
+          .order('created_at', { ascending: false }).limit(800),
+        supabase.from('group_members').select('group_id,user_id,role').eq('user_id', userId),
+        supabase.from('profiles')
+          .select('id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users')
+          .neq('id', userId).limit(500),
+        supabase.from('follows').select('following_id,status').eq('follower_id', userId),
+        supabase.from('profiles').select('username,privacy_settings,blocked_users,muted_users')
+          .eq('id', userId).maybeSingle()
+      ]);
+      const queryError = messageResult.error || membershipResult.error || profileResult.error || followResult.error || ownResult.error;
+      if (queryError) throw queryError;
+
+      const own = ownResult.data || {};
+      const hidden = new Set([...(own.blocked_users || []), ...(own.muted_users || [])]);
+      setReadReceiptsEnabled(own.privacy_settings?.read_receipts !== false);
+      setShowActivityStatus(own.privacy_settings?.show_activity_status !== false);
+      setBlockedIds([...hidden]);
+
+      const allProfiles = (profileResult.data || []).filter((profile) => (
+        !hidden.has(profile.id) && !(profile.blocked_users || []).includes(userId)
+      ));
+      setProfiles(allProfiles);
+      const profileMap = new Map(allProfiles.map((profile) => [profile.id, profile]));
+      const follows = new Set((followResult.data || [])
+        .filter((follow) => follow.status === 'accepted')
+        .map((follow) => follow.following_id));
+      const latestByUser = new Map();
+      const incomingRequestsByUser = new Map();
+      for (const message of messageResult.data || []) {
+        const partnerId = message.sender_id === userId ? message.recipient_id : message.sender_id;
+        if (!profileMap.has(partnerId)) continue;
+        if (message.recipient_id === userId && message.is_request && !follows.has(message.sender_id)) {
+          if (!incomingRequestsByUser.has(partnerId)) incomingRequestsByUser.set(partnerId, { ...message, partnerId });
+          continue;
+        }
+        if (!latestByUser.has(partnerId)) latestByUser.set(partnerId, { ...message, partnerId });
+      }
+      setThreads([...latestByUser.values()].map((message) => ({
+        ...message,
+        profile: profileMap.get(message.partnerId),
+        unread: message.recipient_id === userId && !message.read_at
+      })));
+      setRequests([...incomingRequestsByUser.values()].map((message) => ({
+        ...message,
+        profile: profileMap.get(message.partnerId)
+      })));
+
+      const memberships = membershipResult.data || [];
+      const groupIds = memberships.map((membership) => membership.group_id);
+      if (groupIds.length) {
+        const [groupResult, allMemberResult] = await Promise.all([
+          supabase.from('group_chats').select('id,name,created_by,created_at').in('id', groupIds),
+          supabase.from('group_members').select('group_id,user_id,role').in('group_id', groupIds)
+        ]);
+        if (groupResult.error || allMemberResult.error) throw groupResult.error || allMemberResult.error;
+        const memberRows = allMemberResult.data || [];
+        const { data: memberProfiles, error: memberProfileError } = memberRows.length
+          ? await supabase.from('profiles')
+            .select('id,username,full_name,avatar_url').in('id', [...new Set(memberRows.map((row) => row.user_id))])
+          : { data: [], error: null };
+        if (memberProfileError) throw memberProfileError;
+        const memberProfileMap = new Map((memberProfiles || []).map((profile) => [profile.id, profile]));
+        const latestGroupMessages = await Promise.all((groupResult.data || []).map(async (group) => {
+          const { data, error: latestError } = await supabase.from('group_messages')
+            .select('id,group_id,sender_id,body,message_type,created_at')
+            .eq('group_id', group.id).order('created_at', { ascending: false }).limit(1);
+          if (latestError) throw latestError;
+          return {
+            ...group,
+            lastMessage: data?.[0] || null,
+            members: memberRows.filter((member) => member.group_id === group.id)
+              .map((member) => ({ ...member, profile: memberProfileMap.get(member.user_id) }))
+          };
+        }));
+        setGroups(latestGroupMessages.sort((first, second) => (
+          new Date(second.lastMessage?.created_at || second.created_at)
+          - new Date(first.lastMessage?.created_at || first.created_at)
+        )));
+      } else {
+        setGroups([]);
+      }
+
+      if (own.privacy_settings?.show_activity_status !== false && follows.size) {
+        const followedIds = [...follows];
+        const [presenceResult, notesResult] = await Promise.all([
+          supabase.from('user_activity_status').select('user_id,updated_at')
+            .in('user_id', followedIds).eq('is_online', true),
+          supabase.from('profiles')
+            .select('id,username,full_name,avatar_url,profile_note,note_expires_at')
+            .in('id', followedIds).not('profile_note', 'is', null)
+            .gt('note_expires_at', new Date().toISOString())
+        ]);
+        if (presenceResult.error || notesResult.error) throw presenceResult.error || notesResult.error;
+        const onlineIds = new Set((presenceResult.data || []).map((row) => row.user_id));
+        setOnlinePals(allProfiles.filter((profile) => onlineIds.has(profile.id)));
+        setActiveNotes(notesResult.data || []);
+      } else {
+        setOnlinePals([]);
+        setActiveNotes([]);
+      }
+    } catch (loadError) {
+      console.error('Messages inbox load error:', loadError.message);
+      setError(`Could not load messages. ${loadError.message}`);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, userId]);
+
+  const loadConversation = useCallback(async (partnerId, groupId = '') => {
+    if (!userId || (!partnerId && !groupId)) return;
+    setLoadingMessages(true);
+    setError('');
+    try {
+      if (groupId) {
+        const { data, error: queryError } = await supabase.from('group_messages')
+          .select('id,group_id,sender_id,body,media_url,media_type,waveform,is_vanish,reply_to_id,reactions,edited_at,message_type,poll_options,poll_votes,created_at')
+          .eq('group_id', groupId).order('created_at', { ascending: true }).limit(500);
+        if (queryError) throw queryError;
+        setMessages(data || []);
+      } else {
+        const { data, error: queryError } = await supabase.from('direct_messages')
+          .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,waveform,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
+          .or(`and(sender_id.eq.${userId},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${userId})`)
+          .order('created_at', { ascending: true }).limit(500);
+        if (queryError) throw queryError;
+        const rows = data || [];
+        setMessages(rows);
+        const unreadIds = readReceiptsEnabled
+          ? rows.filter((message) => message.recipient_id === userId && !message.read_at).map((message) => message.id)
+          : [];
+        if (unreadIds.length) {
+          const readAt = new Date().toISOString();
+          const { error: readError } = await supabase.from('direct_messages')
+            .update({ read_at: readAt }).eq('recipient_id', userId).in('id', unreadIds);
+          if (readError) throw readError;
+          setMessages((previous) => previous.map((message) => (
+            unreadIds.includes(message.id) ? { ...message, read_at: readAt } : message
+          )));
+        }
+      }
+      void loadInbox();
+    } catch (loadError) {
+      console.error('Conversation load error:', loadError.message);
+      setError(`Could not load this conversation. ${loadError.message}`);
+      setMessages([]);
+    } finally {
+      setLoadingMessages(false);
+    }
+  }, [loadInbox, readReceiptsEnabled, supabase, userId]);
+
+  const openDirectChat = useCallback((profileId) => {
+    setActiveGroupId('');
+    setActiveUserId(profileId);
+    setGroupComposerOpen(false);
+    setSearch('');
+    setProfileResults([]);
+    setDraft('');
+    setError('');
+  }, []);
+
+  const openGroupChat = useCallback((groupId) => {
+    setActiveUserId('');
+    setActiveGroupId(groupId);
+    setDraft('');
+    setError('');
+  }, []);
+
+  const sendTyping = useCallback((isTyping) => {
+    const channel = typingChannelRef.current;
+    if (!channel || !activeConversationKey) return;
+    void channel.send({
+      type: 'broadcast',
+      event: 'typing',
+      payload: { user_id: userId, is_typing: isTyping }
+    });
+  }, [activeConversationKey, userId]);
+
+  const sendMessage = useCallback(async (event) => {
+    event?.preventDefault();
+    const body = draft.trim();
+    if ((!body && !mediaFile) || sending || !userId || (!activeUserId && !activeGroupId)) return;
+    if (body.length > 2000) {
+      setError('Messages must be 2000 characters or fewer.');
+      return;
+    }
+    setSending(true);
+    setError('');
+    let mediaUrl = '';
+    const bucket = supabase.storage.from(MEDIA_BUCKET);
+    let uploadedPath = '';
+    try {
+      if (mediaFile) {
+        if (mediaFile.size > MAX_UPLOAD_BYTES) throw new Error('Media files must be 50 MB or smaller.');
+        uploadedPath = `${userId}/messages/${crypto.randomUUID()}-${mediaFile.name.replace(/[^\w.-]/g, '_')}`;
+        const { error: uploadError } = await bucket.upload(uploadedPath, mediaFile, {
+          contentType: mediaFile.type,
+          upsert: false
+        });
+        if (uploadError) throw uploadError;
+        mediaUrl = bucket.getPublicUrl(uploadedPath).data.publicUrl;
+      }
+
+      if (activeGroupId) {
+        const { error: insertError } = await supabase.from('group_messages').insert({
+          group_id: activeGroupId,
+          sender_id: userId,
+          body: body || (mediaFile ? 'Shared media' : ''),
+          media_url: mediaUrl || null,
+          media_type: mediaFile ? getMediaType(mediaFile) : null,
+          waveform: mediaFile?.type.startsWith('audio/') ? voiceWaveform : null,
+          is_vanish: vanishMode,
+          reply_to_id: replyMessage?.id || null,
+          message_type: mediaFile ? 'media' : 'text'
+        });
+        if (insertError) throw insertError;
+      } else {
+        const [ownFollowResult, incomingFollowResult] = await Promise.all([
+          supabase.from('follows').select('following_id').eq('follower_id', userId).eq('following_id', activeUserId).eq('status', 'accepted').maybeSingle(),
+          supabase.from('follows').select('follower_id').eq('follower_id', activeUserId).eq('following_id', userId).eq('status', 'accepted').maybeSingle()
+        ]);
+        if (ownFollowResult.error || incomingFollowResult.error) throw ownFollowResult.error || incomingFollowResult.error;
+        const isRequest = !ownFollowResult.data && !incomingFollowResult.data;
+        const { error: insertError } = await supabase.from('direct_messages').insert({
+          sender_id: userId,
+          recipient_id: activeUserId,
+          body: body || (mediaFile ? 'Shared media' : ''),
+          shared_post_id: sharedPostId || null,
+          media_url: mediaUrl || null,
+          media_type: mediaFile ? getMediaType(mediaFile) : null,
+          waveform: mediaFile?.type.startsWith('audio/') ? voiceWaveform : null,
+          is_view_once: Boolean(mediaFile && viewOnce),
+          is_vanish: vanishMode,
+          reply_to_id: replyMessage?.id || null,
+          is_request: isRequest
+        });
+        if (insertError) throw insertError;
+        if (sharedPostId) onSharedPostConsumed();
+      }
+      setDraft('');
+      setMediaFile(null);
+      setVoiceWaveform([]);
+      setViewOnce(false);
+      setReplyMessage(null);
+      setPollComposerOpen(false);
+      sendTyping(false);
+      await loadConversation(activeUserId, activeGroupId);
+      await loadInbox();
+    } catch (sendError) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await bucket.remove([uploadedPath]);
+        if (cleanupError) console.error('Message media cleanup error:', cleanupError.message);
+      }
+      console.error('Message send error:', sendError.message);
+      setError(`Message could not be sent. ${sendError.message}`);
+    } finally {
+      setSending(false);
+    }
+  }, [activeGroupId, activeUserId, draft, loadConversation, loadInbox, mediaFile, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
+
+  const acceptRequest = useCallback(async (request) => {
+    const { error: acceptError } = await supabase.from('direct_messages')
+      .update({ is_request: false }).eq('sender_id', request.sender_id)
+      .eq('recipient_id', userId).eq('is_request', true);
+    if (acceptError) {
+      setError(`Could not accept message request. ${acceptError.message}`);
+      return;
+    }
+    await loadInbox();
+    openDirectChat(request.partnerId);
+  }, [loadInbox, openDirectChat, supabase, userId]);
+
+  const deleteRequest = useCallback(async (request) => {
+    const { error: deleteError } = await supabase.from('direct_messages')
+      .delete().eq('sender_id', request.sender_id)
+      .eq('recipient_id', userId).eq('is_request', true);
+    if (deleteError) {
+      setError(`Could not delete message request. ${deleteError.message}`);
+      return;
+    }
+    await loadInbox();
+  }, [loadInbox, supabase, userId]);
+
+  const blockRequest = useCallback(async (request) => {
+    const ownProfile = await supabase.from('profiles').select('blocked_users')
+      .eq('id', userId).maybeSingle();
+    if (ownProfile.error) {
+      setError(`Could not load block settings. ${ownProfile.error.message}`);
+      return;
+    }
+    const blocked = [...new Set([...(ownProfile.data?.blocked_users || []), request.partnerId])];
+    const { error: blockError } = await supabase.from('profiles').update({ blocked_users: blocked }).eq('id', userId);
+    if (blockError) {
+      setError(`Could not block this account. ${blockError.message}`);
+      return;
+    }
+    setBlockedIds(blocked);
+    await deleteRequest(request);
+  }, [deleteRequest, supabase, userId]);
+
+  const createGroup = useCallback(async () => {
+    const memberIds = [...new Set(selectedGroupMembers.filter((id) => id !== userId))];
+    if (!memberIds.length || !userId) return;
+    setSending(true);
+    setError('');
+    try {
+      const { data: group, error: groupError } = await supabase.from('group_chats')
+        .insert({ name: groupName.trim(), created_by: userId })
+        .select('id,name,created_by,created_at').single();
+      if (groupError) throw groupError;
+      const { error: membersError } = await supabase.from('group_members').insert([
+        { group_id: group.id, user_id: userId, role: 'admin' },
+        ...memberIds.map((id) => ({ group_id: group.id, user_id: id, role: 'member' }))
+      ]);
+      if (membersError) throw membersError;
+      setSelectedGroupMembers([]);
+      setGroupName('');
+      setGroupComposerOpen(false);
+      setTab('Groups');
+      await loadInbox();
+      openGroupChat(group.id);
+    } catch (createError) {
+      console.error('Group creation error:', createError.message);
+      setError(`Group chat could not be created. ${createError.message}`);
+    } finally {
+      setSending(false);
+    }
+  }, [groupName, loadInbox, openGroupChat, selectedGroupMembers, supabase, userId]);
+
+  const sendPoll = useCallback(async (event) => {
+    event?.preventDefault();
+    const options = pollOptions.map((option) => option.trim()).filter(Boolean);
+    if (!activeGroupId || !pollQuestion.trim() || options.length < 2) return;
+    const { error: pollError } = await supabase.from('group_messages').insert({
+      group_id: activeGroupId,
+      sender_id: userId,
+      body: pollQuestion.trim(),
+      message_type: 'poll',
+      poll_options: options.map((label) => ({ id: crypto.randomUUID(), label })),
+      poll_votes: {}
+    });
+    if (pollError) {
+      setError(`Poll could not be created. ${pollError.message}`);
+      return;
+    }
+    setPollQuestion('');
+    setPollOptions(['', '']);
+    setPollComposerOpen(false);
+    await loadConversation('', activeGroupId);
+  }, [activeGroupId, loadConversation, pollOptions, pollQuestion, supabase, userId]);
+
+  const votePoll = useCallback(async (message, optionId) => {
+    const currentVotes = message.poll_votes || {};
+    const nextVotes = Object.fromEntries(Object.entries(currentVotes)
+      .map(([id, voters]) => [id, (voters || []).filter((voter) => voter !== userId)]));
+    nextVotes[optionId] = [...(nextVotes[optionId] || []), userId];
+    const { error: voteError } = await supabase.from('group_messages')
+      .update({ poll_votes: nextVotes }).eq('id', message.id).eq('message_type', 'poll');
+    if (voteError) setError(`Poll vote could not be saved. ${voteError.message}`);
+  }, [supabase, userId]);
+
+  const updateReaction = useCallback(async (message, choice) => {
+    const reactions = { ...(message.reactions || {}) };
+    if (!REACTIONS.includes(choice)) return;
+    const voters = new Set(reactions[choice] || []);
+    if (voters.has(userId)) voters.delete(userId);
+    else voters.add(userId);
+    if (voters.size) reactions[choice] = [...voters];
+    else delete reactions[choice];
+    const table = activeGroupId ? 'group_messages' : 'direct_messages';
+    const { error: reactionError } = await supabase.from(table)
+      .update({ reactions }).eq('id', message.id);
+    if (reactionError) setError(`Reaction could not be saved. ${reactionError.message}`);
+    else setActionMessageId('');
+  }, [activeGroupId, supabase, userId]);
+
+  const editMessage = useCallback(async (message) => {
+    const body = editDraft.trim();
+    if (!body || body.length > 2000) return;
+    const table = activeGroupId ? 'group_messages' : 'direct_messages';
+    const { error: editError } = await supabase.from(table)
+      .update({ body, edited_at: new Date().toISOString() }).eq('id', message.id).eq('sender_id', userId);
+    if (editError) setError(`Message could not be edited. ${editError.message}`);
+    else {
+      setEditingMessageId('');
+      setEditDraft('');
+      await loadConversation(activeUserId, activeGroupId);
+    }
+  }, [activeGroupId, activeUserId, editDraft, loadConversation, supabase, userId]);
+
+  const unsendMessage = useCallback(async (message) => {
+    const table = activeGroupId ? 'group_messages' : 'direct_messages';
+    const { error: deleteError } = await supabase.from(table)
+      .delete().eq('id', message.id).eq('sender_id', userId);
+    if (deleteError) setError(`Message could not be unsent. ${deleteError.message}`);
+    else {
+      setActionMessageId('');
+      await loadConversation(activeUserId, activeGroupId);
+    }
+  }, [activeGroupId, activeUserId, loadConversation, supabase, userId]);
+
+  const uploadMedia = useCallback(async (file, asVoiceNote = false, waveform = []) => {
+    setMediaFile(file);
+    if (asVoiceNote) {
+      setDraft('Voice note');
+      setVoiceWaveform(waveform);
+      window.setTimeout(() => {
+        const submitButton = document.querySelector('[data-message-submit="true"]');
+        submitButton?.click();
+      }, 0);
+    }
+  }, []);
+
+  const toggleRecording = useCallback(async () => {
+    if (recording) {
+      recorderRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setError('Voice recording is not supported on this device.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) audioChunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const voiceBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const voiceNote = new File([voiceBlob], `voice-note-${Date.now()}.webm`, { type: voiceBlob.type });
+        stream.getTracks().forEach((track) => track.stop());
+        void voiceBlob.arrayBuffer().then(async (buffer) => {
+          const context = new window.AudioContext();
+          try {
+            const decoded = await context.decodeAudioData(buffer);
+            const samples = decoded.getChannelData(0);
+            const bins = 32;
+            const size = Math.max(1, Math.floor(samples.length / bins));
+            const waveform = Array.from({ length: bins }, (_, index) => {
+              const start = index * size;
+              let sum = 0;
+              for (let sample = start; sample < Math.min(start + size, samples.length); sample += 1) sum += samples[sample] ** 2;
+              return Math.max(0.12, Math.sqrt(sum / size));
+            });
+            void uploadMedia(voiceNote, true, waveform);
+          } catch (decodeError) {
+            console.error('Voice note waveform decode error:', decodeError.message);
+            void uploadMedia(voiceNote, true);
+          } finally {
+            await context.close();
+          }
+        }).catch((decodeError) => {
+          console.error('Voice note waveform read error:', decodeError.message);
+          void uploadMedia(voiceNote, true);
+        });
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch (recordError) {
+      setError(`Microphone access failed. ${recordError.message}`);
+    }
+  }, [recording, uploadMedia]);
+
+  const publishSignal = useCallback(async (targetId, payload) => {
+    const channel = supabase.channel(`call-inbox-${targetId}`, { config: { private: true } });
+    try {
+      await new Promise((resolve, reject) => {
+        channel.subscribe((status) => {
+          if (status === 'SUBSCRIBED') resolve();
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(`Call signaling channel ${status.toLowerCase()}.`));
+        });
+      });
+      const result = await channel.send({ type: 'broadcast', event: 'signal', payload: { ...payload, from_id: userId, to_id: targetId } });
+      if (result !== 'ok') throw new Error('Call signal could not be delivered.');
+    } finally {
+      await supabase.removeChannel(channel);
+    }
+  }, [supabase, userId]);
+
+  const createPeerConnection = useCallback((partnerId, callId) => {
+    const connection = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pcRef.current = connection;
+    remoteStreamRef.current = new MediaStream();
+    connection.ontrack = (event) => {
+      event.streams[0]?.getTracks().forEach((track) => remoteStreamRef.current?.addTrack(track));
+      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStreamRef.current;
+    };
+    connection.onicecandidate = (event) => {
+      if (event.candidate) {
+        void publishSignal(partnerId, { kind: 'ice', call_id: callId, candidate: event.candidate })
+          .catch((signalError) => setCallError(`Call network signal failed. ${signalError.message}`));
+      }
+    };
+    connection.onconnectionstatechange = () => {
+      if (connection.connectionState === 'failed') setCallError('The call connection failed. Check your network and try again.');
+    };
+    localStreamRef.current?.getTracks().forEach((track) => connection.addTrack(track, localStreamRef.current));
+    return connection;
+  }, [publishSignal]);
+
+  const startCall = useCallback(async (type) => {
+    if (!activeUserId || blockedIds.includes(activeUserId) || !activeProfile
+      || (activeProfile.blocked_users || []).includes(userId)) {
+      setCallError('Calls are unavailable for this account.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') {
+      setCallError('WebRTC calling is not supported on this device.');
+      return;
+    }
+    const target = activeProfile;
+    const privacy = target?.privacy_settings || {};
+    const callPrivacy = privacy.who_can_call || privacy.call_privacy || 'everyone';
+    let allowedByFollow = true;
+    if (['people_you_follow', 'following'].includes(callPrivacy)) {
+      const { data: targetFollowsCaller, error: followError } = await supabase.from('follows')
+        .select('follower_id').eq('follower_id', activeUserId).eq('following_id', userId)
+        .eq('status', 'accepted').maybeSingle();
+      if (followError) {
+        setCallError(`Could not check call privacy. ${followError.message}`);
+        return;
+      }
+      allowedByFollow = Boolean(targetFollowsCaller);
+    }
+    if (callPrivacy === 'no_one' || callPrivacy === 'nobody'
+      || !allowedByFollow) {
+      setCallError('This person’s call privacy settings do not allow your call.');
+      return;
+    }
+    setCallError('');
+    const callId = crypto.randomUUID();
+    let callLogId = '';
+    try {
+      const { data: callLog, error: logError } = await supabase.from('call_logs').insert({
+        call_id: callId,
+        caller_id: userId,
+        recipient_id: activeUserId,
+        call_type: type,
+        status: 'started'
+      }).select('id').single();
+      if (logError) throw logError;
+      callLogId = callLog.id;
+      localStreamRef.current = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: type === 'video' ? { facingMode: 'user' } : false
+      });
+      if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+      const connection = createPeerConnection(activeUserId, callId);
+      const offer = await connection.createOffer();
+      await connection.setLocalDescription(offer);
+      const call = { callId, partnerId: activeUserId, type, status: 'calling', logId: callLog.id };
+      activeCallRef.current = call;
+      setActiveCall(call);
+      await publishSignal(activeUserId, { kind: 'offer', call_id: callId, call_type: type, log_id: callLog.id, sdp: offer });
+    } catch (callStartError) {
+      console.error('Call start error:', callStartError.message);
+      setCallError(`Call could not start. ${callStartError.message}`);
+      if (callLogId) {
+        const { error: logUpdateError } = await supabase.from('call_logs')
+          .update({ status: 'failed', ended_at: new Date().toISOString() }).eq('id', callLogId);
+        if (logUpdateError) console.error('Failed call log update error:', logUpdateError.message);
+      }
+      localStreamRef.current?.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+      pcRef.current?.close();
+      pcRef.current = null;
+    }
+  }, [activeProfile, activeUserId, blockedIds, createPeerConnection, publishSignal, supabase, userId]);
+
+  const acceptCall = useCallback(async () => {
+    if (!pendingCall || !navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const call = pendingCall;
+      localStreamRef.current = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: call.call_type === 'video' ? { facingMode: 'user' } : false
+      });
+      if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+      const connection = createPeerConnection(call.from_id, call.call_id);
+      await connection.setRemoteDescription(new RTCSessionDescription(call.sdp));
+      const answer = await connection.createAnswer();
+      await connection.setLocalDescription(answer);
+      pendingIceRef.current.forEach((candidate) => void connection.addIceCandidate(candidate));
+      pendingIceRef.current = [];
+      const { error: logError } = await supabase.from('call_logs')
+        .update({ status: 'answered' }).eq('id', call.log_id).eq('recipient_id', userId);
+      if (logError) throw logError;
+      const nextCall = { callId: call.call_id, partnerId: call.from_id, type: call.call_type, status: 'connected', logId: call.log_id };
+      activeCallRef.current = nextCall;
+      setActiveCall(nextCall);
+      setPendingCall(null);
+      await publishSignal(call.from_id, { kind: 'answer', call_id: call.call_id, sdp: answer });
+    } catch (acceptError) {
+      setCallError(`Could not accept call. ${acceptError.message}`);
+    }
+  }, [createPeerConnection, pendingCall, publishSignal, supabase, userId]);
+
+  const endCall = useCallback(async (status = 'ended') => {
+    const call = activeCallRef.current;
+    if (call) {
+      try {
+        await publishSignal(call.partnerId, { kind: 'hangup', call_id: call.callId });
+        if (call.logId) {
+          const { error: updateError } = await supabase.from('call_logs')
+            .update({ status, ended_at: new Date().toISOString() }).eq('id', call.logId);
+          if (updateError) console.error('Call log update error:', updateError.message);
+        }
+      } catch (signalError) {
+        console.error('Call end signal error:', signalError.message);
+      }
+    }
+    pcRef.current?.close();
+    pcRef.current = null;
+    localStreamRef.current?.getTracks().forEach((track) => track.stop());
+    localStreamRef.current = null;
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop());
+    remoteStreamRef.current = null;
+    activeCallRef.current = null;
+    setActiveCall(null);
+    setPendingCall(null);
+    setWatchOpen(false);
+    setWatchItem(null);
+    setMicMuted(false);
+    setCameraEnabled(true);
+  }, [publishSignal, supabase]);
+
+  const declineCall = useCallback(async () => {
+    if (pendingCall?.from_id) {
+      await publishSignal(pendingCall.from_id, { kind: 'decline', call_id: pendingCall.call_id });
+    }
+    setPendingCall(null);
+  }, [pendingCall, publishSignal]);
+
+  const toggleMic = useCallback(() => {
+    const next = !micMuted;
+    localStreamRef.current?.getAudioTracks().forEach((track) => { track.enabled = !next; });
+    setMicMuted(next);
+  }, [micMuted]);
+
+  const toggleCamera = useCallback(() => {
+    const next = !cameraEnabled;
+    localStreamRef.current?.getVideoTracks().forEach((track) => { track.enabled = next; });
+    setCameraEnabled(next);
+  }, [cameraEnabled]);
+
+  const switchCamera = useCallback(async () => {
+    const existing = localStreamRef.current?.getVideoTracks()[0];
+    if (!existing) return;
+    try {
+      const currentFacing = existing.getSettings().facingMode;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: currentFacing === 'environment' ? 'user' : 'environment' }
+      });
+      const nextTrack = stream.getVideoTracks()[0];
+      await pcRef.current?.getSenders().find((sender) => sender.track?.kind === 'video')?.replaceTrack(nextTrack);
+      existing.stop();
+      localStreamRef.current.removeTrack(existing);
+      localStreamRef.current.addTrack(nextTrack);
+      stream.getAudioTracks().forEach((track) => track.stop());
+      if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+    } catch (switchError) {
+      setCallError(`Could not switch camera. ${switchError.message}`);
+    }
+  }, []);
+
+  const loadWatchItems = useCallback(async () => {
+    setWatchOpen(true);
+    if (watchItems.length) return;
+    const [postsResult, reelsResult] = await Promise.all([
+      supabase.from('posts').select('id,user_id,username,media_paths,caption,location,created_at')
+        .order('created_at', { ascending: false }).limit(100),
+      supabase.from('reels').select('id,user_id,username,media_paths,video_path,cover_path,caption,location,created_at')
+        .order('created_at', { ascending: false }).limit(100)
+    ]);
+    if (postsResult.error || reelsResult.error) {
+      setError(`Could not load public Watch Together media. ${(postsResult.error || reelsResult.error).message}`);
+      return;
+    }
+    const allItems = [
+      ...(postsResult.data || []).map((post) => ({
+        ...post,
+        type: 'post',
+        mediaUrl: post.media_paths?.[0]
+          ? supabase.storage.from(MEDIA_BUCKET).getPublicUrl(post.media_paths[0]).data.publicUrl
+          : ''
+      })),
+      ...(reelsResult.data || []).map((reel) => {
+        const path = reel.cover_path || reel.media_paths?.[0] || reel.video_path;
+        return {
+          ...reel,
+          type: 'reel',
+            coverUrl: reel.cover_path ? supabase.storage.from('reels').getPublicUrl(reel.cover_path).data.publicUrl : '',
+            mediaUrl: (reel.video_path || reel.media_paths?.[0])
+              ? supabase.storage.from('reels').getPublicUrl(reel.video_path || reel.media_paths[0]).data.publicUrl
+              : path ? supabase.storage.from('reels').getPublicUrl(path).data.publicUrl : ''
+        };
+      })
+    ];
+    const owners = [...new Set(allItems.map((item) => item.user_id))];
+    const { data: ownerProfiles, error: ownerError } = owners.length
+      ? await supabase.from('profiles').select('id,is_private,blocked_users').in('id', owners)
+      : { data: [], error: null };
+    if (ownerError) {
+      setError(`Could not verify Watch Together privacy. ${ownerError.message}`);
+      return;
+    }
+    const profileMap = new Map((ownerProfiles || []).map((profile) => [profile.id, profile]));
+    setWatchItems(allItems.filter((item) => {
+      const owner = profileMap.get(item.user_id);
+      return owner && (item.user_id === userId || (!owner.is_private && !blockedIds.includes(item.user_id)
+        && !(owner.blocked_users || []).includes(userId)));
+    }));
+  }, [blockedIds, supabase, userId, watchItems.length]);
+
+  const selectWatchItem = useCallback(async (item) => {
+    setWatchItem(item);
+    setWatchOpen(false);
+    if (activeCallRef.current) {
+      await publishSignal(activeCallRef.current.partnerId, {
+        kind: 'watch',
+        call_id: activeCallRef.current.callId,
+        item: { id: item.id, type: item.type, mediaUrl: item.mediaUrl, caption: item.caption, username: item.username }
+      });
+    }
+  }, [publishSignal]);
+
+  const startNewChat = useCallback(() => {
+    setActiveGroupId('');
+    setActiveUserId('');
+    setTab('Primary');
+    setGroupComposerOpen(false);
+    setSearch('');
+  }, []);
+
+  useEffect(() => {
+    void loadInbox();
+  }, [loadInbox]);
+
+  useEffect(() => {
+    if (initialRecipientRef.current !== initialRecipientId) {
+      initialRecipientRef.current = initialRecipientId;
+      setActiveGroupId('');
+      setActiveUserId(initialRecipientId);
+    }
+  }, [initialRecipientId]);
+
+  useEffect(() => {
+    const channel = supabase.channel(`messages-inbox-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'direct_messages' }, (payload) => {
+        const row = payload.new || payload.old;
+        if (row && [row.sender_id, row.recipient_id].includes(userId)) {
+          void loadInbox();
+          if (!activeGroupId && [row.sender_id, row.recipient_id].includes(activeUserId)) {
+            void loadConversation(activeUserId);
+          }
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members', filter: `user_id=eq.${userId}` }, () => {
+        void loadInbox();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_activity_status' }, () => {
+        void loadInbox();
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [activeGroupId, activeUserId, loadConversation, loadInbox, supabase, userId]);
+
+  useEffect(() => {
+    if (!activeUserId && !activeGroupId) {
+      setMessages([]);
+      return undefined;
+    }
+    void loadConversation(activeUserId, activeGroupId);
+    const conversationChannel = supabase.channel(`dm-room-${activeConversationKey}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: activeGroupId ? 'group_messages' : 'direct_messages'
+      }, (payload) => {
+        const row = payload.new || payload.old;
+        const belongs = activeGroupId
+          ? row?.group_id === activeGroupId
+          : [row?.sender_id, row?.recipient_id].includes(userId)
+            && [row?.sender_id, row?.recipient_id].includes(activeUserId);
+        if (belongs) void loadConversation(activeUserId, activeGroupId);
+      })
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        if (payload?.user_id !== userId) {
+          setTypingUserId(payload?.is_typing ? payload.user_id : '');
+          if (payload?.is_typing) {
+            window.clearTimeout(typingTimeoutRef.current);
+            typingTimeoutRef.current = window.setTimeout(() => setTypingUserId(''), 2400);
+          }
+        }
+      })
+      .subscribe();
+    typingChannelRef.current = conversationChannel;
+    return () => {
+      sendTyping(false);
+      typingChannelRef.current = null;
+      window.clearTimeout(typingTimeoutRef.current);
+      void supabase.removeChannel(conversationChannel);
+    };
+  }, [activeConversationKey, activeGroupId, activeUserId, loadConversation, sendTyping, supabase, userId]);
+
+  useEffect(() => {
+    if (!userId || !search.trim()) {
+      setProfileResults([]);
+      return undefined;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const term = search.trim().replace(/^@/, '').replace(/[\\%_]/g, '\\$&');
+      const pattern = `%${term}%`;
+      const [usernameResult, fullNameResult] = await Promise.all([
+        supabase.from('profiles').select('id,username,full_name,avatar_url,blocked_users')
+          .neq('id', userId).ilike('username', pattern).limit(30),
+        supabase.from('profiles').select('id,username,full_name,avatar_url,blocked_users')
+          .neq('id', userId).ilike('full_name', pattern).limit(30)
+      ]);
+      if (!active) return;
+      const queryError = usernameResult.error || fullNameResult.error;
+      if (queryError) {
+        setError(`Could not search accounts. ${queryError.message}`);
+        setProfileResults([]);
+        return;
+      }
+      const found = new Map();
+      [...(usernameResult.data || []), ...(fullNameResult.data || [])].forEach((profile) => {
+        if (!blockedIds.includes(profile.id) && !(profile.blocked_users || []).includes(userId)) found.set(profile.id, profile);
+      });
+      setProfileResults([...found.values()]);
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [blockedIds, search, supabase, userId]);
+
+  useEffect(() => {
+    if (!activeGroupId && !activeUserId) return undefined;
+    const cleanupVanish = async () => {
+      const result = activeGroupId
+        ? await supabase.from('group_messages').delete().eq('group_id', activeGroupId).eq('is_vanish', true)
+        : await supabase.from('direct_messages').delete().eq('is_vanish', true)
+          .or(`and(sender_id.eq.${userId},recipient_id.eq.${activeUserId}),and(sender_id.eq.${activeUserId},recipient_id.eq.${userId})`);
+      if (result.error) console.error('Vanish mode cleanup error:', result.error.message);
+    };
+    return () => { void cleanupVanish(); };
+  }, [activeGroupId, activeUserId, supabase, userId]);
+
+  useEffect(() => {
+    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    const channel = supabase.channel(`call-inbox-${userId}`, { config: { private: true } })
+      .on('broadcast', { event: 'signal' }, async ({ payload }) => {
+        if (payload?.to_id !== userId || blockedIds.includes(payload.from_id)) return;
+        if (payload.kind === 'offer') {
+          setPendingCall(payload);
+          void loadInbox();
+          return;
+        }
+        if (payload.kind === 'ice' && !activeCallRef.current) {
+          pendingIceRef.current.push(new RTCIceCandidate(payload.candidate));
+          return;
+        }
+        if (payload.call_id !== activeCallRef.current?.callId) return;
+        if (payload.kind === 'answer' && pcRef.current?.signalingState === 'have-local-offer') {
+          await pcRef.current.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          pendingIceRef.current.forEach((candidate) => void pcRef.current?.addIceCandidate(candidate));
+          pendingIceRef.current = [];
+          setActiveCall((call) => call ? { ...call, status: 'connected' } : call);
+          activeCallRef.current = { ...activeCallRef.current, status: 'connected' };
+        } else if (payload.kind === 'ice') {
+          const candidate = new RTCIceCandidate(payload.candidate);
+          if (pcRef.current?.remoteDescription) void pcRef.current.addIceCandidate(candidate);
+          else pendingIceRef.current.push(candidate);
+        } else if (payload.kind === 'hangup' || payload.kind === 'decline') {
+          await endCall(payload.kind === 'decline' ? 'declined' : 'ended');
+        } else if (payload.kind === 'watch') {
+          setWatchItem(payload.item);
+          setWatchOpen(false);
+        } else if (payload.kind === 'watch-play' && watchVideoRef.current) {
+          remoteWatchControlRef.current = true;
+          if (payload.action === 'pause') watchVideoRef.current.pause();
+          else {
+            watchVideoRef.current.currentTime = payload.current_time || 0;
+            void watchVideoRef.current.play();
+          }
+          window.setTimeout(() => { remoteWatchControlRef.current = false; }, 250);
+        }
+      })
+      .subscribe();
+    rtcInboxRef.current = channel;
+    return () => {
+      rtcInboxRef.current = null;
+      void supabase.removeChannel(channel);
+    };
+  }, [blockedIds, endCall, loadInbox, supabase, userId]);
+
+  useEffect(() => {
+    if (!pendingCall) return undefined;
+    const interval = window.setInterval(() => {
+      try {
+        const context = new window.AudioContext();
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.frequency.value = 660;
+        gain.gain.value = 0.045;
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.18);
+        oscillator.onended = () => void context.close();
+      } catch (ringError) {
+        console.error('Incoming call ringtone error:', ringError);
+      }
+    }, 1200);
+    return () => window.clearInterval(interval);
+  }, [pendingCall]);
+
+  useEffect(() => {
+    if (activeCall) {
+      if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+      if (remoteVideoRef.current && remoteStreamRef.current) remoteVideoRef.current.srcObject = remoteStreamRef.current;
+      if (remoteAudioRef.current && remoteStreamRef.current) remoteAudioRef.current.srcObject = remoteStreamRef.current;
+    }
+  }, [activeCall]);
+
+  useEffect(() => () => {
+    recorderRef.current?.stop();
+    pcRef.current?.close();
+    localStreamRef.current?.getTracks().forEach((track) => track.stop());
+    remoteStreamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  const visibleThreads = useMemo(() => threads.filter((thread) => (
+    `${thread.profile?.username || ''} ${thread.profile?.full_name || ''}`.toLowerCase().includes(search.toLowerCase())
+  )), [search, threads]);
+  const visibleGroups = useMemo(() => groups.filter((group) => (
+    `${group.name} ${group.members.map((member) => member.profile?.username || '').join(' ')}`.toLowerCase().includes(search.toLowerCase())
+  )), [groups, search]);
+  const visibleRequests = useMemo(() => requests.filter((request) => (
+    `${request.profile?.username || ''} ${request.profile?.full_name || ''}`.toLowerCase().includes(search.toLowerCase())
+  )), [requests, search]);
+  const matchingProfiles = useMemo(() => profileResults.filter((profile) => (
+    !selectedGroupMembers.includes(profile.id)
+  )), [profileResults, selectedGroupMembers]);
+  const currentUsername = currentUser?.username || currentUser?.user_metadata?.username || '';
+
+  return (
+    <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
+      {activeCall && (
+        <div className="fixed inset-0 z-[120] flex flex-col bg-zinc-950">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
+            {activeCall.type === 'video' && (
+              <>
+                <video ref={remoteVideoRef} autoPlay playsInline className="h-full w-full object-contain" />
+                <video ref={localVideoRef} autoPlay muted playsInline className="absolute bottom-5 right-5 h-32 w-24 rounded-xl bg-zinc-800 object-cover" />
+              </>
+            )}
+            {activeCall.type === 'audio' && <><audio ref={remoteAudioRef} autoPlay playsInline /><div className="text-center"><div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-zinc-800"><Phone size={35} /></div><p className="mt-4 text-lg font-semibold">Audio call</p></div></>}
+            <div className="absolute left-4 top-4 rounded-full bg-black/50 px-3 py-1 text-sm">{activeCall.status === 'calling' ? 'Calling…' : profileLabel(activeProfile)}</div>
+            {watchItem && (
+              <div className="absolute inset-0 z-10 flex flex-col bg-black">
+                <header className="flex items-center justify-between p-3"><span className="truncate text-sm">{watchItem.caption || 'Watch Together'}</span><button aria-label="Close shared media" onClick={() => setWatchItem(null)}><X size={20} /></button></header>
+                <div className="flex min-h-0 flex-1 items-center justify-center">
+                  {watchItem.type === 'reel' ? <video ref={watchVideoRef} src={watchItem.mediaUrl} controls playsInline className="max-h-full max-w-full" onPlay={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'play', current_time: event.currentTarget.currentTime }); }} onPause={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'pause', current_time: event.currentTarget.currentTime }); }} /> : <img src={watchItem.mediaUrl} alt={watchItem.caption || ''} className="max-h-full max-w-full object-contain" />}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center justify-center gap-4 p-5">
+            <button aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={toggleMic} className="rounded-full bg-zinc-800 p-4"><Mic size={21} className={micMuted ? 'text-rose-400' : ''} /></button>
+            {activeCall.type === 'video' && <button aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={toggleCamera} className="rounded-full bg-zinc-800 p-4"><Camera size={21} /></button>}
+            {activeCall.type === 'video' && <button aria-label="Switch camera" onClick={() => void switchCamera()} className="rounded-full bg-zinc-800 p-4"><Video size={21} /></button>}
+            <button aria-label="Watch together" onClick={() => void loadWatchItems()} className="rounded-full bg-zinc-800 p-4"><ImagePlus size={21} /></button>
+            <button aria-label="End call" onClick={() => void endCall()} className="rounded-full bg-rose-600 p-4"><Phone size={21} /></button>
+          </div>
+          {watchOpen && (
+            <div className="absolute inset-x-0 bottom-20 z-20 max-h-[60%] overflow-y-auto rounded-t-2xl border border-zinc-800 bg-zinc-950 p-4">
+              <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Watch together</h3><button onClick={() => setWatchOpen(false)} aria-label="Close Watch Together"><X size={18} /></button></div>
+              <input value={watchSearch} onChange={(event) => setWatchSearch(event.target.value)} placeholder="Search public posts and Reels" className="mb-3 h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
+              {watchItems.filter((item) => `${item.caption || ''} ${item.username || ''} ${item.location || ''}`.toLowerCase().includes(watchSearch.toLowerCase())).map((item) => (
+                <button key={`${item.type}-${item.id}`} onClick={() => void selectWatchItem(item)} className="flex w-full items-center gap-3 border-b border-zinc-900 py-2 text-left">
+                  {(item.coverUrl || item.mediaUrl) && <img src={item.coverUrl || item.mediaUrl} alt="" className="h-12 w-12 rounded object-cover" />}
+                  <span className="min-w-0 flex-1 truncate text-sm">{item.type === 'reel' ? 'Reel' : 'Post'} · @{item.username || 'member'} · {item.caption}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {callError && <p role="alert" className="px-4 pb-3 text-center text-xs text-rose-300">{callError}</p>}
+        </div>
+      )}
+
+      {pendingCall && !activeCall && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/80 p-6">
+          <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-zinc-800">{pendingCall.call_type === 'video' ? <Video /> : <Phone />}</div>
+            <h2 className="mt-4 font-semibold">Incoming {pendingCall.call_type} call</h2>
+            <p className="mt-1 text-sm text-zinc-400">@{profiles.find((profile) => profile.id === pendingCall.from_id)?.username || 'Account'}</p>
+            <div className="mt-5 flex justify-center gap-3"><button onClick={() => void declineCall()} className="rounded-lg bg-zinc-800 px-5 py-2 text-sm">Decline</button><button onClick={() => void acceptCall()} className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold">Accept</button></div>
+          </div>
+        </div>
+      )}
+
+      <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
+        <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-zinc-500">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
+        <div className="flex items-center gap-1">
+          <button aria-label="New chat" onClick={startNewChat} className="rounded-lg p-2 text-white"><Plus size={22} /></button>
+          <button aria-label="Create group chat" onClick={() => { startNewChat(); setTab('Groups'); setGroupComposerOpen(true); }} className="rounded-lg p-2 text-white"><Users size={20} /></button>
+        </div>
+      </header>
+
+      {!activeUserId && !activeGroupId && (
+        <>
+          {(activeNotes.length > 0 || onlinePals.length > 0) && (
+            <div className="flex shrink-0 gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3">
+              {activeNotes.map((profile) => (
+                <button key={`note-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-16 shrink-0 text-center">
+                  <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-sky-400 bg-zinc-800 text-sm font-semibold">
+                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
+                  </span><span className="mt-1 block truncate text-[10px]">{profile.profile_note}</span><span className="block truncate text-[10px] text-zinc-500">@{profile.username}</span>
+                </button>
+              ))}
+              {onlinePals.filter((profile) => !activeNotes.some((note) => note.id === profile.id)).map((profile) => (
+                <button key={`online-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-14 shrink-0 text-center">
+                  <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-emerald-500 bg-zinc-800 text-sm font-semibold">
+                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
+                  </span><span className="mt-1 block truncate text-[10px] text-zinc-400">@{profile.username}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="relative mx-3 my-3 block shrink-0">
+            <Search size={16} className="absolute left-3 top-3 text-zinc-500" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people and chats" className="h-10 w-full rounded-lg bg-zinc-900 pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-zinc-700" />
+          </label>
+          {search && profileResults.length > 0 && (
+            <div className="max-h-44 shrink-0 overflow-y-auto border-b border-zinc-900">
+              {matchingProfiles.map((profile) => (
+                <div key={profile.id} className="flex items-center gap-2 px-4 py-2">
+                  {groupComposerOpen && <input type="checkbox" checked={selectedGroupMembers.includes(profile.id)} onChange={(event) => setSelectedGroupMembers((previous) => event.target.checked ? [...previous, profile.id] : previous.filter((id) => id !== profile.id))} aria-label={`Add @${profile.username} to group`} />}
+                  <button onClick={() => groupComposerOpen
+                    ? setSelectedGroupMembers((previous) => previous.includes(profile.id) ? previous.filter((id) => id !== profile.id) : [...previous, profile.id])
+                    : openDirectChat(profile.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                    <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}</span>
+                    <span className="truncate text-sm">{profileLabel(profile)}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-zinc-500">Search for a registered account to start a chat.</p>}
+          {groupComposerOpen && (
+            <div className="shrink-0 space-y-2 border-b border-zinc-900 p-3">
+              <input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="Group name (optional)" className="h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
+              <p className="text-xs text-zinc-500">Select accounts above to add them to the group.</p>
+              <button onClick={() => void createGroup()} disabled={sending || selectedGroupMembers.length === 0} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold disabled:opacity-40">Create group ({selectedGroupMembers.length})</button>
+            </div>
+          )}
+          <div className="flex shrink-0 border-b border-zinc-900">
+            {['Primary', 'Groups', 'Requests'].map((filter) => (
+              <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-zinc-500'}`}>
+                {filter === 'Primary' ? 'Primary (Messages)' : filter}{filter === 'Requests' && requests.length ? ` · ${requests.length}` : ''}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="flex min-h-0 flex-1">
+        {(!activeUserId && !activeGroupId) && (
+          <aside className="min-h-0 w-full overflow-y-auto">
+            {tab === 'Primary' && visibleThreads.map((thread) => (
+              <button key={thread.partnerId} onClick={() => openDirectChat(thread.partnerId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
+                <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 font-semibold">
+                  {thread.profile?.avatar_url ? <img src={thread.profile.avatar_url} alt="" className="h-full w-full object-cover" /> : thread.profile?.username?.slice(0, 1).toUpperCase()}
+                  {onlinePals.some((profile) => profile.id === thread.partnerId) && <i className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
+                </span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(thread.profile)}</span><span className="block truncate text-xs text-zinc-500">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span></span>
+                {thread.unread && <span className="h-2 w-2 rounded-full bg-sky-500" />}
+              </button>
+            ))}
+            {tab === 'Groups' && visibleGroups.map((group) => (
+              <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-zinc-500">{group.lastMessage?.body || `${group.members.length} members`}</span></span>
+              </button>
+            ))}
+            {tab === 'Requests' && visibleRequests.map((request) => (
+              <article key={request.id} className="border-b border-zinc-900 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{profileLabel(request.profile)}</p><p className="truncate text-xs text-zinc-500">{request.body}</p></div>
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <button onClick={() => void acceptRequest(request)} className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-semibold">Accept</button>
+                  <button onClick={() => void deleteRequest(request)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold">Delete</button>
+                  <button onClick={() => void blockRequest(request)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold text-rose-300">Block</button>
+                </div>
+              </article>
+            ))}
+            {loading && <p className="px-4 py-8 text-center text-sm text-zinc-500">Loading messages…</p>}
+            {!loading && tab === 'Primary' && visibleThreads.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No messages yet. Search for an account to start a conversation.</p>}
+            {!loading && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No group chats yet. Create a group to get started.</p>}
+            {!loading && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No message requests.</p>}
+            {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create Group</button>}
+          </aside>
+        )}
+
+        {(activeUserId || activeGroupId) && (
+          <section className="flex min-h-0 w-full flex-col">
+            <header className="flex shrink-0 items-center gap-3 border-b border-zinc-900 px-3 py-2.5">
+              <button aria-label="Back to inbox" onClick={() => { setActiveUserId(''); setActiveGroupId(''); setTab('Primary'); }} className="md:hidden"><ArrowLeft size={20} /></button>
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{activeGroup ? activeGroup.name || activeGroup.members.map((member) => member.profile?.username).filter(Boolean).join(', ') : profileLabel(activeProfile)}</p>{typingUserId ? <p className="text-[10px] text-sky-400">typing…</p> : isOnlineVisible && <p className="text-[10px] text-emerald-400">Active now</p>}</div>
+              {!isGroupChat && <><button aria-label="Start audio call" onClick={() => void startCall('audio')} className="p-2"><Phone size={19} /></button><button aria-label="Start video call" onClick={() => void startCall('video')} className="p-2"><Video size={20} /></button></>}
+              <button aria-label="More chat options" onClick={() => setVanishMode((value) => !value)} className={`rounded-lg p-2 text-xs ${vanishMode ? 'bg-violet-600 text-white' : 'text-zinc-300'}`}><MoreHorizontal size={19} /></button>
+            </header>
+            {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-zinc-500">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}
+            {vanishMode && <p className="bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+              {loadingMessages && <p className="text-center text-xs text-zinc-500">Loading conversation…</p>}
+              {!loadingMessages && messages.length === 0 && <p className="py-10 text-center text-sm text-zinc-500">No messages here yet. Say hello.</p>}
+              {messages.map((message) => {
+                const mine = message.sender_id === userId;
+                const viewedOnce = message.is_view_once && message.viewed_at && !mine;
+                const reply = messages.find((candidate) => candidate.id === message.reply_to_id);
+                const canEdit = mine && Date.now() - new Date(message.created_at).getTime() <= 15 * 60 * 1000;
+                return (
+                  <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                    <div className="max-w-[84%]">
+                      {reply && <div className="mb-1 rounded-lg border-l-2 border-zinc-600 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400">{reply.body}</div>}
+                      <div onContextMenu={(event) => { event.preventDefault(); setActionMessageId(message.id); }} className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}`}>
+                        {message.message_type === 'poll' ? (
+                          <div className="min-w-48"><p className="mb-2 font-semibold">{message.body}</p>{(message.poll_options || []).map((option) => {
+                            const voters = message.poll_votes?.[option.id] || [];
+                            return <button key={option.id} onClick={() => void votePoll(message, option.id)} className="mb-1 flex w-full items-center justify-between rounded-md bg-black/20 px-2 py-1.5 text-left text-xs"><span>{option.label}</span><span>{voters.length}</span></button>;
+                          })}</div>
+                        ) : viewedOnce ? <p className="text-xs italic">Photo or video opened</p> : (
+                          <>
+                            {message.media_url && message.media_type === 'audio' && (
+                              <div>
+                                {message.waveform?.length > 0 && <div aria-label="Voice note waveform" className="mb-1 flex h-6 items-center gap-[2px]">{message.waveform.map((height, index) => <span key={index} className="w-1 rounded-full bg-current/70" style={{ height: `${Math.max(3, Math.round(height * 24))}px` }} />)}</div>}
+                                <audio src={message.media_url} controls className="max-w-full" />
+                              </div>
+                            )}
+                            {message.media_url && message.media_type === 'image' && <button onClick={async () => {
+                              if (message.is_view_once && !message.viewed_at) {
+                                const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: new Date().toISOString() }).eq('id', message.id).eq('recipient_id', userId);
+                                if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
+                                else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: new Date().toISOString() } : item));
+                              }
+                              window.open(message.media_url, '_blank', 'noopener,noreferrer');
+                            }}><img src={message.media_url} alt="Shared media" className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
+                            {message.media_url && message.media_type === 'video' && <video src={message.media_url} controls playsInline className="max-h-64 max-w-full rounded-lg" onPlay={async () => {
+                              if (message.is_view_once && !mine && !message.viewed_at) {
+                                const viewedAt = new Date().toISOString();
+                                const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: viewedAt }).eq('id', message.id).eq('recipient_id', userId);
+                                if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
+                                else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: viewedAt } : item));
+                              }
+                            }} />}
+                            {!editingMessageId || editingMessageId !== message.id
+                              ? message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                              : <form onSubmit={(event) => { event.preventDefault(); void editMessage(message); }} className="flex gap-2"><input value={editDraft} onChange={(event) => setEditDraft(event.target.value)} className="min-w-0 rounded bg-black/20 px-2" /><button type="submit"><Check size={15} /></button></form>}
+                          </>
+                        )}
+                        {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
+                        <div className={`mt-1 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-zinc-500'}`}>
+                          {message.edited_at && <span>(edited)</span>}{message.is_vanish && <span>Vanish</span>}
+                          {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                          {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={11} />Seen</>}
+                        </div>
+                        {Object.entries(message.reactions || {}).map(([emoji, voters]) => voters?.length > 0 && <span key={emoji} className="mr-1 rounded-full bg-black/20 px-1.5 py-0.5 text-[10px]">{emoji} {voters.length}</span>)}
+                      </div>
+                      <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-zinc-500 ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>
+                      {actionMessageId === message.id && (
+                        <div className="mt-1 flex flex-wrap gap-1 rounded-lg bg-zinc-900 p-1">
+                          <button onClick={() => setReplyMessage(message)} className="rounded px-2 py-1 text-[10px]">Reply</button>
+                          {REACTIONS.map((emoji) => <button key={emoji} aria-label={`React ${emoji}`} onClick={() => void updateReaction(message, emoji)} className="rounded px-1.5 py-1 text-xs">{emoji}</button>)}
+                          {canEdit && <button onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body); setActionMessageId(''); }} className="rounded px-2 py-1 text-[10px]">Edit</button>}
+                          {mine && <button onClick={() => void unsendMessage(message)} className="rounded px-2 py-1 text-[10px] text-rose-300">Unsend</button>}
+                          <button onClick={() => setActionMessageId('')} aria-label="Close message actions" className="rounded px-2 py-1 text-[10px]"><X size={12} /></button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={scrollRef} />
+            </div>
+            {error && <p role="alert" className="px-3 py-1 text-xs text-rose-300">{error}</p>}
+            {replyMessage && <div className="flex items-center gap-2 border-t border-zinc-900 px-3 py-2 text-xs text-zinc-400"><span className="min-w-0 flex-1 truncate">Replying to: {replyMessage.body}</span><button onClick={() => setReplyMessage(null)} aria-label="Cancel reply"><X size={15} /></button></div>}
+            {mediaFile && <div className="flex items-center gap-2 px-3 py-1 text-xs text-zinc-400"><ImagePlus size={14} />{mediaFile.name}<button onClick={() => setMediaFile(null)} aria-label="Remove selected media"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
+            {pollComposerOpen && activeGroupId && <form onSubmit={sendPoll} className="space-y-2 border-t border-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}
+            <form onSubmit={sendMessage} className="flex shrink-0 items-center gap-1.5 border-t border-zinc-900 p-2">
+              <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadMedia(file); }} />
+              <button type="button" aria-label="Add photo or video" onClick={() => fileInputRef.current?.click()} className="p-2 text-zinc-300"><ImagePlus size={19} /></button>
+              <button type="button" aria-label={recording ? 'Stop voice note' : 'Record voice note'} onClick={() => void toggleRecording()} className={`p-2 ${recording ? 'text-rose-400' : 'text-zinc-300'}`}><Mic size={19} /></button>
+              {activeGroupId && <button type="button" aria-label="Create poll" onClick={() => setPollComposerOpen((value) => !value)} className="p-2 text-zinc-300"><ChevronDown size={18} /></button>}
+              <input value={draft} maxLength={2000} onChange={(event) => { setDraft(event.target.value); sendTyping(true); window.clearTimeout(typingTimeoutRef.current); typingTimeoutRef.current = window.setTimeout(() => sendTyping(false), 1200); }} placeholder={recording ? 'Recording voice note…' : 'Message…'} className="h-10 min-w-0 flex-1 rounded-full bg-zinc-900 px-4 text-sm outline-none focus:ring-1 focus:ring-zinc-700" />
+              <button type="submit" data-message-submit="true" disabled={sending || (!draft.trim() && !mediaFile)} aria-label="Send message" className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-600 disabled:opacity-40"><Send size={17} /></button>
+            </form>
+          </section>
+        )}
+      </div>
+      {callError && !activeCall && <p role="alert" className="shrink-0 px-4 py-1 text-center text-xs text-rose-300">{callError}</p>}
+    </section>
+  );
+}
