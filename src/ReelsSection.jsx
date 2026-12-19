@@ -871,7 +871,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       return;
     }
     void navigator.share({
-      title: 'Caspian Pal Reel',
+      title: 'Caspian Reel',
       text: `${reel.caption || ''}${reel.caption ? '\n\n' : ''}https://caspianpal.me`,
       url: 'https://caspianpal.me'
     }).catch((shareError) => {

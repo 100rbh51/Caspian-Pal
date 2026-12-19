@@ -362,7 +362,7 @@ export default function AuthFlow({ onAuthenticated }) {
       <div className="auth-brand">
         <div className="auth-brand-logo">CP</div>
         <div>
-          <h2>Caspian Pal</h2>
+          <h2>Caspian</h2>
           <span>CONNECT • EXPLORE • GROW</span>
         </div>
       </div>
@@ -391,7 +391,7 @@ export default function AuthFlow({ onAuthenticated }) {
 
             <h1>
               Welcome to
-              <span> Caspian Pal</span>
+              <span> Caspian</span>
             </h1>
 
             <h3>Welcome, fellow travellers 👋</h3>
@@ -460,7 +460,7 @@ export default function AuthFlow({ onAuthenticated }) {
 
             <span className="auth-eyebrow">CREATE YOUR ACCOUNT</span>
 
-            <h1>Join Caspian Pal</h1>
+            <h1>Join Caspian</h1>
 
             <div className="auth-mode-switch">
               <button
@@ -592,7 +592,7 @@ export default function AuthFlow({ onAuthenticated }) {
 
             <h1>Log in</h1>
             <p className="auth-subtitle">
-              Continue your journey with Caspian Pal.
+              Continue your journey with Caspian.
             </p>
 
             <label>Email Address</label>
@@ -655,7 +655,7 @@ export default function AuthFlow({ onAuthenticated }) {
             </button>
 
             <p className="auth-bottom-text">
-              New to Caspian Pal?
+              New to Caspian?
               <button
                 type="button"
                 onClick={() => setScreen("signup")}

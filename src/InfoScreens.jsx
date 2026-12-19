@@ -8,7 +8,7 @@ import { isMissingSchemaError } from './tripUtils';
 
 export const SUPPORT_PHONE_DISPLAY = '+91 6391801434';
 export const SUPPORT_PHONE_TEL = 'tel:+916391801434';
-export const SUPPORT_WHATSAPP_URL = 'https://wa.me/916391801434?text=Hi%20Caspian%20Pal%20team%2C%20I%20need%20guidance%20regarding...';
+export const SUPPORT_WHATSAPP_URL = 'https://wa.me/916391801434?text=Hi%20Caspian%20team%2C%20I%20need%20guidance%20regarding...';
 
 const SUPPORT_CATEGORIES = ['Trip guidance', 'Safety concern', 'Bug or problem', 'Feedback', 'Other'];
 const TITLES = { help: 'Help & Safety Center', about: 'About Us', contact: 'Contact Us' };
@@ -93,7 +93,7 @@ function ContactPage({ supabase, currentUser }) {
 
       <Card>
         <h2 className="text-sm font-bold">Prefer to write to us here?</h2>
-        <p className="mt-0.5 text-xs text-[#9CA3AF]">Send a query or feedback from inside the app. We reply on WhatsApp or in your Caspian Pal messages.</p>
+        <p className="mt-0.5 text-xs text-[#9CA3AF]">Send a query or feedback from inside the app. We reply on WhatsApp or in your Caspian messages.</p>
         {sent ? (
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
             <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
@@ -148,7 +148,7 @@ function HelpPage({ onOpenPage }) {
     ['How do I find travel companions?', 'Open Explore, filter by destination, dates and budget, then send a join request with a short intro.'],
     ['What is a CP-TRIP ID?', 'Every trip gets a unique ID like CP-TRIP-001. Search it to find that exact trip.'],
     ['How do I get verified?', 'Settings & Privacy → Safety & Trust → Free safety verification. Our team reviews requests by hand.'],
-    ['Does Caspian Pal track my live location?', 'No. Location sharing is off by default and the Journey Tracker moves only when the host updates a stage.']
+    ['Does Caspian track my live location?', 'No. Location sharing is off by default and the Journey Tracker moves only when the host updates a stage.']
   ];
   return (
     <div className="space-y-4">
@@ -193,12 +193,12 @@ function AboutPage({ onOpenPage }) {
     <div className="space-y-4">
       <Card className="text-center">
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F59E0B] text-lg font-black text-[#0B0E14]">CP</span>
-        <h2 className="mt-3 text-xl font-extrabold">Caspian Pal</h2>
+        <h2 className="mt-3 text-xl font-extrabold">Caspian</h2>
         <p className="mt-1 text-sm text-[#9CA3AF]">Find your travel people across India.</p>
       </Card>
       <Card>
         <h2 className="flex items-center gap-2 text-sm font-bold"><Compass size={16} className="text-[#F59E0B]" />Why we built it</h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#F3F4F6]/90">Lots of people want to explore India but can’t find anyone to travel with. Caspian Pal helps you find people going to the same destination, on the same dates, within the same budget, so you can travel together and safely.</p>
+        <p className="mt-2 text-sm leading-relaxed text-[#F3F4F6]/90">Lots of people want to explore India but can’t find anyone to travel with. Caspian helps you find people going to the same destination, on the same dates, within the same budget, so you can travel together and safely.</p>
         <p className="mt-2 text-sm leading-relaxed text-[#9CA3AF]">Start the trip as strangers, come home as friends.</p>
       </Card>
       <Card>

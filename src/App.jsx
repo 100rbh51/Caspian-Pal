@@ -578,7 +578,7 @@ export default function App() {
         if (reminderMinutes && priorSeconds < reminderMinutes * 60 && nextSeconds >= reminderMinutes * 60
           && screenTimeReminderDateRef.current !== reminderKey) {
           screenTimeReminderDateRef.current = reminderKey;
-          showToast(`You’ve used Caspian Pal for ${settings.daily_usage_reminder} today.`);
+          showToast(`You’ve used Caspian for ${settings.daily_usage_reminder} today.`);
         }
       } catch (timeError) {
         console.error('Could not persist daily screen time:', timeError);
@@ -2072,7 +2072,7 @@ export default function App() {
 
   const shareUrl = 'https://caspianpal.me';
   const shareCaption = shareReel?.caption || sharePost?.caption || '';
-  const shareTitle = `Caspian Pal ${shareReel ? 'Reel' : 'post'}`;
+  const shareTitle = `Caspian ${shareReel ? 'Reel' : 'post'}`;
   const matchingShareProfiles = shareProfiles.filter((person) => (
     `${person.username || ''} ${person.full_name || ''}`.toLowerCase().includes(shareSearch.trim().toLowerCase().replace(/^@/, ''))
   ));
@@ -2137,7 +2137,7 @@ export default function App() {
       return;
     }
     window.open('https://www.snapchat.com/', '_blank', 'noopener,noreferrer');
-    showToast('Snapchat opened. Share the Caspian Pal link from the system share sheet on mobile.');
+    showToast('Snapchat opened. Share the Caspian link from the system share sheet on mobile.');
   };
 
   const shareToStory = async () => {
@@ -2485,7 +2485,7 @@ export default function App() {
             <div className="relative">
               <div className="cp-in flex items-center gap-2" style={{ animationDelay: '.05s' }}>
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F59E0B] text-sm font-black text-[#0B0E14]">CP</span>
-                <span className="text-base font-extrabold tracking-tight">Caspian Pal</span>
+                <span className="text-base font-extrabold tracking-tight">Caspian</span>
               </div>
 
               <div className="relative mx-auto mt-8 h-44 w-44">
@@ -2511,7 +2511,7 @@ export default function App() {
               </div>
 
               <h1 className="cp-in mt-10 text-center text-[30px] font-extrabold leading-tight tracking-tight text-[#F3F4F6]" style={{ animationDelay: '.35s' }}>
-                Welcome to Caspian Pal
+                Welcome to Caspian
               </h1>
               <p className="cp-in mx-auto mt-3 max-w-[330px] text-center text-[15px] leading-relaxed text-[#9CA3AF]" style={{ animationDelay: '.5s' }}>
                 Find your travel people across India. Meet companions heading to the same destination, on the same dates, within your budget.
@@ -2561,9 +2561,9 @@ export default function App() {
                     </span>
                     {menuBadgeCount > 0 && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[#0B0E14] bg-[#F59E0B]" />}
                   </button>
-                  <button type="button" onClick={openFeedHome} aria-label="Caspian Pal home" className="flex items-center justify-center gap-2 text-[#F3F4F6]">
+                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="flex items-center justify-center gap-2 text-[#F3F4F6]">
                     <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F59E0B] text-[11px] font-black text-[#0B0E14]">CP</span>
-                    <span className="text-[19px] font-extrabold tracking-tight">Caspian Pal</span>
+                    <span className="text-[19px] font-extrabold tracking-tight">Caspian</span>
                   </button>
                   <button
                     type="button"
@@ -3348,7 +3348,7 @@ export default function App() {
                 <h2 className="m-0 text-base font-bold text-white">Send {shareReel ? 'Reel' : 'post'} to Pal in DM</h2>
                 <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="text-zinc-400"><X size={19} /></button>
               </header>
-              <p className="px-4 pb-3 text-xs text-zinc-500">Send privately or share this {shareReel ? 'Reel' : 'post'} outside Caspian Pal.</p>
+              <p className="px-4 pb-3 text-xs text-zinc-500">Send privately or share this {shareReel ? 'Reel' : 'post'} outside Caspian.</p>
               <label className="mx-4 mb-3 flex h-10 shrink-0 items-center gap-2 rounded-xl border border-zinc-700 bg-black/20 px-3 text-zinc-400">
                 <Search size={16} />
                 <input value={shareSearch} onChange={(event) => setShareSearch(event.target.value)} placeholder="Search friends" aria-label="Search share contacts" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-zinc-500" />

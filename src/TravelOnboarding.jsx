@@ -136,7 +136,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
       <div className="safe-top-header flex shrink-0 items-center justify-between px-5 pb-2" style={{ backgroundColor: '#0B0E14' }}>
         <span className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F59E0B] text-sm font-black text-[#0B0E14]">CP</span>
-          <span className="text-base font-extrabold tracking-tight">Caspian Pal</span>
+          <span className="text-base font-extrabold tracking-tight">Caspian</span>
         </span>
         {onSignOut && <button type="button" onClick={onSignOut} className="flex items-center gap-1.5 text-xs font-semibold text-[#9CA3AF]"><LogOut size={14} />Sign out</button>}
       </div>

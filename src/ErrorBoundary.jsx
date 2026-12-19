@@ -20,7 +20,7 @@ export default class ErrorBoundary extends React.Component {
         <div role="alert" className="flex min-h-full flex-1 items-center justify-center bg-[#0B0E14] px-6 py-12 text-white">
           <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#141720] p-6 text-center shadow-xl">
             <h2 className="text-lg font-bold">Something went wrong</h2>
-            <p className="mt-2 text-sm text-zinc-400">Reload Caspian Pal to continue.</p>
+            <p className="mt-2 text-sm text-zinc-400">Reload Caspian to continue.</p>
             <button
               type="button"
               onClick={() => window.location.reload()}

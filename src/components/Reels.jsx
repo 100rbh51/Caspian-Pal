@@ -216,7 +216,7 @@ export default function Reels() {
         {reels.map((reel) => (
           <article key={reel.id} className="overflow-hidden rounded-2xl border border-[#222736] bg-[#13161f]">
             <div className="p-3">
-              <p className="text-sm font-bold">{reel.author?.full_name || 'Caspian Pal member'}</p>
+              <p className="text-sm font-bold">{reel.author?.full_name || 'Caspian member'}</p>
               <p className="text-xs text-teal-300">
                 @{reel.author?.username || 'member'}
               </p>

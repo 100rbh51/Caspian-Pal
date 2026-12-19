@@ -21,7 +21,7 @@ const WelcomeScreen = ({ userData }) => {
         <div className="user-profile">
           <img src={userData?.avatar || "default-avatar.png"} alt="Profile" className="avatar" />
           <div>
-            <h3>{userData?.name || "Caspian Pal"}</h3>
+            <h3>{userData?.name || "Caspian"}</h3>
             <span className="badge">✔ Verified & Live</span>
           </div>
         </div>
@@ -39,7 +39,7 @@ const WelcomeScreen = ({ userData }) => {
           <>
             <div className="welcome-banner">
               <span className="verified-tag">Verified Account</span>
-              <h2>Welcome to Caspian Pal App!</h2>
+              <h2>Welcome to Caspian App!</h2>
               <p>Your account has been successfully verified via OTP. Enjoy direct broadcasts and updates!</p>
             </div>
 

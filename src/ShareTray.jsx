@@ -10,7 +10,7 @@ const SHARE_BASE = 'https://caspianpal.me';
 export default function ShareTray({ me, item, onDone }) {
   const [note, setNote] = useState('');
   const link = item?.id ? `${SHARE_BASE}/?post=${item.id}` : SHARE_BASE;
-  const text = `Check this out on Caspian Pal${item?.caption ? `: ${item.caption}` : ''}`;
+  const text = `Check this out on Caspian${item?.caption ? `: ${item.caption}` : ''}`;
 
   const flash = (m) => {
     setNote(m);
@@ -24,7 +24,7 @@ export default function ShareTray({ me, item, onDone }) {
   const moreApps = async () => {
     if (!navigator.share) return flash('Sharing is not supported on this device');
     try {
-      await navigator.share({ title: 'Caspian Pal', text, url: link });
+      await navigator.share({ title: 'Caspian', text, url: link });
     } catch (e) {
       /* user cancelled */
     }

@@ -57,7 +57,7 @@ const SETTINGS_GROUPS = [
   {
     title: 'Account',
     rows: [
-      { page: 'personal-details', title: 'Name, username & bio', description: 'How travellers see you on Caspian Pal', icon: Users },
+      { page: 'personal-details', title: 'Name, username & bio', description: 'How travellers see you on Caspian', icon: Users },
       { action: 'photo', title: 'Profile photo', description: 'Change the photo on your profile', icon: Camera },
       { kind: 'google', title: 'Google account', icon: Mail }
     ]
@@ -67,7 +67,7 @@ const SETTINGS_GROUPS = [
     rows: [
       { kind: 'toggle', key: 'is_private', title: 'Private profile', description: 'Only approved followers can see your posts, Reels and stories.', icon: Lock },
       { kind: 'toggle', key: 'trips_private', title: 'Private trips', description: 'Hide your trip count and companion rating from other travellers.', icon: Route },
-      { kind: 'toggle', key: 'location_sharing', store: 'safety', title: 'Location sharing', description: 'Off by default. Caspian Pal never tracks your live location. If a trip feature uses location later, it will only reach your trip companions while this is on.', icon: MapPin },
+      { kind: 'toggle', key: 'location_sharing', store: 'safety', title: 'Location sharing', description: 'Off by default. Caspian never tracks your live location. If a trip feature uses location later, it will only reach your trip companions while this is on.', icon: MapPin },
       { kind: 'toggle', key: 'show_activity_status', title: 'Last seen', description: 'Let people you chat with see when you were last active.', icon: Eye },
       { kind: 'select', key: 'who_can_message', title: 'Who can message me', icon: MessageCircle, options: [['everyone', 'Everyone'], ['people_you_follow', 'People you follow'], ['no_one', 'No one']] },
       { kind: 'select', key: 'trip_requests_from', title: 'Who can send trip join requests', icon: Luggage, options: [['everyone', 'Everyone'], ['verified', 'Verified members only']] }
@@ -99,7 +99,7 @@ const SETTINGS_GROUPS = [
     rows: [
       { page: 'saved', title: 'Saved Reels & Trips', description: 'Everything you bookmarked', icon: Bookmark },
       { page: 'export-data', title: 'Download data', description: 'Export a JSON copy of your account data', icon: Download },
-      { page: 'delete-account', title: 'Delete account', description: 'Permanently remove your Caspian Pal account', icon: Trash2, danger: true }
+      { page: 'delete-account', title: 'Delete account', description: 'Permanently remove your Caspian account', icon: Trash2, danger: true }
     ]
   }
 ];
@@ -1596,7 +1596,7 @@ const ProfileSection = ({
       return;
     }
     try {
-      if (navigator.share) await navigator.share({ title: `@${shareUsername} on Caspian Pal`, url: shareUrl });
+      if (navigator.share) await navigator.share({ title: `@${shareUsername} on Caspian`, url: shareUrl });
       else {
         await navigator.clipboard.writeText(shareUrl);
         setMessage('Profile link copied.');
@@ -2544,7 +2544,7 @@ const ProfileSection = ({
 
                 {settingsPage === 'time-management' && (
                   <section className="space-y-3">
-                    <p className="text-sm text-zinc-400">We’ll show a reminder after your daily time in Caspian Pal reaches the selected limit.</p>
+                    <p className="text-sm text-zinc-400">We’ll show a reminder after your daily time in Caspian reaches the selected limit.</p>
                     <label className="block text-sm font-semibold">Daily usage reminder<select value={privacySettings.daily_usage_reminder || 'off'} onChange={(event) => void updatePrivacySetting('daily_usage_reminder', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm">
                       <option value="off">Off</option><option value="15m">15 minutes</option><option value="30m">30 minutes</option><option value="1h">1 hour</option>
                     </select></label>
@@ -2653,8 +2653,8 @@ const ProfileSection = ({
                         ? 'Account is in good standing'
                         : 'Account status information is not available'}
                     </div>
-                    <article><h3 className="mb-1 font-bold text-white">Privacy</h3><p>Caspian Pal uses account information and content you choose to share to provide profiles, feeds, messaging, and safety controls. You can make your account private, manage blocked and muted accounts, and export or request deletion of your account data from Settings.</p></article>
-                    <article><h3 className="mb-1 font-bold text-white">Child safety</h3><p>Caspian Pal does not allow sexual exploitation or abuse of minors. Report unsafe content or behavior through the app and do not share private information about a child.</p></article>
+                    <article><h3 className="mb-1 font-bold text-white">Privacy</h3><p>Caspian uses account information and content you choose to share to provide profiles, feeds, messaging, and safety controls. You can make your account private, manage blocked and muted accounts, and export or request deletion of your account data from Settings.</p></article>
+                    <article><h3 className="mb-1 font-bold text-white">Child safety</h3><p>Caspian does not allow sexual exploitation or abuse of minors. Report unsafe content or behavior through the app and do not share private information about a child.</p></article>
                     <article><h3 className="mb-1 font-bold text-white">Community guidelines</h3><p>Be respectful, do not threaten or harass others, do not impersonate people, and share only content you have permission to post. Content that violates safety rules may be removed.</p></article>
                     <a href="https://caspianpal.me" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sky-400">Visit caspianpal.me <ExternalLink size={14} /></a>
                   </section>
@@ -2754,7 +2754,7 @@ const ProfileSection = ({
                 <section className="mb-5 rounded-xl border border-zinc-800 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} />Today’s screen time</div>
                   <p className="mt-2 text-2xl font-bold">{Math.floor(todayScreenTime / 3600)}h {Math.floor((todayScreenTime % 3600) / 60)}m</p>
-                  <p className="mt-1 text-xs text-zinc-500">Tracked while Caspian Pal is open and visible.</p>
+                  <p className="mt-1 text-xs text-zinc-500">Tracked while Caspian is open and visible.</p>
                   <button onClick={() => openSettingsPage('time-management')} className="mt-3 text-xs font-semibold text-sky-400">Manage daily reminder</button>
                 </section>
                 <div className="mb-3 grid grid-cols-2 rounded-lg bg-zinc-900 p-1">
