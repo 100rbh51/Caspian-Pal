@@ -98,7 +98,8 @@ export default function SearchSection({
   onToggleFollow = () => {},
   onOpenProfile = () => {},
   onOpenTrip = () => {},
-  onMessage = () => {}
+  onMessage = () => {},
+  travelersRequest = null
 }) {
   const [explorePosts, setExplorePosts] = useState([]);
   const [exploreReels, setExploreReels] = useState([]);
@@ -128,6 +129,22 @@ export default function SearchSection({
   const [followBusyIds, toggleFollowFromCard] = useFollowAction(onToggleFollow);
   const discoverContextRef = useRef({ key: '', promise: null });
   const discoverRequestRef = useRef(0);
+  const scrollRef = useRef(null);
+  const [handledTravelersKey, setHandledTravelersKey] = useState(0);
+
+  // "See all" from Connect: show the full Travelers directory, with no search text or interest filter.
+  if (travelersRequest?.key && travelersRequest.key !== handledTravelersKey) {
+    setHandledTravelersKey(travelersRequest.key);
+    setSearchQuery('');
+    setActiveTab('Travelers');
+    setDiscoverView('travelers');
+    setDiscoverInterest('');
+    setSearchFocused(false);
+    setSelectedItem(null);
+  }
+  useEffect(() => {
+    if (handledTravelersKey) scrollRef.current?.scrollTo({ top: 0 });
+  }, [handledTravelersKey]);
 
   const userId = currentUser?.id || '';
   const isSearching = searchQuery.trim().length > 0;
@@ -676,7 +693,7 @@ export default function SearchSection({
   );
 
   return (
-    <section className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black pb-20 text-white">
+    <section ref={scrollRef} className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black pb-20 text-white">
       <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/95 px-3 py-3 will-change-transform">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">

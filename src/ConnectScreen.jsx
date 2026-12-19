@@ -149,6 +149,7 @@ export default function ConnectScreen({
   onOpenProfile,
   onMessage,
   onCompose,
+  onSeeAll = null,
   onClose,
   refreshToken = 0
 }) {
@@ -448,7 +449,13 @@ export default function ConnectScreen({
                   <div className="mb-2.5 flex items-end justify-between gap-3 px-4">
                     <h2 id="cp-connect-suggested" className="text-[15px] font-bold tracking-[-0.02em]">Suggested for you</h2>
                     {status === 'ready' && (
-                      <button type="button" onClick={() => friendsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-[#FBBF24] transition hover:bg-white/[0.04] active:scale-95">
+                      <button
+                        type="button"
+                        aria-label="See all travelers in Search"
+                        // Opens Search → Travelers; without that handler it falls back to the list below.
+                        onClick={() => (typeof onSeeAll === 'function' ? onSeeAll() : friendsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
+                        className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-[#FBBF24] transition hover:bg-white/[0.04] active:scale-95"
+                      >
                         See all
                       </button>
                     )}

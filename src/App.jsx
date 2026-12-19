@@ -209,6 +209,7 @@ export default function App() {
   const [profileRequest, setProfileRequest] = useState(null);
   const [profileRefreshBump, setProfileRefreshBump] = useState(0);
   const [tripsViewRequest, setTripsViewRequest] = useState(null);
+  const [searchTravelersRequest, setSearchTravelersRequest] = useState(null);
   const [tripFocusRequest, setTripFocusRequest] = useState(null);
   const [safetySettings, setSafetySettings] = useState(null);
   const [activeSafetyTrip, setActiveSafetyTrip] = useState(null);
@@ -1214,6 +1215,14 @@ export default function App() {
   const openTripsView = useCallback((view) => {
     setTripsViewRequest({ view, key: Date.now() });
     setTab('trips');
+  }, []);
+
+  // Connect → "See all": the full Travelers directory in Search.
+  const openTravelersDirectory = useCallback(() => {
+    setConnectOpen(false);
+    setSelectedProfileId('');
+    setSearchTravelersRequest({ key: Date.now() });
+    setTab('search');
   }, []);
 
   const openProfileTarget = useCallback((target) => {
@@ -2947,6 +2956,7 @@ export default function App() {
                         onOpenProfile={setSelectedProfileId}
                         onOpenTrip={openTrip}
                         onMessage={openDirectMessage}
+                        travelersRequest={searchTravelersRequest}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -3535,6 +3545,7 @@ export default function App() {
                 onOpenProfile={setSelectedProfileId}
                 onMessage={openDirectMessage}
                 onCompose={() => openDirectMessage('')}
+                onSeeAll={openTravelersDirectory}
                 onClose={() => setConnectOpen(false)}
                 refreshToken={networkRefreshKey}
               />
