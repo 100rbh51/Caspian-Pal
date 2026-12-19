@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Camera, Check, CheckCheck, ChevronDown, ImagePlus,
-  Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, X
+  MessageCircle, Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
@@ -1233,7 +1233,7 @@ export default function MessagesSection({
           )}
           <label className="relative mx-3 my-3 block shrink-0">
             <Search size={16} className="absolute left-3 top-3 text-zinc-500" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people and chats" className="h-10 w-full rounded-lg bg-zinc-900 pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-zinc-700" />
+            <input id="cp-inbox-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people and chats" aria-label="Search people and chats" className="cp-input h-10 w-full rounded-xl pl-9 pr-3 text-sm" />
           </label>
           {search && profileResults.length > 0 && (
             <div className="max-h-44 shrink-0 overflow-y-auto border-b border-zinc-900">
@@ -1301,7 +1301,15 @@ export default function MessagesSection({
               </article>
             ))}
             {loading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={6} /></SkeletonGroup>}
-            {!loading && tab === 'Primary' && visibleThreads.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No messages yet. Search for an account to start a conversation.</p>}
+            {!loading && tab === 'Primary' && visibleThreads.length === 0 && (
+              <EmptyState
+                icon={MessageCircle}
+                title="No messages yet"
+                description="Search for a traveller to start a conversation."
+                actionLabel="Find people"
+                onAction={() => document.getElementById('cp-inbox-search')?.focus()}
+              />
+            )}
             {!loading && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No group chats yet. Create a group to get started.</p>}
             {!loading && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No message requests.</p>}
             {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create Group</button>}
@@ -1326,7 +1334,7 @@ export default function MessagesSection({
                   <Skeleton className="h-14 w-2/3 rounded-2xl rounded-bl-md" />
                 </SkeletonGroup>
               )}
-              {!loadingMessages && messages.length === 0 && <p className="py-10 text-center text-sm text-zinc-500">No messages here yet. Say hello.</p>}
+              {!loadingMessages && messages.length === 0 && <EmptyState icon={MessageCircle} title="No messages here yet" description="Say hello and plan your next trip together." className="py-10" />}
               {messages.map((message) => {
                 const mine = message.sender_id === userId;
                 const viewedOnce = message.is_view_once && message.viewed_at && !mine;

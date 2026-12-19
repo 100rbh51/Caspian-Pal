@@ -12,7 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
 import { TRAVEL_PROFILE_COLUMNS, isMissingSchemaError } from './tripUtils';
-import { ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton } from './travelUi';
+import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton } from './travelUi';
 import SideDrawer from './SideDrawer';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
@@ -2790,18 +2790,20 @@ export default function App() {
                     );
                   })}
                   {!feedLoading && !feedError && feedPosts.length === 0 && (
-                    <div className="flex flex-col items-center px-6 py-14 text-center">
-                      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F59E0B]/10 text-[#F59E0B]"><Route size={30} /></span>
-                      <p className="text-base font-bold text-[#F3F4F6]">Your travel feed starts here</p>
-                      <p className="mt-1 max-w-[280px] text-sm text-[#9CA3AF]">Plan a trip to find companions, or share a reel from your last journey.</p>
-                      <div className="mt-5 flex w-full max-w-[280px] flex-col gap-2">
-                        <button type="button" onClick={openCreateTrip} className="h-11 rounded-xl bg-[#F59E0B] text-sm font-bold text-[#07090E] active:scale-[0.98]">+ Create a Trip</button>
-                        <button type="button" onClick={openReelStudio} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-[#10141D] text-sm font-semibold text-[#F3F4F6] active:scale-[0.98]"><Film size={16} />Upload Travel Reel</button>
-                      </div>
+                    <div className="flex flex-col items-center pb-10">
+                      <EmptyState
+                        icon={Route}
+                        title="Your travel feed starts here"
+                        description="Plan a trip to find companions, or share a reel from your last journey."
+                        actionLabel="+ Create a Trip"
+                        onAction={openCreateTrip}
+                        className="pb-3"
+                      />
+                      <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[#9CA3AF] transition hover:bg-white/[0.04] hover:text-[#F3F4F6] active:scale-95"><Film size={16} />or upload a Travel Reel</button>
                     </div>
                   )}
                   {!feedLoading && !feedError && feedPosts.length > 0 && feed.length === 0 && (
-                    <p className="px-6 py-12 text-center text-sm text-zinc-500">{feedMode === 'Home' ? 'Nothing to show right now.' : `No posts from your ${feedMode.toLowerCase()} yet.`}</p>
+                    <p className="mx-4 my-6 rounded-2xl border border-dashed border-white/[0.08] px-6 py-10 text-center text-sm text-[#9CA3AF]">{feedMode === 'Home' ? 'Nothing to show right now.' : `No posts from your ${feedMode.toLowerCase()} yet.`}</p>
                   )}
                   {feedLoading && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
                   {feedLoadingMore && <SkeletonGroup label="Loading more posts"><PostSkeleton /></SkeletonGroup>}

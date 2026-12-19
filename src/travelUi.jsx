@@ -106,15 +106,26 @@ export const PlacesInput = ({ value = [], onChange, max = 60, placeholder = 'Add
   );
 };
 
-export const TagList = ({ items = [], tone = 'neutral' }) => (items.length ? (
-  <div className="flex flex-wrap gap-1.5">
-    {items.map((item) => (
-      <span key={item} className={`max-w-full truncate rounded-full border px-3 py-1 text-[11px] font-semibold ${tone === 'accent'
-        ? 'border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#FBBF24]'
-        : 'border-white/[0.08] bg-white/[0.04] text-[#E5E7EB]'}`}>{item}</span>
-    ))}
-  </div>
-) : null);
+// Pill tags for interests and visited places. `limit` collapses long lists into "+N more".
+export const TagList = ({ items = [], tone = 'neutral', icon: Icon = null, label = '', limit = Infinity }) => {
+  if (!items.length) return null;
+  const shown = items.slice(0, limit);
+  const hidden = items.length - shown.length;
+  const pill = `inline-flex max-w-full items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold ${tone === 'accent'
+    ? 'border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#FBBF24]'
+    : 'border-white/[0.08] bg-white/[0.04] text-[#E5E7EB]'}`;
+  return (
+    <ul aria-label={label || undefined} className="flex flex-wrap gap-1.5">
+      {shown.map((item) => (
+        <li key={item} className={pill}>
+          {Icon && <Icon size={11} aria-hidden className="shrink-0 opacity-70" />}
+          <span className="truncate">{item}</span>
+        </li>
+      ))}
+      {hidden > 0 && <li className="inline-flex items-center rounded-full border border-dashed border-white/[0.12] px-3 py-1 text-[11px] font-semibold tabular-nums text-[#9CA3AF]">+{hidden} more</li>}
+    </ul>
+  );
+};
 
 export const RatingSummary = ({ stats, className = '' }) => {
   if (!stats) return null;

@@ -164,12 +164,12 @@ const PublicProfileSection = ({
           {profile?.bio && !isBlocked && <p className="px-5 pb-4 text-left text-sm text-[#F3F4F6]/90">{profile.bio}</p>}
           {(interests.length > 0 || places.length > 0) && (
             <div className="space-y-3 px-5 pb-5">
-              <TagList items={interests} tone="accent" />
+              <TagList items={interests} tone="accent" label="Travel interests" />
               {places.length > 0 && (
-                <p className="flex items-start gap-1.5 text-xs leading-5 text-[#9CA3AF]">
-                  <MapPin size={13} className="mt-0.5 shrink-0 text-[#F59E0B]" />
-                  <span><span className="font-semibold text-[#F3F4F6]">Been to: </span>{places.join(' · ')}</span>
-                </p>
+                <div>
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">Been to</p>
+                  <TagList items={places} icon={MapPin} label="Places visited" limit={12} />
+                </div>
               )}
             </div>
           )}

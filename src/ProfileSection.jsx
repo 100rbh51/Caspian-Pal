@@ -2172,11 +2172,12 @@ const ProfileSection = ({
               {displayProfile?.bio && <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-zinc-100">{renderBio(displayProfile.bio)}</p>}
               {(profile?.travel_interests?.length > 0 || profile?.visited_places?.length > 0) && (
                 <div className="mt-3 space-y-2">
-                  <TagList items={profile.travel_interests || []} tone="accent" />
+                  <TagList items={profile.travel_interests || []} tone="accent" label="Travel interests" />
                   {profile.visited_places?.length > 0 && (
-                    <p className="text-xs leading-5 text-zinc-400">
-                      <span className="font-semibold text-zinc-300">Been to: </span>{profile.visited_places.join(' · ')}
-                    </p>
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-500">Been to</p>
+                      <TagList items={profile.visited_places} icon={MapPin} label="Places visited" limit={12} />
+                    </div>
                   )}
                 </div>
               )}
