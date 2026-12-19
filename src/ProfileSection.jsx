@@ -3,11 +3,15 @@ import {
   Activity, Archive, ArrowLeft, BadgeCheck, Bell, Bookmark, Check, ChevronDown, ChevronLeft,
   ChevronRight, CirclePlus, Clock3, Copy, Download, Eye, EyeOff, ExternalLink, Film, Grid3X3,
   Heart, ImagePlus, Lock, LogOut, Menu, MessageCircle, Music2, Pin, Plus,
-  QrCode, Repeat2, Search, Settings, Share2, Shield, Tag, Trash2, Users, X
+  QrCode, Repeat2, Route, Search, Settings, Share2, Shield, Tag, Trash2, Users, X
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
+import {
+  TRAVEL_INTERESTS, TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, stageIndex, tripTiming
+} from './tripUtils';
+import { ChipToggleGroup, PlacesInput, StatusPill, TagList, TripCodeBadge, VerifiedBadge } from './travelUi';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -166,6 +170,8 @@ const ProfileSection = ({
   onOpenOwnStory = null,
   onProfileUpdated = null,
   onPrivacyUpdated = null,
+  onOpenJourney = null,
+  onCreateTrip = null,
   refreshToken = 0
 }) => {
   const initialCache = currentUser?.id ? profileDataCache.get(currentUser.id) : null;
@@ -239,8 +245,10 @@ const ProfileSection = ({
   const [editSaving, setEditSaving] = useState(false);
   const [editForm, setEditForm] = useState({
     username: '', full_name: '', bio: '', website: '', category: '',
-    profile_song: '', is_private: false
+    profile_song: '', is_private: false, travel_interests: [], visited_places: []
   });
+  const [journeys, setJourneys] = useState([]);
+  const [journeysState, setJourneysState] = useState('idle');
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
@@ -627,7 +635,9 @@ const ProfileSection = ({
       website: profile?.website || '',
       category: profile?.category || '',
       profile_song: profile?.profile_song || '',
-      is_private: Boolean(profile?.is_private)
+      is_private: Boolean(profile?.is_private),
+      travel_interests: Array.isArray(profile?.travel_interests) ? profile.travel_interests : [],
+      visited_places: Array.isArray(profile?.visited_places) ? profile.visited_places : []
     });
     setAvatarSelection(null);
     setEditOpen(true);
@@ -683,6 +693,11 @@ const ProfileSection = ({
         is_private: Boolean(editForm.is_private),
         avatar_url: avatarUrl
       };
+      // Travel fields exist once the trips migration has run; older databases skip them.
+      if (profile && Object.prototype.hasOwnProperty.call(profile, 'travel_interests')) {
+        values.travel_interests = editForm.travel_interests.slice(0, 20);
+        values.visited_places = editForm.visited_places.slice(0, 60);
+      }
       const { data: savedProfile, error: updateError } = await db.from('profiles')
         .upsert(values, { onConflict: 'id' }).select('*').single();
       if (updateError) throw updateError;
@@ -1518,6 +1533,48 @@ const ProfileSection = ({
     void fetchProfileData(false);
   }, [fetchProfileData, refreshToken]);
 
+  // "My Journeys": every trip this member hosts or joined, newest activity first.
+  const loadJourneys = useCallback(async () => {
+    if (!userId || !db) return;
+    setJourneysState((state) => (state === 'ready' ? state : 'loading'));
+    const { data: memberRows, error: memberError } = await db.from('trip_members')
+      .select('trip_id,role').eq('user_id', userId).limit(200);
+    if (!mountedRef.current) return;
+    if (memberError) {
+      setJourneysState(isMissingSchemaError(memberError) ? 'unavailable' : 'error');
+      return;
+    }
+    const roles = new Map((memberRows || []).map((row) => [row.trip_id, row.role]));
+    if (!roles.size) {
+      setJourneys([]);
+      setJourneysState('ready');
+      return;
+    }
+    const { data: tripRows, error: tripError } = await db.from('trips')
+      .select(TRIP_COLUMNS).in('id', [...roles.keys()]);
+    if (!mountedRef.current) return;
+    if (tripError) {
+      setJourneysState('error');
+      return;
+    }
+    const completed = (trip) => trip.status === 'Trip Completed';
+    setJourneys((tripRows || [])
+      .map((trip) => ({ ...trip, myRole: roles.get(trip.id) }))
+      .sort((first, second) => {
+        if (completed(first) !== completed(second)) return completed(first) ? 1 : -1;
+        return completed(first)
+          ? second.end_date.localeCompare(first.end_date)
+          : first.start_date.localeCompare(second.start_date);
+      }));
+    setJourneysState('ready');
+  }, [db, userId]);
+
+  useEffect(() => {
+    if (activeTab !== 'journeys') return undefined;
+    const timer = window.setTimeout(() => { void loadJourneys(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, loadJourneys, refreshToken]);
+
   useEffect(() => {
     if (controlPanel !== 'people' || !peopleManagerMode) return;
     const field = peopleManagerMode === 'blocked'
@@ -1762,9 +1819,27 @@ const ProfileSection = ({
             </div>
 
             <div className="mt-4 text-left">
-              {displayProfile?.full_name && <h1 className="text-sm font-bold">{displayProfile.full_name}</h1>}
+              {(displayProfile?.full_name || profile?.is_verified) && (
+                <h1 className="flex items-center gap-1 text-sm font-bold">
+                  {displayProfile?.full_name || (username ? `@${username}` : '')}
+                  <VerifiedBadge verified={Boolean(profile?.is_verified)} size={15} />
+                </h1>
+              )}
+              {profile && Object.prototype.hasOwnProperty.call(profile, 'is_verified') && !profile.is_verified && (
+                <p className="mt-0.5 text-[11px] text-zinc-500">Not verified yet · verified members can join verified-only trips</p>
+              )}
               {displayProfile?.category && <span className="mt-1 inline-block text-xs font-semibold text-zinc-400">{displayProfile.category}</span>}
               {displayProfile?.bio && <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-zinc-100">{renderBio(displayProfile.bio)}</p>}
+              {(profile?.travel_interests?.length > 0 || profile?.visited_places?.length > 0) && (
+                <div className="mt-3 space-y-2">
+                  <TagList items={profile.travel_interests || []} tone="accent" />
+                  {profile.visited_places?.length > 0 && (
+                    <p className="text-xs leading-5 text-zinc-400">
+                      <span className="font-semibold text-zinc-300">Been to: </span>{profile.visited_places.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              )}
               {displayProfile?.website && toHttpUrl(displayProfile.website) && (
                 <a className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-sky-400" href={toHttpUrl(displayProfile.website)} target="_blank" rel="noreferrer">
                   {displayProfile.website.replace(/^https?:\/\//i, '')}<ExternalLink size={13} />
@@ -1811,16 +1886,66 @@ const ProfileSection = ({
           <section className="flex items-center justify-around border-b border-zinc-900">
             {[
               ['posts', Grid3X3, 'Posts'],
+              ['journeys', Route, 'My Journeys'],
               ['reels', Film, 'Reels'],
               ['reposts', Repeat2, 'Reposts'],
               ['tagged', Tag, 'Tagged']
             ].map(([tab, Icon, label]) => (
-              <button key={tab} onClick={() => setActiveTab(tab)} aria-label={label} className={`flex h-12 flex-1 items-center justify-center border-b ${activeTab === tab ? 'border-white text-white' : 'border-transparent text-zinc-500'}`}>
+              <button key={tab} onClick={() => setActiveTab(tab)} aria-label={label} aria-pressed={activeTab === tab} className={`flex h-12 flex-1 items-center justify-center border-b ${activeTab === tab ? 'border-white text-white' : 'border-transparent text-zinc-500'}`}>
                 <Icon size={20} strokeWidth={activeTab === tab ? 2.2 : 1.7} />
               </button>
             ))}
           </section>
           {activeTab === 'posts' && renderGrid(orderedPosts, 'post', 'No posts yet. Share a moment to get started.')}
+          {activeTab === 'journeys' && (
+            <section aria-label="My Journeys" className="space-y-3 px-4 py-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold">My Journeys</h2>
+                {typeof onCreateTrip === 'function' && (
+                  <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-[#F59E0B]"><Plus size={14} />Create a trip</button>
+                )}
+              </div>
+              {journeysState === 'loading' && <p className="py-10 text-center text-sm text-zinc-500">Loading your journeys…</p>}
+              {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-zinc-500">Trips are not set up on the server yet.</p>}
+              {journeysState === 'error' && (
+                <div className="py-10 text-center text-sm text-zinc-500">
+                  Could not load your journeys.
+                  <button type="button" onClick={() => void loadJourneys()} className="ml-1 font-semibold text-[#F59E0B]">Try again</button>
+                </div>
+              )}
+              {journeysState === 'ready' && !journeys.length && (
+                <p className="py-10 text-center text-sm text-zinc-500">No journeys yet. Host a trip or join one from the Trips tab.</p>
+              )}
+              {journeysState === 'ready' && journeys.map((trip) => {
+                const timing = tripTiming(trip);
+                const step = stageIndex(trip.status) + 1;
+                return (
+                  <button
+                    key={trip.id}
+                    type="button"
+                    onClick={() => typeof onOpenJourney === 'function' && onOpenJourney(trip.id)}
+                    className="w-full rounded-2xl border border-[#242B38] bg-[#141821] p-4 text-left transition active:scale-[0.99]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <TripCodeBadge code={trip.trip_code} />
+                      <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : step >= 3 ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
+                    </div>
+                    <p className="mt-2 truncate text-sm font-bold text-white">{trip.title}</p>
+                    <p className="mt-0.5 truncate text-xs text-zinc-400">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
+                    <div className="mt-3 flex gap-1" aria-hidden>
+                      {TRIP_STAGES.map((stage, index) => (
+                        <span key={stage} className={`h-1 flex-1 rounded-full ${index < step ? 'bg-[#F59E0B]' : 'bg-[#242B38]'}`} />
+                      ))}
+                    </div>
+                    <p className="mt-2 flex items-center justify-between text-[11px] text-zinc-500">
+                      <span>{timing.label}</span>
+                      <span>{trip.myRole === 'creator' ? 'Hosting' : 'Joined'} · Stage {step}/{TRIP_STAGES.length}</span>
+                    </p>
+                  </button>
+                );
+              })}
+            </section>
+          )}
           {activeTab === 'reels' && renderGrid(reels, 'reel', 'No Reels yet. Create your first Reel.')}
           {activeTab === 'reposts' && renderGrid(reposts, 'repost', 'No reposts yet.')}
           {activeTab === 'tagged' && renderGrid(taggedPosts, 'post', 'No tagged posts yet.')}
@@ -1846,6 +1971,9 @@ const ProfileSection = ({
           <section className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#17191f] p-4" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-zinc-600" />
             <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Create</h2><button onClick={() => setCreateMenuOpen(false)} aria-label="Close"><X size={20} /></button></div>
+            {typeof onCreateTrip === 'function' && (
+              <button onClick={() => { setCreateMenuOpen(false); onCreateTrip(); }} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Route size={20} className="text-[#F59E0B]" />Trip</button>
+            )}
             <button onClick={() => openCreate('post')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><ImagePlus size={20} />Post</button>
             <button onClick={() => openCreate('reel')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Film size={20} />Reel</button>
             <button onClick={() => openCreate('story')} className="flex w-full items-center gap-3 py-4 text-left"><CirclePlus size={20} />Story</button>
@@ -2056,7 +2184,7 @@ const ProfileSection = ({
                 {settingsPage === 'content-preferences' && (
                   <section>
                     <p className="mb-3 text-sm text-zinc-400">Choose topics to prioritize in Home recommendations.</p>
-                    <div className="flex flex-wrap gap-2">{['Tech', 'Study', 'Travel', 'Fitness', 'Music', 'Comedy', 'Art'].map((topic) => {
+                    <div className="flex flex-wrap gap-2">{TRAVEL_INTERESTS.map((topic) => {
                       const selected = (privacySettings.feed_topics || []).includes(topic);
                       return <button key={topic} type="button" disabled={privacyBusy} onClick={() => {
                         const nextTopics = selected
@@ -2237,6 +2365,28 @@ const ProfileSection = ({
               <textarea value={editForm.bio} maxLength={150} rows={3} onChange={(event) => setEditForm((form) => ({ ...form, bio: event.target.value }))} className="mt-1 w-full resize-y rounded-lg border border-zinc-700 bg-black p-3 text-sm text-white outline-none focus:border-sky-500" />
               <span className="mt-1 block text-right text-[11px] text-zinc-500">{editForm.bio.length}/150</span>
             </label>
+            {profile && Object.prototype.hasOwnProperty.call(profile, 'travel_interests') && (
+              <>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-zinc-400">Travel interests <span className="font-normal text-zinc-500">· up to 10</span></p>
+                  <ChipToggleGroup
+                    label="Travel interests"
+                    options={TRAVEL_INTERESTS}
+                    value={editForm.travel_interests}
+                    max={10}
+                    onChange={(next) => setEditForm((form) => ({ ...form, travel_interests: next }))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-zinc-400">Places you have visited</p>
+                  <PlacesInput
+                    value={editForm.visited_places}
+                    max={60}
+                    onChange={(next) => setEditForm((form) => ({ ...form, visited_places: next }))}
+                  />
+                </div>
+              </>
+            )}
             <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={editForm.is_private} onChange={(event) => setEditForm((form) => ({ ...form, is_private: event.target.checked }))} className="accent-sky-500" />Private account</label>
             <button disabled={editSaving} className="h-11 w-full rounded-lg bg-sky-500 font-semibold text-white disabled:opacity-50">{editSaving ? 'Saving…' : 'Save changes'}</button>
           </form>

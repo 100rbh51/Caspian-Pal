@@ -3,15 +3,16 @@ import ErrorBoundary from './ErrorBoundary';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageSquare, MessageCircle, Video, Search,
-  Plus, Send, MapPin, Users, Compass, X, Mail, Check,
-  AtSign, PhoneOff, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark, Music2,
-  Star, MoreHorizontal, Copy, Download, Camera, Repeat2
+  ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageCircle, Video, Search,
+  Plus, Send, Compass, X, Mail, Check,
+  AtSign, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark, Music2,
+  Star, MoreHorizontal, Copy, Download, Camera, Repeat2, Route, Film, ImagePlus
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
+import { TRAVEL_PROFILE_COLUMNS, isMissingSchemaError } from './tripUtils';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const ProfileSection = lazy(() => import('./ProfileSection'));
@@ -19,6 +20,10 @@ const MessagesSection = lazy(() => import('./MessagesSection'));
 const PublicProfileSection = lazy(() => import('./PublicProfileSection'));
 const SearchSection = lazy(() => import('./SearchSection'));
 const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
+const TripsSection = lazy(() => import('./TripsSection'));
+const JourneyTracker = lazy(() => import('./JourneyTracker'));
+const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
+const TravelOnboarding = lazy(() => import('./TravelOnboarding'));
 
 const socialFeedCache = new Map();
 const TAB_FALLBACK = (
@@ -46,14 +51,23 @@ const SOCIAL_MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_POST_IMAGES = 10;
+// Keywords used to rank Home posts by the travel topics chosen in Content preferences.
 const FEED_TOPIC_TERMS = {
-  Tech: ['tech', 'technology', 'coding', 'software', 'ai', 'gadget'],
-  Study: ['study', 'school', 'college', 'class', 'learning', 'exam'],
-  Travel: ['travel', 'trip', 'vacation', 'journey', 'destination'],
-  Fitness: ['fitness', 'workout', 'gym', 'running', 'training'],
-  Music: ['music', 'song', 'concert', 'album', 'singing'],
-  Comedy: ['comedy', 'funny', 'joke', 'meme', 'humor'],
-  Art: ['art', 'drawing', 'painting', 'design', 'creative']
+  Mountains: ['mountain', 'hills', 'himalaya', 'manali', 'shimla', 'spiti', 'ladakh', 'snow'],
+  Beach: ['beach', 'goa', 'sea', 'coast', 'island', 'gokarna', 'varkala'],
+  Trekking: ['trek', 'hike', 'trail', 'summit', 'pass', 'kedarkantha', 'triund'],
+  Solo: ['solo', 'alone', 'myself'],
+  Budget: ['budget', 'cheap', 'hostel', 'under ₹', 'backpack'],
+  'Bike Trip': ['bike', 'ride', 'riding', 'motorcycle', 'enfield'],
+  Backpacking: ['backpack', 'hostel', 'zostel'],
+  'Road Trip': ['road trip', 'roadtrip', 'drive', 'highway'],
+  Camping: ['camp', 'tent', 'bonfire'],
+  Spiritual: ['temple', 'rishikesh', 'varanasi', 'ganga', 'aarti', 'monastery'],
+  Food: ['food', 'street food', 'cafe', 'maggi', 'thali'],
+  Heritage: ['fort', 'palace', 'heritage', 'jaipur', 'udaipur', 'hampi'],
+  Wildlife: ['wildlife', 'safari', 'tiger', 'corbett', 'birding'],
+  Adventure: ['adventure', 'rafting', 'paragliding', 'bungee', 'scuba'],
+  Travel: ['travel', 'trip', 'vacation', 'journey', 'destination']
 };
 const toFeedPost = (row) => ({
   ...row,
@@ -131,16 +145,6 @@ const OtpInput = ({ value, onChange, error }) => (
     />
   </div>
 );
-
-/* Photo: tries the bundled file in /public first, then the web URL, then hides itself */
-const Photo = ({ local, remote, alt, className }) => {
-  const [src, setSrc] = useState(local);
-  return (
-    <img src={src} alt={alt} decoding="async" className={className}
-      onError={() => setSrc((cur) => (cur === local ? remote : ''))}
-      style={src ? undefined : { display: 'none' }} />
-  );
-};
 
 const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full object-cover' }) => {
   const [failedSrc, setFailedSrc] = useState('');
@@ -262,18 +266,22 @@ export default function App() {
   const [storyCloseFriends, setStoryCloseFriends] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState('');
   const [searchRefreshToken, setSearchRefreshToken] = useState(0);
-  const [activities, setActivities] = useState([]);
-  const [joined, setJoined] = useState([]);
-  const [showCreate, setShowCreate] = useState(false);
-  const [draft, setDraft] = useState({ category: 'Study', section: 'school', title: '', venue: '', desc: '' });
-  const [draftErr, setDraftErr] = useState('');
+  const [createChooserOpen, setCreateChooserOpen] = useState(false);
+  const [createTripOpen, setCreateTripOpen] = useState(false);
+  const [journeyTripId, setJourneyTripId] = useState('');
+  const [tripsReloadKey, setTripsReloadKey] = useState(0);
+  const [tripPendingCount, setTripPendingCount] = useState(0);
+  const [travellerProfile, setTravellerProfile] = useState(null);
+  const [onboardingProfile, setOnboardingProfile] = useState(null);
+  const [messageGroupTarget, setMessageGroupTarget] = useState({ id: '', key: 0 });
+  const [reelStudioToken, setReelStudioToken] = useState(0);
+  const onboardingCheckedFor = useRef('');
   const [messages, setMessages] = useState([]);
   const [messageMode, setMessageMode] = useState('community');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
   const [inputMessage, setInputMessage] = useState('');
-  const [inCall, setInCall] = useState(false);
   const chatEnd = useRef(null);
   const feedScrollRef = useRef(null);
   const feedPageRef = useRef(0);
@@ -1285,23 +1293,92 @@ export default function App() {
     await supabase.auth.signOut();
     socialFeedCache.clear();
     setMountedTabs({ home: true });
+    onboardingCheckedFor.current = '';
+    setTravellerProfile(null);
+    setOnboardingProfile(null);
+    setJourneyTripId('');
+    setCreateTripOpen(false);
+    setCreateChooserOpen(false);
+    setTripPendingCount(0);
+    setMessageGroupTarget({ id: '', key: 0 });
+    setReelStudioToken(0);
     setCurrentUser(null); setLoginId(''); setLoginPw(''); setTab('home'); setScreen('welcome');
   };
 
-  const publish = () => {
-    if (!draft.title.trim() || !draft.desc.trim()) { setDraftErr('Add a title and a short description.'); return; }
-    const isStudy = draft.category === 'Study';
-    setActivities((p) => [{
-      id: Date.now(), author: currentUser?.name || 'Community Member', category: draft.category,
-      section: isStudy ? draft.section : draft.category.toLowerCase(),
-      subLevel: isStudy ? (draft.section === 'school' ? '9-12' : draft.section === 'college' ? 'graduation' : 'Group A') : '',
-      title: draft.title.trim(), desc: draft.desc.trim(),
-      venue: draft.venue.trim() || 'Online Community', location: draft.venue.trim() || 'Online', members: 1
-    }, ...p]);
-    setDraft({ category: 'Study', section: 'school', title: '', venue: '', desc: '' });
-    setDraftErr(''); setShowCreate(false); setTab('home');
-    showToast('Activity published.');
+  // First-time traveller onboarding: shown until the member has chosen a gender, which
+  // Boys Only / Girls Only trips depend on. Skipped quietly if the trips migration is missing.
+  useEffect(() => {
+    const userId = currentUser?.id;
+    if (screen !== 'dashboard' || !userId || onboardingCheckedFor.current === userId) return;
+    onboardingCheckedFor.current = userId;
+    void (async () => {
+      const { data, error } = await supabase.from('profiles')
+        .select(TRAVEL_PROFILE_COLUMNS).eq('id', userId).maybeSingle();
+      if (onboardingCheckedFor.current !== userId) return;
+      if (error) {
+        if (!isMissingSchemaError(error)) console.error('Traveller profile load error:', error.message);
+        return;
+      }
+      if (!data) return;
+      setTravellerProfile(data);
+      if (!data.gender) setOnboardingProfile(data);
+    })();
+  }, [currentUser?.id, screen]);
+
+  const finishOnboarding = (profile) => {
+    setTravellerProfile(profile);
+    setOnboardingProfile(null);
+    setCurrentUser((user) => user ? { ...user, username: profile.username || user.username } : user);
+    showToast('You are all set. Happy travels!');
   };
+
+  const refreshTripPendingCount = useCallback(async () => {
+    const userId = currentUser?.id;
+    if (!userId) return;
+    // RLS returns the member's own requests plus requests on trips they host,
+    // so pending rows sent by someone else are requests waiting for this host.
+    const { count, error } = await supabase.from('trip_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending')
+      .neq('requester_id', userId);
+    if (!error) setTripPendingCount(count || 0);
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id) return undefined;
+    void refreshTripPendingCount();
+    const channel = supabase.channel(`trip-request-badge-${currentUser.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_requests' }, () => { void refreshTripPendingCount(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [currentUser?.id, networkRefreshKey, refreshTripPendingCount, screen]);
+
+  const openTripChat = useCallback((groupId) => {
+    if (!groupId) return;
+    setJourneyTripId('');
+    setSelectedProfileId('');
+    setDirectMessageTargetId('');
+    setMessageGroupTarget({ id: groupId, key: Date.now() });
+    setMessageMode('direct');
+    setTab('message');
+  }, []);
+
+  const openCreateTrip = () => {
+    setCreateChooserOpen(false);
+    setCreateTripOpen(true);
+  };
+
+  const openReelStudio = () => {
+    setCreateChooserOpen(false);
+    setTab('reels');
+    setReelStudioToken(Date.now());
+  };
+
+  // Members of the trip feed are filtered by the freshest block list from privacy settings.
+  const tripViewer = useMemo(() => (travellerProfile ? {
+    ...travellerProfile,
+    blocked_users: privacyProfile?.blocked_users || travellerProfile.blocked_users || []
+  } : null), [privacyProfile?.blocked_users, travellerProfile]);
 
   const send = async () => {
     const body = inputMessage.trim();
@@ -1330,13 +1407,6 @@ export default function App() {
       ? previous
       : [...previous, data]);
     setInputMessage('');
-  };
-
-  const toggleJoin = (a) => {
-    const isIn = joined.includes(a.id);
-    setJoined((j) => (isIn ? j.filter((x) => x !== a.id) : [...j, a.id]));
-    setActivities((p) => p.map((x) => (x.id === a.id ? { ...x, members: x.members + (isIn ? -1 : 1) } : x)));
-    showToast(isIn ? 'You left the activity.' : 'You joined. Say hi in Messages!');
   };
 
   const initial = (currentUser?.name || 'C').charAt(0).toUpperCase();
@@ -2399,63 +2469,21 @@ export default function App() {
     storyPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
-  const ActivityCard = ({ a }) => (
-    <article className="rounded-2xl bg-[#121721] border border-[#222936] p-4 space-y-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#3a414f] active:scale-[0.99]">
-      <div className="flex items-center justify-between">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="w-8 h-8 shrink-0 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 p-[2px]">
-            <div className="w-full h-full rounded-full bg-[#1a1e28] flex items-center justify-center text-[11px] font-bold text-amber-200">
-              {(a.author || 'C').charAt(0).toUpperCase()}
-            </div>
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 leading-none">Hosted by</p>
-            <p className="text-xs font-semibold text-slate-200 truncate">
-              @{a.author === currentUser?.name && currentUser?.username
-                ? currentUser.username
-                : (a.author || 'community_member').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}
-            </p>
-          </div>
-        </div>
-        <span className="shrink-0 text-[10px] font-semibold px-2 py-1 rounded-lg bg-[#facc15]/10 text-[#facc15]">{a.category}</span>
-      </div>
-      <div>
-        <h4 className="font-bold text-slate-100 leading-snug">{a.title}</h4>
-        <p className="text-[13px] text-slate-400 mt-1.5 leading-relaxed">{a.desc}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
-        <span className="flex items-center gap-1.5"><MapPin size={13} className="text-[#facc15] shrink-0" />{a.location}</span>
-        <span className="flex items-center gap-1.5"><Compass size={14} className="text-slate-500 shrink-0" />{a.venue}</span>
-      </div>
-      <div className="flex items-center justify-between border-t border-[#242a35] pt-3">
-        <span className="text-xs text-slate-400 font-medium flex items-center gap-1.5"><Users size={14} />{a.members} members</span>
-        <div className="flex items-center gap-2">
-          <button aria-label={`Chat about ${a.title}`} onClick={() => setTab('message')} className="h-9 px-3 rounded-xl border border-[#303745] text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition hover:bg-[#202632]">
-            <MessageSquare size={14} />Chat
-          </button>
-          <button onClick={() => toggleJoin(a)} className={`h-9 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1 transition active:scale-95 ${joined.includes(a.id) ? 'bg-[#facc15]/15 text-[#facc15]' : 'bg-[#facc15] text-[#171400] hover:bg-yellow-300'}`}>
-            {joined.includes(a.id) ? <><Check size={14} />Joined</> : 'Join'}
-          </button>
-        </div>
-      </div>
-    </article>
-  );
-
   const stepTitles = ['What is your name?', 'Email and password', 'Your birthday', 'Pick a username', 'Verify your email'];
   const strength = getStrength(f.password);
 
   return (
-    <div className="min-h-[100dvh] bg-[#07080c] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
-      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0e1017] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-[#1c2030] shadow-2xl">
+    <div className="min-h-[100dvh] bg-[#07090d] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
+      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0B0E14] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-[#242B38] shadow-2xl">
 
         {toast && (
-          <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'bg-teal-400 text-[#04201c]' : 'bg-rose-500 text-white'}`}>
+          <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#F59E0B]/40 bg-[#141821] text-[#F3F4F6] [&>svg]:text-[#F59E0B]' : 'bg-rose-500 text-white'}`}>
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
           </div>
         )}
 
         {authResolving && (
-          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#0e1017] text-slate-100">
+          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#0B0E14] text-[#F3F4F6]">
             <span aria-hidden className="h-9 w-9 animate-spin rounded-full border-4 border-slate-600 border-t-amber-400" />
             <p className="text-sm font-semibold">Signing you in...</p>
           </div>
@@ -2473,45 +2501,61 @@ export default function App() {
 
         {/* WELCOME */}
         {screen === 'welcome' && (
-          <div className="cp-welcome relative flex flex-col h-full p-6 justify-between overflow-hidden bg-gradient-to-b from-sky-50 to-white text-slate-900">
+          <div className="cp-welcome safe-top-surface relative flex flex-col h-full p-6 justify-between overflow-hidden bg-[#0B0E14] text-[#F3F4F6]">
             <style>{`
               @keyframes cpRise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
               @keyframes cpPop{0%{opacity:0;transform:scale(.6) rotate(-6deg)}70%{transform:scale(1.06) rotate(1deg)}100%{opacity:1;transform:none}}
               @keyframes cpFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
-              @keyframes cpSpin{to{transform:rotate(360deg)}}
               @keyframes cpDrift{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(18px,-22px) scale(1.12)}}
               @keyframes cpShine{0%{transform:translateX(-120%) skewX(-20deg)}60%,100%{transform:translateX(260%) skewX(-20deg)}}
               @keyframes cpNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
-              @keyframes cpPulse{0%{box-shadow:0 0 0 0 rgba(37,99,235,.45)}100%{box-shadow:0 0 0 18px rgba(37,99,235,0)}}
               .cp-in{opacity:0;animation:cpRise .7s cubic-bezier(.2,.8,.2,1) forwards}
-              .cp-chip{opacity:0;animation:cpPop .6s cubic-bezier(.2,.8,.2,1) forwards,cpFloat 4s ease-in-out infinite}
-              .cp-btn{animation:cpPulse 2.2s ease-out infinite}
               @media (prefers-reduced-motion:reduce){.cp-welcome *{animation:none!important;opacity:1!important}}
             `}</style>
 
-            <div aria-hidden className="absolute -top-16 -left-16 w-56 h-56 rounded-full bg-sky-300/40 blur-3xl" style={{ animation: 'cpDrift 9s ease-in-out infinite' }} />
-            <div aria-hidden className="absolute top-1/2 -right-20 w-56 h-56 rounded-full bg-indigo-300/30 blur-3xl" style={{ animation: 'cpDrift 11s ease-in-out infinite reverse' }} />
+            <div aria-hidden className="absolute -top-20 -left-16 w-60 h-60 rounded-full bg-[#F59E0B]/15 blur-3xl" style={{ animation: 'cpDrift 9s ease-in-out infinite' }} />
+            <div aria-hidden className="absolute top-1/2 -right-24 w-60 h-60 rounded-full bg-[#F59E0B]/10 blur-3xl" style={{ animation: 'cpDrift 11s ease-in-out infinite reverse' }} />
 
             <div className="relative">
-              <div className="relative w-44 h-44 mx-auto mt-6">
-                <div aria-hidden className="absolute inset-0 rounded-[2rem] blur-md opacity-70" style={{ background: 'conic-gradient(from 0deg,#38bdf8,#6366f1,#a78bfa,#38bdf8)', animation: 'cpSpin 6s linear infinite' }} />
-                <div className="cp-in absolute inset-[6px] rounded-[1.7rem] overflow-hidden border-4 border-white shadow-xl bg-slate-200" style={{ animation: 'cpPop .8s cubic-bezier(.2,.8,.2,1) .1s forwards, cpFloat 5s ease-in-out 1s infinite' }}>
-                  <Photo local="welcome.jpg" remote="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80" alt="Caspian Pal" className="w-full h-full object-cover" />
-                </div>
+              <div className="cp-in flex items-center gap-2" style={{ animationDelay: '.05s' }}>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F59E0B] text-sm font-black text-[#0B0E14]">CP</span>
+                <span className="text-base font-extrabold tracking-tight">Caspian Pal</span>
               </div>
 
-              <h1 className="cp-in text-3xl font-extrabold text-center mt-9" style={{ animationDelay: '.35s' }}>Welcome to Caspian Pal</h1>
+              <div className="relative mx-auto mt-8 h-44 w-44">
+                <div className="cp-in absolute inset-0 overflow-hidden rounded-[2rem] border border-[#242B38] bg-[#141821] shadow-[0_20px_60px_-20px_rgba(245,158,11,.35)]" style={{ animation: 'cpPop .8s cubic-bezier(.2,.8,.2,1) .1s forwards, cpFloat 5s ease-in-out 1s infinite' }}>
+                  <svg viewBox="0 0 176 176" role="img" aria-label="Mountain road illustration" className="h-full w-full">
+                    <defs>
+                      <linearGradient id="cpSky" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stopColor="#1F2533" />
+                        <stop offset="1" stopColor="#141821" />
+                      </linearGradient>
+                    </defs>
+                    <rect width="176" height="176" fill="url(#cpSky)" />
+                    <circle cx="124" cy="52" r="18" fill="#F59E0B" />
+                    <path d="M0 122 L44 70 L72 100 L104 58 L176 128 L176 176 L0 176 Z" fill="#2C3445" />
+                    <path d="M92 72 L104 58 L116 70 L108 68 L100 74 Z" fill="#F3F4F6" opacity=".85" />
+                    <path d="M0 140 L36 112 L70 132 L118 98 L176 140 L176 176 L0 176 Z" fill="#242B38" />
+                    <path d="M78 176 C86 150 98 140 112 128 C118 123 122 118 124 112" fill="none" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 9" />
+                  </svg>
+                </div>
+                <span className="cp-in absolute -bottom-3 -right-4 flex items-center gap-1.5 rounded-full border border-[#242B38] bg-[#141821] px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.6s' }}>
+                  <Compass size={13} className="text-[#F59E0B]" /> CP-TRIP-001
+                </span>
+              </div>
 
-              <div className="cp-in mt-5 space-y-3 bg-white/95 p-5 rounded-3xl border border-slate-100 shadow-[0_12px_40px_-16px_rgba(30,64,175,.35)] text-sm text-slate-600 text-center" style={{ animationDelay: '.55s' }}>
-                <p className="font-bold text-slate-900 text-lg cp-in" style={{ animationDelay: '.7s' }}>Namaskar Dosto!</p>
-                <p className="cp-in" style={{ animationDelay: '.85s' }}>Find companions for travel, sports, study guidance and interesting activities.</p>
-                <p className="cp-in" style={{ animationDelay: '1s' }}>Connect with people who share your interests and discover new experiences together.</p>
-                <p className="font-bold text-slate-900 cp-in" style={{ animationDelay: '1.15s' }}>Caspian Pal</p>
+              <h1 className="cp-in mt-10 text-center text-[28px] font-extrabold leading-tight" style={{ animationDelay: '.35s' }}>
+                Find Your Travel People.<br /><span className="text-[#F59E0B]">Explore Together.</span>
+              </h1>
+
+              <div className="cp-in mt-5 space-y-3 rounded-3xl border border-[#242B38] bg-[#141821] p-5 text-center text-sm text-[#9CA3AF]" style={{ animationDelay: '.55s' }}>
+                <p className="text-base font-bold text-[#F3F4F6]">Travel akele shuru karo, dost banke wapas aao.</p>
+                <p>Plan a trip or join one heading to Himachal, Uttarakhand, Goa, Rajasthan and beyond. Chat with your group and track the journey stage by stage.</p>
               </div>
             </div>
 
-            <div className="relative cp-in space-y-3" style={{ animationDelay: '1.3s' }}>
-              <button onClick={() => setScreen('auth')} className="cp-btn relative overflow-hidden w-full h-14 bg-blue-600 text-white font-extrabold rounded-2xl text-lg flex items-center justify-center gap-2 active:scale-[0.97] transition-transform">
+            <div className="relative cp-in space-y-3" style={{ animationDelay: '.9s' }}>
+              <button onClick={() => setScreen('auth')} className="relative overflow-hidden w-full h-14 bg-[#F59E0B] text-[#0B0E14] font-extrabold rounded-2xl text-lg flex items-center justify-center gap-2 active:scale-[0.97] transition-transform">
                 <span aria-hidden className="absolute inset-y-0 left-0 w-1/3 bg-white/25" style={{ animation: 'cpShine 3.2s ease-in-out 2s infinite' }} />
                 <span className="relative">Get Started</span>
                 <ChevronLeft size={20} className="relative rotate-180" style={{ animation: 'cpNudge 1.4s ease-in-out infinite' }} />
@@ -2706,9 +2750,10 @@ export default function App() {
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="flex flex-col h-full bg-[#0B0E14]">
-            {tab !== 'profile' && <header className="safe-top-header sticky top-0 z-30 shrink-0 px-4 pb-2.5 border-b border-zinc-900 bg-black will-change-transform flex items-center justify-between">
+            {tab !== 'profile' && <header className="safe-top-header sticky top-0 z-30 shrink-0 px-4 pb-2.5 border-b border-[#242B38] bg-[#0B0E14] will-change-transform flex items-center justify-between">
               <div ref={feedMenuRef} className="relative">
-                <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1 text-white">
+                <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1.5 text-white">
+                  <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F59E0B] text-[11px] font-black text-[#0B0E14]">CP</span>
                   <span className="text-[20px] font-extrabold tracking-tight">Caspian Pal</span>
                   <ChevronDown size={17} className={`mt-1 text-zinc-300 transition-transform ${feedMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -2725,6 +2770,16 @@ export default function App() {
                 )}
               </div>
               <div className="flex items-center gap-4">
+                <button
+                  aria-label="Search"
+                  onClick={() => {
+                    if (tab === 'search') setSearchRefreshToken((token) => token + 1);
+                    else setTab('search');
+                  }}
+                  className={`transition active:scale-90 ${tab === 'search' ? 'text-[#F59E0B]' : 'text-white'}`}
+                >
+                  <Search size={23} strokeWidth={1.9} />
+                </button>
                 <button
                   aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'}
                   onClick={() => setNotificationOpen(true)}
@@ -2934,7 +2989,7 @@ export default function App() {
                 <div className={tab === 'reels' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} refreshToken={networkRefreshKey} isActive={tab === 'reels'} />
+                      <ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} refreshToken={networkRefreshKey} isActive={tab === 'reels'} openStudioToken={reelStudioToken} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -2951,17 +3006,21 @@ export default function App() {
                   {messageMode === 'direct' ? (
                         <div className="min-h-0 flex-1">
                           <Suspense fallback={TAB_FALLBACK}>
-                            <MessagesSection currentUser={currentUser} supabase={supabase} initialRecipientId={directMessageTargetId} refreshToken={networkRefreshKey} />
+                            <MessagesSection
+                              currentUser={currentUser}
+                              supabase={supabase}
+                              initialRecipientId={directMessageTargetId}
+                              initialGroupId={messageGroupTarget.id}
+                              initialGroupKey={messageGroupTarget.key}
+                              refreshToken={networkRefreshKey}
+                            />
                           </Suspense>
                         </div>
                   ) : (
                     <>
-                  <div className="px-4 py-3 border-b border-[#1c2030] flex items-center justify-between">
-                    <div>
-                      <h4 className="font-bold text-sm">Community chat</h4>
-                      <p className="text-xs text-teal-300">Shared chat · Live updates</p>
-                    </div>
-                    <button aria-label="Start video call" onClick={() => setInCall(true)} className="w-10 h-10 rounded-full bg-[#171a24] text-teal-300 flex items-center justify-center"><Video size={18} /></button>
+                  <div className="px-4 py-3 border-b border-[#242B38]">
+                    <h4 className="font-bold text-sm">Community chat</h4>
+                    <p className="text-xs text-[#9CA3AF]">Shared chat · Live updates</p>
                   </div>
                   <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
                     {chatLoading && <p className="text-center text-sm text-slate-400 py-4">Loading messages...</p>}
@@ -2997,6 +3056,29 @@ export default function App() {
                 </div>
               )}
 
+              {mountedTabs.trips && (
+                <div className={tab === 'trips' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
+                  <ErrorBoundary>
+                    <Suspense fallback={TAB_FALLBACK}>
+                      <TripsSection
+                        currentUser={currentUser}
+                        supabase={supabase}
+                        travellerProfile={tripViewer}
+                        isActive={tab === 'trips'}
+                        refreshToken={networkRefreshKey}
+                        reloadKey={tripsReloadKey}
+                        pendingCount={tripPendingCount}
+                        onCreateTrip={openCreateTrip}
+                        onOpenJourney={setJourneyTripId}
+                        onOpenTripChat={openTripChat}
+                        onOpenProfile={setSelectedProfileId}
+                        onPendingCountChange={setTripPendingCount}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
+              )}
+
               {mountedTabs.search && (
                 <div className={tab === 'search' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
                   <ErrorBoundary>
@@ -3028,9 +3110,11 @@ export default function App() {
                         onNavigate={setTab}
                         onSignOut={logout}
                         onCreatePost={openPostComposer}
-                        onCreateReel={() => setTab('reels')}
+                        onCreateReel={openReelStudio}
                         onCreateStory={() => storyFileRef.current?.click()}
                         onOpenOwnStory={() => { setTab('home'); openStory(0); }}
+                        onOpenJourney={setJourneyTripId}
+                        onCreateTrip={openCreateTrip}
                         onProfileUpdated={(updates) => setCurrentUser((user) => user ? {
                           ...user,
                           ...updates,
@@ -3038,6 +3122,16 @@ export default function App() {
                         } : user)}
                         onPrivacyUpdated={(profile) => {
                           setPrivacyProfile(profile);
+                          if (profile) {
+                            setTravellerProfile((current) => ({
+                              ...(current || {}),
+                              ...Object.fromEntries(
+                                ['username', 'full_name', 'avatar_url', 'bio', 'gender', 'is_verified', 'travel_interests', 'visited_places', 'blocked_users']
+                                  .filter((key) => profile[key] !== undefined)
+                                  .map((key) => [key, profile[key]])
+                              )
+                            }));
+                          }
                           void fetchSocialData(currentUser?.id, true);
                         }}
                         refreshToken={networkRefreshKey}
@@ -3048,16 +3142,27 @@ export default function App() {
               )}
             </main>
 
-            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 bg-black border-t border-zinc-900 px-3 pt-2 pb-[var(--cp-safe-bottom)] will-change-transform sm:absolute">
-              <button aria-label="Home" onClick={openFeedHome} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'home' ? 'text-white' : 'text-zinc-500'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
-              <button aria-label="Reels" onClick={() => setTab('reels')} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'reels' ? 'text-white' : 'text-zinc-500'}`}><Video size={24} /></button>
-              <button aria-label="Create post" onClick={openPostComposer} className="flex items-center justify-center pt-1 pb-2.5 text-white"><span className="flex h-[27px] w-[27px] items-center justify-center rounded-lg border-2 border-current"><Plus size={20} strokeWidth={2.5} /></span></button>
-              <button aria-label="Search" onClick={() => {
-                if (tab === 'search') setSearchRefreshToken((token) => token + 1);
-                else setTab('search');
-              }} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'search' ? 'text-white' : 'text-zinc-500'}`}><Search size={25} /></button>
-              <button aria-label="Profile" onClick={() => setTab('profile')} className="flex items-center justify-center pt-1 pb-2.5">
-                <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-white ring-offset-2 ring-offset-black' : ''}`}>
+            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 border-t border-[#242B38] bg-[#0B0E14] px-3 pt-2 pb-[var(--cp-safe-bottom)] will-change-transform sm:absolute">
+              <button aria-label="Home" aria-current={tab === 'home' ? 'page' : undefined} onClick={openFeedHome} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'home' ? 'text-[#F3F4F6]' : 'text-[#6B7280]'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
+              <button
+                aria-label={tripPendingCount ? `Trips, ${tripPendingCount} pending join request${tripPendingCount === 1 ? '' : 's'}` : 'Trips'}
+                aria-current={tab === 'trips' ? 'page' : undefined}
+                onClick={() => setTab('trips')}
+                className={`relative flex items-center justify-center pt-1 pb-2.5 ${tab === 'trips' ? 'text-[#F59E0B]' : 'text-[#6B7280]'}`}
+              >
+                <Compass size={25} strokeWidth={tab === 'trips' ? 2.3 : 2} />
+                {tripPendingCount > 0 && (
+                  <span className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold text-[#0B0E14]">
+                    {tripPendingCount > 9 ? '9+' : tripPendingCount}
+                  </span>
+                )}
+              </button>
+              <button aria-label="Create" aria-haspopup="dialog" onClick={() => setCreateChooserOpen(true)} className="flex items-center justify-center pt-1 pb-2.5">
+                <span className="flex h-[30px] w-[30px] items-center justify-center rounded-xl bg-[#F59E0B] text-[#0B0E14]"><Plus size={20} strokeWidth={2.6} /></span>
+              </button>
+              <button aria-label="Reels" aria-current={tab === 'reels' ? 'page' : undefined} onClick={() => setTab('reels')} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'reels' ? 'text-[#F3F4F6]' : 'text-[#6B7280]'}`}><Video size={24} /></button>
+              <button aria-label="Profile" aria-current={tab === 'profile' ? 'page' : undefined} onClick={() => setTab('profile')} className="flex items-center justify-center pt-1 pb-2.5">
+                <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-[#242B38] text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-[#F59E0B] ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>
                   <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                 </span>
               </button>
@@ -3138,7 +3243,7 @@ export default function App() {
               <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Add location (optional)" className="h-11 w-full rounded-xl border border-zinc-800 bg-[#0b0d12] px-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
               <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-sky-500 text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
-              <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setShowCreate(true); }} className="w-full py-2 text-xs text-zinc-500">Create a community activity instead</button>
+              <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setCreateTripOpen(true); }} className="w-full py-2 text-xs text-zinc-500">Planning a trip? Create a trip instead</button>
             </section>
           </div>
         )}
@@ -3280,6 +3385,7 @@ export default function App() {
                 supabase={supabase}
                 onClose={() => setSelectedProfileId('')}
                 onMessage={(recipientId) => {
+                  setJourneyTripId('');
                   setDirectMessageTargetId(recipientId);
                   setMessageMode('direct');
                   setSelectedProfileId('');
@@ -3442,41 +3548,82 @@ export default function App() {
           </div>
         )}
 
-        {/* CREATE MODAL */}
-        {showCreate && (
-          <div className="absolute inset-0 z-50 bg-black/70 flex items-end" onClick={() => setShowCreate(false)}>
-            <div className="w-full bg-[#13161f] rounded-t-3xl p-5 space-y-3 max-h-[90%] overflow-y-auto border-t border-[#222736]" onClick={(e) => e.stopPropagation()}>
-              <div className="flex justify-between items-center">
-                <h3 className="font-bold text-lg">Create activity</h3>
-                <button aria-label="Close" onClick={() => setShowCreate(false)}><X /></button>
-              </div>
-              <select className={selectCls + ' w-full'} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
-                {['Study', 'Travel', 'Sports', 'Dancing', 'Other'].map((c) => <option key={c}>{c}</option>)}
-              </select>
-              {draft.category === 'Study' && (
-                <select className={selectCls + ' w-full'} value={draft.section} onChange={(e) => setDraft({ ...draft, section: e.target.value })}>
-                  <option value="school">School</option><option value="college">College</option><option value="govjobs">Government jobs</option>
-                </select>
-              )}
-              <input className={inputCls} placeholder="Activity title" value={draft.title} onChange={(e) => { setDraft({ ...draft, title: e.target.value }); setDraftErr(''); }} />
-              <input className={inputCls} placeholder="Venue or online" value={draft.venue} onChange={(e) => setDraft({ ...draft, venue: e.target.value })} />
-              <textarea className={inputCls + ' h-24 py-3 resize-none'} placeholder="Describe your activity" value={draft.desc} onChange={(e) => { setDraft({ ...draft, desc: e.target.value }); setDraftErr(''); }} />
-              {draftErr && <p className="text-xs text-rose-400 flex items-center gap-1"><AlertCircle size={13} />{draftErr}</p>}
-              <button className={primaryBtn} onClick={publish}>Publish activity</button>
-            </div>
+        {/* CREATE (+) CHOOSER */}
+        {createChooserOpen && (
+          <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => setCreateChooserOpen(false)}>
+            <section
+              aria-label="Create"
+              className="w-full space-y-2 rounded-t-3xl border-t border-[#242B38] bg-[#0B0E14] p-5"
+              style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-[#242B38]" />
+              <header className="mb-1 flex items-center justify-between">
+                <h2 className="m-0 text-lg font-bold text-[#F3F4F6]">Create</h2>
+                <button aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="text-[#9CA3AF]"><X size={20} /></button>
+              </header>
+              {[
+                [Route, 'Create a Trip', 'Post your plan and find travel companions', openCreateTrip, true],
+                [Film, 'Upload Travel Reel', 'Show the place, the budget and the vibe', openReelStudio, false],
+                [ImagePlus, 'Share a Post', 'Photos and moments from your travels', () => { setCreateChooserOpen(false); openPostComposer(); }, false]
+              ].map(([Icon, title, description, action, primary]) => (
+                <button
+                  key={title}
+                  onClick={action}
+                  className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10' : 'border-[#242B38] bg-[#141821]'}`}
+                >
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#F59E0B] text-[#0B0E14]' : 'bg-[#242B38] text-[#F3F4F6]'}`}><Icon size={21} /></span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-[#F3F4F6]">{title}</span>
+                    <span className="block text-xs text-[#9CA3AF]">{description}</span>
+                  </span>
+                </button>
+              ))}
+            </section>
           </div>
         )}
 
-        {/* CALL */}
-        {inCall && (
-          <div className="absolute inset-0 z-50 flex flex-col items-center justify-between p-8" style={{ background: 'radial-gradient(100% 50% at 50% 20%, #1f2a2a 0%, #07080c 70%)' }}>
-            <div className="pt-24 text-center space-y-3">
-              <div className="w-24 h-24 mx-auto bg-amber-400 text-[#1a1300] rounded-full flex items-center justify-center text-3xl font-black">CP</div>
-              <h2 className="text-xl font-bold">Caspian Pal</h2>
-              <p className="text-sm text-teal-300">Demo call screen</p>
-            </div>
-            <button aria-label="End call" onClick={() => setInCall(false)} className="w-16 h-16 rounded-full bg-rose-500 flex items-center justify-center mb-6"><PhoneOff size={26} /></button>
-          </div>
+        {createTripOpen && currentUser && (
+          <Suspense fallback={null}>
+            <CreateTripSheet
+              currentUser={currentUser}
+              supabase={supabase}
+              travellerProfile={travellerProfile}
+              onClose={() => setCreateTripOpen(false)}
+              onCreated={() => {
+                setTripsReloadKey((key) => key + 1);
+                setTab('trips');
+              }}
+              onOpenTracker={(tripId) => setJourneyTripId(tripId)}
+            />
+          </Suspense>
+        )}
+
+        {journeyTripId && currentUser && (
+          <Suspense fallback={<div className="absolute inset-0 z-[88] flex items-center justify-center bg-[#0B0E14] text-xs text-[#9CA3AF]">Loading journey…</div>}>
+            <JourneyTracker
+              key={journeyTripId}
+              tripId={journeyTripId}
+              currentUser={currentUser}
+              supabase={supabase}
+              onClose={() => setJourneyTripId('')}
+              onOpenTripChat={openTripChat}
+              onOpenProfile={setSelectedProfileId}
+              onTripChanged={() => setTripsReloadKey((key) => key + 1)}
+            />
+          </Suspense>
+        )}
+
+        {screen === 'dashboard' && onboardingProfile && currentUser && (
+          <Suspense fallback={<div className="absolute inset-0 z-[95] bg-[#0B0E14]" />}>
+            <TravelOnboarding
+              currentUser={currentUser}
+              supabase={supabase}
+              initialProfile={onboardingProfile}
+              onComplete={finishOnboarding}
+              onSignOut={logout}
+            />
+          </Suspense>
         )}
       </div>
     </div>

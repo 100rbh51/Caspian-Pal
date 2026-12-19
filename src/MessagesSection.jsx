@@ -4,6 +4,7 @@ import {
   Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
+import { FEATURES } from './featureFlags';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -19,6 +20,8 @@ export default function MessagesSection({
   currentUser,
   supabase,
   initialRecipientId = '',
+  initialGroupId = '',
+  initialGroupKey = 0,
   sharedPostId = '',
   onSharedPostConsumed = () => {},
   refreshToken = 0
@@ -87,6 +90,7 @@ export default function MessagesSection({
   const activeCallRef = useRef(null);
   const refreshTokenRef = useRef(refreshToken);
   const initialRecipientRef = useRef(initialRecipientId);
+  const initialGroupKeyRef = useRef(0);
   const remoteWatchControlRef = useRef(false);
   const userId = currentUser?.id || '';
 
@@ -922,6 +926,16 @@ export default function MessagesSection({
     }
   }, [initialRecipientId]);
 
+  // Trip group chats are opened from the Trips tab and the Journey tracker.
+  // A new key means "open this group now", even when it is the same group as last time.
+  useEffect(() => {
+    if (!initialGroupId || !initialGroupKey || initialGroupKeyRef.current === initialGroupKey) return;
+    initialGroupKeyRef.current = initialGroupKey;
+    setTab('Groups');
+    openGroupChat(initialGroupId);
+    void loadInbox();
+  }, [initialGroupId, initialGroupKey, loadInbox, openGroupChat]);
+
   useEffect(() => {
     const channel = supabase.channel(`messages-inbox-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'direct_messages' }, (payload) => {
@@ -1034,7 +1048,8 @@ export default function MessagesSection({
   }, [messages]);
 
   useEffect(() => {
-    if (!userId) return undefined;
+    // Calls are switched off for v1 (see featureFlags.js), so don't listen for call signals.
+    if (!userId || !FEATURES.calls) return undefined;
     const channel = supabase.channel(`call-inbox-${userId}`, { config: { private: true } })
       .on('broadcast', { event: 'signal' }, async ({ payload }) => {
         if (payload?.to_id !== userId || blockedIds.includes(payload.from_id)) return;
@@ -1297,7 +1312,7 @@ export default function MessagesSection({
             <header className="flex shrink-0 items-center gap-3 border-b border-zinc-900 px-3 py-2.5">
               <button aria-label="Back to inbox" onClick={() => { setActiveUserId(''); setActiveGroupId(''); setTab('Primary'); }} className="md:hidden"><ArrowLeft size={20} /></button>
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{activeGroup ? activeGroup.name || activeGroup.members.map((member) => member.profile?.username).filter(Boolean).join(', ') : profileLabel(activeProfile)}</p>{typingUserId ? <p className="text-[10px] text-sky-400">typing…</p> : isOnlineVisible && <p className="text-[10px] text-emerald-400">Active now</p>}</div>
-              {!isGroupChat && <><button aria-label="Start audio call" onClick={() => void startCall('audio')} className="p-2"><Phone size={19} /></button><button aria-label="Start video call" onClick={() => void startCall('video')} className="p-2"><Video size={20} /></button></>}
+              {FEATURES.calls && !isGroupChat && <><button aria-label="Start audio call" onClick={() => void startCall('audio')} className="p-2"><Phone size={19} /></button><button aria-label="Start video call" onClick={() => void startCall('video')} className="p-2"><Video size={20} /></button></>}
               <button aria-label="More chat options" onClick={() => setVanishMode((value) => !value)} className={`rounded-lg p-2 text-xs ${vanishMode ? 'bg-violet-600 text-white' : 'text-zinc-300'}`}><MoreHorizontal size={19} /></button>
             </header>
             {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-zinc-500">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}

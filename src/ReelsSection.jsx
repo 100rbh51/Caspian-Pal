@@ -12,7 +12,8 @@ const REELS_BUCKET = 'reels';
 const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_MEDIA_FILES = 10;
-const TOPICS = ['For You', 'Tech', 'Study', 'Travel', 'Lifestyle', 'Entertainment'];
+// Travel-first topics. Older reels tagged with other topics still show under "For You".
+const TOPICS = ['For You', 'Travel', 'Mountains', 'Beach', 'Trekking', 'Road Trip', 'Food', 'Heritage', 'Lifestyle', 'Entertainment'];
 const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const AUDIO_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/wav', 'audio/x-wav'];
@@ -459,7 +460,7 @@ function ReelCard({
   );
 }
 
-export default function ReelsSection({ currentUser, onShareToMessages = null, refreshToken = 0, isActive = true }) {
+export default function ReelsSection({ currentUser, onShareToMessages = null, refreshToken = 0, isActive = true, openStudioToken = 0 }) {
   const [reels, setReels] = useState([]);
   const [activeReelId, setActiveReelId] = useState(null);
   const [likedReelIds, setLikedReelIds] = useState([]);
@@ -917,6 +918,16 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     setStudioOpen(true);
   };
 
+  // The app-wide "+" → "Upload Travel Reel" bumps this token to open the studio directly.
+  // Starts at 0 so the request also works when this tab is mounted by that same tap.
+  const openStudioTokenRef = useRef(0);
+  useEffect(() => {
+    if (!openStudioToken || openStudioTokenRef.current === openStudioToken) return;
+    openStudioTokenRef.current = openStudioToken;
+    setSourceReel(null);
+    setStudioOpen(true);
+  }, [openStudioToken]);
+
   const filteredReels = useMemo(() => reels.filter((reel) => {
     if (hiddenReelIds.includes(reel.id)) return false;
     if (reel.trial_reel && reel.user_id !== userId && followingIds.includes(reel.user_id)) return false;
@@ -1119,7 +1130,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   const [audioPreviewUrl, setAudioPreviewUrl] = useState('');
   const [audioTrack, setAudioTrack] = useState('');
   const [caption, setCaption] = useState(sourceReel?.createMode === 'remix' ? `Remix of @${sourceReel.author_username}` : '');
-  const [topic, setTopic] = useState(sourceReel?.topic || 'Lifestyle');
+  const [topic, setTopic] = useState(TOPICS.includes(sourceReel?.topic) && sourceReel.topic !== 'For You' ? sourceReel.topic : 'Travel');
   const [location, setLocation] = useState('');
   const [collaborator, setCollaborator] = useState('');
   const [trialReel, setTrialReel] = useState(false);

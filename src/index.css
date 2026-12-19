@@ -5,21 +5,37 @@ html, body, #root {
   min-height: 100dvh;
   width: 100%;
   margin: 0;
-  background: #000000;
+  background: var(--cp-bg);
+  color: var(--cp-text);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
   -webkit-overflow-scrolling: touch;
 }
 
+/* Caspian Pal dark theme tokens. Amber is the single accent colour. */
 :root {
-  --cp-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  color-scheme: dark;
+  --cp-bg: #0B0E14;
+  --cp-card: #141821;
+  --cp-raised: #242B38;
+  --cp-border: #242B38;
+  --cp-text: #F3F4F6;
+  --cp-muted: #9CA3AF;
+  --cp-accent: #F59E0B;
+  --cp-accent-ink: #0B0E14;
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), 28px);
+  --cp-safe-top: var(--safe-top);
   --cp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
+.safe-top {
+  padding-top: var(--safe-top);
 }
 
 .safe-top-header {
   padding-top: calc(0.625rem + var(--cp-safe-top));
-  background-color: #000000;
+  background-color: var(--cp-bg);
 }
 
 .safe-top-surface {
@@ -35,6 +51,7 @@ button, a, [role="button"], input, select, textarea {
   touch-action: manipulation;
 }
 
+.no-scrollbar,
 .native-scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -42,6 +59,7 @@ button, a, [role="button"], input, select, textarea {
   scroll-behavior: smooth;
 }
 
+.no-scrollbar::-webkit-scrollbar,
 .native-scrollbar-hidden::-webkit-scrollbar {
   display: none;
 }
@@ -75,3 +93,60 @@ button, a, [role="button"], input, select, textarea {
 .reel-marquee {
   animation: reelMarquee 12s linear infinite alternate;
 }
+
+/*
+ * Theme remap for screens built before the travel redesign.
+ * Older components use Tailwind's sky accent and a mix of near-black surfaces.
+ * These unlayered, :root-prefixed rules map them onto the Caspian Pal tokens and
+ * win over both the Tailwind v4 build and the Tailwind CDN script in index.html.
+ * New code should use the tokens (or the #0B0E14 / #141821 / #242B38 / #F59E0B values) directly.
+ */
+
+/* Accent: sky → amber, with dark ink on filled accent surfaces for contrast. */
+:root .bg-sky-400,
+:root .bg-sky-500,
+:root .bg-sky-600 {
+  background-color: var(--cp-accent);
+  color: var(--cp-accent-ink);
+}
+:root .bg-sky-600\/20 { background-color: rgb(245 158 11 / 0.2); }
+:root .bg-sky-950\/30 { background-color: rgb(245 158 11 / 0.08); }
+:root .text-sky-200,
+:root .text-sky-300,
+:root .text-sky-400 { color: var(--cp-accent); }
+:root .border-sky-400,
+:root .border-sky-500,
+:root .focus\:border-sky-500:focus { border-color: var(--cp-accent); }
+:root .border-sky-500\/40 { border-color: rgb(245 158 11 / 0.4); }
+:root .accent-sky-500 { accent-color: var(--cp-accent); }
+
+/* Page background. */
+:root .bg-black,
+:root .bg-zinc-950,
+:root .bg-\[\#0b0d12\],
+:root .bg-\[\#08090d\],
+:root .bg-\[\#090a0d\] { background-color: var(--cp-bg); }
+
+/* Cards and sheets. */
+:root .bg-zinc-900,
+:root .bg-\[\#111318\],
+:root .bg-\[\#13161f\],
+:root .bg-\[\#14151a\],
+:root .bg-\[\#141720\],
+:root .bg-\[\#171a24\],
+:root .bg-\[\#17191f\],
+:root .bg-\[\#191b21\] { background-color: var(--cp-card); }
+
+/* Raised controls (secondary buttons, chips, avatar placeholders). */
+:root .bg-zinc-800,
+:root .bg-\[\#1c2030\],
+:root .bg-\[\#222736\] { background-color: var(--cp-raised); }
+
+/* Borders and dividers. */
+:root .border-zinc-800,
+:root .border-zinc-900,
+:root .border-\[\#1c2030\],
+:root .border-\[\#222736\],
+:root .border-\[\#262b3a\],
+:root .divide-zinc-800 > *,
+:root .divide-zinc-900 > * { border-color: var(--cp-border); }
