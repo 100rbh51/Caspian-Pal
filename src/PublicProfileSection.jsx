@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Lock, MapPin, MessageCircle } from 'lucide-react';
+import { ArrowLeft, Flag, Lock, MapPin, MessageCircle } from 'lucide-react';
 import { supabase as defaultSupabase } from './supabase';
 import { isMissingSchemaError } from './tripUtils';
 import { RatingSummary, TagList, VerifiedBadge } from './travelUi';
+import ReportSheet from './ReportSheet';
 
 const MEDIA_BUCKET = 'social-media';
-const BASE_COLUMNS = 'id,username,full_name,avatar_url,bio,website,category,is_private,blocked_users';
+const BASE_COLUMNS = 'id,username,full_name,avatar_url,bio,website,category,is_private,blocked_users,privacy_settings';
 const TRAVEL_COLUMNS = `${BASE_COLUMNS},is_verified,travel_interests,visited_places`;
 
 const PublicProfileSection = ({
@@ -23,6 +24,7 @@ const PublicProfileSection = ({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reportOpen, setReportOpen] = useState(false);
   const userId = currentUser?.id || '';
   const isOwnProfile = Boolean(userId && profileId === userId);
   const isFollowing = followStatus === 'accepted';
@@ -129,6 +131,11 @@ const PublicProfileSection = ({
           <span className="truncate">@{profile?.username || 'profile'}</span>
           <VerifiedBadge verified={Boolean(profile?.is_verified) && !isBlocked} size={15} />
         </span>
+        {!isOwnProfile && profile && (
+          <button type="button" onClick={() => setReportOpen(true)} aria-label={`Report @${profile.username || 'this traveller'}`} className="ml-auto rounded-full p-1.5 text-[#9CA3AF] hover:text-rose-300">
+            <Flag size={18} />
+          </button>
+        )}
       </header>
       {loading ? <p className="py-16 text-center text-sm text-[#9CA3AF]">Loading profile…</p> : error && !profile ? (
         <p role="alert" className="px-5 py-12 text-center text-sm text-rose-300">{error}</p>
@@ -145,6 +152,9 @@ const PublicProfileSection = ({
               </h1>
               <p className="mt-0.5 text-sm text-[#9CA3AF]">@{profile?.username || 'member'}</p>
               {!isBlocked && travelStats && <RatingSummary stats={travelStats} className="mt-1" />}
+              {!isBlocked && !isOwnProfile && !travelStats && profile?.privacy_settings?.trips_private === true && (
+                <p className="mt-1 flex items-center gap-1 text-[11px] text-[#9CA3AF]"><Lock size={11} />Trips are private</p>
+              )}
               <div className="mt-3 flex gap-2">
                 {!isOwnProfile && <button disabled={busy || isBlocked} onClick={() => void toggleFollow()} className={`rounded-lg px-4 py-2 text-xs font-semibold ${isFollowing || isPending ? 'border border-[#242B38] text-[#F3F4F6]' : 'bg-[#F59E0B] text-[#0B0E14]'} disabled:opacity-50`}>{isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}</button>}
                 {!isOwnProfile && !isBlocked && <button onClick={() => onMessage?.(profileId)} className="flex items-center gap-1.5 rounded-lg border border-[#242B38] bg-[#141821] px-3 py-2 text-xs font-semibold"><MessageCircle size={14} />Message</button>}
@@ -186,6 +196,15 @@ const PublicProfileSection = ({
             </div>
           )}
         </>
+      )}
+      {reportOpen && (
+        <ReportSheet
+          supabase={supabase}
+          currentUser={currentUser}
+          reportedUserId={profileId}
+          subject={profile?.username ? `@${profile.username}` : 'traveller'}
+          onClose={() => setReportOpen(false)}
+        />
       )}
     </section>
   );

@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft, Compass, Film, Layers3, MapPin, Music2, Play, RefreshCw,
-  Search, UserRound, X
+  ArrowLeft, CalendarDays, ChevronRight, Compass, Film, Layers3, MapPin, Music2, Play, RefreshCw,
+  Search, UserRound, Wallet, X
 } from 'lucide-react';
+import {
+  TRIP_COLUMNS, cleanSearchTerm, formatDateRange, formatINR, isTripCode, normalizeTripCode, spotsLeft, todayIST
+} from './tripUtils';
+import { TripCodeBadge } from './travelUi';
 
 const POSTS_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
-const SEARCH_TABS = ['For You', 'Accounts', 'Audio', 'Tags', 'Places'];
+const SEARCH_TABS = ['For You', 'Trips', 'Accounts', 'Audio', 'Tags', 'Places'];
 const EMPTY_RESULT = { data: [], error: null };
 
 const getPublicUrl = (supabase, bucket, path) => (
@@ -58,6 +62,25 @@ function MediaGrid({ items, onOpen }) {
   );
 }
 
+function TripResult({ trip, onOpen }) {
+  const left = spotsLeft(trip);
+  return (
+    <button type="button" onClick={() => onOpen(trip.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B]/10 text-[#F59E0B]"><MapPin size={19} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5"><TripCodeBadge code={trip.trip_code} /><span className="truncate text-sm font-semibold text-white">{trip.title}</span></span>
+        <span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-zinc-400">
+          <span>{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination}</span>
+          <span className="flex items-center gap-1"><CalendarDays size={11} />{formatDateRange(trip)}</span>
+          <span className="flex items-center gap-1"><Wallet size={11} />{formatINR(trip.budget_per_person)}</span>
+          {trip.status === 'Planning' && <span className="text-[#F59E0B]">{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>}
+        </span>
+      </span>
+      <ChevronRight size={16} className="shrink-0 text-zinc-600" />
+    </button>
+  );
+}
+
 function ProfileResult({ profile, onOpen, following, requested, onToggleFollow, canFollow }) {
   return (
     <div className="flex min-w-0 items-center gap-3 px-4 py-3">
@@ -89,7 +112,8 @@ export default function SearchSection({
   followingUserIds = [],
   pendingFollowUserIds = [],
   onToggleFollow = () => {},
-  onOpenProfile = () => {}
+  onOpenProfile = () => {},
+  onOpenTrip = () => {}
 }) {
   const [explorePosts, setExplorePosts] = useState([]);
   const [exploreReels, setExploreReels] = useState([]);
@@ -109,6 +133,8 @@ export default function SearchSection({
   const [error, setError] = useState('');
   const [searchError, setSearchError] = useState('');
   const [recentError, setRecentError] = useState('');
+  // Trip matches are stored with the query they answer, so stale results never show.
+  const [tripSearch, setTripSearch] = useState({ query: '', rows: [] });
 
   const userId = currentUser?.id || '';
   const isSearching = searchQuery.trim().length > 0;
@@ -389,6 +415,44 @@ export default function SearchSection({
     };
   }, [profileRows, searchQuery, supabase, userId, viewerProfile]);
 
+  // Trips by CP-TRIP code, destination, title or starting city ("@name" searches people only).
+  const tripQuery = searchQuery.trim();
+  const tripQueryIsCode = isTripCode(tripQuery);
+  const tripTerm = tripQueryIsCode ? '' : cleanSearchTerm(tripQuery);
+  const tripSearchEnabled = Boolean(userId) && !tripQuery.startsWith('@') && !tripQuery.startsWith('#')
+    && (tripQueryIsCode || tripTerm.length >= 2);
+  const tripResults = tripSearchEnabled && tripSearch.query === tripQuery ? tripSearch.rows : EMPTY_RESULT.data;
+
+  useEffect(() => {
+    if (!tripSearchEnabled) return undefined;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      let request;
+      if (tripQueryIsCode) {
+        request = supabase.from('trips').select(TRIP_COLUMNS).eq('trip_code', normalizeTripCode(tripQuery)).limit(1);
+      } else {
+        const term = tripTerm;
+        request = supabase.from('trips').select(TRIP_COLUMNS)
+          .eq('status', 'Planning')
+          .gte('start_date', todayIST())
+          .or(`destination.ilike.*${term}*,title.ilike.*${term}*,origin_city.ilike.*${term}*`)
+          .order('start_date', { ascending: true })
+          .limit(20);
+      }
+      const { data, error: tripError } = await request;
+      if (!active) return;
+      const blockedIds = new Set(viewerProfile?.blocked_users || []);
+      setTripSearch({
+        query: tripQuery,
+        rows: tripError ? [] : (data || []).filter((trip) => !blockedIds.has(trip.creator_id))
+      });
+    }, 220);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [supabase, tripQuery, tripQueryIsCode, tripSearchEnabled, tripTerm, viewerProfile?.blocked_users]);
+
   const rankedItems = useMemo(() => (
     [
       ...explorePosts.map((post) => ({ ...post, type: 'post' })),
@@ -488,7 +552,9 @@ export default function SearchSection({
     audio: audioResults.slice(0, 3)
   }), [accountResults, audioResults, hashtagResults]);
 
-  const hasSearchMatches = useMemo(() => activeTab === 'Accounts'
+  const hasSearchMatches = useMemo(() => activeTab === 'Trips'
+    ? tripResults.length > 0
+    : activeTab === 'Accounts'
     ? accountResults.length > 0
     : activeTab === 'Audio'
       ? selectedAudio ? selectedItems.length > 0 : audioResults.length > 0
@@ -496,8 +562,8 @@ export default function SearchSection({
         ? selectedTag ? selectedItems.length > 0 : hashtagResults.length > 0
         : activeTab === 'Places'
           ? selectedPlace ? selectedItems.length > 0 : placeResults.length > 0
-          : accountResults.length > 0 || matchingItems.length > 0,
-  [accountResults.length, activeTab, audioResults.length, hashtagResults.length, matchingItems.length, placeResults.length, selectedAudio, selectedItems.length, selectedPlace, selectedTag]);
+          : accountResults.length > 0 || matchingItems.length > 0 || tripResults.length > 0,
+  [accountResults.length, tripResults.length, activeTab, audioResults.length, hashtagResults.length, matchingItems.length, placeResults.length, selectedAudio, selectedItems.length, selectedPlace, selectedTag]);
 
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black pb-20 text-white">
@@ -510,8 +576,8 @@ export default function SearchSection({
               onChange={(event) => updateQuery(event.target.value)}
               onFocus={() => setSearchFocused(true)}
               onKeyDown={(event) => { if (event.key === 'Enter') submitSearch(); }}
-              placeholder="Search"
-              aria-label="Search"
+              placeholder="Destinations, @username or CP-TRIP-001"
+              aria-label="Search destinations, usernames or trip IDs"
               className="h-11 w-full rounded-xl bg-zinc-900 pl-10 pr-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:ring-1 focus:ring-zinc-700"
             />
           </label>
@@ -595,6 +661,13 @@ export default function SearchSection({
 
           {activeTab === 'For You' && (
             <>
+              {tripResults.length > 0 && (
+                <section className="border-b border-zinc-900 py-2">
+                  <h2 className="px-4 py-2 text-sm font-semibold">Trips</h2>
+                  {tripResults.slice(0, 3).map((trip) => <TripResult key={trip.id} trip={trip} onOpen={(id) => { recordRecentSearch(searchQuery.trim()); onOpenTrip(id); }} />)}
+                  {tripResults.length > 3 && <button type="button" onClick={() => setActiveTab('Trips')} className="px-4 py-2 text-xs font-semibold text-[#F59E0B]">See all {tripResults.length} trips</button>}
+                </section>
+              )}
               {accountResults.length > 0 && (
                 <section className="border-b border-zinc-900 py-2">
                   <h2 className="px-4 py-2 text-sm font-semibold">Accounts</h2>
@@ -608,6 +681,12 @@ export default function SearchSection({
               )}
               {matchingItems.length > 0 && <MediaGrid items={matchingItems} onOpen={openItem} />}
             </>
+          )}
+
+          {activeTab === 'Trips' && (
+            <div className="divide-y divide-zinc-900">
+              {tripResults.map((trip) => <TripResult key={trip.id} trip={trip} onOpen={(id) => { recordRecentSearch(searchQuery.trim()); onOpenTrip(id); }} />)}
+            </div>
           )}
 
           {activeTab === 'Accounts' && accountResults.map((profile) => (
@@ -681,7 +760,7 @@ export default function SearchSection({
             <div className="flex flex-col items-center px-6 py-16 text-center">
               <Search size={28} className="text-zinc-500" />
               <p className="mt-3 text-base font-semibold">No results found</p>
-              <p className="mt-1 text-sm text-zinc-500">Try another name, audio, tag, or place.</p>
+              <p className="mt-1 text-sm text-zinc-500">Try a destination like Manali, an @username or a trip ID like CP-TRIP-001.</p>
             </div>
           )}
         </>

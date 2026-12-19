@@ -23,8 +23,9 @@ const initialForm = () => {
   };
 };
 
-export default function CreateTripSheet({ currentUser, supabase, travellerProfile, onClose, onCreated, onOpenTracker }) {
-  const [form, setForm] = useState(initialForm);
+export default function CreateTripSheet({ currentUser, supabase, travellerProfile, defaultVerifiedOnly = false, onClose, onCreated, onOpenTracker }) {
+  // Hosts who only accept verified members start with the verified-only filter on.
+  const [form, setForm] = useState(() => ({ ...initialForm(), verified_only: Boolean(defaultVerifiedOnly) }));
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');

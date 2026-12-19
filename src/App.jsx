@@ -3,16 +3,17 @@ import ErrorBoundary from './ErrorBoundary';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronLeft, ChevronDown, Eye, EyeOff, Home, MessageCircle, Video, Search,
-  Plus, Send, Compass, X, Mail, Check,
-  AtSign, RefreshCw, CheckCircle2, AlertCircle, Heart, Bookmark, Music2,
-  Star, MoreHorizontal, Copy, Download, Camera, Repeat2, Route, Film, ImagePlus
+  ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
+  CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
+  Download, Camera, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
 import { TRAVEL_PROFILE_COLUMNS, isMissingSchemaError } from './tripUtils';
+import SideDrawer from './SideDrawer';
+import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const ProfileSection = lazy(() => import('./ProfileSection'));
@@ -24,6 +25,9 @@ const TripsSection = lazy(() => import('./TripsSection'));
 const JourneyTracker = lazy(() => import('./JourneyTracker'));
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
 const TravelOnboarding = lazy(() => import('./TravelOnboarding'));
+const CompanionsScreen = lazy(() => import('./CompanionsScreen'));
+const InfoScreen = lazy(() => import('./InfoScreens'));
+const TravelPreferencesSheet = lazy(() => import('./TravelPreferencesSheet'));
 
 const socialFeedCache = new Map();
 const TAB_FALLBACK = (
@@ -33,19 +37,17 @@ const TAB_FALLBACK = (
 );
 
 const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
+const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
+const EMPTY_IDS = [];
 
-const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const CURRENT_YEAR = new Date().getFullYear();
-const MIN_AGE = 13;
-const YEARS = Array.from({ length: CURRENT_YEAR - MIN_AGE - 1920 + 1 }, (_, i) => CURRENT_YEAR - MIN_AGE - i);
-const normalizePhone = (v) => {
-  const d = v.replace(/[^\d+]/g, '');
-  if (/^\d{10}$/.test(d)) return '+91' + d;
-  if (/^91\d{10}$/.test(d)) return '+' + d;
-  return d;
-};
-const PHONE_RE = /^\+\d{10,15}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const GoogleMark = () => (
+  <svg viewBox="0 0 48 48" aria-hidden="true" className="h-5 w-5 shrink-0">
+    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+  </svg>
+);
 
 const SOCIAL_MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -97,55 +99,6 @@ const displayUsername = (preferred, fallback) =>
 
 /* ---------- small shared pieces ---------- */
 const inputCls = 'w-full h-12 px-4 rounded-xl bg-[#171a24] border border-[#262b3a] text-[15px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition';
-const selectCls = 'h-12 px-3 rounded-xl bg-[#171a24] border border-[#262b3a] text-sm text-slate-100 outline-none focus:border-amber-400';
-const primaryBtn = 'w-full h-12 rounded-xl bg-amber-400 text-[#1a1300] font-bold text-[15px] active:scale-[0.98] transition disabled:opacity-40';
-const ghostBtn = 'w-full h-12 rounded-xl border border-[#262b3a] text-slate-200 font-semibold text-[15px] active:scale-[0.98] transition';
-
-const Field = ({ label, error, children, hint }) => (
-  <div className="space-y-1.5">
-    {label && <label className="text-xs font-semibold text-slate-400">{label}</label>}
-    {children}
-    {error ? (
-      <p className="text-xs text-rose-400 flex items-center gap-1"><AlertCircle size={13} />{error}</p>
-    ) : hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
-  </div>
-);
-
-const PasswordInput = ({ value, onChange, placeholder = 'Password', onEnter }) => {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <input
-        type={show ? 'text' : 'password'} value={value} placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && onEnter && onEnter()}
-        className={inputCls + ' pr-12'}
-      />
-      <button type="button" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)} className="absolute right-3 top-3 text-slate-400">
-        {show ? <EyeOff size={20} /> : <Eye size={20} />}
-      </button>
-    </div>
-  );
-};
-
-const OtpInput = ({ value, onChange, error }) => (
-  <div className="relative">
-    <div className="flex gap-2 justify-between">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className={`flex-1 h-14 rounded-xl border flex items-center justify-center text-xl font-bold bg-[#171a24] ${
-          error ? 'border-rose-500 text-rose-300' : value.length === i ? 'border-amber-400 ring-2 ring-amber-400/20 text-white' : 'border-[#262b3a] text-white'}`}>
-          {value[i] || ''}
-        </div>
-      ))}
-    </div>
-    <input
-      autoFocus inputMode="numeric" maxLength={6} value={value} aria-label="6 digit code"
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
-      className="absolute inset-0 w-full h-full opacity-0 cursor-text"
-    />
-  </div>
-);
-
 const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full object-cover' }) => {
   const [failedSrc, setFailedSrc] = useState('');
   if (!src || failedSrc === src) {
@@ -158,41 +111,13 @@ const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full 
   return <img src={src} alt={alt} loading="lazy" decoding="async" className={className} onError={() => setFailedSrc(src)} />;
 };
 
-const getStrength = (p) => {
-  let s = 0;
-  if (p.length >= 8) s++;
-  if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++;
-  if (/\d/.test(p)) s++;
-  if (/[^A-Za-z0-9]/.test(p)) s++;
-  return s;
-};
-
 /* ---------- app ---------- */
 export default function App() {
   const [screen, setScreen] = useState('welcome');
   const [toast, setToast] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [authResolving, setAuthResolving] = useState(false);
-  const signingUp = useRef(false);
   const profileSetupPromises = useRef(new Map());
-
-  // signup
-  const [step, setStep] = useState(1);
-  const [f, setF] = useState({ name: '', email: '', password: '', day: '1', month: 'January', year: String(CURRENT_YEAR - 18), username: '' });
-  const [otp, setOtp] = useState('');
-  const [errors, setErrors] = useState({});
-  const [resend, setResend] = useState(0);
-  const set = (k, v) => { setF((p) => ({ ...p, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
-
-  // login
-  const [loginId, setLoginId] = useState('');
-  const [loginPw, setLoginPw] = useState('');
-  const [loginErr, setLoginErr] = useState('');
-  const [loginMode, setLoginMode] = useState('email');
-  const [phone, setPhone] = useState('');
-  const [phoneStage, setPhoneStage] = useState('enter');
-  const [phoneOtp, setPhoneOtp] = useState('');
 
   // dashboard
   const [tab, setTab] = useState('home');
@@ -200,7 +125,6 @@ export default function App() {
   const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [networkRefreshKey, setNetworkRefreshKey] = useState(0);
   const [feedMode, setFeedMode] = useState('Home');
-  const [feedMenuOpen, setFeedMenuOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notificationLoading, setNotificationLoading] = useState(false);
@@ -275,9 +199,20 @@ export default function App() {
   const [onboardingProfile, setOnboardingProfile] = useState(null);
   const [messageGroupTarget, setMessageGroupTarget] = useState({ id: '', key: 0 });
   const [reelStudioToken, setReelStudioToken] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [companionsOpen, setCompanionsOpen] = useState(false);
+  const [infoPage, setInfoPage] = useState('');
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [profileRequest, setProfileRequest] = useState(null);
+  const [profileRefreshBump, setProfileRefreshBump] = useState(0);
+  const [tripsViewRequest, setTripsViewRequest] = useState(null);
+  const [tripFocusRequest, setTripFocusRequest] = useState(null);
+  const [safetySettings, setSafetySettings] = useState(null);
+  const [activeSafetyTrip, setActiveSafetyTrip] = useState(null);
+  const [checkinBusy, setCheckinBusy] = useState(false);
   const onboardingCheckedFor = useRef('');
   const [messages, setMessages] = useState([]);
-  const [messageMode, setMessageMode] = useState('community');
+  const [messageMode, setMessageMode] = useState('direct');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -286,7 +221,6 @@ export default function App() {
   const feedScrollRef = useRef(null);
   const feedPageRef = useRef(0);
   const feedMorePendingRef = useRef(false);
-  const feedMenuRef = useRef(null);
   const storyFileRef = useRef(null);
   const postFileRef = useRef(null);
   const lastPostTapAt = useRef({});
@@ -683,12 +617,6 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    if (resend <= 0) return;
-    const t = setTimeout(() => setResend((r) => r - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resend]);
-
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, tab]);
 
   useEffect(() => {
@@ -866,9 +794,8 @@ export default function App() {
   }, [notificationOpen, notifications, markNotificationsRead, privacyProfile]);
 
   useEffect(() => {
-    if (!feedMenuOpen && openPostMenuId === null) return undefined;
+    if (openPostMenuId === null) return undefined;
     const closeOutside = (event) => {
-      if (feedMenuOpen && !feedMenuRef.current?.contains(event.target)) setFeedMenuOpen(false);
       if (openPostMenuId !== null) {
         const menuRoot = document.querySelector('[data-post-menu-open="true"]');
         if (!menuRoot || !menuRoot.contains(event.target)) setOpenPostMenuId(null);
@@ -876,7 +803,6 @@ export default function App() {
     };
     const closeOnEscape = (event) => {
       if (event.key !== 'Escape') return;
-      setFeedMenuOpen(false);
       setOpenPostMenuId(null);
     };
     document.addEventListener('mousedown', closeOutside);
@@ -887,7 +813,7 @@ export default function App() {
       document.removeEventListener('touchstart', closeOutside);
       document.removeEventListener('keydown', closeOnEscape);
     };
-  }, [feedMenuOpen, openPostMenuId]);
+  }, [openPostMenuId]);
 
   useEffect(() => {
     if (!currentUser?.id || stories.length === 0) return undefined;
@@ -1083,7 +1009,6 @@ export default function App() {
     };
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (signingUp.current) return;
       if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
         cleanOAuthCallbackUrl();
         setAuthResolving(true);
@@ -1152,119 +1077,6 @@ export default function App() {
     };
   }, [ensureAuthProfile, showToast]);
 
-  const suggestUsername = (name) => {
-    const base = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'caspian_user';
-    set('username', `${base}_${Math.floor(1000 + Math.random() * 9000)}`);
-  };
-
-  /* signup flow */
-  const validateStep = () => {
-    const e = {};
-    if (step === 1) {
-      if (f.name.trim().length < 2) e.name = 'Enter your full name.';
-    }
-    if (step === 2) {
-      if (!EMAIL_RE.test(f.email.trim())) e.email = 'Enter a valid email, like name@example.com.';
-      if (getStrength(f.password) < 3 || f.password.length < 8) e.password = 'Use 8+ characters with upper and lower case letters and a number.';
-    }
-    if (step === 3) {
-      const d = +f.day, m = MONTHS.indexOf(f.month), y = +f.year;
-      const dt = new Date(y, m, d);
-      if (dt.getMonth() !== m) e.dob = `${f.month} ${y} does not have ${d} days.`;
-      else {
-        const now = new Date();
-        let age = now.getFullYear() - y;
-        if (now < new Date(now.getFullYear(), m, d)) age--;
-        if (age < MIN_AGE) e.dob = `You must be at least ${MIN_AGE} years old to join.`;
-      }
-    }
-    if (step === 4) {
-      if (!/^[a-z0-9_]{3,20}$/.test(f.username)) e.username = 'Use 3–20 lowercase letters, numbers or underscores.';
-    }
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
-  const sendCode = async () => {
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({
-      email: f.email.trim().toLowerCase(),
-      options: { shouldCreateUser: true, data: { name: f.name.trim(), username: f.username, dob: `${f.day} ${f.month} ${f.year}` } }
-    });
-    setBusy(false);
-    if (error) { showToast(error.message, 'err'); return false; }
-    setResend(30); setOtp('');
-    return true;
-  };
-
-  const next = async () => {
-    if (step === 5) {
-      setBusy(true);
-      signingUp.current = true;
-      const email = f.email.trim().toLowerCase();
-      const { error } = await supabase.auth.verifyOtp({ email, token: otp, type: 'email' });
-      if (error) {
-        signingUp.current = false; setBusy(false);
-        setErrors({ otp: 'That code is wrong or expired. Request a new one.' });
-        return;
-      }
-      const { error: e2 } = await supabase.auth.updateUser({
-        password: f.password,
-        data: { name: f.name.trim(), username: f.username, dob: `${f.day} ${f.month} ${f.year}` }
-      });
-      signingUp.current = false; setBusy(false);
-      if (e2) { showToast(e2.message, 'err'); return; }
-      const { data } = await supabase.auth.getSession();
-      setCurrentUser(toUser(data.session.user));
-      setScreen('dashboard');
-      showToast('Email verified. Welcome to Caspian Pal!');
-      return;
-    }
-    if (!validateStep()) return;
-    if (step === 3 && !f.username) suggestUsername(f.name);
-    if (step === 4 && !(await sendCode())) return;
-    setStep(step + 1);
-  };
-
-  const back = () => { setErrors({}); step > 1 ? setStep(step - 1) : setScreen('auth'); };
-
-  const startSignup = () => { setStep(1); setErrors({}); setOtp(''); setScreen('signup'); };
-
-  const handleLogin = async () => {
-    const email = loginId.trim().toLowerCase();
-    if (!EMAIL_RE.test(email)) { setLoginErr('Enter the email you signed up with.'); return; }
-    if (!loginPw) { setLoginErr('Enter your password.'); return; }
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password: loginPw });
-    setBusy(false);
-    if (error) {
-      setLoginErr(error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message);
-      return;
-    }
-    setLoginErr(''); setTab('home');
-    showToast('Welcome back!');
-  };
-
-  const sendPhoneOtp = async () => {
-    const num = normalizePhone(phone);
-    if (!PHONE_RE.test(num)) { setLoginErr('Enter a valid mobile number, like 9876543210.'); return; }
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({ phone: num });
-    setBusy(false);
-    if (error) { setLoginErr(error.message); return; }
-    setLoginErr(''); setPhoneOtp(''); setPhoneStage('code'); setResend(30);
-    showToast('OTP sent by SMS.');
-  };
-
-  const verifyPhoneOtp = async () => {
-    setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ phone: normalizePhone(phone), token: phoneOtp, type: 'sms' });
-    setBusy(false);
-    if (error) { setLoginErr('That OTP is wrong or expired. Request a new one.'); return; }
-    setLoginErr(''); setPhone(''); setPhoneStage('enter'); setPhoneOtp(''); setTab('home');
-    showToast('Logged in with your phone number.');
-  };
-
   const googleLogin = async () => {
     const native = Capacitor.isNativePlatform();
     setAuthResolving(true);
@@ -1302,7 +1114,19 @@ export default function App() {
     setTripPendingCount(0);
     setMessageGroupTarget({ id: '', key: 0 });
     setReelStudioToken(0);
-    setCurrentUser(null); setLoginId(''); setLoginPw(''); setTab('home'); setScreen('welcome');
+    setDrawerOpen(false);
+    setCompanionsOpen(false);
+    setInfoPage('');
+    setPreferencesOpen(false);
+    setNotificationOpen(false);
+    setProfileRequest(null);
+    setTripsViewRequest(null);
+    setTripFocusRequest(null);
+    setSafetySettings(null);
+    setActiveSafetyTrip(null);
+    setSelectedProfileId('');
+    setMessageMode('direct');
+    setCurrentUser(null); setTab('home'); setScreen('welcome');
   };
 
   // First-time traveller onboarding: shown until the member has chosen a gender, which
@@ -1374,6 +1198,139 @@ export default function App() {
     setReelStudioToken(Date.now());
   };
 
+  // Cross-screen navigation. Requests carry a fresh key so repeating the same request works.
+  const openTrip = useCallback((tripId) => {
+    if (!tripId) return;
+    setSelectedProfileId('');
+    setJourneyTripId('');
+    setTripFocusRequest({ id: tripId, key: Date.now() });
+    setTab('trips');
+  }, []);
+
+  const openTripsView = useCallback((view) => {
+    setTripsViewRequest({ view, key: Date.now() });
+    setTab('trips');
+  }, []);
+
+  const openProfileTarget = useCallback((target) => {
+    setProfileRequest({ target, key: Date.now() });
+    setTab('profile');
+  }, []);
+
+  const openDirectMessage = useCallback((recipientId) => {
+    setJourneyTripId('');
+    setSelectedProfileId('');
+    setDirectMessageTargetId(recipientId);
+    setMessageMode('direct');
+    setTab('message');
+  }, []);
+
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  const handleDrawerSelect = (key) => {
+    setDrawerOpen(false);
+    switch (key) {
+      case 'profile': setTab('profile'); break;
+      case 'trips': openTripsView('mine'); break;
+      case 'reels': openProfileTarget('reels'); break;
+      case 'companions': setCompanionsOpen(true); break;
+      case 'journeys': openProfileTarget('journeys'); break;
+      case 'saved': openProfileTarget('saved'); break;
+      case 'notifications': setNotificationOpen(true); break;
+      case 'preferences': setPreferencesOpen(true); break;
+      case 'settings': openProfileTarget('settings'); break;
+      case 'help':
+      case 'about':
+      case 'contact': setInfoPage(key); break;
+      default: break;
+    }
+  };
+
+  // Profile rows saved by Profile or Travel Preferences keep the feed, trips and drawer in sync.
+  const applyProfileRow = useCallback((profile) => {
+    setPrivacyProfile(profile);
+    if (profile) {
+      setTravellerProfile((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          ['username', 'full_name', 'avatar_url', 'bio', 'gender', 'is_verified', 'travel_interests', 'visited_places', 'blocked_users']
+            .filter((key) => profile[key] !== undefined)
+            .map((key) => [key, profile[key]])
+        )
+      }));
+    }
+    void fetchSocialData(currentUser?.id, true);
+  }, [currentUser?.id, fetchSocialData]);
+
+  // Safety check-in: once a day during a trip that has started, if the member turned it on.
+  const refreshSafetyState = useCallback(async () => {
+    const userId = currentUser?.id;
+    if (!userId) return;
+    const { data: settings, error } = await fetchSafetySettings(supabase, userId);
+    if (error) {
+      if (!isMissingSchemaError(error)) console.error('Safety settings load error:', error.message);
+      setSafetySettings(null);
+      setActiveSafetyTrip(null);
+      return;
+    }
+    setSafetySettings(settings);
+    if (!settings.safety_checkin) {
+      setActiveSafetyTrip(null);
+      return;
+    }
+    const { data: memberRows } = await supabase.from('trip_members').select('trip_id').eq('user_id', userId).limit(200);
+    const tripIds = (memberRows || []).map((row) => row.trip_id);
+    if (!tripIds.length) {
+      setActiveSafetyTrip(null);
+      return;
+    }
+    const { data: liveTrips } = await supabase.from('trips')
+      .select('id,trip_code,title,destination,status')
+      .in('id', tripIds)
+      .in('status', ['Trip Started', 'Reached Destination'])
+      .order('start_date', { ascending: false })
+      .limit(1);
+    setActiveSafetyTrip(liveTrips?.[0] || null);
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id) return undefined;
+    const timer = window.setTimeout(() => { void refreshSafetyState(); }, 400);
+    return () => window.clearTimeout(timer);
+  }, [currentUser?.id, networkRefreshKey, refreshSafetyState, screen]);
+
+  const confirmSafeCheckin = async () => {
+    if (!currentUser?.id || checkinBusy) return;
+    setCheckinBusy(true);
+    const { data, error } = await saveSafetySettings(supabase, currentUser.id, { last_checkin_at: new Date().toISOString() });
+    setCheckinBusy(false);
+    if (error) {
+      showToast(`Could not save your check-in. ${error.message}`, 'err');
+      return;
+    }
+    setSafetySettings(data);
+    showToast('Checked in. Have a safe trip!');
+  };
+
+  // Journey updates from trips the member is on (RLS limits realtime rows to their trips).
+  useEffect(() => {
+    const userId = currentUser?.id;
+    if (screen !== 'dashboard' || !userId) return undefined;
+    const channel = supabase.channel(`journey-updates-${userId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'journey_updates' }, async (payload) => {
+        const update = payload.new;
+        if (!update?.trip_id || update.updated_by === userId) return;
+        const prefs = privacyProfileRef.current?.privacy_settings?.notifications || {};
+        if (prefs.paused || prefs.journey_updates === false) return;
+        const { data: trip } = await supabase.from('trips').select('trip_code,title').eq('id', update.trip_id).maybeSingle();
+        showToast(`${trip?.trip_code || 'Your trip'} is now “${update.stage}”${trip?.title ? ` · ${trip.title}` : ''}`);
+        setTripsReloadKey((key) => key + 1);
+        void refreshSafetyState();
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [currentUser?.id, networkRefreshKey, refreshSafetyState, screen, showToast]);
+
   // Members of the trip feed are filtered by the freshest block list from privacy settings.
   const tripViewer = useMemo(() => (travellerProfile ? {
     ...travellerProfile,
@@ -1444,6 +1401,18 @@ export default function App() {
   const visibleFollowRequests = notificationPrefs.paused || notificationPrefs.new_followers === false
     ? [] : incomingFollowRequests;
   const unreadNotificationCount = visibleNotifications.filter((notification) => !notification.is_read).length + visibleFollowRequests.length;
+  const visibleTripPendingCount = notificationPrefs.paused || notificationPrefs.trip_requests === false ? 0 : tripPendingCount;
+  const menuBadgeCount = unreadNotificationCount + visibleTripPendingCount;
+  const showSafetyCheckin = Boolean(
+    safetySettings?.safety_checkin && activeSafetyTrip
+    && (!safetySettings.last_checkin_at || istDayKey(safetySettings.last_checkin_at) !== istDayKey())
+  );
+  const drawerProfile = {
+    username: privacyProfile?.username || travellerProfile?.username || currentUser?.username || '',
+    full_name: privacyProfile?.full_name || travellerProfile?.full_name || currentUser?.name || '',
+    avatar_url: resolvedAvatarUrl,
+    is_verified: Boolean(privacyProfile?.is_verified ?? travellerProfile?.is_verified)
+  };
   const feed = useMemo(() => {
     const visiblePosts = feedPosts.filter((post) => {
       const hiddenByPrivacy = [
@@ -2469,9 +2438,6 @@ export default function App() {
     storyPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
-  const stepTitles = ['What is your name?', 'Email and password', 'Your birthday', 'Pick a username', 'Verify your email'];
-  const strength = getStrength(f.password);
-
   return (
     <div className="min-h-[100dvh] bg-[#07090d] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
       <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0B0E14] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-[#242B38] shadow-2xl">
@@ -2544,262 +2510,84 @@ export default function App() {
                 </span>
               </div>
 
-              <h1 className="cp-in mt-10 text-center text-[28px] font-extrabold leading-tight" style={{ animationDelay: '.35s' }}>
-                Find Your Travel People.<br /><span className="text-[#F59E0B]">Explore Together.</span>
+              <h1 className="cp-in mt-10 text-center text-[30px] font-extrabold leading-tight tracking-tight text-[#F3F4F6]" style={{ animationDelay: '.35s' }}>
+                Welcome to Caspian Pal
               </h1>
-
-              <div className="cp-in mt-5 space-y-3 rounded-3xl border border-[#242B38] bg-[#141821] p-5 text-center text-sm text-[#9CA3AF]" style={{ animationDelay: '.55s' }}>
-                <p className="text-base font-bold text-[#F3F4F6]">Travel akele shuru karo, dost banke wapas aao.</p>
-                <p>Plan a trip or join one heading to Himachal, Uttarakhand, Goa, Rajasthan and beyond. Chat with your group and track the journey stage by stage.</p>
-              </div>
+              <p className="cp-in mx-auto mt-3 max-w-[330px] text-center text-[15px] leading-relaxed text-[#9CA3AF]" style={{ animationDelay: '.5s' }}>
+                Find your travel people across India. Same destination, same dates, same budget pe travel companions dhoondho.
+              </p>
+              <ul className="cp-in mt-6 flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.65s' }}>
+                {['Trips with CP-TRIP IDs', 'Verified travellers', 'Group chats'].map((label) => (
+                  <li key={label} className="rounded-full border border-[#242B38] bg-[#141821] px-3 py-1.5">{label}</li>
+                ))}
+              </ul>
             </div>
 
-            <div className="relative cp-in space-y-3" style={{ animationDelay: '.9s' }}>
-              <button onClick={() => setScreen('auth')} className="relative overflow-hidden w-full h-14 bg-[#F59E0B] text-[#0B0E14] font-extrabold rounded-2xl text-lg flex items-center justify-center gap-2 active:scale-[0.97] transition-transform">
-                <span aria-hidden className="absolute inset-y-0 left-0 w-1/3 bg-white/25" style={{ animation: 'cpShine 3.2s ease-in-out 2s infinite' }} />
-                <span className="relative">Get Started</span>
-                <ChevronLeft size={20} className="relative rotate-180" style={{ animation: 'cpNudge 1.4s ease-in-out infinite' }} />
+            <div className="relative cp-in space-y-3" style={{ animationDelay: '.85s' }}>
+              <button
+                type="button"
+                onClick={googleLogin}
+                disabled={authResolving}
+                className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#F3F4F6] text-base font-bold text-[#0B0E14] transition-transform active:scale-[0.97] disabled:opacity-60"
+              >
+                <GoogleMark />
+                Continue with Google
               </button>
+              <p className="text-center text-xs text-[#9CA3AF]">New here or coming back, one tap signs you in. No passwords, no OTPs.</p>
+              <p className="text-center text-[11px] text-[#6B7280]">
+                By continuing you agree to our{' '}
+                <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer" className="font-semibold text-[#9CA3AF] underline underline-offset-2">Terms &amp; Privacy Policy</a>.
+              </p>
             </div>
-          </div>
-        )}
-
-        {/* AUTH */}
-        {screen === 'auth' && (
-          <div className="safe-top-surface flex flex-col h-full p-6">
-            <button aria-label="Back" onClick={() => setScreen('welcome')} className="self-start p-2 -ml-2 text-slate-300"><ChevronLeft /></button>
-            <div className="my-auto text-center">
-              <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-400 text-[#1a1300] flex items-center justify-center text-3xl font-black mb-6">CP</div>
-              <h2 className="text-2xl font-extrabold">Join Caspian Pal</h2>
-              <p className="text-sm text-slate-400 mt-2">Create an account or log in to continue.</p>
-            </div>
-            <div className="space-y-3">
-              <button className={primaryBtn} onClick={startSignup}>Create account</button>
-              <button className={ghostBtn} onClick={() => { setLoginMode('email'); setLoginErr(''); setScreen('login'); }}>Log in</button>
-              <div className="flex items-center gap-3 py-1"><div className="flex-1 h-px bg-[#222736]" /><span className="text-xs text-slate-500">or</span><div className="flex-1 h-px bg-[#222736]" /></div>
-              <button className={ghostBtn} onClick={googleLogin}>Continue with Google</button>
-              <button className={ghostBtn} onClick={() => { setLoginMode('phone'); setPhoneStage('enter'); setLoginErr(''); setScreen('login'); }}>Continue with phone number</button>
-            </div>
-          </div>
-        )}
-
-        {/* SIGNUP */}
-        {screen === 'signup' && (
-          <div className="safe-top-surface flex flex-col h-full p-6">
-            <div className="flex items-center gap-3 mb-8">
-              <button aria-label="Back" onClick={back} className="p-2 -ml-2 text-slate-300"><ChevronLeft /></button>
-              <div className="flex-1 h-1.5 rounded-full bg-[#1c2030] overflow-hidden">
-                <div className="h-full bg-amber-400 transition-all duration-300" style={{ width: `${(step / 5) * 100}%` }} />
-              </div>
-              <span className="text-xs text-slate-500 tabular-nums">{step}/5</span>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-5">
-              <h2 className="text-2xl font-extrabold">{stepTitles[step - 1]}</h2>
-
-              {step === 1 && (
-                <Field error={errors.name} hint="This is how other members will see you.">
-                  <input autoFocus className={inputCls} placeholder="Full name" value={f.name}
-                    onChange={(e) => { set('name', e.target.value); }} onKeyDown={(e) => e.key === 'Enter' && next()} />
-                </Field>
-              )}
-
-              {step === 2 && (
-                <>
-                  <Field label="Email" error={errors.email}>
-                    <div className="relative">
-                      <Mail size={18} className="absolute left-4 top-3.5 text-slate-500" />
-                      <input autoFocus type="email" className={inputCls + ' pl-11'} placeholder="name@example.com" value={f.email} onChange={(e) => set('email', e.target.value)} />
-                    </div>
-                  </Field>
-                  <Field label="Password" error={errors.password}>
-                    <PasswordInput value={f.password} onChange={(v) => set('password', v)} placeholder="Create a password" onEnter={next} />
-                  </Field>
-                  <div className="space-y-1.5">
-                    <div className="flex gap-1.5">
-                      {[1, 2, 3, 4].map((i) => (
-                        <div key={i} className={`h-1.5 flex-1 rounded-full ${strength >= i ? (strength <= 2 ? 'bg-rose-400' : strength === 3 ? 'bg-amber-400' : 'bg-teal-400') : 'bg-[#1c2030]'}`} />
-                      ))}
-                    </div>
-                    <p className="text-xs text-slate-500">{f.password ? ['Too weak', 'Weak', 'Okay', 'Good', 'Strong'][strength] : 'Use 8+ characters, upper and lower case, and a number.'}</p>
-                  </div>
-                </>
-              )}
-
-              {step === 3 && (
-                <Field error={errors.dob} hint={`You must be at least ${MIN_AGE} years old.`}>
-                  <div className="grid grid-cols-[1fr_1.6fr_1.2fr] gap-2">
-                    <select aria-label="Day" className={selectCls} value={f.day} onChange={(e) => set('day', e.target.value)}>
-                      {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d}>{d}</option>)}
-                    </select>
-                    <select aria-label="Month" className={selectCls} value={f.month} onChange={(e) => set('month', e.target.value)}>
-                      {MONTHS.map((m) => <option key={m}>{m}</option>)}
-                    </select>
-                    <select aria-label="Year" className={selectCls} value={f.year} onChange={(e) => set('year', e.target.value)}>
-                      {YEARS.map((y) => <option key={y}>{y}</option>)}
-                    </select>
-                  </div>
-                </Field>
-              )}
-
-              {step === 4 && (
-                <>
-                  <Field error={errors.username}>
-                    <div className="relative">
-                      <AtSign size={18} className="absolute left-4 top-3.5 text-slate-500" />
-                      <input autoFocus className={inputCls + ' pl-11 font-semibold'} value={f.username}
-                        onChange={(e) => set('username', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} placeholder="username" />
-                    </div>
-                  </Field>
-                  <button onClick={() => suggestUsername(f.name)} className="text-sm font-semibold text-amber-300 flex items-center gap-2">
-                    <RefreshCw size={15} /> Suggest another
-                  </button>
-                </>
-              )}
-
-              {step === 5 && (
-                <>
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    We sent a 6-digit code to <span className="text-slate-100 font-semibold">{f.email}</span>. Enter it below.
-                  </p>
-                  <OtpInput value={otp} onChange={(v) => { setOtp(v); setErrors({}); }} error={errors.otp} />
-                  {errors.otp && <p className="text-xs text-rose-400 flex items-center gap-1"><AlertCircle size={13} />{errors.otp}</p>}
-                  <button disabled={resend > 0} onClick={async () => { if (await sendCode()) showToast('A new code was sent.'); }}
-                    className="text-sm font-semibold text-amber-300 disabled:text-slate-500">
-                    {resend > 0 ? `Resend code in ${resend}s` : 'Resend code'}
-                  </button>
-                </>
-              )}
-            </div>
-
-            <button className={primaryBtn + ' mt-4'} onClick={next} disabled={busy || (step === 5 && otp.length < 6)}>
-              {busy ? 'Please wait...' : step === 5 ? 'Verify and finish' : 'Continue'}
-            </button>
-          </div>
-        )}
-
-        {/* LOGIN */}
-        {screen === 'login' && (
-          <div className="safe-top-surface flex flex-col h-full p-6 overflow-y-auto">
-            <button aria-label="Back" onClick={() => setScreen('auth')} className="self-start p-2 -ml-2 mb-6 text-slate-300"><ChevronLeft /></button>
-            <h2 className="text-3xl font-extrabold">Welcome back</h2>
-            <p className="text-sm text-slate-400 mt-2 mb-6">Log in with your email or your phone number.</p>
-
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#171a24] mb-6">
-              {[['email', 'Email'], ['phone', 'Phone']].map(([v, l]) => (
-                <button key={v} onClick={() => { setLoginMode(v); setLoginErr(''); }}
-                  className={`h-10 rounded-lg text-sm font-bold ${loginMode === v ? 'bg-[#2a3043] text-white' : 'text-slate-400'}`}>{l}</button>
-              ))}
-            </div>
-
-            {loginMode === 'email' && (
-              <div className="space-y-4">
-                <Field>
-                  <div className="relative">
-                    <Mail size={18} className="absolute left-4 top-3.5 text-slate-500" />
-                    <input type="email" className={inputCls + ' pl-11'} placeholder="Email" value={loginId}
-                      onChange={(e) => { setLoginId(e.target.value); setLoginErr(''); }} />
-                  </div>
-                </Field>
-                <Field>
-                  <PasswordInput value={loginPw} onChange={(v) => { setLoginPw(v); setLoginErr(''); }} onEnter={handleLogin} />
-                </Field>
-                {loginErr && <p className="text-sm text-rose-400 flex items-start gap-1.5"><AlertCircle size={16} className="mt-0.5 shrink-0" />{loginErr}</p>}
-                <button className="text-sm font-semibold text-amber-300 w-full text-right" onClick={async () => { const em = loginId.trim().toLowerCase(); if (!EMAIL_RE.test(em)) { setLoginErr('Enter your email above first.'); return; } const { error } = await supabase.auth.resetPasswordForEmail(em); showToast(error ? error.message : 'Check your email for the reset link.', error ? 'err' : 'ok'); }}>Forgot password?</button>
-                <button className={primaryBtn} onClick={handleLogin} disabled={busy}>{busy ? 'Please wait...' : 'Log in'}</button>
-                <div className="flex items-center gap-3 py-1"><div className="flex-1 h-px bg-[#222736]" /><span className="text-xs text-slate-500">or</span><div className="flex-1 h-px bg-[#222736]" /></div>
-                <button className={ghostBtn} onClick={googleLogin}>Continue with Google</button>
-              </div>
-            )}
-
-            {loginMode === 'phone' && (
-              <div className="space-y-4">
-                {phoneStage === 'enter' && (
-                  <>
-                    <Field hint="We will send a 6-digit OTP by SMS.">
-                      <div className="flex gap-2">
-                        <div className="h-12 px-3 rounded-xl bg-[#171a24] border border-[#262b3a] flex items-center text-sm text-slate-300">+91</div>
-                        <input autoFocus inputMode="tel" className={inputCls} placeholder="Mobile number" value={phone}
-                          onChange={(e) => { setPhone(e.target.value.replace(/[^\d+ ]/g, '')); setLoginErr(''); }}
-                          onKeyDown={(e) => e.key === 'Enter' && sendPhoneOtp()} />
-                      </div>
-                    </Field>
-                    {loginErr && <p className="text-sm text-rose-400 flex items-start gap-1.5"><AlertCircle size={16} className="mt-0.5 shrink-0" />{loginErr}</p>}
-                    <button className={primaryBtn} onClick={sendPhoneOtp} disabled={busy}>{busy ? 'Sending...' : 'Send OTP'}</button>
-                  </>
-                )}
-                {phoneStage === 'code' && (
-                  <>
-                    <p className="text-sm text-slate-400">Enter the 6-digit OTP sent to <span className="text-slate-100 font-semibold">{normalizePhone(phone)}</span>.</p>
-                    <OtpInput value={phoneOtp} onChange={(v) => { setPhoneOtp(v); setLoginErr(''); }} error={loginErr} />
-                    {loginErr && <p className="text-sm text-rose-400 flex items-start gap-1.5"><AlertCircle size={16} className="mt-0.5 shrink-0" />{loginErr}</p>}
-                    <button className={primaryBtn} onClick={verifyPhoneOtp} disabled={busy || phoneOtp.length < 6}>{busy ? 'Please wait...' : 'Verify and log in'}</button>
-                    <div className="flex justify-between">
-                      <button disabled={resend > 0} onClick={sendPhoneOtp} className="text-sm font-semibold text-amber-300 disabled:text-slate-500">
-                        {resend > 0 ? `Resend OTP in ${resend}s` : 'Resend OTP'}
-                      </button>
-                      <button onClick={() => { setPhoneStage('enter'); setLoginErr(''); }} className="text-sm font-semibold text-slate-400">Change number</button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
           </div>
         )}
 
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="flex flex-col h-full bg-[#0B0E14]">
-            {tab !== 'profile' && <header className="safe-top-header sticky top-0 z-30 shrink-0 px-4 pb-2.5 border-b border-[#242B38] bg-[#0B0E14] will-change-transform flex items-center justify-between">
-              <div ref={feedMenuRef} className="relative">
-                <button aria-label="Choose feed" aria-expanded={feedMenuOpen} onClick={() => setFeedMenuOpen((open) => !open)} className="flex items-center gap-1.5 text-white">
-                  <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F59E0B] text-[11px] font-black text-[#0B0E14]">CP</span>
-                  <span className="text-[20px] font-extrabold tracking-tight">Caspian Pal</span>
-                  <ChevronDown size={17} className={`mt-1 text-zinc-300 transition-transform ${feedMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {feedMenuOpen && (
-                  <div className="absolute left-0 top-full mt-3 w-56 overflow-hidden rounded-xl border border-zinc-800 bg-[#17191f] py-1 shadow-2xl">
-                    {['Home', 'Following', 'Favorites'].map((mode) => (
-                      <button key={mode} onClick={() => { setFeedMode(mode); setFeedMenuOpen(false); feedScrollRef.current?.scrollTo({ top: 0 }); }}
-                        className="flex w-full items-center justify-between px-4 py-3 text-left text-sm text-zinc-100 transition hover:bg-white/5">
-                        <span className="flex items-center gap-2">{mode === 'Favorites' && <Star size={15} className="text-amber-300" />}{mode}</span>
-                        {feedMode === mode && <Check size={16} className="text-white" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-4">
-                <button
-                  aria-label="Search"
-                  onClick={() => {
-                    if (tab === 'search') setSearchRefreshToken((token) => token + 1);
-                    else setTab('search');
-                  }}
-                  className={`transition active:scale-90 ${tab === 'search' ? 'text-[#F59E0B]' : 'text-white'}`}
-                >
-                  <Search size={23} strokeWidth={1.9} />
-                </button>
-                <button
-                  aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'}
-                  onClick={() => setNotificationOpen(true)}
-                  className="relative text-white transition active:scale-90"
-                >
-                  <Heart size={25} strokeWidth={1.9} />
-                  {unreadNotificationCount > 0 && <span aria-hidden="true" className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0B0E14] bg-rose-500" />}
-                </button>
-                <button aria-label="Messages" onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); setTab('message'); }} className="text-white transition active:scale-90">
-                  <Send size={24} strokeWidth={1.9} />
-                </button>
-              </div>
-            </header>}
+            {tab !== 'profile' && (
+              <header className="safe-top-header sticky top-0 z-30 shrink-0 bg-[#0B0E14] px-4 pb-1.5 will-change-transform">
+                <div className="grid h-11 grid-cols-[44px_1fr_44px] items-center">
+                  <button
+                    type="button"
+                    aria-label={menuBadgeCount > 0 ? `Open menu, ${menuBadgeCount} new` : 'Open menu'}
+                    aria-haspopup="dialog"
+                    aria-expanded={drawerOpen}
+                    onClick={() => setDrawerOpen(true)}
+                    className="relative h-9 w-9 justify-self-start transition active:scale-90"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#242B38] text-xs font-bold text-white ring-2 ring-[#F59E0B]/60">
+                      <AvatarImage src={resolvedAvatarUrl} initial={initial} />
+                    </span>
+                    {menuBadgeCount > 0 && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[#0B0E14] bg-[#F59E0B]" />}
+                  </button>
+                  <button type="button" onClick={openFeedHome} aria-label="Caspian Pal home" className="flex items-center justify-center gap-2 text-[#F3F4F6]">
+                    <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F59E0B] text-[11px] font-black text-[#0B0E14]">CP</span>
+                    <span className="text-[19px] font-extrabold tracking-tight">Caspian Pal</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={visibleTripPendingCount ? `Trips and companion requests, ${visibleTripPendingCount} waiting` : 'Trips and companion requests'}
+                    onClick={() => openTripsView('requests')}
+                    className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-[#F3F4F6] transition active:scale-90"
+                  >
+                    <Users size={23} strokeWidth={1.9} />
+                    {visibleTripPendingCount > 0 && (
+                      <span className="absolute -right-0.5 top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold text-[#0B0E14]">
+                        {visibleTripPendingCount > 9 ? '9+' : visibleTripPendingCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </header>
+            )}
 
             <input ref={storyFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={addOwnStory} />
             <main className="relative flex-1 min-h-0 overflow-hidden">
               <div ref={feedScrollRef} className={tab === 'home' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
                 <ErrorBoundary>
                 <div className="pb-20">
-                  <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3.5">
+                  <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto px-4 pb-3 pt-1.5">
                     {storyItems.map((story, index) => {
                       const ring = story.isOwn
                         ? story.image
@@ -2835,6 +2623,45 @@ export default function App() {
                       );
                     })}
                   </section>
+
+                  {showSafetyCheckin && (
+                    <section aria-label="Safety check-in" className="mx-4 mb-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+                      <div className="flex items-start gap-3">
+                        <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-300" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-[#F3F4F6]">Daily safety check-in</p>
+                          <p className="mt-0.5 text-xs text-[#9CA3AF]">{activeSafetyTrip.trip_code} · {activeSafetyTrip.destination}. Tap once to let us know you’re okay today.</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex gap-2">
+                        <button type="button" disabled={checkinBusy} onClick={() => void confirmSafeCheckin()} className="h-9 flex-1 rounded-lg bg-emerald-400 text-xs font-bold text-[#0B0E14] disabled:opacity-60">{checkinBusy ? 'Saving…' : 'I’m safe'}</button>
+                        {safetySettings?.emergency_contact_phone ? (
+                          <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#242B38] bg-[#141821] px-2 text-xs font-semibold text-[#F3F4F6]">
+                            <Phone size={13} /><span className="truncate">Call {safetySettings.emergency_contact_name || 'contact'}</span>
+                          </a>
+                        ) : (
+                          <button type="button" onClick={() => openProfileTarget('settings')} className="h-9 flex-1 rounded-lg border border-[#242B38] bg-[#141821] text-xs font-semibold text-[#F3F4F6]">Add emergency contact</button>
+                        )}
+                      </div>
+                      <a href="tel:112" className="mt-2 block text-center text-[11px] font-semibold text-rose-300">Emergency? Call 112</a>
+                    </section>
+                  )}
+
+                  {feedPosts.length > 0 && (
+                    <div role="group" aria-label="Feed" className="flex gap-2 px-4 pb-2">
+                      {[['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites']].map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={feedMode === mode}
+                          onClick={() => { setFeedMode(mode); feedScrollRef.current?.scrollTo({ top: 0 }); }}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${feedMode === mode ? 'bg-[#F59E0B] text-[#0B0E14]' : 'border border-[#242B38] bg-[#141821] text-[#9CA3AF]'}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {feed.map((post) => {
                     const isLiked = likedPostIds.includes(post.id);
@@ -2959,14 +2786,18 @@ export default function App() {
                     );
                   })}
                   {!feedLoading && !feedError && feedPosts.length === 0 && (
-                    <div className="flex flex-col items-center px-6 py-16 text-center">
-                      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Plus size={30} /></span>
-                      <p className="text-left text-sm text-zinc-300">No posts yet — Tap + to share your first moment</p>
-                      <button onClick={openPostComposer} className="mt-4 rounded-lg bg-sky-500 px-5 py-2 text-sm font-bold text-white">Create a post</button>
+                    <div className="flex flex-col items-center px-6 py-14 text-center">
+                      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F59E0B]/10 text-[#F59E0B]"><Route size={30} /></span>
+                      <p className="text-base font-bold text-[#F3F4F6]">Your travel feed starts here</p>
+                      <p className="mt-1 max-w-[280px] text-sm text-[#9CA3AF]">Plan a trip to find companions, or share a reel from your last journey.</p>
+                      <div className="mt-5 flex w-full max-w-[280px] flex-col gap-2">
+                        <button type="button" onClick={openCreateTrip} className="h-11 rounded-xl bg-[#F59E0B] text-sm font-bold text-[#0B0E14] active:scale-[0.98]">+ Create a Trip</button>
+                        <button type="button" onClick={openReelStudio} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#242B38] bg-[#141821] text-sm font-semibold text-[#F3F4F6] active:scale-[0.98]"><Film size={16} />Upload Travel Reel</button>
+                      </div>
                     </div>
                   )}
                   {!feedLoading && !feedError && feedPosts.length > 0 && feed.length === 0 && (
-                    <p className="px-6 py-12 text-center text-sm text-zinc-500">No posts in {feedMode} yet.</p>
+                    <p className="px-6 py-12 text-center text-sm text-zinc-500">{feedMode === 'Home' ? 'Nothing to show right now.' : `No posts from your ${feedMode.toLowerCase()} yet.`}</p>
                   )}
                   {feedLoading && <p className="px-6 py-12 text-center text-sm text-zinc-500">Loading posts…</p>}
                   {feedLoadingMore && <p role="status" className="px-6 py-5 text-center text-xs text-zinc-500">Loading more posts…</p>}
@@ -2985,6 +2816,19 @@ export default function App() {
                 </ErrorBoundary>
               </div>
 
+              {tab === 'home' && (
+                <button
+                  type="button"
+                  aria-label="Create a trip, travel reel or post"
+                  aria-haspopup="dialog"
+                  onClick={() => setCreateChooserOpen(true)}
+                  className="absolute right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F59E0B] text-[#0B0E14] shadow-[0_12px_30px_-10px_rgba(245,158,11,0.7)] transition active:scale-95"
+                  style={{ bottom: 'calc(4.5rem + var(--cp-safe-bottom))' }}
+                >
+                  <Plus size={26} strokeWidth={2.6} />
+                </button>
+              )}
+
               {mountedTabs.reels && (
                 <div className={tab === 'reels' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
                   <ErrorBoundary>
@@ -2999,9 +2843,9 @@ export default function App() {
                 <div className={tab === 'message' ? 'flex h-full flex-col pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
-                  <div className="grid grid-cols-2 border-b border-zinc-900 p-2">
-                    <button onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Community</button>
-                    <button onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}>Direct</button>
+                  <div className="grid grid-cols-2 gap-1 px-3 pb-2 pt-1">
+                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-[#141821] text-[#F3F4F6] ring-1 ring-[#242B38]' : 'text-zinc-500'}`}>Trip chats &amp; DMs</button>
+                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-[#141821] text-[#F3F4F6] ring-1 ring-[#242B38]' : 'text-zinc-500'}`}>Community</button>
                   </div>
                   {messageMode === 'direct' ? (
                         <div className="min-h-0 flex-1">
@@ -3073,6 +2917,8 @@ export default function App() {
                         onOpenTripChat={openTripChat}
                         onOpenProfile={setSelectedProfileId}
                         onPendingCountChange={setTripPendingCount}
+                        viewRequest={tripsViewRequest}
+                        focusTripRequest={tripFocusRequest}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -3093,6 +2939,7 @@ export default function App() {
                         pendingFollowUserIds={pendingFollowUserIds}
                         onToggleFollow={toggleFollow}
                         onOpenProfile={setSelectedProfileId}
+                        onOpenTrip={openTrip}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -3114,27 +2961,18 @@ export default function App() {
                         onCreateStory={() => storyFileRef.current?.click()}
                         onOpenOwnStory={() => { setTab('home'); openStory(0); }}
                         onOpenJourney={setJourneyTripId}
+                        onOpenTrip={openTrip}
+                        onOpenTrips={() => openTripsView('mine')}
                         onCreateTrip={openCreateTrip}
+                        onSafetySettingsChanged={() => { void refreshSafetyState(); }}
+                        openRequest={profileRequest}
                         onProfileUpdated={(updates) => setCurrentUser((user) => user ? {
                           ...user,
                           ...updates,
                           name: updates.full_name ?? updates.name ?? user.name
                         } : user)}
-                        onPrivacyUpdated={(profile) => {
-                          setPrivacyProfile(profile);
-                          if (profile) {
-                            setTravellerProfile((current) => ({
-                              ...(current || {}),
-                              ...Object.fromEntries(
-                                ['username', 'full_name', 'avatar_url', 'bio', 'gender', 'is_verified', 'travel_interests', 'visited_places', 'blocked_users']
-                                  .filter((key) => profile[key] !== undefined)
-                                  .map((key) => [key, profile[key]])
-                              )
-                            }));
-                          }
-                          void fetchSocialData(currentUser?.id, true);
-                        }}
-                        refreshToken={networkRefreshKey}
+                        onPrivacyUpdated={applyProfileRow}
+                        refreshToken={networkRefreshKey + profileRefreshBump}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -3142,30 +2980,42 @@ export default function App() {
               )}
             </main>
 
-            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 border-t border-[#242B38] bg-[#0B0E14] px-3 pt-2 pb-[var(--cp-safe-bottom)] will-change-transform sm:absolute">
-              <button aria-label="Home" aria-current={tab === 'home' ? 'page' : undefined} onClick={openFeedHome} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'home' ? 'text-[#F3F4F6]' : 'text-[#6B7280]'}`}><Home size={24} fill={tab === 'home' ? 'currentColor' : 'none'} /></button>
-              <button
-                aria-label={tripPendingCount ? `Trips, ${tripPendingCount} pending join request${tripPendingCount === 1 ? '' : 's'}` : 'Trips'}
-                aria-current={tab === 'trips' ? 'page' : undefined}
-                onClick={() => setTab('trips')}
-                className={`relative flex items-center justify-center pt-1 pb-2.5 ${tab === 'trips' ? 'text-[#F59E0B]' : 'text-[#6B7280]'}`}
-              >
-                <Compass size={25} strokeWidth={tab === 'trips' ? 2.3 : 2} />
-                {tripPendingCount > 0 && (
-                  <span className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold text-[#0B0E14]">
-                    {tripPendingCount > 9 ? '9+' : tripPendingCount}
-                  </span>
-                )}
-              </button>
-              <button aria-label="Create" aria-haspopup="dialog" onClick={() => setCreateChooserOpen(true)} className="flex items-center justify-center pt-1 pb-2.5">
-                <span className="flex h-[30px] w-[30px] items-center justify-center rounded-xl bg-[#F59E0B] text-[#0B0E14]"><Plus size={20} strokeWidth={2.6} /></span>
-              </button>
-              <button aria-label="Reels" aria-current={tab === 'reels' ? 'page' : undefined} onClick={() => setTab('reels')} className={`flex items-center justify-center pt-1 pb-2.5 ${tab === 'reels' ? 'text-[#F3F4F6]' : 'text-[#6B7280]'}`}><Video size={24} /></button>
-              <button aria-label="Profile" aria-current={tab === 'profile' ? 'page' : undefined} onClick={() => setTab('profile')} className="flex items-center justify-center pt-1 pb-2.5">
-                <span className={`flex h-[25px] w-[25px] items-center justify-center overflow-hidden rounded-full bg-[#242B38] text-[10px] font-bold text-white ${tab === 'profile' ? 'ring-2 ring-[#F59E0B] ring-offset-2 ring-offset-[#0B0E14]' : ''}`}>
-                  <AvatarImage src={resolvedAvatarUrl} initial={initial} />
-                </span>
-              </button>
+            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 border-t border-[#242B38] bg-[#0B0E14] px-1 pt-1.5 pb-[var(--cp-safe-bottom)] will-change-transform sm:absolute">
+              {[
+                { key: 'home', label: 'Home', Icon: Home, onClick: openFeedHome },
+                {
+                  key: 'search',
+                  label: 'Search',
+                  Icon: Search,
+                  onClick: () => {
+                    if (tab === 'search') setSearchRefreshToken((token) => token + 1);
+                    else setTab('search');
+                  }
+                },
+                { key: 'trips', label: 'Explore', Icon: Compass, onClick: () => setTab('trips'), badge: visibleTripPendingCount },
+                { key: 'reels', label: 'Reels', Icon: Clapperboard, onClick: () => setTab('reels') },
+                { key: 'message', label: 'Messages', Icon: MessageCircle, onClick: () => setTab('message') }
+              ].map(({ key, label, Icon, onClick, badge = 0 }) => {
+                const active = tab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-label={badge ? `${label}, ${badge} trip request${badge === 1 ? '' : 's'} waiting` : label}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={onClick}
+                    className={`relative flex flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-colors ${active ? 'text-[#F59E0B]' : 'text-[#6B7280]'}`}
+                  >
+                    <Icon size={22} strokeWidth={active ? 2.3 : 1.9} />
+                    <span aria-hidden="true">{label}</span>
+                    {badge > 0 && (
+                      <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold text-[#0B0E14]">
+                        {badge > 9 ? '9+' : badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
           </div>
         )}
@@ -3337,11 +3187,24 @@ export default function App() {
               <div className="flex-1 overflow-y-auto">
                 {notificationLoading && <p className="px-5 py-8 text-center text-sm text-zinc-500">Loading notifications…</p>}
                 {notificationError && <p role="alert" className="px-5 py-4 text-sm text-rose-300">{notificationError}</p>}
-                {!notificationLoading && !notificationError && visibleNotifications.length === 0 && visibleFollowRequests.length === 0 && (
+                {visibleTripPendingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => { setNotificationOpen(false); openTripsView('requests'); }}
+                    className="flex w-full items-center gap-3 border-b border-zinc-900 bg-[#F59E0B]/[0.06] px-4 py-3 text-left"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#F59E0B]"><Users size={20} /></span>
+                    <span className="min-w-0 flex-1 text-[13px] text-zinc-200">
+                      <span className="font-bold text-white">{visibleTripPendingCount} trip join request{visibleTripPendingCount === 1 ? '' : 's'}</span> waiting for your answer.
+                    </span>
+                    <ChevronLeft size={16} className="rotate-180 text-zinc-500" />
+                  </button>
+                )}
+                {!notificationLoading && !notificationError && visibleNotifications.length === 0 && visibleFollowRequests.length === 0 && visibleTripPendingCount === 0 && (
                   <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                     <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
                     <p className="text-sm font-semibold text-white">You’re all caught up</p>
-                    <p className="mt-1 text-xs text-zinc-500">Likes and comments on your posts will show up here.</p>
+                    <p className="mt-1 text-xs text-zinc-500">Trip requests, likes, comments and new followers show up here.</p>
                   </div>
                 )}
                 {visibleFollowRequests.map((request) => (
@@ -3384,13 +3247,7 @@ export default function App() {
                 viewerProfile={privacyProfile}
                 supabase={supabase}
                 onClose={() => setSelectedProfileId('')}
-                onMessage={(recipientId) => {
-                  setJourneyTripId('');
-                  setDirectMessageTargetId(recipientId);
-                  setMessageMode('direct');
-                  setSelectedProfileId('');
-                  setTab('message');
-                }}
+                onMessage={openDirectMessage}
               />
             </Suspense>
           </div>
@@ -3589,6 +3446,7 @@ export default function App() {
               currentUser={currentUser}
               supabase={supabase}
               travellerProfile={travellerProfile}
+              defaultVerifiedOnly={privacyProfile?.privacy_settings?.trip_requests_from === 'verified'}
               onClose={() => setCreateTripOpen(false)}
               onCreated={() => {
                 setTripsReloadKey((key) => key + 1);
@@ -3610,6 +3468,62 @@ export default function App() {
               onOpenTripChat={openTripChat}
               onOpenProfile={setSelectedProfileId}
               onTripChanged={() => setTripsReloadKey((key) => key + 1)}
+            />
+          </Suspense>
+        )}
+
+        {screen === 'dashboard' && currentUser && (
+          <SideDrawer
+            open={drawerOpen}
+            supabase={supabase}
+            currentUser={currentUser}
+            profile={drawerProfile}
+            unreadCount={menuBadgeCount}
+            onClose={closeDrawer}
+            onOpenProfileCounter={(key) => { setDrawerOpen(false); openProfileTarget(key); }}
+            onSelect={handleDrawerSelect}
+            onLogout={() => { setDrawerOpen(false); void logout(); }}
+          />
+        )}
+
+        {companionsOpen && currentUser && (
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#0B0E14]" />}>
+            <CompanionsScreen
+              supabase={supabase}
+              currentUser={currentUser}
+              blockedIds={privacyProfile?.blocked_users || EMPTY_IDS}
+              onClose={() => setCompanionsOpen(false)}
+              onOpenProfile={setSelectedProfileId}
+              onMessage={(recipientId) => { setCompanionsOpen(false); openDirectMessage(recipientId); }}
+              onExplore={() => { setCompanionsOpen(false); setTab('trips'); }}
+            />
+          </Suspense>
+        )}
+
+        {infoPage && currentUser && (
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#0B0E14]" />}>
+            <InfoScreen
+              key={infoPage}
+              page={infoPage}
+              supabase={supabase}
+              currentUser={currentUser}
+              onClose={() => setInfoPage('')}
+              onOpenPage={setInfoPage}
+            />
+          </Suspense>
+        )}
+
+        {preferencesOpen && currentUser && (
+          <Suspense fallback={null}>
+            <TravelPreferencesSheet
+              supabase={supabase}
+              currentUser={currentUser}
+              onClose={() => setPreferencesOpen(false)}
+              onSaved={(profile) => {
+                applyProfileRow(profile);
+                setProfileRefreshBump((value) => value + 1);
+                showToast('Travel preferences saved.');
+              }}
             />
           </Suspense>
         )}

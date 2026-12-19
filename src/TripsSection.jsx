@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarDays, ChevronRight, Clock3, Compass, Inbox, LogOut, MapPin, MessageCircle, Plus, RefreshCw,
-  Route, Search, ShieldCheck, SlidersHorizontal, Trash2, Users, Wallet, X
+  Bookmark, CalendarDays, ChevronRight, Clock3, Compass, Flag, Flame, Inbox, LogOut, MapPin, MessageCircle,
+  Plus, RefreshCw, Route, Search, ShieldCheck, SlidersHorizontal, Trash2, Users, Wallet, X
 } from 'lucide-react';
 import {
   DESTINATION_REGIONS, POPULAR_ORIGINS, TRAVELLER_COLUMNS, TRIP_COLUMNS,
   cleanSearchTerm, formatDateRange, formatINR, friendlyTripError, isPolicyError, isTripCode,
-  joinBlockReason, normalizeTripCode, spotsLeft, statsById, todayIST, tripLengthDays, tripTiming
+  isMissingSchemaError, joinBlockReason, normalizeTripCode, spotsLeft, statsById, todayIST, tripLengthDays, tripTiming
 } from './tripUtils';
 import {
   RatingSummary, Sheet, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge
 } from './travelUi';
 import { ui } from './travelTheme';
+import ReportSheet from './ReportSheet';
 
 const VIEWS = [
   ['explore', 'Explore'],
@@ -106,7 +107,9 @@ export default function TripsSection({
   onOpenJourney,
   onOpenTripChat,
   onOpenProfile,
-  onPendingCountChange
+  onPendingCountChange,
+  viewRequest = null,
+  focusTripRequest = null
 }) {
   const userId = currentUser?.id || '';
   const viewer = useMemo(() => ({ id: userId, gender: travellerProfile?.gender || '', is_verified: Boolean(travellerProfile?.is_verified) }), [travellerProfile, userId]);
@@ -137,8 +140,35 @@ export default function TripsSection({
   const [actionBusy, setActionBusy] = useState('');
   const [actionError, setActionError] = useState('');
   const [confirmAction, setConfirmAction] = useState('');
+  const [savedTripIds, setSavedTripIds] = useState(() => new Set());
+  const [savingAvailable, setSavingAvailable] = useState(true);
+  const [reportTripId, setReportTripId] = useState('');
   const loadSeq = useRef(0);
   const refreshTokenRef = useRef(refreshToken);
+  const viewRequestKey = useRef(0);
+  const focusRequestKey = useRef(0);
+
+  // Another screen (header Trips icon, side drawer) asked for a specific view.
+  useEffect(() => {
+    if (!viewRequest?.key || viewRequestKey.current === viewRequest.key) return;
+    viewRequestKey.current = viewRequest.key;
+    if (VIEWS.some(([key]) => key === viewRequest.view)) setView(viewRequest.view);
+  }, [viewRequest]);
+
+  // Saved trips (bookmarks) for the signed-in member.
+  useEffect(() => {
+    if (!userId) return undefined;
+    let active = true;
+    void supabase.from('saved_trips').select('trip_id').eq('user_id', userId).limit(500).then(({ data, error: savedError }) => {
+      if (!active) return;
+      if (savedError) {
+        if (isMissingSchemaError(savedError)) setSavingAvailable(false);
+        return;
+      }
+      setSavedTripIds(new Set((data || []).map((row) => row.trip_id)));
+    });
+    return () => { active = false; };
+  }, [supabase, userId, reloadKey]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 350);
@@ -352,14 +382,49 @@ export default function TripsSection({
     return data;
   }, [hydrate, rememberTrips, supabase]);
 
-  const openDetail = (tripId) => {
+  const openDetail = (tripId, tripRow = null) => {
     setDetailId(tripId);
     setActionError('');
     setConfirmAction('');
     setDetailRequests([]);
-    const trip = tripsById[tripId];
+    const trip = tripRow || tripsById[tripId];
     setIntroNote(trip ? `Hi! I'd love to join your ${trip.destination} trip.` : '');
     if (trip?.creator_id === userId) void loadDetailRequests(tripId);
+  };
+
+  // Search results and the side drawer can open one trip directly.
+  const openDetailRef = useRef(openDetail);
+  useEffect(() => { openDetailRef.current = openDetail; });
+  useEffect(() => {
+    if (!focusTripRequest?.id || !focusTripRequest.key || focusRequestKey.current === focusTripRequest.key) return;
+    focusRequestKey.current = focusTripRequest.key;
+    void refreshTrip(focusTripRequest.id).then((trip) => {
+      if (trip) openDetailRef.current(trip.id, trip);
+      else setError('This trip is no longer available.');
+    });
+  }, [focusTripRequest, refreshTrip]);
+
+  const toggleSaveTrip = async (tripId) => {
+    if (!userId || !savingAvailable) return;
+    const wasSaved = savedTripIds.has(tripId);
+    setSavedTripIds((previous) => {
+      const next = new Set(previous);
+      if (wasSaved) next.delete(tripId);
+      else next.add(tripId);
+      return next;
+    });
+    const { error: saveError } = wasSaved
+      ? await supabase.from('saved_trips').delete().eq('user_id', userId).eq('trip_id', tripId)
+      : await supabase.from('saved_trips').insert({ user_id: userId, trip_id: tripId });
+    if (saveError && saveError.code !== '23505') {
+      setSavedTripIds((previous) => {
+        const next = new Set(previous);
+        if (wasSaved) next.add(tripId);
+        else next.delete(tripId);
+        return next;
+      });
+      setActionError(isMissingSchemaError(saveError) ? 'Saving trips needs the latest database migration.' : friendlyTripError(saveError, 'Could not update saved trips.'));
+    }
   };
 
   const closeDetail = () => {
@@ -492,13 +557,28 @@ export default function TripsSection({
 
   const activeFilterCount = [origin, fromDate, maxBudget].filter(Boolean).length;
 
+  // Destination discovery: where the open trips are heading right now.
+  const trendingDestinations = useMemo(() => {
+    const counts = new Map();
+    exploreIds.forEach((id) => {
+      const destination = tripsById[id]?.destination?.trim();
+      if (!destination) return;
+      const key = destination.toLowerCase();
+      const entry = counts.get(key) || { name: destination, count: 0 };
+      entry.count += 1;
+      counts.set(key, entry);
+    });
+    return [...counts.values()].sort((first, second) => second.count - first.count || first.name.localeCompare(second.name)).slice(0, 8);
+  }, [exploreIds, tripsById]);
+  const showTrending = view === 'explore' && !debouncedQuery && region === 'All' && !activeFilterCount && trendingDestinations.length > 1;
+
   return (
     <section className="flex h-full min-h-0 flex-col bg-[#0B0E14] text-[#F3F4F6]">
       <div className="shrink-0 border-b border-[#242B38] px-4 pb-3 pt-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="m-0 text-xl font-extrabold tracking-tight">Trips</h1>
-            <p className="text-xs text-[#9CA3AF]">Find your travel people. Explore together.</p>
+            <h1 className="m-0 text-xl font-extrabold tracking-tight">Explore</h1>
+            <p className="text-xs text-[#9CA3AF]">Trending trips &amp; destinations across India</p>
           </div>
           <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-10 px-3.5 text-sm`}><Plus size={17} />Create</button>
         </div>
@@ -573,6 +653,20 @@ export default function TripsSection({
           </div>
         )}
         {loading && <p role="status" className="py-10 text-center text-sm text-[#9CA3AF]">Loading trips…</p>}
+
+        {!loading && !error && showTrending && (
+          <section aria-label="Trending destinations" className="mb-4">
+            <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]"><Flame size={13} className="text-[#F59E0B]" />Trending destinations</h2>
+            <div className="native-scrollbar-hidden -mx-4 flex gap-2 overflow-x-auto px-4">
+              {trendingDestinations.map((place) => (
+                <button key={place.name} type="button" onClick={() => setQuery(place.name)} className={`${ui.card} shrink-0 px-3.5 py-2.5 text-left`}>
+                  <span className="flex items-center gap-1.5 text-sm font-semibold"><MapPin size={13} className="text-[#F59E0B]" />{place.name}</span>
+                  <span className="block text-[11px] text-[#9CA3AF]">{place.count} open trip{place.count === 1 ? '' : 's'}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {!loading && !error && view === 'explore' && (
           exploreIds.length ? renderTrips(exploreIds, '') : (
@@ -657,8 +751,21 @@ export default function TripsSection({
             onOpenJourney={() => { onOpenJourney?.(detailTrip.id); setDetailId(''); }}
             onOpenChat={() => { onOpenTripChat?.(detailTrip.group_chat_id); setDetailId(''); }}
             onOpenProfile={onOpenProfile}
+            saved={savedTripIds.has(detailTrip.id)}
+            onToggleSave={savingAvailable ? () => void toggleSaveTrip(detailTrip.id) : null}
+            onReport={() => setReportTripId(detailTrip.id)}
           />
         </Sheet>
+      )}
+
+      {reportTripId && (
+        <ReportSheet
+          supabase={supabase}
+          currentUser={currentUser}
+          tripId={reportTripId}
+          subject={tripsById[reportTripId]?.trip_code || 'trip'}
+          onClose={() => setReportTripId('')}
+        />
       )}
     </section>
   );
@@ -667,7 +774,8 @@ export default function TripsSection({
 function TripDetail({
   trip, host, hostStats, viewer, role, isHost, myRequest, requests, profiles, stats,
   introNote, onIntroChange, actionBusy, actionError, confirmAction,
-  onRequest, onWithdraw, onRespond, onCancel, onLeave, onOpenJourney, onOpenChat, onOpenProfile
+  onRequest, onWithdraw, onRespond, onCancel, onLeave, onOpenJourney, onOpenChat, onOpenProfile,
+  saved = false, onToggleSave = null, onReport = null
 }) {
   const left = spotsLeft(trip);
   const timing = tripTiming(trip);
@@ -677,11 +785,18 @@ function TripDetail({
 
   return (
     <div className="space-y-4 pt-1">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <TripCodeBadge code={trip.trip_code} />
-        <StatusPill tone={trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
-        <StatusPill tone={preferenceTone(trip.gender_preference)}>{trip.gender_preference}</StatusPill>
-        {trip.verified_only && <StatusPill tone="accent"><ShieldCheck size={10} />Verified only</StatusPill>}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <TripCodeBadge code={trip.trip_code} />
+          <StatusPill tone={trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
+          <StatusPill tone={preferenceTone(trip.gender_preference)}>{trip.gender_preference}</StatusPill>
+          {trip.verified_only && <StatusPill tone="accent"><ShieldCheck size={10} />Verified only</StatusPill>}
+        </div>
+        {onToggleSave && (
+          <button type="button" aria-pressed={saved} aria-label={saved ? 'Remove from saved trips' : 'Save trip'} onClick={onToggleSave} className={`shrink-0 rounded-full p-1.5 ${saved ? 'text-[#F59E0B]' : 'text-[#9CA3AF]'}`}>
+            <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -779,6 +894,12 @@ function TripDetail({
             </button>
           )}
         </div>
+      )}
+
+      {!isHost && onReport && (
+        <button type="button" onClick={onReport} className="flex w-full items-center justify-center gap-1.5 py-1 text-[11px] font-semibold text-[#6B7280] hover:text-rose-300">
+          <Flag size={12} />Report this trip
+        </button>
       )}
     </div>
   );

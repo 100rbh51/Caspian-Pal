@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { AlertCircle, LogOut } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, Loader2, LogOut, XCircle } from 'lucide-react';
 import { GENDER_OPTIONS, TRAVEL_INTERESTS, TRAVEL_PROFILE_COLUMNS } from './tripUtils';
 import { ChipToggleGroup, PlacesInput } from './travelUi';
 import { ui } from './travelTheme';
@@ -15,12 +15,25 @@ const suggestUsername = (name) => {
   return base.length >= 3 ? base : '';
 };
 
+// Usernames only allow lowercase letters, numbers, "_" and "." (no spaces).
+const cleanUsername = (value) => String(value || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9._]/g, '').slice(0, 30);
+
+const candidateUsernames = (seed, fullName) => {
+  const base = (cleanUsername(seed).replace(/[._]+$/g, '') || suggestUsername(fullName) || 'traveller').slice(0, 22);
+  const short = base.split(/[._]/)[0] || base;
+  const year = new Date().getFullYear() % 100;
+  return [...new Set([
+    `${base}_travels`, `${base}123`, `${short}.trips`, `${base}_${year}`, `the.${short}`,
+    `${base}${Math.floor(10 + Math.random() * 89)}`, `${short}_explores`
+  ])].filter((name) => USERNAME_RE.test(name));
+};
+
 // First-time setup shown after sign-in until the traveller has chosen a gender.
 export default function TravelOnboarding({ currentUser, supabase, initialProfile, onComplete, onSignOut }) {
   const startingUsername = AUTO_USERNAME_RE.test(initialProfile?.username || '')
     ? suggestUsername(initialProfile?.full_name || currentUser?.name)
     : initialProfile?.username || '';
-  const [username, setUsername] = useState(startingUsername);
+  const [username, setUsername] = useState(() => cleanUsername(startingUsername));
   const [gender, setGender] = useState(initialProfile?.gender || '');
   const [bio, setBio] = useState(initialProfile?.bio || '');
   const [interests, setInterests] = useState(initialProfile?.travel_interests || []);
@@ -28,13 +41,61 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState('');
+  // 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'error'
+  const [availability, setAvailability] = useState(() => {
+    const first = cleanUsername(startingUsername);
+    if (!first) return 'idle';
+    return USERNAME_RE.test(first) ? 'checking' : 'invalid';
+  });
+  const [suggestions, setSuggestions] = useState([]);
+  const checkSeq = useRef(0);
+  const ownUsername = AUTO_USERNAME_RE.test(initialProfile?.username || '') ? '' : (initialProfile?.username || '');
+
+  // Real-time availability check against public.profiles, plus free alternatives.
+  useEffect(() => {
+    const name = username;
+    if (!name || !USERNAME_RE.test(name)) return undefined;
+    const sequence = checkSeq.current + 1;
+    checkSeq.current = sequence;
+    const timer = window.setTimeout(async () => {
+      try {
+        const candidates = candidateUsernames(name, initialProfile?.full_name || currentUser?.name);
+        const [takenResult, candidatesResult] = await Promise.all([
+          name === ownUsername
+            ? Promise.resolve({ data: null, error: null })
+            : supabase.from('profiles').select('id').ilike('username', escapeLike(name)).neq('id', currentUser.id).limit(1).maybeSingle(),
+          supabase.from('profiles').select('username').in('username', candidates).limit(candidates.length)
+        ]);
+        if (checkSeq.current !== sequence) return;
+        if (takenResult.error) throw takenResult.error;
+        const takenCandidates = new Set((candidatesResult.data || []).map((row) => String(row.username).toLowerCase()));
+        setSuggestions(candidates.filter((candidate) => candidate !== name && !takenCandidates.has(candidate)).slice(0, 3));
+        setAvailability(takenResult.data ? 'taken' : 'available');
+      } catch {
+        if (checkSeq.current === sequence) setAvailability('error');
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [currentUser?.id, currentUser?.name, initialProfile?.full_name, ownUsername, supabase, username]);
+
+  const changeUsername = (value) => {
+    const next = cleanUsername(value);
+    setUsername(next);
+    setErrors((e) => ({ ...e, username: undefined }));
+    if (!next) setAvailability('idle');
+    else if (!USERNAME_RE.test(next)) setAvailability('invalid');
+    else setAvailability('checking');
+  };
+
+  const canContinue = availability === 'available' && GENDER_OPTIONS.includes(gender) && !saving;
 
   const save = async (event) => {
     event.preventDefault();
     if (saving || !currentUser?.id) return;
-    const nextUsername = username.trim().replace(/^@/, '').toLowerCase();
+    const nextUsername = cleanUsername(username);
     const nextErrors = {};
     if (!USERNAME_RE.test(nextUsername)) nextErrors.username = 'Use 3–30 lowercase letters, numbers, periods or underscores.';
+    else if (availability !== 'available') nextErrors.username = availability === 'taken' ? 'That username is already taken. Pick one of the suggestions.' : 'Wait for the username check to finish.';
     if (!GENDER_OPTIONS.includes(gender)) nextErrors.gender = 'Choose an option to continue.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -46,7 +107,8 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
         .select('id').ilike('username', escapeLike(nextUsername)).neq('id', currentUser.id).limit(1).maybeSingle();
       if (duplicateError) throw duplicateError;
       if (duplicate) {
-        setErrors({ username: 'That username is taken. Try another one.' });
+        setAvailability('taken');
+        setErrors({ username: 'That username was just taken. Try another one.' });
         return;
       }
       const values = {
@@ -86,10 +148,46 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
           <label className={ui.label}>Username
             <div className="relative mt-1">
               <span className="pointer-events-none absolute left-3 top-3 text-sm text-[#6B7280]">@</span>
-              <input value={username} maxLength={30} autoCapitalize="none" autoCorrect="off" onChange={(event) => { setUsername(event.target.value.toLowerCase()); setErrors((e) => ({ ...e, username: undefined })); }} placeholder="your_name" className={`${ui.input} pl-7`} aria-invalid={Boolean(errors.username)} />
+              <input
+                value={username}
+                maxLength={30}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(event) => changeUsername(event.target.value)}
+                placeholder="your_name"
+                aria-describedby="username-status"
+                aria-invalid={availability === 'taken' || availability === 'invalid' || Boolean(errors.username)}
+                className={`${ui.input} pl-7 pr-9 ${availability === 'available' ? 'border-emerald-500/60' : availability === 'taken' || availability === 'invalid' ? 'border-rose-500/60' : ''}`}
+              />
+              <span className="pointer-events-none absolute right-3 top-3" aria-hidden>
+                {availability === 'checking' && <Loader2 size={18} className="animate-spin text-[#9CA3AF]" />}
+                {availability === 'available' && <CheckCircle2 size={18} className="text-emerald-400" />}
+                {(availability === 'taken' || availability === 'invalid') && <XCircle size={18} className="text-rose-400" />}
+              </span>
             </div>
-            {errors.username && <span className="mt-1 flex items-center gap-1 text-[11px] font-normal text-rose-300"><AlertCircle size={12} />{errors.username}</span>}
+            <span id="username-status" role="status" aria-live="polite" className="mt-1 block min-h-[16px] text-[11px] font-semibold">
+              {errors.username ? <span className="flex items-center gap-1 text-rose-300"><AlertCircle size={12} />{errors.username}</span>
+                : availability === 'available' ? <span className="text-emerald-400">Available</span>
+                : availability === 'taken' ? <span className="text-rose-400">Already taken</span>
+                : availability === 'invalid' ? <span className="font-normal text-rose-300">3–30 characters: lowercase letters, numbers, _ and . only</span>
+                : availability === 'checking' ? <span className="font-normal text-[#9CA3AF]">Checking…</span>
+                : availability === 'error' ? <span className="font-normal text-rose-300">Could not check right now. Try again in a moment.</span>
+                : <span className="font-normal text-[#6B7280]">Lowercase letters, numbers, _ and . only. No spaces.</span>}
+            </span>
           </label>
+          {availability === 'taken' && suggestions.length > 0 && (
+            <div className="-mt-3">
+              <p className="text-[11px] text-[#9CA3AF]">Try one of these:</p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {suggestions.map((suggestion) => (
+                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 text-xs font-semibold text-[#F59E0B]">
+                    @{suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <fieldset>
             <legend className={ui.label}>Gender <span className="text-[#F59E0B]">*</span></legend>
@@ -131,7 +229,12 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
         </div>
 
         {serverError && <p role="alert" className="mt-5 text-sm text-rose-300">{serverError}</p>}
-        <button type="submit" disabled={saving} className={`${ui.primary} mt-6 h-12 w-full text-[15px]`}>{saving ? 'Saving…' : 'Start exploring'}</button>
+        <button type="submit" disabled={!canContinue} className={`${ui.primary} mt-6 h-12 w-full text-[15px]`}>{saving ? 'Saving…' : 'Start exploring'}</button>
+        {!canContinue && !saving && (
+          <p className="mt-2 text-center text-[11px] text-[#9CA3AF]">
+            {availability !== 'available' ? 'Choose an available username' : 'Choose your gender'} to continue.
+          </p>
+        )}
         <p className="mt-3 text-center text-[11px] text-[#6B7280]">Live location is always off. You choose what to share.</p>
       </form>
     </div>
