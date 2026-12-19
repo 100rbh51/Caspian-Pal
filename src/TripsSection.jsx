@@ -26,13 +26,16 @@ const unique = (values) => [...new Set(values.filter(Boolean))];
 const preferenceTone = (preference) => (preference === 'Anyone' ? 'neutral' : 'accent');
 
 // Region-tinted banners give each card a sense of place without photos.
+// Full gradient classes (not from-/via-/to- utilities, which the Tailwind CDN breaks; see index.css).
 const REGION_THEMES = {
-  Himachal: 'from-sky-500/25 via-indigo-500/10',
-  Uttarakhand: 'from-emerald-500/25 via-teal-500/10',
-  'Ladakh & Kashmir': 'from-cyan-400/25 via-slate-400/10',
-  Goa: 'from-orange-400/30 via-rose-500/10',
-  Rajasthan: 'from-amber-500/30 via-orange-600/10'
+  Himachal: 'bg-[linear-gradient(to_bottom_right,rgba(14,165,233,0.25),rgba(99,102,241,0.1),transparent)]',
+  Uttarakhand: 'bg-[linear-gradient(to_bottom_right,rgba(16,185,129,0.25),rgba(20,184,166,0.1),transparent)]',
+  'Ladakh & Kashmir': 'bg-[linear-gradient(to_bottom_right,rgba(34,211,238,0.25),rgba(148,163,184,0.1),transparent)]',
+  Goa: 'bg-[linear-gradient(to_bottom_right,rgba(251,146,60,0.3),rgba(244,63,94,0.1),transparent)]',
+  Rajasthan: 'bg-[linear-gradient(to_bottom_right,rgba(245,158,11,0.3),rgba(234,88,12,0.1),transparent)]'
 };
+const DEFAULT_BANNER = 'bg-[linear-gradient(to_bottom_right,rgba(245,158,11,0.2),rgba(139,92,246,0.1),transparent)]';
+const DEFAULT_TILE = 'bg-[linear-gradient(to_bottom_right,rgba(245,158,11,0.15),transparent)]';
 const tripRegion = (destination) => Object.keys(DESTINATION_REGIONS).find((region) => matchesRegion(destination, region)) || '';
 
 function TripMetric({ icon: Icon, label, value, children = null }) {
@@ -62,7 +65,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, onOpen }) {
       {/* Whole card opens the trip; the CTA sits above this layer. */}
       <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open ${trip.trip_code}: ${trip.title}`} className="absolute inset-0 z-0 rounded-3xl focus-visible:outline-2 focus-visible:outline-[#F59E0B]" />
       <div className="pointer-events-none relative z-[1]">
-        <div className={`flex items-start justify-between gap-2 bg-gradient-to-br ${REGION_THEMES[region] || 'from-[#F59E0B]/20 via-violet-500/10'} to-transparent px-4 pb-6 pt-3.5`}>
+        <div className={`flex items-start justify-between gap-2 ${REGION_THEMES[region] || DEFAULT_BANNER} px-4 pb-6 pt-3.5`}>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <TripCodeBadge code={trip.trip_code} className="bg-[#07090E]/60 backdrop-blur" />
             {trip.gender_preference !== 'Anyone' && <StatusPill tone="accent">{trip.gender_preference}</StatusPill>}
@@ -93,7 +96,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, onOpen }) {
               value={trip.status === 'Planning' ? (left === 0 ? 'Full' : `${left} of ${capacity}`) : `${filled + 1} going`}
             >
               <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden>
-                <span className={`cp-bar cp-bar-grow block h-full rounded-full ${left === 0 ? 'bg-slate-400' : 'bg-gradient-to-r from-[#FBBF24] to-[#F59E0B]'}`} style={{ width: `${Math.round((filled / capacity) * 100)}%` }} />
+                <span className={`cp-bar cp-bar-grow block h-full rounded-full ${left === 0 ? 'bg-slate-400' : 'bg-[linear-gradient(to_right,#FBBF24,#F59E0B)]'}`} style={{ width: `${Math.round((filled / capacity) * 100)}%` }} />
               </span>
             </TripMetric>
           </div>
@@ -720,7 +723,7 @@ export default function TripsSection({
                   key={place.name}
                   type="button"
                   onClick={() => setQuery(place.name)}
-                  className={`${ui.card} min-w-[132px] shrink-0 snap-start overflow-hidden bg-gradient-to-br ${REGION_THEMES[tripRegion(place.name)] || 'from-[#F59E0B]/15 via-transparent'} to-transparent px-3.5 py-3 text-left transition-transform duration-150 active:scale-95`}
+                  className={`${ui.card} min-w-[132px] shrink-0 snap-start overflow-hidden ${REGION_THEMES[tripRegion(place.name)] || DEFAULT_TILE} px-3.5 py-3 text-left transition-transform duration-150 active:scale-95`}
                 >
                   <span className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><MapPin size={13} className="shrink-0 text-[#F59E0B]" /><span className="truncate">{place.name}</span></span>
                   <span className="mt-0.5 block text-[11px] tabular-nums text-[#9CA3AF]">{place.count} open trip{place.count === 1 ? '' : 's'}</span>

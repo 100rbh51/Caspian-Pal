@@ -135,7 +135,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
     <div className="cp-ambient absolute inset-0 z-[95] flex flex-col text-[#F3F4F6]">
       <div className="cp-glass-header relative z-10 flex shrink-0 items-center justify-between px-5 pb-2">
         <span className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FBBF24] to-[#D97706] text-sm font-black text-[#07090E] shadow-[0_0_18px_rgba(245,158,11,0.4)]">CP</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl cp-grad-amber text-sm font-black text-[#07090E] shadow-[0_0_18px_rgba(245,158,11,0.4)]">CP</span>
           <span className="text-base font-extrabold tracking-[-0.02em]">Caspian</span>
         </span>
         {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-[#9CA3AF] transition hover:text-[#F3F4F6] active:scale-95"><LogOut size={14} />Sign out</button>}

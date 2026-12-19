@@ -258,7 +258,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   </div>
                   <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/[0.08]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={budgetPercent} aria-label="Budget used">
                     <div
-                      className={`cp-bar cp-bar-grow h-full rounded-full bg-gradient-to-r ${budgetTone === 'over' ? 'from-rose-500 to-rose-400' : budgetTone === 'tight' ? 'from-[#F59E0B] to-orange-500' : 'from-[#FBBF24] to-[#F59E0B]'}`}
+                      className={`cp-bar cp-bar-grow h-full rounded-full ${budgetTone === 'over' ? 'bg-[linear-gradient(to_right,#F43F5E,#FB7185)]' : budgetTone === 'tight' ? 'bg-[linear-gradient(to_right,#F59E0B,#F97316)]' : 'bg-[linear-gradient(to_right,#FBBF24,#F59E0B)]'}`}
                       style={{ width: `${budgetPercent}%` }}
                     />
                   </div>
@@ -276,7 +276,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
             {formError && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{formError}</p>}
 
             {suggestion && suggestion.stage !== trip.status && (
-              <section className="flex items-start gap-3 rounded-2xl border border-[#F59E0B]/30 bg-gradient-to-br from-[#F59E0B]/[0.14] to-[#F59E0B]/[0.04] p-3.5">
+              <section className="flex items-start gap-3 rounded-2xl border border-[#F59E0B]/30 bg-[linear-gradient(to_bottom_right,rgba(245,158,11,0.14),rgba(245,158,11,0.04))] p-3.5">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#FBBF24]"><Lightbulb size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-[#F3F4F6]">{suggestion.reason}</p>
@@ -303,7 +303,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   const reachedAt = stageUpdates[0]?.created_at;
                   const isLast = index === TRIP_STAGES.length - 1;
                   const connector = index < currentIndex
-                    ? (index + 1 === currentIndex && !tripDone ? 'bg-gradient-to-b from-emerald-400/70 to-[#F59E0B]/80' : 'bg-emerald-400/60')
+                    ? (index + 1 === currentIndex && !tripDone ? 'bg-[linear-gradient(to_bottom,rgba(52,211,153,0.7),rgba(245,158,11,0.8))]' : 'bg-emerald-400/60')
                     : 'bg-white/[0.08]';
                   return (
                     <li key={stage} className="relative flex gap-3.5 pb-6 last:pb-0">

@@ -151,7 +151,7 @@ const relativeTime = (value) => {
 const Avatar = ({ profile, size = 'h-10 w-10', ring = false, className = '' }) => {
   const username = profile?.username || profile?.full_name || '';
   return (
-    <span className={`${size} ${ring ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]' : 'bg-zinc-800'} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
+    <span className={`${size} ${ring ? 'cp-grad-insta p-[2px]' : 'bg-zinc-800'} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
         {profile?.avatar_url
           ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -1981,7 +1981,7 @@ const ProfileSection = ({
   const storyRing = activeStories.some((story) => story.is_close_friends)
     ? 'border-2 border-emerald-500 p-[3px]'
     : activeOwnStory
-      ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[3px]'
+      ? 'cp-grad-insta p-[3px]'
       : 'border border-zinc-700 p-[3px]';
   const followersForPanel = membersPanel === 'followers'
     ? followerRows

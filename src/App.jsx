@@ -2599,7 +2599,7 @@ export default function App() {
                         : story.viewed
                           ? 'bg-slate-600/50 p-[2px]'
                           : story.is_close_friends
-                            ? 'bg-gradient-to-tr from-emerald-500 to-emerald-300 p-[2.5px]'
+                            ? 'bg-[linear-gradient(to_top_right,#10B981,#6EE7B7)] p-[2.5px]'
                           : 'cp-story-ring p-[2.5px] shadow-[0_0_16px_-4px_rgba(245,158,11,0.6)]';
                       return (
                         <div key={story.id} className="w-[66px] shrink-0 snap-start">
@@ -2684,7 +2684,7 @@ export default function App() {
                         )}
                         <div className="flex items-center justify-between px-3 py-2.5">
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-500 to-zinc-800 text-xs font-bold text-white">
+                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(to_bottom_right,#71717A,#27272A)] text-xs font-bold text-white">
                               <AvatarImage src={post.avatar_url} initial={(post.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
                               {onlineUserIds.includes(post.user_id) && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
                             </div>
@@ -2827,10 +2827,10 @@ export default function App() {
                   aria-label="Create a trip, travel reel or post"
                   aria-haspopup="dialog"
                   onClick={() => setCreateChooserOpen(true)}
-                  className="cp-cta-glow absolute right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FBBF24] to-[#F59E0B] text-[#07090E] transition-transform duration-150 active:scale-90"
+                  className="cp-fab absolute right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl transition-transform duration-150 active:scale-90"
                   style={{ bottom: 'calc(4.75rem + max(var(--cp-safe-bottom), 10px))' }}
                 >
-                  <Plus size={26} strokeWidth={2.6} />
+                  <Plus size={28} strokeWidth={2.5} color="#07090E" aria-hidden />
                 </button>
               )}
 
@@ -3107,7 +3107,7 @@ export default function App() {
                       >
                         <X size={15} />
                       </button>
-                      <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pb-1.5 pt-4 text-[10px] text-white">{file.name}</span>
+                      <span className="absolute inset-x-0 bottom-0 truncate bg-[linear-gradient(to_top,rgba(0,0,0,0.8),transparent)] px-2 pb-1.5 pt-4 text-[10px] text-white">{file.name}</span>
                     </div>
                   ))}
                 </div>
@@ -3285,7 +3285,7 @@ export default function App() {
               {activeStory.image && (activeStory.media_edits?.shared_media_type === 'video'
                 ? <video src={activeStory.image} autoPlay playsInline muted className="h-full w-full object-cover" />
                 : <img src={activeStory.image} alt="" decoding="async" className="h-full w-full object-cover" />)}
-              <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/65" />
+              <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.6),transparent,rgba(0,0,0,0.65))]" />
             </div>
             <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, var(--cp-safe-top))', paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}>
               <div className="flex gap-1">
@@ -3411,7 +3411,7 @@ export default function App() {
                   <span className="mt-1 block text-[10px] text-zinc-300">WhatsApp</span>
                 </button>
                 <button type="button" onClick={() => void shareExternally()} className="w-[62px] shrink-0 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 via-pink-500 to-purple-600 text-white"><Camera size={21} /></span>
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full cp-grad-insta text-white"><Camera size={21} /></span>
                   <span className="mt-1 block text-[10px] text-zinc-300">Instagram / Share</span>
                 </button>
                 <button type="button" onClick={() => void shareToSnapchat()} className="w-[62px] shrink-0 text-center">
@@ -3433,17 +3433,17 @@ export default function App() {
 
         {/* CREATE (+) CHOOSER */}
         {createChooserOpen && (
-          <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => setCreateChooserOpen(false)}>
+          <div className="absolute inset-0 z-[60] flex items-end bg-black/60 backdrop-blur-md" onClick={() => setCreateChooserOpen(false)}>
             <section
               aria-label="Create"
-              className="w-full space-y-2 rounded-t-3xl border-t border-white/[0.07] bg-[#07090E] p-5"
-              style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+              className="w-full space-y-2 rounded-t-[28px] border-t border-white/[0.08] bg-[#0C1018] p-5 shadow-[0_-24px_60px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.06)]"
+              style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
-              <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-[#1C2230]" />
+              <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-white/20" />
               <header className="mb-1 flex items-center justify-between">
                 <h2 className="m-0 text-lg font-bold text-[#F3F4F6]">Create</h2>
-                <button aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="text-[#9CA3AF]"><X size={20} /></button>
+                <button type="button" aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] transition hover:text-[#F3F4F6] active:scale-90"><X size={17} /></button>
               </header>
               {[
                 [Route, 'Create a Trip', 'Post your plan and find travel companions', openCreateTrip, true],
@@ -3452,10 +3452,11 @@ export default function App() {
               ].map(([Icon, title, description, action, primary]) => (
                 <button
                   key={title}
+                  type="button"
                   onClick={action}
                   className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10' : 'border-white/[0.07] bg-[#10141D]'}`}
                 >
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#F59E0B] text-[#07090E]' : 'bg-[#1C2230] text-[#F3F4F6]'}`}><Icon size={21} /></span>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#F59E0B] text-[#07090E]' : 'bg-[#1C2230] text-[#F3F4F6]'}`}><Icon size={21} color={primary ? '#07090E' : '#F3F4F6'} aria-hidden /></span>
                   <span className="min-w-0">
                     <span className="block text-sm font-bold text-[#F3F4F6]">{title}</span>
                     <span className="block text-xs text-[#9CA3AF]">{description}</span>

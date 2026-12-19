@@ -312,7 +312,7 @@ function ReelCard({
               className="h-full w-full object-cover"
               style={{ filter: reelFilter(reel.media_edits || {}) }}
             />}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/75" />
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.25),transparent,rgba(0,0,0,0.75))]" />
         {(mediaEdits.overlayText || reel.text_overlay?.text) && <span
           className="pointer-events-none absolute z-[2] max-w-[85%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/55 px-3 py-1.5 text-center text-sm font-bold"
           style={{
@@ -324,9 +324,9 @@ function ReelCard({
       </div>
 
       {/* Scrims keep controls and captions readable on bright footage. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/60 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-black/35 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.6),transparent)]" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-[linear-gradient(to_top,rgba(0,0,0,0.85),rgba(0,0,0,0.4),transparent)]" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-[linear-gradient(to_left,rgba(0,0,0,0.35),transparent)]" />
       <div className="absolute bottom-4 right-2 z-10 flex flex-col items-center gap-4 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
         <button aria-label={reel.liked_by_me ? 'Unlike Reel' : 'Like Reel'} onClick={() => onLike(reel.id, false)} disabled={likedBusy} className="flex flex-col items-center gap-1">
           <Heart size={27} fill={reel.liked_by_me ? 'currentColor' : 'none'} className={reel.liked_by_me ? 'text-rose-500' : 'text-white'} />

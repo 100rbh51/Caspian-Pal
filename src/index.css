@@ -132,6 +132,22 @@ p {
 }
 .cp-cta-glow:disabled { box-shadow: none; }
 
+/* Gradients live in plain CSS (or arbitrary bg-[linear-gradient(...)] values), never in
+   Tailwind's from-/via-/to- utilities: the Tailwind v3 Play CDN in index.html writes
+   "color position" into --tw-gradient-from/to, which Tailwind v4 registers as <color>,
+   so those gradients compute to transparent. */
+.cp-grad-amber { background-image: linear-gradient(to bottom right, #FBBF24, #D97706); }
+.cp-grad-insta { background-image: linear-gradient(to top right, #FBBF24, #EC4899, #9333EA); }
+
+/* Home floating Create button: solid amber with a dark, high-contrast plus. */
+.cp-fab {
+  background-color: #F59E0B;
+  color: #07090E;
+  box-shadow: 0 8px 24px -4px rgba(245, 158, 11, 0.5), 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.cp-fab:hover { background-color: #FBBF24; }
+.cp-fab:focus-visible { outline: 2px solid #FBBF24; outline-offset: 3px; }
+
 /* Warm amber story ring for unseen stories. */
 .cp-story-ring {
   background-image: linear-gradient(to top right, #F59E0B, #FBBF24, #D97706);
