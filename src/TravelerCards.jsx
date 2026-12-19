@@ -1,9 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Clock3, Lock, MapPin, MessageCircle, Sparkles, UserPlus, Users, X } from 'lucide-react';
-import { Skeleton, SkeletonGroup, TravellerAvatar, VerifiedBadge } from './travelUi';
+import React from 'react';
+import { Check, Clock3, Lock, MapPin, MessageCircle, Sparkles, UserPlus, X } from 'lucide-react';
+import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
-import { loadSuggestedTravelers } from './discoverApi';
-import { followStateFor, useFollowAction } from './followActions';
 
 const FOLLOW_COPY = {
   follow: { label: 'Follow', Icon: UserPlus, verb: 'Follow' },
@@ -27,7 +25,7 @@ export function FollowButton({ state = 'follow', busy = false, username = '', on
   );
 }
 
-function TravelerTags({ traveler, max = 3 }) {
+export function TravelerTags({ traveler, max = 3 }) {
   if (traveler.is_private) {
     return <p className="flex items-center gap-1 text-[11px] text-[#9CA3AF]"><Lock size={11} aria-hidden />Private account · follow to send a request</p>;
   }
@@ -106,7 +104,7 @@ export function TravelerRow({ traveler, followState, busy, onToggleFollow, onMes
   );
 }
 
-/** Compact card for the Home "Suggested Travelers" strip. */
+/** Compact card for the Connect "Suggested for you" strip. */
 export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, onOpenProfile, onDismiss }) {
   const name = traveler.full_name || traveler.username;
   const [shared] = traveler.commonInterests;
@@ -148,78 +146,5 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
       </button>
       <FollowButton className="mt-2.5 w-full" state={followState} busy={busy} username={traveler.username} onClick={() => void onToggleFollow(traveler.id)} />
     </article>
-  );
-}
-
-// Survives the strip remounting (it moves within the feed once posts load) without refetching.
-const suggestionCache = { key: '', at: 0, travelers: null };
-const SUGGESTION_CACHE_MS = 120_000;
-
-/** Home feed strip of real public members to follow. Hides itself when there is nobody to suggest. */
-export function SuggestedTravelers({
-  supabase, currentUser, followingUserIds = [], pendingFollowUserIds = [], onToggleFollow, onOpenProfile, onSeeAll,
-  refreshToken = 0, className = ''
-}) {
-  const userId = currentUser?.id || '';
-  const [result, setResult] = useState({ key: '', status: 'loading', travelers: [] });
-  const [dismissed, setDismissed] = useState(() => new Set());
-  const [busyIds, toggleFollow] = useFollowAction(onToggleFollow);
-  const requestKey = `${userId}:${refreshToken}`;
-
-  useEffect(() => {
-    if (!userId) return undefined;
-    let active = true;
-    const fresh = suggestionCache.key === requestKey && Date.now() - suggestionCache.at < SUGGESTION_CACHE_MS;
-    (fresh ? Promise.resolve(suggestionCache.travelers) : loadSuggestedTravelers(supabase, userId))
-      .then((travelers) => {
-        if (!fresh) Object.assign(suggestionCache, { key: requestKey, at: Date.now(), travelers });
-        if (active) setResult({ key: requestKey, status: 'ready', travelers });
-      })
-      .catch((error) => {
-        console.error('Suggested travelers error:', error?.message || error);
-        if (active) setResult({ key: requestKey, status: 'error', travelers: [] });
-      });
-    return () => { active = false; };
-  }, [requestKey, supabase, userId]);
-
-  // A refresh token change shows the skeleton again until the new list arrives.
-  const status = result.key === requestKey ? result.status : 'loading';
-  const visible = result.travelers.filter((traveler) => !dismissed.has(traveler.id));
-  if (!userId || status === 'error' || (status === 'ready' && !visible.length)) return null;
-
-  return (
-    <section aria-label="Suggested travelers to connect" className={className}>
-      <div className="mb-2.5 flex items-end justify-between gap-3 px-4">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-bold tracking-[-0.02em] text-[#F3F4F6]">
-            <Users size={16} aria-hidden className="shrink-0 text-[#F59E0B]" />
-            <span>Suggested Travelers to Connect</span>
-          </h2>
-          <p className="mt-0.5 text-xs text-[#9CA3AF]">Real Caspian members. Follow to see their trips and Reels.</p>
-        </div>
-        {typeof onSeeAll === 'function' && (
-          <button type="button" onClick={onSeeAll} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-[#FBBF24] transition hover:bg-white/[0.04] active:scale-95">See all</button>
-        )}
-      </div>
-      {status === 'loading' ? (
-        <SkeletonGroup label="Loading suggested travelers" className="flex gap-2.5 overflow-hidden px-4 pb-1">
-          {[0, 1, 2].map((index) => <Skeleton key={index} className="h-[214px] w-[156px] shrink-0 rounded-2xl" />)}
-        </SkeletonGroup>
-      ) : (
-        <div className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1">
-          {visible.map((traveler) => (
-            <TravelerMiniCard
-              key={traveler.id}
-              traveler={traveler}
-              followState={followStateFor(traveler.id, followingUserIds, pendingFollowUserIds)}
-              busy={busyIds.has(traveler.id)}
-              onToggleFollow={toggleFollow}
-              onOpenProfile={onOpenProfile}
-              onDismiss={(id) => setDismissed((previous) => new Set(previous).add(id))}
-            />
-          ))}
-        </div>
-      )}
-    </section>
   );
 }

@@ -2,9 +2,11 @@ import { POPULAR_DESTINATIONS, TRAVEL_INTERESTS, isMissingSchemaError } from './
 
 // Traveller discovery reads public.profiles under its existing RLS policy (any signed-in
 // member can read profiles). Visibility rules applied here:
-//  - the default list and Home suggestions show public accounts only (is_private = false);
-//  - private accounts are found only by typed name/@username, as before, and follow via request;
+//  - the Search directory and "Suggested for you" show public accounts only (is_private = false);
+//  - private accounts appear by typed name/@username and in the Connect member list, without their
+//    bio, interests or places, and follow via request;
 //  - anyone the viewer blocked, or who blocked the viewer, is never shown;
+//  - members who turned off Settings → Account suggestions are hidden unless the viewer already follows them;
 //  - accounts without a username (onboarding not finished) are skipped.
 
 const BASE_COLUMNS = 'id,username,full_name,avatar_url,bio,is_private,privacy_settings,blocked_users,created_at';
@@ -89,7 +91,8 @@ export async function loadRecentActivity(supabase) {
 const isDiscoverable = (profile, userId, ctx) => Boolean(profile?.username)
   && profile.id !== userId
   && !ctx.blockedIds.has(profile.id)
-  && !(profile.blocked_users || []).includes(userId);
+  && !(profile.blocked_users || []).includes(userId)
+  && (profile.privacy_settings?.account_suggestions !== false || ctx.followingIds.has(profile.id));
 
 const toTraveler = (profile, ctx, activity) => {
   const interests = Array.isArray(profile.travel_interests) ? profile.travel_interests : [];
@@ -182,9 +185,24 @@ export const travelerMatches = (traveler, term) => {
     .some((value) => String(value || '').toLowerCase().includes(lower));
 };
 
-/** Home strip: public travellers you don't follow yet, shared interests and places first. */
-export async function loadSuggestedTravelers(supabase, userId) {
-  const [ctx, activity] = await Promise.all([loadViewerContext(supabase, userId), loadRecentActivity(supabase)]);
+/**
+ * Every registered member except you and blocked accounts, newest sign-ups first (id breaks ties so
+ * pages never overlap). Private accounts are included; the UI shows them without bio or interests.
+ */
+export async function fetchMembersPage(supabase, { userId, ctx, activity, page = 0, pageSize = DISCOVER_PAGE_SIZE }) {
+  const from = page * pageSize;
+  const { data, error } = await queryProfiles(supabase, (query) => query.neq('id', userId).not('username', 'is', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, from + pageSize - 1));
+  if (error) throw error;
+  const rows = data || [];
+  return {
+    travelers: rows.filter((profile) => isDiscoverable(profile, userId, ctx)).map((profile) => toTraveler(profile, ctx, activity)),
+    hasMore: rows.length === pageSize
+  };
+}
+
+/** Public travellers you don't follow or haven't requested yet, shared interests and places first. */
+export async function suggestTravelers(supabase, { userId, ctx, activity, limit = 12 }) {
   const { travelers } = await fetchTravelersPage(supabase, { userId, ctx, activity, page: 0, pageSize: 40 });
-  return travelers.filter((traveler) => !ctx.followingIds.has(traveler.id)).sort(bySuggestion).slice(0, 12);
+  return travelers.filter((traveler) => !ctx.followingIds.has(traveler.id)).sort(bySuggestion).slice(0, limit);
 }
