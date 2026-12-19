@@ -14,6 +14,7 @@ import { App as CapApp } from '@capacitor/app';
 import { TRAVEL_PROFILE_COLUMNS, isMissingSchemaError } from './tripUtils';
 import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton } from './travelUi';
 import SideDrawer from './SideDrawer';
+import { SuggestedTravelers } from './TravelerCards';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
@@ -40,6 +41,8 @@ const TAB_FALLBACK = (
 const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
 const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
 const EMPTY_IDS = [];
+// Home feed: "Suggested Travelers" shows above short feeds, or after this many posts.
+const SUGGESTIONS_AFTER_POST = 3;
 
 const GoogleMark = () => (
   <svg viewBox="0 0 48 48" aria-hidden="true" className="h-5 w-5 shrink-0">
@@ -2439,6 +2442,18 @@ export default function App() {
     storyPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
+  const showSuggestedTravelers = Boolean(currentUser?.id) && !feedLoading && !feedError;
+  const suggestedTravelersProps = {
+    supabase,
+    currentUser,
+    followingUserIds,
+    pendingFollowUserIds,
+    onToggleFollow: toggleFollow,
+    onOpenProfile: setSelectedProfileId,
+    onSeeAll: () => setTab('search'),
+    refreshToken: networkRefreshKey
+  };
+
   return (
     <div className="min-h-[100dvh] bg-[#040508] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
       <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#07090E] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
@@ -2650,6 +2665,10 @@ export default function App() {
                     </section>
                   )}
 
+                  {showSuggestedTravelers && feed.length < SUGGESTIONS_AFTER_POST && (
+                    <SuggestedTravelers {...suggestedTravelersProps} className="pb-4 pt-1" />
+                  )}
+
                   {feedPosts.length > 0 && (
                     <div role="group" aria-label="Feed" className="flex gap-2 px-4 pb-2">
                       {[['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites']].map(([mode, label]) => (
@@ -2666,7 +2685,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {feed.map((post) => {
+                  {feed.map((post, feedIndex) => {
                     const isLiked = likedPostIds.includes(post.id);
                     const isSaved = savedPostIds.includes(post.id);
                     const isReposted = repostedPostIds.includes(post.id);
@@ -2675,7 +2694,8 @@ export default function App() {
                     const isSuggested = post.user_id !== currentUser?.id && !isFollowing;
                     const slideIndex = carouselIndexes[post.id] || 0;
                     return (
-                      <article key={post.id} className="relative border-b border-zinc-900 pb-1">
+                      <React.Fragment key={post.id}>
+                      <article className="relative border-b border-zinc-900 pb-1">
                         {isSuggested && feedMode === 'Home' && (
                           <div className="flex items-center justify-between px-4 pt-3 pb-2 text-xs">
                             <span className="font-semibold text-zinc-400">Suggested for you</span>
@@ -2786,6 +2806,10 @@ export default function App() {
                           <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{formatRelativeTimestamp(post.created_at)}</p>
                         </div>
                       </article>
+                      {showSuggestedTravelers && feedIndex === SUGGESTIONS_AFTER_POST - 1 && (
+                        <SuggestedTravelers {...suggestedTravelersProps} className="border-b border-zinc-900 py-4" />
+                      )}
+                      </React.Fragment>
                     );
                   })}
                   {!feedLoading && !feedError && feedPosts.length === 0 && (
@@ -2945,6 +2969,7 @@ export default function App() {
                         onToggleFollow={toggleFollow}
                         onOpenProfile={setSelectedProfileId}
                         onOpenTrip={openTrip}
+                        onMessage={openDirectMessage}
                       />
                     </Suspense>
                   </ErrorBoundary>
