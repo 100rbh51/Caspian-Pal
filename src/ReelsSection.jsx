@@ -4,6 +4,7 @@ import {
   MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X, Volume2, VolumeX, Repeat2
 } from 'lucide-react';
 import { supabase } from './supabase';
+import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 
 const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
@@ -322,8 +323,11 @@ function ReelCard({
         >{mediaEdits.overlayText || reel.text_overlay?.text}{mediaEdits.overlayEmoji ? ` ${mediaEdits.overlayEmoji}` : ''}</span>}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/50 to-transparent" />
-      <div className="absolute bottom-4 right-2 z-10 flex flex-col items-center gap-4">
+      {/* Scrims keep controls and captions readable on bright footage. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/60 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-black/35 to-transparent" />
+      <div className="absolute bottom-4 right-2 z-10 flex flex-col items-center gap-4 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
         <button aria-label={reel.liked_by_me ? 'Unlike Reel' : 'Like Reel'} onClick={() => onLike(reel.id, false)} disabled={likedBusy} className="flex flex-col items-center gap-1">
           <Heart size={27} fill={reel.liked_by_me ? 'currentColor' : 'none'} className={reel.liked_by_me ? 'text-rose-500' : 'text-white'} />
           <span className="text-[11px] font-semibold">{reel.author_privacy_settings?.hide_like_counts && reel.user_id !== userId ? '—' : reel.likes_count || 0}</span>
@@ -356,7 +360,7 @@ function ReelCard({
             <MoreHorizontal size={27} />
           </button>
           {menuOpen && (
-            <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-xl border border-zinc-700 bg-[#17191f] py-1 shadow-xl">
+            <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#10141D]/95 py-1 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.9)] backdrop-blur-xl">
               {reel.author_privacy_settings?.allow_remix !== false && <button onClick={() => { setMenuOpen(false); onMore(reel, 'remix'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Remix / Stitch this Reel</button>}
               <button onClick={() => { setMenuOpen(false); onMore(reel, 'template'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Use as Template</button>
               {reel.user_id === userId
@@ -377,9 +381,9 @@ function ReelCard({
         >{muted ? <VolumeX size={15} /> : <Volume2 size={15} />}</button>}
       </div>
 
-      <div className="absolute bottom-5 left-3 right-[4.5rem] z-10 space-y-3">
+      <div className="absolute bottom-5 left-3 right-[4.5rem] z-10 space-y-3 [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-xs font-bold ring-2 ring-white/80">
             {reel.author_avatar
               ? <img src={reel.author_avatar} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               : reel.author_username.slice(0, 1).toUpperCase()}
@@ -389,7 +393,7 @@ function ReelCard({
             <span className="rounded-full border border-white/60 px-2 py-0.5 text-[9px] font-semibold">with @{reel.collaborator_username}</span>
           )}
           {reel.user_id !== userId && (
-            <button onClick={() => onFollow(reel.user_id)} className="rounded-md border border-white/80 px-2 py-1 text-[10px] font-bold">
+            <button onClick={() => onFollow(reel.user_id)} className="shrink-0 rounded-full border border-white/70 bg-white/10 px-2.5 py-1 text-[10px] font-bold backdrop-blur-sm transition active:scale-95">
               {isFollowing ? 'Following' : isFollowPending ? 'Requested' : 'Follow'}
             </button>
           )}
@@ -1041,7 +1045,19 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
             repostBusy={busyRepostId === reel.id}
           />
         ))}
-        {feedLoading && <div className="flex h-full min-h-full items-center justify-center text-sm text-zinc-400">Loading Reels…</div>}
+        {feedLoading && (
+          <SkeletonGroup label="Loading Reels" className="relative h-full min-h-full overflow-hidden">
+            <Skeleton className="absolute inset-0 rounded-none" />
+            <div className="absolute bottom-24 left-4 right-20 space-y-2.5">
+              <div className="flex items-center gap-2.5"><Skeleton className="h-9 w-9 rounded-full bg-white/10" /><Skeleton className="h-3.5 w-28 bg-white/10" /></div>
+              <Skeleton className="h-3 w-4/5 bg-white/10" />
+              <Skeleton className="h-3 w-1/2 bg-white/10" />
+            </div>
+            <div className="absolute bottom-28 right-4 space-y-5">
+              {[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-10 w-10 rounded-full bg-white/10" />)}
+            </div>
+          </SkeletonGroup>
+        )}
         {!feedLoading && error && (
           <div role="alert" className="flex h-full min-h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <p className="text-sm text-rose-300">{error}</p>
@@ -1049,21 +1065,19 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
           </div>
         )}
         {!feedLoading && !error && reels.length === 0 && (
-          <div className="flex h-full min-h-full flex-col items-center justify-center gap-3 px-7 text-center">
-            <span className="flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700"><Play size={27} /></span>
-            <p className="text-sm text-zinc-200">No Reels yet — Tap + to create or upload your first Reel</p>
-            <button onClick={openStudio} className="rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-bold text-white">Create a Reel</button>
+          <div className="flex h-full min-h-full items-center justify-center">
+            <EmptyState icon={Play} title="No Reels yet" description="Share a short video from your last trip to get things started." actionLabel="Create a Reel" onAction={openStudio} />
           </div>
         )}
         {!feedLoading && !error && reels.length > 0 && filteredReels.length === 0 && (
-          <div className="flex h-full min-h-full items-center justify-center px-6 text-center text-sm text-zinc-400">
-            No Reels in {topic} yet.
+          <div className="flex h-full min-h-full items-center justify-center">
+            <EmptyState icon={Sparkles} title={`No Reels in ${topic} yet`} description="Try another topic, or be the first to post one here." actionLabel="Create a Reel" onAction={openStudio} />
           </div>
         )}
-        {loadingMoreReels && <div role="status" className="flex h-24 items-center justify-center text-xs text-zinc-400">Loading more Reels…</div>}
+        {loadingMoreReels && <SkeletonGroup label="Loading more Reels" className="flex h-24 items-center justify-center gap-2">{[0, 1, 2].map((dot) => <Skeleton key={dot} className="h-2 w-2 rounded-full" />)}</SkeletonGroup>}
         {!loadingMoreReels && hasMoreReels && !error && (
           <div className="flex h-24 snap-start items-center justify-center">
-            <button onClick={() => void loadMoreReels()} className="rounded-full border border-white/30 px-5 py-2 text-xs font-semibold text-white">Load more</button>
+            <button onClick={() => void loadMoreReels()} className="rounded-full border border-white/[0.16] bg-white/[0.06] px-5 py-2 text-xs font-semibold text-white backdrop-blur transition active:scale-95">Load more</button>
           </div>
         )}
       </div>
@@ -1093,7 +1107,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
               <button aria-label="Close comments" onClick={() => setCommentsReel(null)}><X size={19} /></button>
             </header>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-              {commentsLoading && <p className="text-center text-sm text-zinc-500">Loading comments…</p>}
+              {commentsLoading && <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={3} /></SkeletonGroup>}
               {!commentsLoading && comments.length === 0 && !commentError && <p className="text-center text-sm text-zinc-500">No comments yet.</p>}
               {comments.map((comment) => (
                 <div key={comment.id} className="flex gap-2.5">

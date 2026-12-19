@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { TRAVEL_INTERESTS, isMissingSchemaError } from './tripUtils';
-import { ChipToggleGroup, PlacesInput, Sheet } from './travelUi';
+import { ChipToggleGroup, PlacesInput, Sheet, Skeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
 
 const PREFERENCE_COLUMNS = 'id,travel_interests,visited_places,privacy_settings';
@@ -70,7 +70,14 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
         </button>
       )}
     >
-      {loading ? <p className="py-10 text-center text-sm text-[#9CA3AF]">Loading…</p> : (
+      {loading ? (
+        <SkeletonGroup label="Loading your preferences" className="space-y-4 py-2">
+          <Skeleton className="h-3 w-32" />
+          <div className="flex flex-wrap gap-2">{[64, 88, 72, 96, 60, 80, 70].map((width, index) => <Skeleton key={index} className="h-8 rounded-full" style={{ width }} />)}</div>
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-11 rounded-xl" />
+        </SkeletonGroup>
+      ) : (
         <div className="space-y-6 pt-1">
           <section>
             <h3 className={ui.label}>Travel interests <span className="font-normal text-[#6B7280]">· up to 10</span></h3>
@@ -81,7 +88,7 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
             <h3 className={ui.label}>Places you have visited</h3>
             <div className="mt-2"><PlacesInput value={places} onChange={setPlaces} /></div>
           </section>
-          <label className="flex items-start gap-3 rounded-2xl border border-[#242B38] bg-[#141821] p-3.5">
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#161B26] p-3.5 transition hover:border-white/[0.14]">
             <input type="checkbox" checked={personalise} onChange={(event) => setPersonalise(event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#F59E0B]" />
             <span>
               <span className="block text-sm font-semibold">Personalise my Home feed</span>

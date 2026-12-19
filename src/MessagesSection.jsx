@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
+import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -1299,7 +1300,7 @@ export default function MessagesSection({
                 </div>
               </article>
             ))}
-            {loading && <p className="px-4 py-8 text-center text-sm text-zinc-500">Loading messages…</p>}
+            {loading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={6} /></SkeletonGroup>}
             {!loading && tab === 'Primary' && visibleThreads.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No messages yet. Search for an account to start a conversation.</p>}
             {!loading && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No group chats yet. Create a group to get started.</p>}
             {!loading && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No message requests.</p>}
@@ -1318,7 +1319,13 @@ export default function MessagesSection({
             {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-zinc-500">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}
             {vanishMode && <p className="bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-              {loadingMessages && <p className="text-center text-xs text-zinc-500">Loading conversation…</p>}
+              {loadingMessages && (
+                <SkeletonGroup label="Loading conversation" className="space-y-3">
+                  <Skeleton className="h-10 w-3/5 rounded-2xl rounded-bl-md" />
+                  <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl rounded-br-md" />
+                  <Skeleton className="h-14 w-2/3 rounded-2xl rounded-bl-md" />
+                </SkeletonGroup>
+              )}
               {!loadingMessages && messages.length === 0 && <p className="py-10 text-center text-sm text-zinc-500">No messages here yet. Say hello.</p>}
               {messages.map((message) => {
                 const mine = message.sender_id === userId;

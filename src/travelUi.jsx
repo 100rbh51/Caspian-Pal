@@ -1,5 +1,5 @@
 // Small shared UI pieces for trips, the journey tracker and travel profiles.
-// Colours follow the Caspian Pal dark theme tokens defined in index.css.
+// Colours follow the Caspian dark theme tokens defined in index.css.
 import React, { useState } from 'react';
 import { BadgeCheck, Plus, Star, X } from 'lucide-react';
 import { ui } from './travelTheme';
@@ -9,7 +9,7 @@ export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verif
 ) : null);
 
 export const TripCodeBadge = ({ code, className = '' }) => (
-  <span className={`inline-flex items-center rounded-md border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-[#F59E0B] ${className}`}>
+  <span className={`inline-flex shrink-0 items-center rounded-md border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-[#F59E0B] ${className}`}>
     {code}
   </span>
 );
@@ -19,7 +19,7 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
   const src = profile?.avatar_url;
   const initial = (profile?.username || profile?.full_name || 'C').slice(0, 1).toUpperCase();
   return (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#242B38] text-xs font-bold text-[#F3F4F6] ${size} ${className}`}>
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-xs font-bold text-[#F3F4F6] ${size} ${className}`}>
       {src && failed !== src
         ? <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(src)} />
         : initial}
@@ -29,12 +29,12 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
 
 export const StatusPill = ({ children, tone = 'neutral' }) => {
   const tones = {
-    neutral: 'border-[#242B38] bg-[#0B0E14] text-[#9CA3AF]',
+    neutral: 'border-white/[0.08] bg-white/[0.04] text-[#9CA3AF]',
     accent: 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]',
     good: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     bad: 'border-rose-500/30 bg-rose-500/10 text-rose-300'
   };
-  return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tones[tone] || tones.neutral}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tones[tone] || tones.neutral}`}>{children}</span>;
 };
 
 export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label }) => (
@@ -49,9 +49,9 @@ export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label
           aria-pressed={selected}
           disabled={disabled}
           onClick={() => onChange(selected ? value.filter((item) => item !== option) : [...value, option])}
-          className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${selected
-            ? 'border-[#F59E0B] bg-[#F59E0B] text-[#0B0E14]'
-            : 'border-[#242B38] bg-[#141821] text-[#F3F4F6] hover:border-[#3A4354]'}`}
+          className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-40 ${selected
+            ? 'border-[#F59E0B] bg-[#F59E0B] text-[#07090E] shadow-[0_2px_12px_rgba(245,158,11,0.25)]'
+            : 'border-white/[0.08] bg-[#161B26] text-[#F3F4F6] hover:border-white/[0.16]'}`}
         >
           {option}
         </button>
@@ -93,9 +93,9 @@ export const PlacesInput = ({ value = [], onChange, max = 60, placeholder = 'Add
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((place) => (
-            <span key={place} className="inline-flex items-center gap-1 rounded-full border border-[#242B38] bg-[#141821] py-1 pl-3 pr-1.5 text-xs text-[#F3F4F6]">
-              {place}
-              <button type="button" aria-label={`Remove ${place}`} onClick={() => onChange(value.filter((item) => item !== place))} className="rounded-full p-0.5 text-[#9CA3AF] hover:text-[#F3F4F6]">
+            <span key={place} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.08] bg-[#161B26] py-1 pl-3 pr-1.5 text-xs text-[#F3F4F6]">
+              <span className="truncate">{place}</span>
+              <button type="button" aria-label={`Remove ${place}`} onClick={() => onChange(value.filter((item) => item !== place))} className="shrink-0 rounded-full p-0.5 text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6]">
                 <X size={12} />
               </button>
             </span>
@@ -109,9 +109,9 @@ export const PlacesInput = ({ value = [], onChange, max = 60, placeholder = 'Add
 export const TagList = ({ items = [], tone = 'neutral' }) => (items.length ? (
   <div className="flex flex-wrap gap-1.5">
     {items.map((item) => (
-      <span key={item} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${tone === 'accent'
-        ? 'border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#F59E0B]'
-        : 'border-[#242B38] bg-[#141821] text-[#F3F4F6]'}`}>{item}</span>
+      <span key={item} className={`max-w-full truncate rounded-full border px-3 py-1 text-[11px] font-semibold ${tone === 'accent'
+        ? 'border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#FBBF24]'
+        : 'border-white/[0.08] bg-white/[0.04] text-[#E5E7EB]'}`}>{item}</span>
     ))}
   </div>
 ) : null);
@@ -120,8 +120,8 @@ export const RatingSummary = ({ stats, className = '' }) => {
   if (!stats) return null;
   const rating = stats.ratings_count > 0 ? Number(stats.average_rating).toFixed(1) : null;
   return (
-    <span className={`inline-flex items-center gap-1 text-[11px] text-[#9CA3AF] ${className}`}>
-      {rating && <><Star size={11} className="fill-[#F59E0B] text-[#F59E0B]" />{rating}<span aria-hidden>·</span></>}
+    <span className={`inline-flex items-center gap-1 text-[11px] tabular-nums text-[#9CA3AF] ${className}`}>
+      {rating && <><Star size={11} className="fill-[#F59E0B] text-[#F59E0B]" /><span className="font-semibold text-[#F3F4F6]">{rating}</span><span aria-hidden>·</span></>}
       {stats.completed_trips || 0} trip{stats.completed_trips === 1 ? '' : 's'} done
     </span>
   );
@@ -138,7 +138,7 @@ export const StarInput = ({ value = 0, onChange, disabled = false, label }) => (
         aria-label={`${score} star${score === 1 ? '' : 's'}`}
         disabled={disabled}
         onClick={() => onChange(score)}
-        className="p-0.5 disabled:opacity-60"
+        className="p-0.5 transition active:scale-90 disabled:opacity-60"
       >
         <Star size={22} className={score <= value ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#3A4354]'} />
       </button>
@@ -148,23 +148,137 @@ export const StarInput = ({ value = 0, onChange, disabled = false, label }) => (
 
 // Bottom sheet used by the trip screens. Closes on backdrop tap unless busy.
 export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy }) => (
-  <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/70 sm:items-center" onClick={() => !busy && onClose()}>
+  <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 backdrop-blur-md sm:items-center" onClick={() => !busy && onClose()}>
     <section
       role="dialog"
       aria-modal="true"
       aria-label={labelledBy ? undefined : title}
       aria-labelledby={labelledBy}
       onClick={(event) => event.stopPropagation()}
-      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#242B38] bg-[#0B0E14] text-[#F3F4F6] sm:rounded-3xl"
+      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-white/[0.08] bg-[#0C1018] text-[#F3F4F6] shadow-[0_-24px_60px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[28px]"
       style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
-      <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-[#242B38]" />
+      <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
       <header className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-3">
-        <h2 id={labelledBy} className="m-0 truncate text-lg font-bold">{title}</h2>
-        <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="rounded-full p-1.5 text-[#9CA3AF] hover:text-[#F3F4F6] disabled:opacity-40"><X size={20} /></button>
+        <h2 id={labelledBy} className="m-0 min-w-0 truncate text-lg font-bold tracking-[-0.02em]">{title}</h2>
+        <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6] active:scale-90 disabled:opacity-40"><X size={18} /></button>
       </header>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-3">{children}</div>
-      {footer && <div className="shrink-0 border-t border-[#242B38] px-5 pt-3">{footer}</div>}
+      {footer && <div className="shrink-0 border-t border-white/[0.07] px-5 pt-3">{footer}</div>}
     </section>
+  </div>
+);
+
+// ---------- Loading skeletons (replace "Loading…" text) ----------
+
+export const Skeleton = ({ className = '', style }) => <span aria-hidden className={`cp-skeleton block rounded-lg ${className}`} style={style} />;
+
+/** Announces loading once to screen readers; the shimmer shapes stay hidden from them. */
+export const SkeletonGroup = ({ label = 'Loading', className = '', children }) => (
+  <div role="status" aria-live="polite" aria-busy="true" className={className}>
+    <span className="sr-only">{label}</span>
+    {children}
+  </div>
+);
+
+export const TripCardSkeleton = () => (
+  <div className="cp-surface overflow-hidden rounded-3xl">
+    <Skeleton className="h-16 rounded-none" />
+    <div className="space-y-3 p-4">
+      <Skeleton className="h-5 w-2/3" />
+      <div className="grid grid-cols-2 gap-2">
+        <Skeleton className="h-11 rounded-xl" />
+        <Skeleton className="h-11 rounded-xl" />
+        <Skeleton className="h-11 rounded-xl" />
+        <Skeleton className="h-11 rounded-xl" />
+      </div>
+      <div className="flex items-center gap-3 pt-1">
+        <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+        <Skeleton className="h-3.5 flex-1" />
+        <Skeleton className="h-9 w-28 rounded-xl" />
+      </div>
+    </div>
+  </div>
+);
+
+export const ListRowSkeleton = ({ rows = 4, avatar = true }) => (
+  <div className="space-y-1">
+    {Array.from({ length: rows }, (_, index) => (
+      <div key={index} className="flex items-center gap-3 px-4 py-3">
+        {avatar && <Skeleton className="h-11 w-11 shrink-0 rounded-full" />}
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-3.5 w-1/2" />
+          <Skeleton className="h-3 w-3/4" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
+export const PostSkeleton = () => (
+  <div className="pb-4">
+    <div className="flex items-center gap-3 px-4 py-3">
+      <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+      <div className="flex-1 space-y-2">
+        <Skeleton className="h-3 w-28" />
+        <Skeleton className="h-2.5 w-20" />
+      </div>
+    </div>
+    <Skeleton className="aspect-square w-full rounded-none" />
+    <div className="space-y-2 px-4 pt-3">
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="h-3 w-3/4" />
+    </div>
+  </div>
+);
+
+export const GridSkeleton = ({ tiles = 9 }) => (
+  <div className="grid grid-cols-3 gap-[2px]">
+    {Array.from({ length: tiles }, (_, index) => <Skeleton key={index} className="aspect-square rounded-none" />)}
+  </div>
+);
+
+export const ProfileSkeleton = () => (
+  <div className="px-4 pt-5">
+    <div className="flex items-center gap-5">
+      <Skeleton className="h-[90px] w-[90px] shrink-0 rounded-full" />
+      <div className="grid flex-1 grid-cols-3 gap-3">
+        {[0, 1, 2].map((index) => (
+          <div key={index} className="flex flex-col items-center gap-1.5">
+            <Skeleton className="h-5 w-8" />
+            <Skeleton className="h-2.5 w-12" />
+          </div>
+        ))}
+      </div>
+    </div>
+    <div className="mt-4 space-y-2">
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="h-3 w-full" />
+      <Skeleton className="h-3 w-2/3" />
+    </div>
+    <div className="mt-4 flex gap-2">
+      <Skeleton className="h-6 w-20 rounded-full" />
+      <Skeleton className="h-6 w-16 rounded-full" />
+      <Skeleton className="h-6 w-24 rounded-full" />
+    </div>
+    <div className="mt-6"><GridSkeleton tiles={6} /></div>
+  </div>
+);
+
+// ---------- Empty states ----------
+
+/** Circular amber icon badge, one sentence, and at most one primary action. */
+export const EmptyState = ({ icon: Icon, title, description = '', actionLabel = '', onAction = null, className = '' }) => (
+  <div className={`flex flex-col items-center px-6 py-12 text-center ${className}`}>
+    {Icon && (
+      <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-[#F59E0B] shadow-[0_0_40px_-8px_rgba(245,158,11,0.45)]">
+        <Icon size={26} strokeWidth={1.9} />
+      </span>
+    )}
+    <p className="mt-4 text-base font-bold tracking-[-0.02em] text-[#F3F4F6]">{title}</p>
+    {description && <p className="mt-1.5 max-w-[290px] text-sm leading-relaxed text-[#9CA3AF]">{description}</p>}
+    {actionLabel && typeof onAction === 'function' && (
+      <button type="button" onClick={onAction} className={`${ui.primary} mt-5 h-11 px-6 text-sm`}>{actionLabel}</button>
+    )}
   </div>
 );

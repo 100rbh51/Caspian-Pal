@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, MessageCircle, RefreshCw, Users } from 'lucide-react';
 import { TRAVELLER_COLUMNS, friendlyTripError, isMissingSchemaError, statsById } from './tripUtils';
-import { RatingSummary, TravellerAvatar, TripCodeBadge, VerifiedBadge } from './travelUi';
+import { ListRowSkeleton, RatingSummary, SkeletonGroup, TravellerAvatar, TripCodeBadge, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
 
 // Everyone the member has shared a trip with (as host or companion), most trips first.
@@ -74,7 +74,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
   }, [load]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="My Companions" className="absolute inset-0 z-[87] flex flex-col bg-[#0B0E14] text-[#F3F4F6]">
+    <div role="dialog" aria-modal="true" aria-label="My Companions" className="absolute inset-0 z-[87] flex flex-col bg-[#07090E] text-[#F3F4F6]">
       <header className="safe-top-header flex shrink-0 items-center gap-3 px-4 pb-3">
         <button type="button" aria-label="Back" onClick={onClose} className="rounded-full p-1"><ArrowLeft size={21} /></button>
         <div className="min-w-0">
@@ -83,7 +83,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
         </div>
       </header>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-1">
-        {state === 'loading' && <p role="status" className="py-12 text-center text-sm text-[#9CA3AF]">Loading companions…</p>}
+        {state === 'loading' && <SkeletonGroup label="Loading companions"><ListRowSkeleton rows={5} /></SkeletonGroup>}
         {state === 'error' && (
           <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">
             {error}
@@ -117,7 +117,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
                     </button>
                   )}
                 </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#242B38] pt-2.5">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-2.5">
                   <span className="text-[11px] text-[#9CA3AF]">{trips.length} trip{trips.length === 1 ? '' : 's'} together:</span>
                   {trips.slice(0, 4).map((trip) => <TripCodeBadge key={trip.id} code={trip.trip_code} />)}
                   {trips.length > 4 && <span className="text-[11px] text-[#9CA3AF]">+{trips.length - 4}</span>}

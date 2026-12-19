@@ -6,7 +6,7 @@ import {
 import {
   TRIP_COLUMNS, cleanSearchTerm, formatDateRange, formatINR, isTripCode, normalizeTripCode, spotsLeft, todayIST
 } from './tripUtils';
-import { TripCodeBadge } from './travelUi';
+import { GridSkeleton, ListRowSkeleton, SkeletonGroup, TripCodeBadge } from './travelUi';
 
 const POSTS_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -624,7 +624,7 @@ export default function SearchSection({
           {searchFocused && (
             <div className="border-b border-zinc-900 px-4 py-3">
               <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Suggestions</h2>
-              {searchLoading && <p className="py-2 text-xs text-zinc-500">Searching…</p>}
+              {searchLoading && <SkeletonGroup label="Searching"><ListRowSkeleton rows={3} /></SkeletonGroup>}
               {!searchLoading && suggestions.profiles.length === 0 && suggestions.tags.length === 0 && suggestions.audio.length === 0 && (
                 <p className="py-2 text-sm text-zinc-500">No suggestions yet.</p>
               )}
@@ -765,7 +765,7 @@ export default function SearchSection({
           )}
         </>
       ) : loading ? (
-        <p className="py-16 text-center text-sm text-zinc-500">Loading Explore…</p>
+        <SkeletonGroup label="Loading Explore"><GridSkeleton tiles={12} /></SkeletonGroup>
       ) : error ? (
         <div className="flex flex-1 items-center justify-center px-8 py-12 text-center text-sm text-zinc-500">
           Explore could not be loaded. Use Retry to try again.

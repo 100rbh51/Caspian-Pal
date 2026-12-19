@@ -11,7 +11,7 @@ import { prepareMediaForUpload } from './mediaUploadUtils';
 import {
   TRAVEL_INTERESTS, TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, stageIndex, tripTiming
 } from './tripUtils';
-import { ChipToggleGroup, PlacesInput, StatusPill, TagList, TripCodeBadge, VerifiedBadge } from './travelUi';
+import { ChipToggleGroup, EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, VerifiedBadge } from './travelUi';
 import { FEATURES } from './featureFlags';
 import { PHONE_PATTERN, cleanPhone, fetchSafetySettings, saveSafetySettings } from './safetyApi';
 
@@ -1632,9 +1632,12 @@ const ProfileSection = ({
     });
   }, [navigate]);
 
-  const renderGrid = useCallback((items, kind = 'post', emptyText = 'Nothing here yet.') => {
-    if (loading) return <p className="col-span-3 py-12 text-center text-sm text-zinc-500">Loading…</p>;
-    if (!items.length) return <p className="col-span-3 px-5 py-14 text-center text-sm text-zinc-500">{emptyText}</p>;
+  const renderGrid = useCallback((items, kind = 'post', empty = 'Nothing here yet.') => {
+    if (loading) return <div className="col-span-3"><SkeletonGroup label="Loading"><GridSkeleton tiles={6} /></SkeletonGroup></div>;
+    if (!items.length) {
+      const copy = typeof empty === 'string' ? { title: empty } : empty;
+      return <EmptyState icon={kind === 'reel' ? Film : Grid3X3} title={copy.title} description={copy.description} actionLabel={copy.actionLabel} onAction={copy.onAction} />;
+    }
     const pinnedIds = Array.isArray(profile?.pinned_post_ids) ? profile.pinned_post_ids : [];
     const sortedItems = kind === 'post'
       ? [...items].sort((a, b) => pinnedIds.indexOf(a.id) >= 0
@@ -2065,7 +2068,7 @@ const ProfileSection = ({
             value={privacySettings[row.key] || row.options[0][0]}
             disabled={privacyBusy}
             onChange={(event) => void updatePrivacySetting(row.key, event.target.value)}
-            className="h-9 max-w-[46%] rounded-lg border border-[#242B38] bg-[#0B0E14] px-2 text-xs text-white outline-none focus:border-[#F59E0B] disabled:opacity-50"
+            className="h-9 max-w-[46%] rounded-lg border border-white/[0.07] bg-[#161B26] px-2 text-xs text-white outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#F59E0B]/40 disabled:opacity-50"
           >
             {row.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
@@ -2080,7 +2083,7 @@ const ProfileSection = ({
             <span className="block text-sm font-semibold">Google email</span>
             <span className="mt-0.5 block truncate text-xs text-zinc-400">{currentUser?.email || 'Signed in with Google'}</span>
           </span>
-          <span className="rounded-full border border-[#242B38] px-2 py-0.5 text-[10px] font-semibold text-zinc-400">Google sign-in</span>
+          <span className="rounded-full border border-white/[0.07] px-2 py-0.5 text-[10px] font-semibold text-zinc-400">Google sign-in</span>
         </div>
       );
     }
@@ -2130,7 +2133,7 @@ const ProfileSection = ({
 
       {error && !loading && <div role="alert" className="mx-4 mt-4 rounded-lg border border-rose-900 bg-rose-950/60 p-3 text-sm text-rose-200">{error}</div>}
       {loading ? (
-        <div className="flex min-h-[50vh] items-center justify-center text-sm text-zinc-500">Loading profile…</div>
+        <SkeletonGroup label="Loading profile"><ProfileSkeleton /></SkeletonGroup>
       ) : (
         <>
           <section className="px-4 pb-4 pt-5">
@@ -2220,18 +2223,33 @@ const ProfileSection = ({
             </div>
           </section>
 
-          <section ref={tabsRef} className="flex scroll-mt-14 items-center justify-around border-b border-zinc-900">
-            {[
-              ['reels', Film, `My Reels${reelsCount ? ` · ${reelsCount}` : ''}`],
-              ['trips', Luggage, 'My Trips'],
-              ['journeys', Route, 'My Journeys'],
-              ['posts', Grid3X3, `Posts${postsCount ? ` · ${postsCount}` : ''}`]
-            ].map(([tab, Icon, label]) => (
-              <button key={tab} onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab} className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 border-b-2 px-1 text-[11px] font-semibold ${activeTab === tab ? 'border-[#F59E0B] text-white' : 'border-transparent text-zinc-500'}`}>
-                <Icon size={18} strokeWidth={activeTab === tab ? 2.2 : 1.7} />
-                <span className="max-w-full truncate">{label}</span>
-              </button>
-            ))}
+          <section ref={tabsRef} aria-label="Profile sections" className="scroll-mt-14 px-4 pb-1 pt-3">
+            <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
+              {[
+                ['reels', Film, 'My Reels', reelsCount],
+                ['trips', Luggage, 'My Trips', 0],
+                ['journeys', Route, 'My Journeys', 0],
+                ['posts', Grid3X3, 'Posts', postsCount]
+              ].map(([tab, Icon, label, count]) => {
+                const selected = activeTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setActiveTab(tab)}
+                    aria-pressed={selected}
+                    aria-label={count ? `${label}, ${count}` : label}
+                    className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#F59E0B]/[0.14] text-[#FBBF24] ring-1 ring-[#F59E0B]/30' : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'}`}
+                  >
+                    <span className="flex items-center gap-1">
+                      <Icon size={17} strokeWidth={selected ? 2.2 : 1.8} />
+                      {count > 0 && <span className="text-[10px] font-bold tabular-nums">{count > 999 ? `${(count / 1000).toFixed(1)}k` : count}</span>}
+                    </span>
+                    <span className="max-w-full truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </section>
           {activeTab === 'trips' && (
             <section aria-label="My Trips" className="space-y-3 px-4 py-4">
@@ -2246,7 +2264,7 @@ const ProfileSection = ({
                   )}
                 </div>
               </div>
-              {journeysState === 'loading' && <p className="py-10 text-center text-sm text-zinc-500">Loading your trips…</p>}
+              {journeysState === 'loading' && <SkeletonGroup label="Loading your trips" className="space-y-3"><Skeleton className="h-28 rounded-2xl" /><Skeleton className="h-28 rounded-2xl" /></SkeletonGroup>}
               {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-zinc-500">Trips are not set up on the server yet.</p>}
               {journeysState === 'error' && (
                 <div className="py-10 text-center text-sm text-zinc-500">
@@ -2255,11 +2273,14 @@ const ProfileSection = ({
                 </div>
               )}
               {journeysState === 'ready' && !activeTrips.length && (
-                <div className="rounded-2xl border border-dashed border-[#242B38] px-5 py-8 text-center">
-                  <Luggage size={26} className="mx-auto text-[#F59E0B]" />
-                  <p className="mt-3 text-sm font-semibold">No upcoming trips yet</p>
-                  <p className="mt-1 text-xs text-zinc-500">Host a trip or find companions going your way in Explore.</p>
-                </div>
+                <EmptyState
+                  icon={Luggage}
+                  title="No upcoming trips yet"
+                  description="Host a trip or find companions going your way in Explore."
+                  actionLabel={typeof onCreateTrip === 'function' ? 'Create a trip' : ''}
+                  onAction={onCreateTrip}
+                  className="py-8"
+                />
               )}
               {journeysState === 'ready' && activeTrips.map((trip) => {
                 const timing = tripTiming(trip);
@@ -2271,7 +2292,7 @@ const ProfileSection = ({
                       if (typeof onOpenTrip === 'function') onOpenTrip(trip.id);
                       else if (typeof onOpenJourney === 'function') onOpenJourney(trip.id);
                     }}
-                    className="w-full rounded-2xl border border-[#242B38] bg-[#141821] p-4 text-left transition active:scale-[0.99]"
+                    className="cp-surface cp-lift w-full rounded-2xl p-4 text-left active:scale-[0.99]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <TripCodeBadge code={trip.trip_code} />
@@ -2279,13 +2300,13 @@ const ProfileSection = ({
                     </div>
                     <p className="mt-2 truncate text-sm font-bold text-white">{trip.title}</p>
                     <p className="mt-0.5 truncate text-xs text-zinc-400">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
-                    <p className="mt-2 flex items-center justify-between text-[11px] text-zinc-500"><span>{timing.label}</span><span>{trip.status}</span></p>
+                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-zinc-500"><span className="truncate">{timing.label}</span><span className="shrink-0">{trip.status}</span></p>
                   </button>
                 );
               })}
             </section>
           )}
-          {activeTab === 'posts' && renderGrid(orderedPosts, 'post', 'No posts yet. Share a moment to get started.')}
+          {activeTab === 'posts' && renderGrid(orderedPosts, 'post', { title: 'No posts yet', description: 'Share a moment from your travels to get started.', actionLabel: 'Create a post', onAction: () => openCreate('post') })}
           {activeTab === 'journeys' && (
             <section aria-label="My Journeys" className="space-y-3 px-4 py-4">
               <div className="flex items-center justify-between">
@@ -2294,7 +2315,7 @@ const ProfileSection = ({
                   <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-[#F59E0B]"><Plus size={14} />Create a trip</button>
                 )}
               </div>
-              {journeysState === 'loading' && <p className="py-10 text-center text-sm text-zinc-500">Loading your journeys…</p>}
+              {journeysState === 'loading' && <SkeletonGroup label="Loading your journeys" className="space-y-3"><Skeleton className="h-32 rounded-2xl" /><Skeleton className="h-32 rounded-2xl" /></SkeletonGroup>}
               {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-zinc-500">Trips are not set up on the server yet.</p>}
               {journeysState === 'error' && (
                 <div className="py-10 text-center text-sm text-zinc-500">
@@ -2303,7 +2324,14 @@ const ProfileSection = ({
                 </div>
               )}
               {journeysState === 'ready' && !journeys.length && (
-                <p className="py-10 text-center text-sm text-zinc-500">No journeys yet. Host a trip or join one from the Trips tab.</p>
+                <EmptyState
+                  icon={Route}
+                  title="No journeys yet"
+                  description="Host a trip or join one, and track every stage here with its CP-TRIP ID."
+                  actionLabel={typeof onOpenTrips === 'function' ? 'Explore trips' : ''}
+                  onAction={onOpenTrips}
+                  className="py-8"
+                />
               )}
               {journeysState === 'ready' && journeys.map((trip) => {
                 const timing = tripTiming(trip);
@@ -2313,7 +2341,7 @@ const ProfileSection = ({
                     key={trip.id}
                     type="button"
                     onClick={() => typeof onOpenJourney === 'function' && onOpenJourney(trip.id)}
-                    className="w-full rounded-2xl border border-[#242B38] bg-[#141821] p-4 text-left transition active:scale-[0.99]"
+                    className="cp-surface cp-lift w-full rounded-2xl p-4 text-left active:scale-[0.99]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <TripCodeBadge code={trip.trip_code} />
@@ -2323,19 +2351,19 @@ const ProfileSection = ({
                     <p className="mt-0.5 truncate text-xs text-zinc-400">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
                     <div className="mt-3 flex gap-1" aria-hidden>
                       {TRIP_STAGES.map((stage, index) => (
-                        <span key={stage} className={`h-1 flex-1 rounded-full ${index < step ? 'bg-[#F59E0B]' : 'bg-[#242B38]'}`} />
+                        <span key={stage} className={`h-1 flex-1 rounded-full ${trip.status === 'Trip Completed' ? 'bg-emerald-400/70' : index < step ? 'bg-[#F59E0B]' : 'bg-white/[0.08]'}`} />
                       ))}
                     </div>
-                    <p className="mt-2 flex items-center justify-between text-[11px] text-zinc-500">
-                      <span>{timing.label}</span>
-                      <span>{trip.myRole === 'creator' ? 'Hosting' : 'Joined'} · Stage {step}/{TRIP_STAGES.length}</span>
+                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-zinc-500">
+                      <span className="truncate">{timing.label}</span>
+                      <span className="shrink-0">{trip.myRole === 'creator' ? 'Hosting' : 'Joined'} · Stage {step}/{TRIP_STAGES.length}</span>
                     </p>
                   </button>
                 );
               })}
             </section>
           )}
-          {activeTab === 'reels' && renderGrid(reels, 'reel', 'No travel Reels yet. Share your first trip moment.')}
+          {activeTab === 'reels' && renderGrid(reels, 'reel', { title: 'No travel Reels yet', description: 'Share your first trip moment as a short video.', actionLabel: 'Create a Reel', onAction: () => openCreate('reel') })}
 
           <section className="border-t border-zinc-900 px-4 py-5">
             <div className="flex items-center justify-between">
@@ -2395,7 +2423,7 @@ const ProfileSection = ({
                 {SETTINGS_GROUPS.map((group) => (
                   <section key={group.title}>
                     <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-[#F59E0B]">{group.title}</h3>
-                    <div className="divide-y divide-[#242B38] rounded-2xl border border-[#242B38] bg-[#141821] px-3">
+                    <div className="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.07] bg-[#10141D] px-3">
                       {group.title === 'Notifications' && notificationSettings.paused && (
                         <SettingSwitch title="Pause all notifications" description="Turn this off to receive notifications again." checked disabled={privacyBusy} onChange={() => void updatePrivacySetting('notifications', { ...notificationSettings, paused: false })} />
                       )}
@@ -2403,12 +2431,12 @@ const ProfileSection = ({
                     </div>
                   </section>
                 ))}
-                <details className="group rounded-2xl border border-[#242B38] bg-[#141821] px-3">
+                <details className="group rounded-2xl border border-white/[0.07] bg-[#10141D] px-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between py-3 text-sm font-semibold text-zinc-300">
                     More settings
                     <ChevronDown size={17} className="text-zinc-500 transition-transform group-open:rotate-180" />
                   </summary>
-                  <div className="divide-y divide-[#242B38] border-t border-[#242B38]">
+                  <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
                     {MORE_SETTINGS_ROWS.map((row) => renderSettingsRow(row))}
                   </div>
                 </details>
@@ -2419,23 +2447,23 @@ const ProfileSection = ({
               <div className="space-y-5">
                 {settingsPage === 'personal-details' && (
                   <form onSubmit={saveAccountDetails} className="space-y-4">
-                    <div className="flex items-center gap-3 rounded-2xl border border-[#242B38] bg-[#141821] p-3">
+                    <div className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#10141D] p-3">
                       <Avatar profile={displayProfile} size="h-14 w-14" />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">Profile photo</span>
                         <span className="block text-xs text-zinc-500">Shown on your profile, trips and messages</span>
                       </span>
-                      <button type="button" onClick={openEditor} className="flex items-center gap-1 rounded-lg border border-[#242B38] px-3 py-1.5 text-xs font-semibold"><Camera size={14} />Change</button>
+                      <button type="button" onClick={openEditor} className="flex items-center gap-1 rounded-lg border border-white/[0.07] px-3 py-1.5 text-xs font-semibold"><Camera size={14} />Change</button>
                     </div>
-                    <label className="block text-xs font-semibold text-zinc-400">Name<input maxLength={100} value={accountDisplayNameDraft} onChange={(event) => setAccountDisplayNameDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-[#242B38] bg-[#0B0E14] px-3 text-sm text-white outline-none focus:border-[#F59E0B]" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Username<input maxLength={30} autoCapitalize="none" spellCheck={false} value={accountUsernameDraft} onChange={(event) => setAccountUsernameDraft(event.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))} className="mt-1 h-11 w-full rounded-lg border border-[#242B38] bg-[#0B0E14] px-3 text-sm text-white outline-none focus:border-[#F59E0B]" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Bio<textarea maxLength={150} rows={3} value={accountBioDraft} onChange={(event) => setAccountBioDraft(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className="mt-1 w-full resize-none rounded-lg border border-[#242B38] bg-[#0B0E14] p-3 text-sm text-white outline-none focus:border-[#F59E0B]" /><span className="mt-1 block text-right text-[10px] text-zinc-600">{accountBioDraft.length}/150</span></label>
-                    <div className="rounded-lg border border-[#242B38] bg-[#0B0E14] px-3 py-2.5">
+                    <label className="block text-xs font-semibold text-zinc-400">Name<input maxLength={100} value={accountDisplayNameDraft} onChange={(event) => setAccountDisplayNameDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#161B26] px-3 text-sm text-white outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#F59E0B]/40" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Username<input maxLength={30} autoCapitalize="none" spellCheck={false} value={accountUsernameDraft} onChange={(event) => setAccountUsernameDraft(event.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))} className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#161B26] px-3 text-sm text-white outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#F59E0B]/40" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Bio<textarea maxLength={150} rows={3} value={accountBioDraft} onChange={(event) => setAccountBioDraft(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className="mt-1 w-full resize-none rounded-lg border border-white/[0.07] bg-[#161B26] p-3 text-sm text-white outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#F59E0B]/40" /><span className="mt-1 block text-right text-[10px] text-zinc-600">{accountBioDraft.length}/150</span></label>
+                    <div className="rounded-lg border border-white/[0.07] bg-[#07090E] px-3 py-2.5">
                       <p className="text-xs font-semibold text-zinc-400">Google email</p>
                       <p className="mt-0.5 truncate text-sm text-zinc-200">{currentUser?.email || 'Signed in with Google'}</p>
                       <p className="mt-1 text-[11px] text-zinc-500">You sign in with Google, so there is no password to manage here.</p>
                     </div>
-                    <button disabled={accountDetailsBusy} className="h-11 w-full rounded-lg bg-[#F59E0B] text-sm font-semibold text-[#0B0E14] disabled:opacity-50">{accountDetailsBusy ? 'Saving…' : 'Save account details'}</button>
+                    <button disabled={accountDetailsBusy} className="h-11 w-full rounded-lg bg-[#F59E0B] text-sm font-semibold text-[#07090E] disabled:opacity-50">{accountDetailsBusy ? 'Saving…' : 'Save account details'}</button>
                   </form>
                 )}
 
@@ -2455,14 +2483,14 @@ const ProfileSection = ({
                 {settingsPage === 'export-data' && (
                   <section className="space-y-4">
                     <p className="text-sm leading-6 text-zinc-300">Download a JSON copy of your profile, posts, Reels, comments, trips, saved trips and safety settings.</p>
-                    <button type="button" disabled={exportingData} onClick={() => void exportAccountData()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F59E0B] px-4 py-3 text-sm font-semibold text-[#0B0E14] disabled:opacity-50"><Download size={17} />{exportingData ? 'Preparing your download…' : 'Download my data (JSON)'}</button>
+                    <button type="button" disabled={exportingData} onClick={() => void exportAccountData()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F59E0B] px-4 py-3 text-sm font-semibold text-[#07090E] disabled:opacity-50"><Download size={17} />{exportingData ? 'Preparing your download…' : 'Download my data (JSON)'}</button>
                   </section>
                 )}
 
                 {settingsPage === 'delete-account' && (
                   <section className="space-y-4">
                     <p className="text-sm leading-6 text-zinc-300">Deleting your account permanently removes your profile, posts, Reels, messages, trips you host and your trip memberships. This cannot be undone.</p>
-                    <button type="button" onClick={() => openSettingsPage('export-data')} className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#242B38] px-4 py-3 text-sm font-semibold"><Download size={17} />Download my data first</button>
+                    <button type="button" onClick={() => openSettingsPage('export-data')} className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.07] px-4 py-3 text-sm font-semibold"><Download size={17} />Download my data first</button>
                     <button type="button" onClick={() => { setDeleteAccountText(''); setDeleteConfirmOpen(true); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-3 text-sm font-semibold"><Trash2 size={17} />Delete my account</button>
                   </section>
                 )}
@@ -2470,12 +2498,12 @@ const ProfileSection = ({
                 {settingsPage === 'report-history' && (
                   <section className="space-y-3">
                     <p className="text-xs leading-5 text-zinc-400">Reports are private. The person you report is never told who reported them. In an emergency, call 112.</p>
-                    {reportHistoryState === 'loading' && <p className="py-8 text-center text-sm text-zinc-500">Loading your reports…</p>}
+                    {reportHistoryState === 'loading' && <SkeletonGroup label="Loading your reports" className="space-y-2"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></SkeletonGroup>}
                     {reportHistoryState === 'missing' && <p className="py-8 text-center text-sm text-zinc-500">Reporting needs the latest database update.</p>}
                     {reportHistoryState === 'error' && <p className="py-8 text-center text-sm text-zinc-500">Could not load your reports. <button type="button" onClick={() => void loadReportHistory()} className="font-semibold text-[#F59E0B]">Try again</button></p>}
                     {reportHistoryState === 'ready' && !reportHistory.length && <p className="py-8 text-center text-sm text-zinc-500">You haven’t reported anyone. Use the flag on a profile or trip if something feels wrong.</p>}
                     {reportHistoryState === 'ready' && reportHistory.map((report) => (
-                      <article key={report.id} className="rounded-xl border border-[#242B38] bg-[#141821] p-3">
+                      <article key={report.id} className="rounded-xl border border-white/[0.07] bg-[#10141D] p-3">
                         <div className="flex items-center justify-between gap-2">
                           <p className="truncate text-sm font-semibold">{report.reason}</p>
                           <StatusPill tone={report.status === 'resolved' || report.status === 'actioned' ? 'good' : report.status === 'dismissed' ? 'neutral' : 'accent'}>{report.status.replace(/_/g, ' ')}</StatusPill>
@@ -2493,7 +2521,7 @@ const ProfileSection = ({
 
                 {settingsPage === 'verification' && (
                   <section className="space-y-4">
-                    <div className={`flex items-start gap-3 rounded-2xl border p-4 ${verified ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-[#242B38] bg-[#141821]'}`}>
+                    <div className={`flex items-start gap-3 rounded-2xl border p-4 ${verified ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-white/[0.07] bg-[#10141D]'}`}>
                       <BadgeCheck size={22} className={verified ? 'text-emerald-300' : 'text-[#F59E0B]'} />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">{verified ? 'Your profile is verified' : pendingVerification ? 'Verification under review' : 'Get the free verified badge'}</p>
@@ -2514,9 +2542,9 @@ const ProfileSection = ({
                         {verificationRequests[0]?.status === 'rejected' && (
                           <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">Your last request was not approved. Add a clear profile photo and your real name, then try again.</p>
                         )}
-                        <label className="block text-xs font-semibold text-zinc-400">Anything we should know? (optional)<textarea maxLength={300} rows={3} value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} placeholder="e.g. My Instagram is @… or I host weekend treks from Pune." className="mt-1 w-full resize-none rounded-lg border border-[#242B38] bg-[#0B0E14] p-3 text-sm text-white outline-none focus:border-[#F59E0B]" /></label>
+                        <label className="block text-xs font-semibold text-zinc-400">Anything we should know? (optional)<textarea maxLength={300} rows={3} value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} placeholder="e.g. My Instagram is @… or I host weekend treks from Pune." className="mt-1 w-full resize-none rounded-lg border border-white/[0.07] bg-[#161B26] p-3 text-sm text-white outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#F59E0B]/40" /></label>
                         <p className="text-[11px] leading-5 text-zinc-500">Tip: a clear face photo, your real name and a short bio speed up approval. We never ask for passwords or OTPs.</p>
-                        <button disabled={verificationBusy} className="h-11 w-full rounded-lg bg-[#F59E0B] text-sm font-semibold text-[#0B0E14] disabled:opacity-50">{verificationBusy ? 'Sending…' : 'Request free verification'}</button>
+                        <button disabled={verificationBusy} className="h-11 w-full rounded-lg bg-[#F59E0B] text-sm font-semibold text-[#07090E] disabled:opacity-50">{verificationBusy ? 'Sending…' : 'Request free verification'}</button>
                       </form>
                     )}
                   </section>
@@ -2525,15 +2553,15 @@ const ProfileSection = ({
                 {settingsPage === 'emergency-contact' && (
                   <form onSubmit={saveEmergencyContact} className="space-y-4">
                     <p className="text-xs leading-5 text-zinc-400">Only you can see this. Safety check-in uses it to give you a one-tap call during an active trip. In an emergency in India, dial 112.</p>
-                    {safetyState === 'loading' && <p className="text-center text-sm text-zinc-500">Loading…</p>}
+                    {safetyState === 'loading' && <SkeletonGroup label="Loading safety settings" className="space-y-3"><Skeleton className="h-11 rounded-lg" /><Skeleton className="h-11 rounded-lg" /></SkeletonGroup>}
                     {safetyState === 'missing' && <p className="text-center text-sm text-zinc-500">Emergency contacts need the latest database update.</p>}
                     {safetyState === 'error' && <p className="text-center text-sm text-zinc-500">Could not load your safety settings. <button type="button" onClick={() => void loadSafetySettings()} className="font-semibold text-[#F59E0B]">Try again</button></p>}
-                    <label className="block text-xs font-semibold text-zinc-400">Contact name<input maxLength={60} value={emergencyNameDraft} onChange={(event) => setEmergencyNameDraft(event.target.value)} placeholder="e.g. Mom, Rahul (brother)" className="mt-1 h-11 w-full rounded-lg border border-[#242B38] bg-[#0B0E14] px-3 text-sm text-white outline-none focus:border-[#F59E0B]" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Phone number<input type="tel" inputMode="tel" maxLength={20} value={emergencyPhoneDraft} onChange={(event) => setEmergencyPhoneDraft(event.target.value)} placeholder="+91 98765 43210" className="mt-1 h-11 w-full rounded-lg border border-[#242B38] bg-[#0B0E14] px-3 text-sm text-white outline-none focus:border-[#F59E0B]" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Contact name<input maxLength={60} value={emergencyNameDraft} onChange={(event) => setEmergencyNameDraft(event.target.value)} placeholder="e.g. Mom, Rahul (brother)" className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#161B26] px-3 text-sm text-white outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#F59E0B]/40" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Phone number<input type="tel" inputMode="tel" maxLength={20} value={emergencyPhoneDraft} onChange={(event) => setEmergencyPhoneDraft(event.target.value)} placeholder="+91 98765 43210" className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#161B26] px-3 text-sm text-white outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#F59E0B]/40" /></label>
                     <div className="flex gap-2">
-                      <button disabled={safetyBusy || safetyState !== 'ready'} className="h-11 flex-1 rounded-lg bg-[#F59E0B] text-sm font-semibold text-[#0B0E14] disabled:opacity-50">{safetyBusy ? 'Saving…' : 'Save contact'}</button>
+                      <button disabled={safetyBusy || safetyState !== 'ready'} className="h-11 flex-1 rounded-lg bg-[#F59E0B] text-sm font-semibold text-[#07090E] disabled:opacity-50">{safetyBusy ? 'Saving…' : 'Save contact'}</button>
                       {safetySettings?.emergency_contact_phone && (
-                        <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-11 items-center gap-1.5 rounded-lg border border-[#242B38] px-4 text-sm font-semibold"><Phone size={15} />Call</a>
+                        <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-11 items-center gap-1.5 rounded-lg border border-white/[0.07] px-4 text-sm font-semibold"><Phone size={15} />Call</a>
                       )}
                     </div>
                     {safetySettings?.emergency_contact_phone && (
@@ -2693,10 +2721,10 @@ const ProfileSection = ({
               <div className="space-y-5">
                 <section>
                   <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#F59E0B]">Saved trips</h3>
-                  {savedTripsState === 'loading' && <p className="py-4 text-center text-sm text-zinc-500">Loading saved trips…</p>}
+                  {savedTripsState === 'loading' && <SkeletonGroup label="Loading saved trips" className="space-y-2"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></SkeletonGroup>}
                   {savedTripsState === 'missing' && <p className="py-4 text-center text-sm text-zinc-500">Saved trips need the latest database update.</p>}
                   {savedTripsState === 'error' && <p className="py-4 text-center text-sm text-zinc-500">Could not load saved trips. <button type="button" onClick={() => void loadSavedTrips()} className="font-semibold text-[#F59E0B]">Try again</button></p>}
-                  {savedTripsState === 'ready' && !savedTrips.length && <p className="rounded-xl border border-dashed border-[#242B38] py-5 text-center text-sm text-zinc-500">Tap the bookmark on any trip to save it here.</p>}
+                  {savedTripsState === 'ready' && !savedTrips.length && <p className="rounded-xl border border-dashed border-white/[0.07] py-5 text-center text-sm text-zinc-500">Tap the bookmark on any trip to save it here.</p>}
                   {savedTripsState === 'ready' && savedTrips.length > 0 && (
                     <div className="space-y-2">
                       {savedTrips.map((trip) => (
@@ -2709,7 +2737,7 @@ const ProfileSection = ({
                               onOpenTrip(trip.id);
                             }
                           }}
-                          className="w-full rounded-xl border border-[#242B38] bg-[#141821] p-3 text-left"
+                          className="w-full rounded-xl border border-white/[0.07] bg-[#10141D] p-3 text-left"
                         >
                           <div className="flex items-center justify-between gap-2"><TripCodeBadge code={trip.trip_code} /><StatusPill tone={trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill></div>
                           <p className="mt-1.5 truncate text-sm font-semibold">{trip.title}</p>
@@ -2729,7 +2757,7 @@ const ProfileSection = ({
                       return <button key={`${kind}-${item.id}`} onClick={() => openDetail(item, kind)} className="aspect-square overflow-hidden bg-zinc-900">{src ? kind === 'reel' && item.media_type !== 'slideshow' ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Bookmark className="mx-auto text-zinc-500" />}</button>;
                     })}
                   </div>
-                : <p className="rounded-xl border border-dashed border-[#242B38] py-5 text-center text-sm text-zinc-500">Reels and posts you save appear here.</p>}
+                : <p className="rounded-xl border border-dashed border-white/[0.07] py-5 text-center text-sm text-zinc-500">Reels and posts you save appear here.</p>}
                 </section>
               </div>
             )}
@@ -2820,15 +2848,15 @@ const ProfileSection = ({
 
       {deleteConfirmOpen && (
         <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/80 p-3 sm:items-center" onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
-          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-[#141821] p-5" onClick={(event) => event.stopPropagation()}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-[#10141D] p-5" onClick={(event) => event.stopPropagation()}>
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/15 text-rose-300"><Trash2 size={20} /></span>
             <h2 id="delete-account-title" className="mt-3 text-lg font-bold">Delete your account?</h2>
             <p className="mt-2 text-sm leading-6 text-zinc-300">Your profile, Reels, posts, messages and trips will be permanently deleted. Companions on your trips will no longer see you. This cannot be undone.</p>
             <label className="mt-4 block text-xs font-semibold text-zinc-400">Type <strong className="text-white">DELETE</strong> to confirm
-              <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="DELETE" className="mt-1 h-11 w-full rounded-lg border border-[#242B38] bg-[#0B0E14] px-3 text-sm text-white outline-none focus:border-rose-500" />
+              <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="DELETE" className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#07090E] px-3 text-sm text-white outline-none focus:border-rose-500" />
             </label>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" disabled={deleteAccountBusy} onClick={() => setDeleteConfirmOpen(false)} className="h-11 rounded-lg border border-[#242B38] text-sm font-semibold disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={deleteAccountBusy} onClick={() => setDeleteConfirmOpen(false)} className="h-11 rounded-lg border border-white/[0.07] text-sm font-semibold disabled:opacity-50">Cancel</button>
               <button type="button" disabled={deleteAccountText.trim() !== 'DELETE' || deleteAccountBusy} onClick={() => void deleteAccount()} className="h-11 rounded-lg bg-rose-700 text-sm font-semibold disabled:opacity-40">{deleteAccountBusy ? 'Deleting…' : 'Delete forever'}</button>
             </div>
           </section>
@@ -2957,7 +2985,7 @@ const ProfileSection = ({
               {profileDetail.caption && <p className="mt-2 text-left text-sm"><span className="mr-2 font-semibold">{profileDetail.username || username}</span>{renderBio(profileDetail.caption)}</p>}
               <p className="mt-2 text-left text-[11px] uppercase text-zinc-500">{relativeTime(profileDetail.created_at)}</p>
               <div className="mt-4 space-y-3 border-t border-zinc-800 pt-3">
-                {detailLoading ? <p className="text-sm text-zinc-500">Loading comments…</p> : detailComments.map((comment) => (
+                {detailLoading ? <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={2} /></SkeletonGroup> : detailComments.map((comment) => (
                   <p key={comment.id} className="text-left text-sm"><span className="mr-2 font-semibold">{comment.username || 'Member'}</span>{comment.body}<span className="ml-2 text-xs text-zinc-500">{relativeTime(comment.created_at)}</span></p>
                 ))}
                 {!detailLoading && !detailComments.length && <p className="text-sm text-zinc-500">No comments yet.</p>}

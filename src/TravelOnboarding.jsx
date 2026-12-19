@@ -132,17 +132,17 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
   };
 
   return (
-    <div className="absolute inset-0 z-[95] flex flex-col bg-[#0B0E14] text-[#F3F4F6]">
-      <div className="safe-top-header flex shrink-0 items-center justify-between px-5 pb-2" style={{ backgroundColor: '#0B0E14' }}>
+    <div className="cp-ambient absolute inset-0 z-[95] flex flex-col text-[#F3F4F6]">
+      <div className="cp-glass-header relative z-10 flex shrink-0 items-center justify-between px-5 pb-2">
         <span className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F59E0B] text-sm font-black text-[#0B0E14]">CP</span>
-          <span className="text-base font-extrabold tracking-tight">Caspian</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FBBF24] to-[#D97706] text-sm font-black text-[#07090E] shadow-[0_0_18px_rgba(245,158,11,0.4)]">CP</span>
+          <span className="text-base font-extrabold tracking-[-0.02em]">Caspian</span>
         </span>
-        {onSignOut && <button type="button" onClick={onSignOut} className="flex items-center gap-1.5 text-xs font-semibold text-[#9CA3AF]"><LogOut size={14} />Sign out</button>}
+        {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-[#9CA3AF] transition hover:text-[#F3F4F6] active:scale-95"><LogOut size={14} />Sign out</button>}
       </div>
-      <form onSubmit={save} noValidate className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-8">
-        <h1 className="mt-4 text-2xl font-extrabold leading-tight">Find your travel people</h1>
-        <p className="mt-1 text-sm text-[#9CA3AF]">Set up your traveller profile so hosts and companions know who you are.</p>
+      <form onSubmit={save} noValidate className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-[max(2rem,var(--cp-safe-bottom))]">
+        <h1 className="mt-5 text-[28px] font-extrabold leading-[1.1] tracking-[-0.02em]">Find your travel people</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[#9CA3AF]">Set up your traveller profile so hosts and companions know who you are.</p>
 
         <div className="mt-6 space-y-6">
           <label className={ui.label}>Username
@@ -158,7 +158,8 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                 placeholder="your_name"
                 aria-describedby="username-status"
                 aria-invalid={availability === 'taken' || availability === 'invalid' || Boolean(errors.username)}
-                className={`${ui.input} pl-7 pr-9 ${availability === 'available' ? 'border-emerald-500/60' : availability === 'taken' || availability === 'invalid' ? 'border-rose-500/60' : ''}`}
+                data-valid={availability === 'available'}
+                className={`${ui.input} pl-7 pr-9`}
               />
               <span className="pointer-events-none absolute right-3 top-3" aria-hidden>
                 {availability === 'checking' && <Loader2 size={18} className="animate-spin text-[#9CA3AF]" />}
@@ -181,7 +182,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
               <p className="text-[11px] text-[#9CA3AF]">Try one of these:</p>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 text-xs font-semibold text-[#F59E0B]">
+                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 text-xs font-semibold text-[#FBBF24] transition active:scale-95">
                     @{suggestion}
                   </button>
                 ))}
@@ -199,7 +200,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                   aria-pressed={gender === option}
                   disabled={Boolean(initialProfile?.gender)}
                   onClick={() => { setGender(option); setErrors((e) => ({ ...e, gender: undefined })); }}
-                  className={`h-11 rounded-xl border text-sm font-semibold transition disabled:opacity-60 ${gender === option ? 'border-[#F59E0B] bg-[#F59E0B] text-[#0B0E14]' : 'border-[#242B38] bg-[#141821] text-[#F3F4F6]'}`}
+                  className={`h-11 rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 ${gender === option ? 'border-[#F59E0B] bg-[#F59E0B] text-[#07090E] shadow-[0_2px_14px_rgba(245,158,11,0.3)]' : 'border-white/[0.07] bg-[#161B26] text-[#F3F4F6] hover:border-white/[0.16]'}`}
                 >
                   {option}
                 </button>

@@ -14,7 +14,7 @@ const SUPPORT_CATEGORIES = ['Trip guidance', 'Safety concern', 'Bug or problem',
 const TITLES = { help: 'Help & Safety Center', about: 'About Us', contact: 'Contact Us' };
 
 const Card = ({ children, className = '' }) => (
-  <section className={`rounded-2xl border border-[#242B38] bg-[#141821] p-4 ${className}`}>{children}</section>
+  <section className={`rounded-2xl border border-white/[0.07] bg-[#10141D] p-4 ${className}`}>{children}</section>
 );
 
 function SupportActions() {
@@ -78,13 +78,13 @@ function ContactPage({ supabase, currentUser }) {
     <div className="space-y-4">
       <Card className="border-[#F59E0B]/40">
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B] text-[#0B0E14]"><Headset size={21} /></span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B] text-[#07090E]"><Headset size={21} /></span>
           <div className="min-w-0">
             <h2 className="text-base font-bold leading-snug text-[#F3F4F6]">Need Trip Guidance or Support?</h2>
             <p className="mt-0.5 text-sm text-[#9CA3AF]">Talk directly with our founder/team.</p>
           </div>
         </div>
-        <a href={SUPPORT_PHONE_TEL} className="mt-4 block rounded-xl border border-[#242B38] bg-[#0B0E14] px-4 py-3 text-center text-lg font-extrabold tracking-wide text-[#F59E0B]">
+        <a href={SUPPORT_PHONE_TEL} className="mt-4 block rounded-xl border border-white/[0.07] bg-[#07090E] px-4 py-3 text-center text-lg font-extrabold tracking-wide text-[#F59E0B]">
           {SUPPORT_PHONE_DISPLAY}
         </a>
         <div className="mt-3"><SupportActions /></div>
@@ -116,7 +116,7 @@ function ContactPage({ supabase, currentUser }) {
           </form>
         )}
         {history.length > 0 && (
-          <div className="mt-4 border-t border-[#242B38] pt-3">
+          <div className="mt-4 border-t border-white/[0.07] pt-3">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF]">Your recent messages</h3>
             <ul className="mt-2 space-y-2">
               {history.map((item) => (
@@ -157,7 +157,7 @@ function HelpPage({ onOpenPage }) {
         <ul className="mt-3 space-y-3">
           {tips.map(([Icon, title, text]) => (
             <li key={title} className="flex gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#242B38] text-[#F59E0B]"><Icon size={16} /></span>
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1C2230] text-[#F59E0B]"><Icon size={16} /></span>
               <span><span className="block text-sm font-semibold">{title}</span><span className="block text-xs leading-relaxed text-[#9CA3AF]">{text}</span></span>
             </li>
           ))}
@@ -169,7 +169,7 @@ function HelpPage({ onOpenPage }) {
       </Card>
       <Card>
         <h2 className="text-sm font-bold">Common questions</h2>
-        <dl className="mt-2 divide-y divide-[#242B38]">
+        <dl className="mt-2 divide-y divide-white/[0.07]">
           {faqs.map(([question, answer]) => (
             <div key={question} className="py-2.5">
               <dt className="text-sm font-semibold">{question}</dt>
@@ -192,7 +192,7 @@ function AboutPage({ onOpenPage }) {
   return (
     <div className="space-y-4">
       <Card className="text-center">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F59E0B] text-lg font-black text-[#0B0E14]">CP</span>
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F59E0B] text-lg font-black text-[#07090E]">CP</span>
         <h2 className="mt-3 text-xl font-extrabold">Caspian</h2>
         <p className="mt-1 text-sm text-[#9CA3AF]">Find your travel people across India.</p>
       </Card>
@@ -218,7 +218,7 @@ function AboutPage({ onOpenPage }) {
 // Full-screen pages opened from the side drawer: 'help' | 'about' | 'contact'.
 export default function InfoScreen({ page, supabase, currentUser, onClose, onOpenPage }) {
   return (
-    <div role="dialog" aria-modal="true" aria-label={TITLES[page]} className="absolute inset-0 z-[87] flex flex-col bg-[#0B0E14] text-[#F3F4F6]">
+    <div role="dialog" aria-modal="true" aria-label={TITLES[page]} className="absolute inset-0 z-[87] flex flex-col bg-[#07090E] text-[#F3F4F6]">
       <header className="safe-top-header flex shrink-0 items-center gap-3 px-4 pb-3">
         <button type="button" aria-label="Back" onClick={onClose} className="rounded-full p-1 text-[#F3F4F6]"><ArrowLeft size={21} /></button>
         <h1 className="m-0 text-lg font-bold">{TITLES[page]}</h1>

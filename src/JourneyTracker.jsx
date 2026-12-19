@@ -6,7 +6,7 @@ import {
   STAGE_HINTS, TRAVELLER_COLUMNS, TRIP_COLUMNS, TRIP_STAGES,
   formatDateRange, formatINR, formatTimestamp, friendlyTripError, stageIndex, suggestNextStage, tripLengthDays, tripTiming
 } from './tripUtils';
-import { StarInput, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge } from './travelUi';
+import { Skeleton, SkeletonGroup, StarInput, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
 
 // Parcel-style tracker for one trip: Planning → Companions Locked → Trip Started →
@@ -88,6 +88,9 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
   const spent = trip?.budget_spent || 0;
   const budgetPercent = plannedBudget > 0 ? Math.min(100, Math.round((spent / plannedBudget) * 100)) : 0;
   const overBudget = plannedBudget > 0 && spent > plannedBudget;
+  const usedPercent = plannedBudget > 0 ? Math.round((spent / plannedBudget) * 100) : 0;
+  const budgetTone = overBudget ? 'over' : budgetPercent >= 85 ? 'tight' : 'ok';
+  const tripDone = trip?.status === 'Trip Completed';
 
   const updatesByStage = useMemo(() => {
     const grouped = Object.fromEntries(TRIP_STAGES.map((stage) => [stage, []]));
@@ -164,20 +167,29 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
   };
 
   return (
-    <div className="absolute inset-0 z-[88] flex flex-col bg-[#0B0E14] text-[#F3F4F6]">
-      <header className="safe-top-header flex shrink-0 items-center gap-3 border-b border-[#242B38] px-3 pb-3" style={{ backgroundColor: '#0B0E14' }}>
-        <button type="button" aria-label="Close journey tracker" onClick={onClose} className="rounded-full p-1.5 text-[#F3F4F6]"><ArrowLeft size={22} /></button>
+    <div className="cp-ambient absolute inset-0 z-[88] flex flex-col text-[#F3F4F6]">
+      <header className="cp-glass-header relative z-10 flex shrink-0 items-center gap-3 px-3 pb-3">
+        <button type="button" aria-label="Close journey tracker" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.1] active:scale-90"><ArrowLeft size={20} /></button>
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9CA3AF]">Caspian Journey</p>
-          <h1 className="m-0 truncate text-base font-bold">{trip?.title || 'Journey tracker'}</h1>
+          <h1 className="m-0 truncate text-base font-bold tracking-[-0.02em]">{trip?.title || 'Journey tracker'}</h1>
         </div>
-        {trip && <TripCodeBadge code={trip.trip_code} className="text-[11px]" />}
       </header>
 
-      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-10 pt-4">
-        {loading && <p role="status" className="py-16 text-center text-sm text-[#9CA3AF]">Loading journey…</p>}
+      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-10 pt-2">
+        {loading && (
+          <SkeletonGroup label="Loading journey" className="space-y-4">
+            <Skeleton className="h-44 rounded-3xl" />
+            {[0, 1, 2, 3, 4].map((step) => (
+              <div key={step} className="flex items-center gap-3">
+                <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+                <Skeleton className="h-12 flex-1 rounded-2xl" />
+              </div>
+            ))}
+          </SkeletonGroup>
+        )}
         {!loading && error && (
-          <div role="alert" className="mt-6 rounded-2xl border border-[#242B38] bg-[#141821] p-5 text-center text-sm text-[#9CA3AF]">
+          <div role="alert" className="mt-6 rounded-2xl border border-white/[0.07] bg-[#10141D] p-5 text-center text-sm text-[#9CA3AF]">
             {error}
             <button type="button" onClick={() => void load()} className="mx-auto mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#F59E0B]"><RefreshCw size={13} />Try again</button>
           </div>
@@ -185,50 +197,87 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
         {!loading && trip && (
           <div className="space-y-4">
-            <section className={`${ui.card} p-4`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-sm font-semibold"><MapPin size={14} className="shrink-0 text-[#F59E0B]" /><span className="truncate">{trip.origin_city ? `${trip.origin_city} → ${trip.destination}` : trip.destination}</span></p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-[#9CA3AF]"><CalendarDays size={13} />{formatDateRange(trip)} · {tripLengthDays(trip)} days</p>
+            <section aria-label="Trip telemetry" className="cp-surface relative overflow-hidden rounded-3xl">
+              <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-60 w-60 rounded-full bg-[#F59E0B]/[0.12] blur-3xl" />
+              <div className="relative p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <TripCodeBadge code={trip.trip_code} className="text-[11px]" />
+                  <StatusPill tone={tripDone ? 'good' : 'accent'}>{trip.status}</StatusPill>
                 </div>
-                <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : 'accent'}>{trip.status}</StatusPill>
-              </div>
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl border border-[#242B38] bg-[#0B0E14] p-2.5">
-                  <p className="text-lg font-black text-[#F59E0B]">{timing.daysLeft}</p>
-                  <p className="text-[10px] text-[#9CA3AF]">{timing.phase === 'upcoming' ? 'days to go' : 'days left'}</p>
-                </div>
-                <div className="rounded-xl border border-[#242B38] bg-[#0B0E14] p-2.5">
-                  <p className="text-lg font-black">{members.length || trip.companions_count + 1}</p>
-                  <p className="text-[10px] text-[#9CA3AF]">travellers</p>
-                </div>
-                <div className="rounded-xl border border-[#242B38] bg-[#0B0E14] p-2.5">
-                  <p className="text-lg font-black">{currentIndex + 1}/5</p>
-                  <p className="text-[10px] text-[#9CA3AF]">stage</p>
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-[#9CA3AF]">{timing.label}</p>
-            </section>
 
-            <section className={`${ui.card} p-4`} aria-label="Budget">
-              <div className="flex items-center justify-between">
-                <p className="flex items-center gap-1.5 text-sm font-semibold"><Wallet size={15} className="text-[#F59E0B]" />Budget per person</p>
-                <p className="text-xs text-[#9CA3AF]">{budgetPercent}% used</p>
-              </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#242B38]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={budgetPercent} aria-label="Budget used">
-                <div className={`h-full rounded-full ${overBudget ? 'bg-rose-400' : 'bg-[#F59E0B]'}`} style={{ width: `${budgetPercent}%` }} />
-              </div>
-              <div className="mt-2 flex justify-between text-xs">
-                <span><span className="font-bold text-[#F3F4F6]">{formatINR(spent)}</span> <span className="text-[#9CA3AF]">spent</span></span>
-                <span className="text-[#9CA3AF]">{overBudget ? <span className="font-semibold text-rose-300">{formatINR(spent - plannedBudget)} over</span> : `${formatINR(plannedBudget - spent)} left of ${formatINR(plannedBudget)}`}</span>
+                <div className="mt-4 flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">From</p>
+                    <p className="truncate text-[17px] font-extrabold tracking-[-0.02em]">{trip.origin_city || 'Flexible'}</p>
+                  </div>
+                  <div aria-hidden className="flex shrink-0 items-center gap-1 pt-3 text-[#F59E0B]">
+                    <span className="h-1.5 w-1.5 rounded-full border border-[#F59E0B]" />
+                    <span className="w-5 border-t border-dashed border-[#F59E0B]/50 min-[380px]:w-9" />
+                    <Route size={15} />
+                    <span className="w-5 border-t border-dashed border-[#F59E0B]/50 min-[380px]:w-9" />
+                    <MapPin size={13} />
+                  </div>
+                  <div className="min-w-0 flex-1 text-right">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">To</p>
+                    <p className="truncate text-[17px] font-extrabold tracking-[-0.02em]">{trip.destination}</p>
+                  </div>
+                </div>
+
+                <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${timing.phase === 'live'
+                    ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30'
+                    : timing.phase === 'upcoming'
+                      ? 'bg-[#F59E0B]/15 text-[#FBBF24] ring-1 ring-[#F59E0B]/30'
+                      : 'bg-white/[0.06] text-[#D1D5DB] ring-1 ring-white/10'}`}
+                  >
+                    {timing.phase === 'done'
+                      ? <Check size={12} strokeWidth={3} />
+                      : <span className={`h-1.5 w-1.5 rounded-full ${timing.phase === 'live' ? 'cp-live-dot bg-emerald-400' : timing.phase === 'upcoming' ? 'cp-live-dot bg-[#F59E0B]' : 'bg-slate-500'}`} />}
+                    {timing.label}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs tabular-nums text-[#9CA3AF]"><CalendarDays size={12} />{formatDateRange(trip)} · {tripLengthDays(trip)}d</span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                  {[
+                    [timing.daysLeft, timing.phase === 'upcoming' ? 'days to go' : 'days left', true],
+                    [members.length || trip.companions_count + 1, 'travellers', false],
+                    [`${currentIndex + 1}/5`, 'stage', false]
+                  ].map(([value, label, accent]) => (
+                    <div key={label} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2 py-2.5">
+                      <p className={`text-xl font-black leading-none tabular-nums tracking-[-0.02em] ${accent ? 'text-[#FBBF24]' : 'text-[#F3F4F6]'}`}>{value}</p>
+                      <p className="mt-1 text-[10px] font-medium text-[#9CA3AF]">{label}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div aria-label="Budget" role="group" className="mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold"><Wallet size={14} className="text-[#F59E0B]" />Budget per person</p>
+                    <p className={`text-xs font-bold tabular-nums ${budgetTone === 'over' ? 'text-rose-300' : budgetTone === 'tight' ? 'text-[#FBBF24]' : 'text-[#9CA3AF]'}`}>{usedPercent}% used</p>
+                  </div>
+                  <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/[0.08]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={budgetPercent} aria-label="Budget used">
+                    <div
+                      className={`cp-bar cp-bar-grow h-full rounded-full bg-gradient-to-r ${budgetTone === 'over' ? 'from-rose-500 to-rose-400' : budgetTone === 'tight' ? 'from-[#F59E0B] to-orange-500' : 'from-[#FBBF24] to-[#F59E0B]'}`}
+                      style={{ width: `${budgetPercent}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-baseline justify-between gap-2 text-xs tabular-nums">
+                    <span><span className="font-bold text-[#F3F4F6]">{formatINR(spent)}</span> <span className="text-[#9CA3AF]">spent</span></span>
+                    <span className="text-right text-[#9CA3AF]">of <span className="font-semibold text-[#D1D5DB]">{formatINR(plannedBudget)}</span> planned</span>
+                  </div>
+                  <p className={`mt-1 text-[11px] font-semibold tabular-nums ${overBudget ? 'text-rose-300' : 'text-[#6B7280]'}`}>
+                    {overBudget ? `${formatINR(spent - plannedBudget)} over budget` : `${formatINR(plannedBudget - spent)} left`}
+                  </p>
+                </div>
               </div>
             </section>
 
             {formError && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{formError}</p>}
 
             {suggestion && suggestion.stage !== trip.status && (
-              <section className="flex items-start gap-3 rounded-2xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-3.5">
-                <Lightbulb size={18} className="mt-0.5 shrink-0 text-[#F59E0B]" />
+              <section className="flex items-start gap-3 rounded-2xl border border-[#F59E0B]/30 bg-gradient-to-br from-[#F59E0B]/[0.14] to-[#F59E0B]/[0.04] p-3.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#FBBF24]"><Lightbulb size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-[#F3F4F6]">{suggestion.reason}</p>
                   <button type="button" disabled={Boolean(busy)} onClick={() => void postUpdate(suggestion.stage, '', null)} className={`${ui.primary} mt-2 h-9 px-3 text-xs`}>
@@ -239,46 +288,59 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
             )}
 
             <section aria-label="Journey timeline" className={`${ui.card} p-4`}>
-              <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold"><Route size={15} className="text-[#F59E0B]" />Journey</h2>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><Route size={15} className="text-[#F59E0B]" />Journey</h2>
+                <span className="text-[11px] font-semibold tabular-nums text-[#9CA3AF]">{tripDone ? 'All stages done' : `Stage ${currentIndex + 1} of ${TRIP_STAGES.length}`}</span>
+              </div>
               <ol className="relative">
                 {TRIP_STAGES.map((stage, index) => {
-                  const done = index < currentIndex;
-                  const current = index === currentIndex;
+                  // A completed trip shows its final stage as done rather than "in progress".
+                  const done = index < currentIndex || (tripDone && index === currentIndex);
+                  const current = !tripDone && index === currentIndex;
                   const reached = done || current;
                   const stageUpdates = updatesByStage[stage] || [];
+                  const notes = stageUpdates.filter((update) => update.note);
                   const reachedAt = stageUpdates[0]?.created_at;
                   const isLast = index === TRIP_STAGES.length - 1;
+                  const connector = index < currentIndex
+                    ? (index + 1 === currentIndex && !tripDone ? 'bg-gradient-to-b from-emerald-400/70 to-[#F59E0B]/80' : 'bg-emerald-400/60')
+                    : 'bg-white/[0.08]';
                   return (
-                    <li key={stage} className="relative flex gap-3 pb-5 last:pb-0">
-                      {!isLast && <span aria-hidden className={`absolute left-[11px] top-6 h-[calc(100%-1.25rem)] w-0.5 ${done ? 'bg-[#F59E0B]' : 'bg-[#242B38]'}`} />}
+                    <li key={stage} className="relative flex gap-3.5 pb-6 last:pb-0">
+                      {!isLast && <span aria-hidden className={`absolute left-[15px] top-9 h-[calc(100%-2.5rem)] w-0.5 rounded-full ${connector}`} />}
                       <span
                         aria-hidden
-                        className={`relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${done
-                          ? 'border-[#F59E0B] bg-[#F59E0B] text-[#0B0E14]'
+                        className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${done
+                          ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/50'
                           : current
-                            ? 'border-[#F59E0B] bg-[#0B0E14]'
-                            : 'border-[#3A4354] bg-[#0B0E14]'}`}
+                            ? 'cp-beacon bg-[#F59E0B] text-[#07090E] shadow-[0_0_18px_rgba(245,158,11,0.55)]'
+                            : 'border border-white/[0.1] bg-[#10141D] text-[#6B7280]'}`}
                       >
-                        {done ? <Check size={13} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B] motion-safe:animate-pulse" /> : null}
+                        {done ? <Check size={15} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-[#07090E]" /> : index + 1}
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                          <p className={`text-sm font-semibold ${reached ? 'text-[#F3F4F6]' : 'text-[#6B7280]'}`}>
+                      <div className="min-w-0 flex-1 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                          <p className={`flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] ${current ? 'text-[#FBBF24]' : reached ? 'text-[#F3F4F6]' : 'text-[#6B7280]'}`}>
                             {stage}
+                            {current && <span className="rounded-full bg-[#F59E0B]/15 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-[#FBBF24]">Now</span>}
                             <span className="sr-only">{done ? ' (done)' : current ? ' (current stage)' : ' (upcoming)'}</span>
                           </p>
-                          {reachedAt && <time className="text-[10px] text-[#9CA3AF]">{formatTimestamp(reachedAt)}</time>}
+                          {reachedAt && <time className="text-[10px] tabular-nums text-[#9CA3AF]">{formatTimestamp(reachedAt)}</time>}
                         </div>
-                        <p className={`text-xs ${reached ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}`}>{STAGE_HINTS[stage]}</p>
-                        {stageUpdates.filter((update) => update.note).map((update) => (
-                          <div key={update.id} className="mt-2 rounded-xl border border-[#242B38] bg-[#0B0E14] p-2.5">
-                            <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#F3F4F6]">{update.note}</p>
-                            <p className="mt-1 text-[10px] text-[#9CA3AF]">
-                              {formatTimestamp(update.created_at)}
-                              {update.budget_spent_snapshot > 0 && ` · ${formatINR(update.budget_spent_snapshot)} spent`}
-                            </p>
-                          </div>
-                        ))}
+                        <p className={`mt-0.5 text-xs leading-relaxed ${reached ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}`}>{STAGE_HINTS[stage]}</p>
+                        {notes.length > 0 && (
+                          <ul className="mt-2.5 space-y-2">
+                            {notes.map((update) => (
+                              <li key={update.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+                                <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#E5E7EB]">{update.note}</p>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] tabular-nums text-[#6B7280]">
+                                  <time>{formatTimestamp(update.created_at)}</time>
+                                  {update.budget_spent_snapshot > 0 && <span className="rounded-full bg-[#F59E0B]/10 px-1.5 py-px font-semibold text-[#FBBF24]">{formatINR(update.budget_spent_snapshot)} spent</span>}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     </li>
                   );

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Flag, Lock, MapPin, MessageCircle } from 'lucide-react';
 import { supabase as defaultSupabase } from './supabase';
 import { isMissingSchemaError } from './tripUtils';
-import { RatingSummary, TagList, VerifiedBadge } from './travelUi';
+import { ProfileSkeleton, RatingSummary, SkeletonGroup, TagList, VerifiedBadge } from './travelUi';
 import ReportSheet from './ReportSheet';
 
 const MEDIA_BUCKET = 'social-media';
@@ -124,8 +124,8 @@ const PublicProfileSection = ({
   const places = isBlocked ? [] : profile?.visited_places || [];
 
   return (
-    <section className="flex h-full min-h-0 flex-col overflow-y-auto bg-[#0B0E14] text-[#F3F4F6]">
-      <header className="safe-top-header flex items-center gap-4 border-b border-[#242B38] bg-[#0B0E14] px-4 pb-3">
+    <section className="flex h-full min-h-0 flex-col overflow-y-auto bg-[#07090E] text-[#F3F4F6]">
+      <header className="safe-top-header flex items-center gap-4 border-b border-white/[0.07] bg-[#07090E] px-4 pb-3">
         <button onClick={() => onClose?.()} aria-label="Close profile"><ArrowLeft size={21} /></button>
         <span className="flex min-w-0 items-center gap-1 text-base font-bold">
           <span className="truncate">@{profile?.username || 'profile'}</span>
@@ -137,12 +137,12 @@ const PublicProfileSection = ({
           </button>
         )}
       </header>
-      {loading ? <p className="py-16 text-center text-sm text-[#9CA3AF]">Loading profile…</p> : error && !profile ? (
+      {loading ? <SkeletonGroup label="Loading profile"><ProfileSkeleton /></SkeletonGroup> : error && !profile ? (
         <p role="alert" className="px-5 py-12 text-center text-sm text-rose-300">{error}</p>
       ) : (
         <>
           <div className="flex items-center gap-5 px-5 py-6">
-            <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#242B38] text-2xl font-bold">
+            <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-2xl font-bold">
               {profile?.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (profile?.username || 'M').slice(0, 1).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
@@ -156,8 +156,8 @@ const PublicProfileSection = ({
                 <p className="mt-1 flex items-center gap-1 text-[11px] text-[#9CA3AF]"><Lock size={11} />Trips are private</p>
               )}
               <div className="mt-3 flex gap-2">
-                {!isOwnProfile && <button disabled={busy || isBlocked} onClick={() => void toggleFollow()} className={`rounded-lg px-4 py-2 text-xs font-semibold ${isFollowing || isPending ? 'border border-[#242B38] text-[#F3F4F6]' : 'bg-[#F59E0B] text-[#0B0E14]'} disabled:opacity-50`}>{isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}</button>}
-                {!isOwnProfile && !isBlocked && <button onClick={() => onMessage?.(profileId)} className="flex items-center gap-1.5 rounded-lg border border-[#242B38] bg-[#141821] px-3 py-2 text-xs font-semibold"><MessageCircle size={14} />Message</button>}
+                {!isOwnProfile && <button disabled={busy || isBlocked} onClick={() => void toggleFollow()} className={`rounded-lg px-4 py-2 text-xs font-semibold ${isFollowing || isPending ? 'border border-white/[0.07] text-[#F3F4F6]' : 'bg-[#F59E0B] text-[#07090E]'} disabled:opacity-50`}>{isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}</button>}
+                {!isOwnProfile && !isBlocked && <button onClick={() => onMessage?.(profileId)} className="flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#10141D] px-3 py-2 text-xs font-semibold"><MessageCircle size={14} />Message</button>}
               </div>
             </div>
           </div>
@@ -181,15 +181,15 @@ const PublicProfileSection = ({
             </div>
           ) : isPrivateLocked ? (
             <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-              <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#242B38]"><Lock size={28} /></span>
+              <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.07]"><Lock size={28} /></span>
               <h2 className="mt-4 text-base font-bold">This Account is Private</h2>
               <p className="mt-1 max-w-xs text-sm text-[#9CA3AF]">Follow this account to see their photos and videos.</p>
               {isPending && <p className="mt-3 text-xs text-[#9CA3AF]">Your follow request is waiting for approval.</p>}
             </div>
           ) : (
-            <div className="border-t border-[#242B38]">
+            <div className="border-t border-white/[0.07]">
               {posts.length ? <div className="grid grid-cols-3 gap-[2px]">{posts.map((post) => (
-                <div key={post.id} className="aspect-square bg-[#141821]">
+                <div key={post.id} className="aspect-square bg-[#10141D]">
                   {post.media?.[0] && <img src={post.media[0]} alt={post.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                 </div>
               ))}</div> : <p className="py-14 text-center text-sm text-[#9CA3AF]">No posts yet.</p>}

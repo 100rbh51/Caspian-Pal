@@ -12,6 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
 import { TRAVEL_PROFILE_COLUMNS, isMissingSchemaError } from './tripUtils';
+import { ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton } from './travelUi';
 import SideDrawer from './SideDrawer';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
@@ -31,9 +32,9 @@ const TravelPreferencesSheet = lazy(() => import('./TravelPreferencesSheet'));
 
 const socialFeedCache = new Map();
 const TAB_FALLBACK = (
-  <div className="flex h-full items-center justify-center bg-black text-xs text-zinc-500">
-    Loading…
-  </div>
+  <SkeletonGroup label="Loading" className="h-full bg-[#07090E] pt-3">
+    <ListRowSkeleton rows={6} />
+  </SkeletonGroup>
 );
 
 const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
@@ -2439,17 +2440,17 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-[100dvh] bg-[#07090d] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}>
-      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0B0E14] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-[#242B38] shadow-2xl">
+    <div className="min-h-[100dvh] bg-[#040508] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
+      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#07090E] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
 
         {toast && (
-          <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#F59E0B]/40 bg-[#141821] text-[#F3F4F6] [&>svg]:text-[#F59E0B]' : 'bg-rose-500 text-white'}`}>
+          <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#F59E0B]/40 bg-[#10141D] text-[#F3F4F6] [&>svg]:text-[#F59E0B]' : 'bg-rose-500 text-white'}`}>
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
           </div>
         )}
 
         {authResolving && (
-          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#0B0E14] text-[#F3F4F6]">
+          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#07090E] text-[#F3F4F6]">
             <span aria-hidden className="h-9 w-9 animate-spin rounded-full border-4 border-slate-600 border-t-amber-400" />
             <p className="text-sm font-semibold">Signing you in...</p>
           </div>
@@ -2467,7 +2468,7 @@ export default function App() {
 
         {/* WELCOME */}
         {screen === 'welcome' && (
-          <div className="cp-welcome safe-top-surface relative flex flex-col h-full p-6 justify-between overflow-hidden bg-[#0B0E14] text-[#F3F4F6]">
+          <div className="cp-welcome safe-top-surface relative flex flex-col h-full p-6 justify-between overflow-hidden bg-[#07090E] text-[#F3F4F6]">
             <style>{`
               @keyframes cpRise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
               @keyframes cpPop{0%{opacity:0;transform:scale(.6) rotate(-6deg)}70%{transform:scale(1.06) rotate(1deg)}100%{opacity:1;transform:none}}
@@ -2484,17 +2485,17 @@ export default function App() {
 
             <div className="relative">
               <div className="cp-in flex items-center gap-2" style={{ animationDelay: '.05s' }}>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F59E0B] text-sm font-black text-[#0B0E14]">CP</span>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F59E0B] text-sm font-black text-[#07090E]">CP</span>
                 <span className="text-base font-extrabold tracking-tight">Caspian</span>
               </div>
 
               <div className="relative mx-auto mt-8 h-44 w-44">
-                <div className="cp-in absolute inset-0 overflow-hidden rounded-[2rem] border border-[#242B38] bg-[#141821] shadow-[0_20px_60px_-20px_rgba(245,158,11,.35)]" style={{ animation: 'cpPop .8s cubic-bezier(.2,.8,.2,1) .1s forwards, cpFloat 5s ease-in-out 1s infinite' }}>
+                <div className="cp-in absolute inset-0 overflow-hidden rounded-[2rem] border border-white/[0.07] bg-[#10141D] shadow-[0_20px_60px_-20px_rgba(245,158,11,.35)]" style={{ animation: 'cpPop .8s cubic-bezier(.2,.8,.2,1) .1s forwards, cpFloat 5s ease-in-out 1s infinite' }}>
                   <svg viewBox="0 0 176 176" role="img" aria-label="Mountain road illustration" className="h-full w-full">
                     <defs>
                       <linearGradient id="cpSky" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0" stopColor="#1F2533" />
-                        <stop offset="1" stopColor="#141821" />
+                        <stop offset="1" stopColor="#10141D" />
                       </linearGradient>
                     </defs>
                     <rect width="176" height="176" fill="url(#cpSky)" />
@@ -2505,7 +2506,7 @@ export default function App() {
                     <path d="M78 176 C86 150 98 140 112 128 C118 123 122 118 124 112" fill="none" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 9" />
                   </svg>
                 </div>
-                <span className="cp-in absolute -bottom-3 -right-4 flex items-center gap-1.5 rounded-full border border-[#242B38] bg-[#141821] px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.6s' }}>
+                <span className="cp-in absolute -bottom-3 -right-4 flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#10141D] px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.6s' }}>
                   <Compass size={13} className="text-[#F59E0B]" /> CP-TRIP-001
                 </span>
               </div>
@@ -2518,7 +2519,7 @@ export default function App() {
               </p>
               <ul className="cp-in mt-6 flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.65s' }}>
                 {['Trips with CP-TRIP IDs', 'Verified travellers', 'Group chats'].map((label) => (
-                  <li key={label} className="rounded-full border border-[#242B38] bg-[#141821] px-3 py-1.5">{label}</li>
+                  <li key={label} className="rounded-full border border-white/[0.07] bg-[#10141D] px-3 py-1.5">{label}</li>
                 ))}
               </ul>
             </div>
@@ -2528,7 +2529,7 @@ export default function App() {
                 type="button"
                 onClick={googleLogin}
                 disabled={authResolving}
-                className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#F3F4F6] text-base font-bold text-[#0B0E14] transition-transform active:scale-[0.97] disabled:opacity-60"
+                className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#F3F4F6] text-base font-bold text-[#07090E] transition-transform active:scale-[0.97] disabled:opacity-60"
               >
                 <GoogleMark />
                 Continue with Google
@@ -2544,9 +2545,10 @@ export default function App() {
 
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
-          <div className="flex flex-col h-full bg-[#0B0E14]">
+          <div className="cp-ambient relative flex h-full flex-col">
             {tab !== 'profile' && (
-              <header className="safe-top-header sticky top-0 z-30 shrink-0 bg-[#0B0E14] px-4 pb-1.5 will-change-transform">
+              // On Home the frosted header floats over the feed so posts scroll beneath the glass.
+              <header className={`cp-glass-header z-30 shrink-0 px-4 pb-1.5 ${tab === 'home' ? 'absolute inset-x-0 top-0' : 'relative'}`}>
                 <div className="grid h-11 grid-cols-[44px_1fr_44px] items-center">
                   <button
                     type="button"
@@ -2554,26 +2556,27 @@ export default function App() {
                     aria-haspopup="dialog"
                     aria-expanded={drawerOpen}
                     onClick={() => setDrawerOpen(true)}
-                    className="relative h-9 w-9 justify-self-start transition active:scale-90"
+                    className="relative h-9 w-9 justify-self-start transition-transform duration-150 active:scale-90"
                   >
-                    <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#242B38] text-xs font-bold text-white ring-2 ring-[#F59E0B]/60">
+                    <span className={`flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-xs font-bold text-white ring-offset-2 ring-offset-[#07090E] transition-shadow duration-300 ${menuBadgeCount > 0
+                      ? 'ring-2 ring-[#F59E0B] shadow-[0_0_14px_rgba(245,158,11,0.55)]'
+                      : 'ring-1 ring-white/15'}`}>
                       <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                     </span>
-                    {menuBadgeCount > 0 && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[#0B0E14] bg-[#F59E0B]" />}
                   </button>
-                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="flex items-center justify-center gap-2 text-[#F3F4F6]">
-                    <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F59E0B] text-[11px] font-black text-[#0B0E14]">CP</span>
-                    <span className="text-[19px] font-extrabold tracking-tight">Caspian</span>
+                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="flex min-w-0 items-center justify-center gap-2 text-[#F3F4F6] transition-transform duration-150 active:scale-95">
+                    <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#FBBF24] to-[#D97706] text-[11px] font-black tracking-[-0.02em] text-[#07090E] shadow-[0_2px_10px_rgba(245,158,11,0.35),inset_0_1px_0_rgba(255,255,255,0.35)]">CP</span>
+                    <span className="truncate text-[19px] font-extrabold tracking-[-0.02em]">Caspian</span>
                   </button>
                   <button
                     type="button"
                     aria-label={visibleTripPendingCount ? `Trips and companion requests, ${visibleTripPendingCount} waiting` : 'Trips and companion requests'}
                     onClick={() => openTripsView('requests')}
-                    className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-[#F3F4F6] transition active:scale-90"
+                    className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
                   >
-                    <Users size={23} strokeWidth={1.9} />
+                    <Users size={22} strokeWidth={1.9} />
                     {visibleTripPendingCount > 0 && (
-                      <span className="absolute -right-0.5 top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold text-[#0B0E14]">
+                      <span className="absolute -right-0.5 top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold tabular-nums text-[#07090E] ring-2 ring-[#07090E]">
                         {visibleTripPendingCount > 9 ? '9+' : visibleTripPendingCount}
                       </span>
                     )}
@@ -2586,24 +2589,25 @@ export default function App() {
             <main className="relative flex-1 min-h-0 overflow-hidden">
               <div ref={feedScrollRef} className={tab === 'home' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
                 <ErrorBoundary>
-                <div className="pb-20">
-                  <section aria-label="Stories" className="native-scrollbar-hidden flex gap-4 overflow-x-auto px-4 pb-3 pt-1.5">
+                <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.125rem)' }}>
+                  <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5">
                     {storyItems.map((story, index) => {
+                      // Warm amber gradient for unseen stories, muted slate once seen.
                       const ring = story.isOwn
                         ? story.image
-                          ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]'
-                          : 'border-2 border-zinc-700'
+                          ? 'cp-story-ring p-[2.5px] shadow-[0_0_16px_-4px_rgba(245,158,11,0.6)]'
+                          : 'border-2 border-dashed border-white/20 p-[2px]'
                         : story.viewed
-                          ? 'border-2 border-zinc-700 p-[2px]'
+                          ? 'bg-slate-600/50 p-[2px]'
                           : story.is_close_friends
-                            ? 'border-2 border-emerald-500 p-[2px]'
-                          : 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 p-[2px]';
+                            ? 'bg-gradient-to-tr from-emerald-500 to-emerald-300 p-[2.5px]'
+                          : 'cp-story-ring p-[2.5px] shadow-[0_0_16px_-4px_rgba(245,158,11,0.6)]';
                       return (
-                        <div key={story.id} className="w-[66px] shrink-0">
+                        <div key={story.id} className="w-[66px] shrink-0 snap-start">
                           <div className="relative mx-auto w-fit">
-                            <button onClick={() => openStory(index)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block">
-                              <span className={`block h-[62px] w-[62px] rounded-full ${ring}`}>
-                                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
+                            <button onClick={() => openStory(index)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block transition-transform duration-150 active:scale-95">
+                              <span className={`block h-[64px] w-[64px] rounded-full ${ring}`}>
+                                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-sm font-semibold text-white ring-2 ring-[#07090E]">
                                   <AvatarImage
                                     src={story.avatar_url}
                                     initial={(story.username || currentUser?.name || 'C').slice(0, 1).toUpperCase()}
@@ -2613,12 +2617,12 @@ export default function App() {
                             </button>
                             {!story.isOwn && onlineUserIds.includes(story.user_id) && <span aria-label="Active now" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400" />}
                             {story.isOwn && (
-                              <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0B0E14] bg-sky-500 text-white">
+                              <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#07090E] bg-[#F59E0B] text-[#07090E] transition-transform active:scale-90">
                                 <Plus size={13} strokeWidth={3} />
                               </button>
                             )}
                           </div>
-                          <p className="mt-1.5 truncate text-center text-[10px] text-zinc-300">{story.isOwn ? 'Your story' : story.username}</p>
+                          <p className={`mt-1.5 truncate text-center text-[10px] ${story.viewed && !story.isOwn ? 'text-zinc-500' : 'text-zinc-200'}`}>{story.isOwn ? 'Your story' : story.username}</p>
                         </div>
                       );
                     })}
@@ -2634,13 +2638,13 @@ export default function App() {
                         </div>
                       </div>
                       <div className="mt-3 flex gap-2">
-                        <button type="button" disabled={checkinBusy} onClick={() => void confirmSafeCheckin()} className="h-9 flex-1 rounded-lg bg-emerald-400 text-xs font-bold text-[#0B0E14] disabled:opacity-60">{checkinBusy ? 'Saving…' : 'I’m safe'}</button>
+                        <button type="button" disabled={checkinBusy} onClick={() => void confirmSafeCheckin()} className="h-9 flex-1 rounded-lg bg-emerald-400 text-xs font-bold text-[#07090E] disabled:opacity-60">{checkinBusy ? 'Saving…' : 'I’m safe'}</button>
                         {safetySettings?.emergency_contact_phone ? (
-                          <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#242B38] bg-[#141821] px-2 text-xs font-semibold text-[#F3F4F6]">
+                          <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#10141D] px-2 text-xs font-semibold text-[#F3F4F6]">
                             <Phone size={13} /><span className="truncate">Call {safetySettings.emergency_contact_name || 'contact'}</span>
                           </a>
                         ) : (
-                          <button type="button" onClick={() => openProfileTarget('settings')} className="h-9 flex-1 rounded-lg border border-[#242B38] bg-[#141821] text-xs font-semibold text-[#F3F4F6]">Add emergency contact</button>
+                          <button type="button" onClick={() => openProfileTarget('settings')} className="h-9 flex-1 rounded-lg border border-white/[0.07] bg-[#10141D] text-xs font-semibold text-[#F3F4F6]">Add emergency contact</button>
                         )}
                       </div>
                       <a href="tel:112" className="mt-2 block text-center text-[11px] font-semibold text-rose-300">Emergency? Call 112</a>
@@ -2655,7 +2659,7 @@ export default function App() {
                           type="button"
                           aria-pressed={feedMode === mode}
                           onClick={() => { setFeedMode(mode); feedScrollRef.current?.scrollTo({ top: 0 }); }}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${feedMode === mode ? 'bg-[#F59E0B] text-[#0B0E14]' : 'border border-[#242B38] bg-[#141821] text-[#9CA3AF]'}`}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${feedMode === mode ? 'bg-[#F59E0B] text-[#07090E]' : 'border border-white/[0.07] bg-[#10141D] text-[#9CA3AF]'}`}
                         >
                           {label}
                         </button>
@@ -2791,16 +2795,16 @@ export default function App() {
                       <p className="text-base font-bold text-[#F3F4F6]">Your travel feed starts here</p>
                       <p className="mt-1 max-w-[280px] text-sm text-[#9CA3AF]">Plan a trip to find companions, or share a reel from your last journey.</p>
                       <div className="mt-5 flex w-full max-w-[280px] flex-col gap-2">
-                        <button type="button" onClick={openCreateTrip} className="h-11 rounded-xl bg-[#F59E0B] text-sm font-bold text-[#0B0E14] active:scale-[0.98]">+ Create a Trip</button>
-                        <button type="button" onClick={openReelStudio} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#242B38] bg-[#141821] text-sm font-semibold text-[#F3F4F6] active:scale-[0.98]"><Film size={16} />Upload Travel Reel</button>
+                        <button type="button" onClick={openCreateTrip} className="h-11 rounded-xl bg-[#F59E0B] text-sm font-bold text-[#07090E] active:scale-[0.98]">+ Create a Trip</button>
+                        <button type="button" onClick={openReelStudio} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-[#10141D] text-sm font-semibold text-[#F3F4F6] active:scale-[0.98]"><Film size={16} />Upload Travel Reel</button>
                       </div>
                     </div>
                   )}
                   {!feedLoading && !feedError && feedPosts.length > 0 && feed.length === 0 && (
                     <p className="px-6 py-12 text-center text-sm text-zinc-500">{feedMode === 'Home' ? 'Nothing to show right now.' : `No posts from your ${feedMode.toLowerCase()} yet.`}</p>
                   )}
-                  {feedLoading && <p className="px-6 py-12 text-center text-sm text-zinc-500">Loading posts…</p>}
-                  {feedLoadingMore && <p role="status" className="px-6 py-5 text-center text-xs text-zinc-500">Loading more posts…</p>}
+                  {feedLoading && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
+                  {feedLoadingMore && <SkeletonGroup label="Loading more posts"><PostSkeleton /></SkeletonGroup>}
                   {!feedLoadingMore && feedHasMore && !feedError && feedPosts.length > 0 && (
                     <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block rounded-full border border-zinc-700 px-5 py-2 text-xs font-semibold text-zinc-300">
                       Load more
@@ -2822,15 +2826,15 @@ export default function App() {
                   aria-label="Create a trip, travel reel or post"
                   aria-haspopup="dialog"
                   onClick={() => setCreateChooserOpen(true)}
-                  className="absolute right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F59E0B] text-[#0B0E14] shadow-[0_12px_30px_-10px_rgba(245,158,11,0.7)] transition active:scale-95"
-                  style={{ bottom: 'calc(4.5rem + var(--cp-safe-bottom))' }}
+                  className="cp-cta-glow absolute right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FBBF24] to-[#F59E0B] text-[#07090E] transition-transform duration-150 active:scale-90"
+                  style={{ bottom: 'calc(4.75rem + max(var(--cp-safe-bottom), 10px))' }}
                 >
                   <Plus size={26} strokeWidth={2.6} />
                 </button>
               )}
 
               {mountedTabs.reels && (
-                <div className={tab === 'reels' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
+                <div className={tab === 'reels' ? 'h-full pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} refreshToken={networkRefreshKey} isActive={tab === 'reels'} openStudioToken={reelStudioToken} />
@@ -2840,12 +2844,12 @@ export default function App() {
               )}
 
               {mountedTabs.message && (
-                <div className={tab === 'message' ? 'flex h-full flex-col pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
+                <div className={tab === 'message' ? 'flex h-full flex-col pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
                   <div className="grid grid-cols-2 gap-1 px-3 pb-2 pt-1">
-                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-[#141821] text-[#F3F4F6] ring-1 ring-[#242B38]' : 'text-zinc-500'}`}>Trip chats &amp; DMs</button>
-                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-[#141821] text-[#F3F4F6] ring-1 ring-[#242B38]' : 'text-zinc-500'}`}>Community</button>
+                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-[#10141D] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-zinc-500'}`}>Trip chats &amp; DMs</button>
+                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-[#10141D] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-zinc-500'}`}>Community</button>
                   </div>
                   {messageMode === 'direct' ? (
                         <div className="min-h-0 flex-1">
@@ -2862,12 +2866,12 @@ export default function App() {
                         </div>
                   ) : (
                     <>
-                  <div className="px-4 py-3 border-b border-[#242B38]">
+                  <div className="px-4 py-3 border-b border-white/[0.07]">
                     <h4 className="font-bold text-sm">Community chat</h4>
                     <p className="text-xs text-[#9CA3AF]">Shared chat · Live updates</p>
                   </div>
                   <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
-                    {chatLoading && <p className="text-center text-sm text-slate-400 py-4">Loading messages...</p>}
+                    {chatLoading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={4} /></SkeletonGroup>}
                     {!chatLoading && messages.length === 0 && !chatError && (
                       <p className="text-center text-sm text-slate-400 py-8">No messages yet. Say hello and start the conversation!</p>
                     )}
@@ -2901,7 +2905,7 @@ export default function App() {
               )}
 
               {mountedTabs.trips && (
-                <div className={tab === 'trips' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
+                <div className={tab === 'trips' ? 'h-full pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <TripsSection
@@ -2926,7 +2930,7 @@ export default function App() {
               )}
 
               {mountedTabs.search && (
-                <div className={tab === 'search' ? 'h-full pb-[calc(3.25rem+env(safe-area-inset-bottom))]' : 'hidden'}>
+                <div className={tab === 'search' ? 'h-full pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <SearchSection
@@ -2980,42 +2984,63 @@ export default function App() {
               )}
             </main>
 
-            <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 border-t border-[#242B38] bg-[#0B0E14] px-1 pt-1.5 pb-[var(--cp-safe-bottom)] will-change-transform sm:absolute">
-              {[
-                { key: 'home', label: 'Home', Icon: Home, onClick: openFeedHome },
-                {
-                  key: 'search',
-                  label: 'Search',
-                  Icon: Search,
-                  onClick: () => {
-                    if (tab === 'search') setSearchRefreshToken((token) => token + 1);
-                    else setTab('search');
-                  }
-                },
-                { key: 'trips', label: 'Explore', Icon: Compass, onClick: () => setTab('trips'), badge: visibleTripPendingCount },
-                { key: 'reels', label: 'Reels', Icon: Clapperboard, onClick: () => setTab('reels') },
-                { key: 'message', label: 'Messages', Icon: MessageCircle, onClick: () => setTab('message') }
-              ].map(({ key, label, Icon, onClick, badge = 0 }) => {
-                const active = tab === key;
+            <nav aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 px-1 pt-1.5 will-change-transform sm:absolute">
+              {(() => {
+                const navItems = [
+                  { key: 'home', label: 'Home', Icon: Home, onClick: openFeedHome },
+                  {
+                    key: 'search',
+                    label: 'Search',
+                    Icon: Search,
+                    onClick: () => {
+                      if (tab === 'search') setSearchRefreshToken((token) => token + 1);
+                      else setTab('search');
+                    }
+                  },
+                  { key: 'trips', label: 'Explore', Icon: Compass, onClick: () => setTab('trips'), badge: visibleTripPendingCount },
+                  { key: 'reels', label: 'Reels', Icon: Clapperboard, onClick: () => setTab('reels') },
+                  { key: 'message', label: 'Messages', Icon: MessageCircle, onClick: () => setTab('message') }
+                ];
+                const activeIndex = navItems.findIndex((item) => item.key === tab);
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-label={badge ? `${label}, ${badge} trip request${badge === 1 ? '' : 's'} waiting` : label}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={onClick}
-                    className={`relative flex flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-colors ${active ? 'text-[#F59E0B]' : 'text-[#6B7280]'}`}
-                  >
-                    <Icon size={22} strokeWidth={active ? 2.3 : 1.9} />
-                    <span aria-hidden="true">{label}</span>
-                    {badge > 0 && (
-                      <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold text-[#0B0E14]">
-                        {badge > 9 ? '9+' : badge}
-                      </span>
-                    )}
-                  </button>
+                  <>
+                    {/* Sliding amber pill behind the active icon. */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1.5 h-[30px] w-[54px] rounded-full bg-[#F59E0B]/[0.14] ring-1 ring-[#F59E0B]/30 transition-[left,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                      style={{
+                        left: `calc(0.25rem + (100% - 0.5rem) * ${((Math.max(activeIndex, 0) * 2) + 1) / 10} - 27px)`,
+                        opacity: activeIndex < 0 ? 0 : 1
+                      }}
+                    />
+                    {navItems.map(({ key, label, Icon, onClick, badge = 0 }) => {
+                      const active = tab === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-label={badge ? `${label}, ${badge} trip request${badge === 1 ? '' : 's'} waiting` : label}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={onClick}
+                          className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-transform duration-150 active:scale-90 ${active ? 'text-[#F59E0B]' : 'text-[#6B7280] hover:text-[#9CA3AF]'}`}
+                        >
+                          <Icon
+                            size={22}
+                            strokeWidth={active ? 2.3 : 1.9}
+                            className={`transition-transform duration-200 ${active ? 'scale-110 drop-shadow-[0_0_8px_rgba(245,158,11,0.55)]' : ''}`}
+                          />
+                          <span aria-hidden="true" className="max-w-full truncate">{label}</span>
+                          {badge > 0 && (
+                            <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold tabular-nums text-[#07090E] ring-2 ring-[#07090E]">
+                              {badge > 9 ? '9+' : badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </>
                 );
-              })}
+              })()}
             </nav>
           </div>
         )}
@@ -3185,7 +3210,7 @@ export default function App() {
                 <button aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="text-zinc-300"><X size={20} /></button>
               </header>
               <div className="flex-1 overflow-y-auto">
-                {notificationLoading && <p className="px-5 py-8 text-center text-sm text-zinc-500">Loading notifications…</p>}
+                {notificationLoading && <SkeletonGroup label="Loading notifications"><ListRowSkeleton rows={5} /></SkeletonGroup>}
                 {notificationError && <p role="alert" className="px-5 py-4 text-sm text-rose-300">{notificationError}</p>}
                 {visibleTripPendingCount > 0 && (
                   <button
@@ -3313,7 +3338,7 @@ export default function App() {
                 <button aria-label="Close comments" onClick={() => setCommentPostId(null)} className="absolute right-4 text-zinc-400"><X size={18} /></button>
               </header>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-                {commentLoading && <p className="text-center text-sm text-zinc-500">Loading comments…</p>}
+                {commentLoading && <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={3} /></SkeletonGroup>}
                 {!commentLoading && commentError && <p role="alert" className="text-center text-sm text-rose-300">{commentError}</p>}
                 {!commentLoading && !commentError && comments.length === 0 && <p className="text-center text-sm text-zinc-500">No comments yet.</p>}
                 {!commentLoading && !commentError && comments.map((comment) => (
@@ -3355,7 +3380,7 @@ export default function App() {
                 {shareSearch && <button type="button" aria-label="Clear search" onClick={() => setShareSearch('')} className="text-zinc-400"><X size={15} /></button>}
               </label>
               <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-3">
-                {shareLoading && <p className="py-8 text-center text-sm text-zinc-500">Loading recent chats and pals…</p>}
+                {shareLoading && <SkeletonGroup label="Loading recent chats"><ListRowSkeleton rows={4} /></SkeletonGroup>}
                 {!shareLoading && matchingShareProfiles.length === 0 && (
                   <p className="py-8 text-center text-sm text-zinc-500">
                     {shareProfiles.length ? 'No pals match your search.' : 'No recent chats or followed pals yet.'}
@@ -3410,11 +3435,11 @@ export default function App() {
           <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => setCreateChooserOpen(false)}>
             <section
               aria-label="Create"
-              className="w-full space-y-2 rounded-t-3xl border-t border-[#242B38] bg-[#0B0E14] p-5"
+              className="w-full space-y-2 rounded-t-3xl border-t border-white/[0.07] bg-[#07090E] p-5"
               style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
-              <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-[#242B38]" />
+              <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-[#1C2230]" />
               <header className="mb-1 flex items-center justify-between">
                 <h2 className="m-0 text-lg font-bold text-[#F3F4F6]">Create</h2>
                 <button aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="text-[#9CA3AF]"><X size={20} /></button>
@@ -3427,9 +3452,9 @@ export default function App() {
                 <button
                   key={title}
                   onClick={action}
-                  className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10' : 'border-[#242B38] bg-[#141821]'}`}
+                  className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10' : 'border-white/[0.07] bg-[#10141D]'}`}
                 >
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#F59E0B] text-[#0B0E14]' : 'bg-[#242B38] text-[#F3F4F6]'}`}><Icon size={21} /></span>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#F59E0B] text-[#07090E]' : 'bg-[#1C2230] text-[#F3F4F6]'}`}><Icon size={21} /></span>
                   <span className="min-w-0">
                     <span className="block text-sm font-bold text-[#F3F4F6]">{title}</span>
                     <span className="block text-xs text-[#9CA3AF]">{description}</span>
@@ -3458,7 +3483,7 @@ export default function App() {
         )}
 
         {journeyTripId && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[88] flex items-center justify-center bg-[#0B0E14] text-xs text-[#9CA3AF]">Loading journey…</div>}>
+          <Suspense fallback={<SkeletonGroup label="Loading journey" className="absolute inset-0 z-[88] bg-[#07090E] px-4 pt-24"><TripCardSkeleton /></SkeletonGroup>}>
             <JourneyTracker
               key={journeyTripId}
               tripId={journeyTripId}
@@ -3487,7 +3512,7 @@ export default function App() {
         )}
 
         {companionsOpen && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#0B0E14]" />}>
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#07090E]" />}>
             <CompanionsScreen
               supabase={supabase}
               currentUser={currentUser}
@@ -3501,7 +3526,7 @@ export default function App() {
         )}
 
         {infoPage && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#0B0E14]" />}>
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#07090E]" />}>
             <InfoScreen
               key={infoPage}
               page={infoPage}
@@ -3529,7 +3554,7 @@ export default function App() {
         )}
 
         {screen === 'dashboard' && onboardingProfile && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[95] bg-[#0B0E14]" />}>
+          <Suspense fallback={<div className="absolute inset-0 z-[95] bg-[#07090E]" />}>
             <TravelOnboarding
               currentUser={currentUser}
               supabase={supabase}
