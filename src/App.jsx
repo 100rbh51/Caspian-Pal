@@ -2564,8 +2564,7 @@ export default function App() {
                       <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                     </span>
                   </button>
-                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="flex min-w-0 items-center justify-center gap-2 text-[#F3F4F6] transition-transform duration-150 active:scale-95">
-                    <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#FBBF24] to-[#D97706] text-[11px] font-black tracking-[-0.02em] text-[#07090E] shadow-[0_2px_10px_rgba(245,158,11,0.35),inset_0_1px_0_rgba(255,255,255,0.35)]">CP</span>
+                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="flex min-w-0 items-center justify-center text-[#F3F4F6] transition-transform duration-150 active:scale-95">
                     <span className="truncate text-[19px] font-extrabold tracking-[-0.02em]">Caspian</span>
                   </button>
                   <button
