@@ -74,7 +74,7 @@ export default function Reels() {
       if (uid) {
         await loadReels(uid);
       } else {
-        setMessage('Login karke Reels dekho.');
+        setMessage('Log in to watch Reels.');
         setLoading(false);
       }
     };
@@ -95,15 +95,15 @@ export default function Reels() {
 
   const uploadReel = async () => {
     if (!userId) {
-      setMessage('Reel upload karne ke liye login zaroori hai.');
+      setMessage('Please log in to upload a Reel.');
       return;
     }
     if (!file) {
-      setMessage('Pehle video select karo.');
+      setMessage('Choose a video first.');
       return;
     }
     if (file.size > 100 * 1024 * 1024) {
-      setMessage('Video 100 MB se chhota hona chahiye.');
+      setMessage('Videos must be smaller than 100 MB.');
       return;
     }
 
@@ -142,7 +142,7 @@ export default function Reels() {
     setFile(null);
     setCaption('');
     setUploading(false);
-    setMessage('Reel upload ho gayi!');
+    setMessage('Your Reel is live!');
     await loadReels(userId);
   };
 
@@ -247,7 +247,7 @@ export default function Reels() {
 
         {!loading && reels.length === 0 && (
           <p className="py-8 text-center text-sm text-slate-400">
-            Abhi koi Reel nahi hai. Pehli Reel upload karo!
+            No Reels yet. Upload the first one!
           </p>
         )}
       </div>

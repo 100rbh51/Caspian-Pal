@@ -198,8 +198,8 @@ function AboutPage({ onOpenPage }) {
       </Card>
       <Card>
         <h2 className="flex items-center gap-2 text-sm font-bold"><Compass size={16} className="text-[#F59E0B]" />Why we built it</h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#F3F4F6]/90">Bahut log ghoomna chahte hain par saath jaane wala koi nahi milta. Caspian Pal helps you find people going to the same destination, on the same dates, within the same budget, so you can travel together and safely.</p>
-        <p className="mt-2 text-sm leading-relaxed text-[#9CA3AF]">Travel akele shuru karo, dost banke wapas aao.</p>
+        <p className="mt-2 text-sm leading-relaxed text-[#F3F4F6]/90">Lots of people want to explore India but can’t find anyone to travel with. Caspian Pal helps you find people going to the same destination, on the same dates, within the same budget, so you can travel together and safely.</p>
+        <p className="mt-2 text-sm leading-relaxed text-[#9CA3AF]">Start the trip as strangers, come home as friends.</p>
       </Card>
       <Card>
         <h2 className="flex items-center gap-2 text-sm font-bold"><HeartHandshake size={16} className="text-[#F59E0B]" />What we stand for</h2>

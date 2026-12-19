@@ -49,7 +49,7 @@ const WelcomeScreen = ({ userData }) => {
                 <FaShareAlt className="share-icon" />
               </div>
               <p className="post-text">
-                Namaskar Dosto! 5-Tab navigation aur notification icon successfully setup ho chuke hain. 🔥
+                Hello, fellow travellers! Just back from Spiti and already planning the next trip. 🔥
               </p>
               <div className="media-box">
                 <div className="play-button-overlay">

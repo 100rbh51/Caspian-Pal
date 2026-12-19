@@ -394,7 +394,7 @@ export default function AuthFlow({ onAuthenticated }) {
               <span> Caspian Pal</span>
             </h1>
 
-            <h3>Namaskar Dosto 🙏</h3>
+            <h3>Welcome, fellow travellers 👋</h3>
 
             <p>
               Discover people, find travel companions,

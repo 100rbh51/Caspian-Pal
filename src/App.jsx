@@ -637,7 +637,7 @@ export default function App() {
       setChatLoading(false);
       if (error) {
         console.error('Community chat load error:', error.message);
-        setChatError('Messages load nahi hue. Supabase table setup check karein.');
+        setChatError('Could not load messages. Please try again in a moment.');
         return;
       }
       setMessages((data || []).reverse());
@@ -659,7 +659,7 @@ export default function App() {
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.error('Community chat realtime status:', status);
-          if (active) setChatError('Live updates connect nahi hue. Supabase Realtime setup check karein.');
+          if (active) setChatError('Live updates are paused. Reopen the chat to see new messages.');
         }
       });
 
@@ -1341,7 +1341,7 @@ export default function App() {
     const body = inputMessage.trim();
     if (!body || chatBusy || !currentUser?.id) return;
     if (body.length > 2000) {
-      showToast('Message 2000 characters se chhota rakhein.', 'err');
+      showToast('Messages can be up to 2,000 characters.', 'err');
       return;
     }
 
@@ -1356,7 +1356,7 @@ export default function App() {
 
     if (error) {
       console.error('Community chat send error:', error.message);
-      setChatError('Message send nahi hua. Table/policy setup check karein.');
+      setChatError('Your message could not be sent. Please try again.');
       return;
     }
 
@@ -2514,7 +2514,7 @@ export default function App() {
                 Welcome to Caspian Pal
               </h1>
               <p className="cp-in mx-auto mt-3 max-w-[330px] text-center text-[15px] leading-relaxed text-[#9CA3AF]" style={{ animationDelay: '.5s' }}>
-                Find your travel people across India. Same destination, same dates, same budget pe travel companions dhoondho.
+                Find your travel people across India. Meet companions heading to the same destination, on the same dates, within your budget.
               </p>
               <ul className="cp-in mt-6 flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.65s' }}>
                 {['Trips with CP-TRIP IDs', 'Verified travellers', 'Group chats'].map((label) => (
@@ -2869,7 +2869,7 @@ export default function App() {
                   <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
                     {chatLoading && <p className="text-center text-sm text-slate-400 py-4">Loading messages...</p>}
                     {!chatLoading && messages.length === 0 && !chatError && (
-                      <p className="text-center text-sm text-slate-400 py-8">Abhi koi message nahi. Pehla message aap bhejein!</p>
+                      <p className="text-center text-sm text-slate-400 py-8">No messages yet. Say hello and start the conversation!</p>
                     )}
                     {messages.map((m) => {
                       const mine = m.user_id === currentUser?.id;
