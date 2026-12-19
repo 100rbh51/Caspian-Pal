@@ -201,6 +201,7 @@ const ProfileSection = ({
   onOpenTrip = null,
   onOpenTrips = null,
   onCreateTrip = null,
+  onOpenProfile = null,
   onSafetySettingsChanged = null,
   openRequest = null,
   refreshToken = 0
@@ -1678,28 +1679,51 @@ const ProfileSection = ({
     );
   }, [loading, openDetail, profile]);
 
+  // Followers/Following rows open the traveller's public profile (closing the list first).
+  const openMemberProfile = useCallback((memberId) => {
+    setMembersPanel('');
+    onOpenProfile(memberId);
+  }, [onOpenProfile]);
+
   const renderMemberRow = useCallback((member, kind) => {
     const isFollowing = followingIds.includes(member.id);
     const requestPending = pendingFollowIds.includes(member.id);
     const isBlocked = blockedUsers.some((row) => row.id === member.id);
-    return (
-      <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3 last:border-0">
+    const isFollowList = kind === 'followers' || kind === 'following';
+    const opensProfile = isFollowList && typeof onOpenProfile === 'function';
+    const displayName = member.username ? `@${member.username}` : member.full_name || 'Member';
+    const info = (
+      <>
         <Avatar profile={member} />
-        <div className="min-w-0 flex-1 text-left">
-          <p className="truncate text-sm font-semibold text-white">{member.username ? `@${member.username}` : member.full_name || 'Member'}</p>
-          {member.full_name && <p className="truncate text-xs text-zinc-500">{member.full_name}</p>}
-        </div>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="block truncate text-sm font-semibold text-white">{displayName}</span>
+          {member.full_name && <span className="block truncate text-xs text-zinc-500">{member.full_name}</span>}
+        </span>
+      </>
+    );
+    return (
+      <div
+        key={member.id}
+        onClick={opensProfile ? () => openMemberProfile(member.id) : undefined}
+        className={`flex items-center gap-3 border-b border-zinc-800 py-3 last:border-0 ${opensProfile ? '-mx-2 cursor-pointer rounded-xl px-2 transition-colors hover:bg-white/[0.03] active:bg-white/[0.06]' : ''}`}
+      >
+        {opensProfile
+          // The row handles the tap; this button gives keyboard and screen-reader users the same action.
+          ? <button type="button" aria-label={`View ${displayName}'s profile`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left">{info}</button>
+          : info}
+        {/* Action buttons stop propagation so they never also open the profile. */}
         {kind === 'followers'
-          ? <button disabled={membersBusyId === member.id} onClick={() => void removeFollower(member.id)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Remove</button>
+          ? <button type="button" disabled={membersBusyId === member.id} onClick={(event) => { event.stopPropagation(); void removeFollower(member.id); }} className="shrink-0 rounded-full border border-zinc-700 px-3.5 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Remove</button>
           : kind === 'blocked'
-            ? <button disabled={membersBusyId === member.id} onClick={() => void toggleBlocked(member)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Unblock</button>
-            : <button disabled={followBusyId === member.id} onClick={() => void updateFollow(member.id)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${isFollowing || requestPending ? 'border border-zinc-700 text-zinc-100' : 'bg-sky-500 text-white'}`}>
+            ? <button type="button" disabled={membersBusyId === member.id} onClick={(event) => { event.stopPropagation(); void toggleBlocked(member); }} className="shrink-0 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Unblock</button>
+            : <button type="button" disabled={followBusyId === member.id} onClick={(event) => { event.stopPropagation(); void updateFollow(member.id); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${isFollowing || requestPending ? 'border border-zinc-700 text-zinc-100' : 'bg-sky-500 text-white'}`}>
               {isFollowing ? 'Following' : requestPending ? 'Requested' : 'Follow'}
             </button>}
-        {kind !== 'blocked' && <button aria-label={isBlocked ? 'Unblock user' : 'Block user'} onClick={() => void toggleBlocked(member)} className="p-1 text-zinc-500 hover:text-white"><Shield size={15} /></button>}
+        {/* Blocking lives on the public profile; only the Discover people list keeps this shortcut. */}
+        {kind === 'discover' && <button type="button" aria-label={isBlocked ? 'Unblock user' : 'Block user'} onClick={(event) => { event.stopPropagation(); void toggleBlocked(member); }} className="p-1 text-zinc-500 hover:text-white"><Shield size={15} /></button>}
       </div>
     );
-  }, [blockedUsers, followBusyId, followingIds, membersBusyId, pendingFollowIds, removeFollower, toggleBlocked, updateFollow]);
+  }, [blockedUsers, followBusyId, followingIds, membersBusyId, onOpenProfile, openMemberProfile, pendingFollowIds, removeFollower, toggleBlocked, updateFollow]);
 
   const openControl = useCallback((panel) => {
     setAccountMenuOpen(false);

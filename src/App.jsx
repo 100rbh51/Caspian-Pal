@@ -2993,6 +2993,7 @@ export default function App() {
                         onOpenJourney={setJourneyTripId}
                         onOpenTrip={openTrip}
                         onOpenTrips={() => openTripsView('mine')}
+                        onOpenProfile={setSelectedProfileId}
                         onCreateTrip={openCreateTrip}
                         onSafetySettingsChanged={() => { void refreshSafetyState(); }}
                         openRequest={profileRequest}
