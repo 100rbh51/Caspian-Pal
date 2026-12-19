@@ -3300,6 +3300,9 @@ export default function App() {
                 supabase={supabase}
                 onClose={() => setSelectedProfileId('')}
                 onMessage={openDirectMessage}
+                onOpenTrip={openTrip}
+                onOpenProfile={setSelectedProfileId}
+                onPrivacyUpdated={applyProfileRow}
               />
             </Suspense>
           </div>
