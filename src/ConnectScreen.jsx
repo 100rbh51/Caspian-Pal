@@ -12,7 +12,8 @@ import { followStateFor, useFollowAction } from './followActions';
 // Every person on this screen is a real row from public.profiles (see discoverApi.js for the
 // visibility rules: no self, no blocked accounts either way, opted-out accounts hidden).
 const SUGGESTION_LIMIT = 5;
-const SUGGESTION_POOL = 20;
+// "See all" shows every eligible suggestion from the newest public members, not just the first 5.
+const SUGGESTION_POOL = 100;
 const MEMBERS_PAGE_SIZE = 30;
 const CIRCLE_LIMIT = 60;
 const NOTE_MAX = 60;
@@ -96,19 +97,19 @@ function MemberRow({ traveler, followState, busy, onToggleFollow, onMessage, onO
           ) : traveler.bio ? (
             <p className="mt-1 line-clamp-1 text-xs text-[#9CA3AF]">{traveler.bio}</p>
           ) : null}
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex gap-2" onClick={(event) => event.stopPropagation()}>
             <FollowButton
               className="max-w-[136px] flex-1"
               state={followState}
               busy={busy}
               username={traveler.username}
-              onClick={(event) => { event.stopPropagation(); void onToggleFollow(traveler.id); }}
+              onClick={() => void onToggleFollow(traveler.id)}
             />
             {traveler.canMessage && (
               <button
                 type="button"
                 aria-label={`Message @${traveler.username}`}
-                onClick={(event) => { event.stopPropagation(); onMessage(traveler.id); }}
+                onClick={() => onMessage(traveler.id)}
                 className={`${ui.secondary} h-9 max-w-[136px] flex-1 px-3 text-xs`}
               >
                 <MessageCircle size={14} aria-hidden />Message
@@ -149,7 +150,6 @@ export default function ConnectScreen({
   onOpenProfile,
   onMessage,
   onCompose,
-  onSeeAll = null,
   onClose,
   refreshToken = 0
 }) {
@@ -166,10 +166,12 @@ export default function ConnectScreen({
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteError, setNoteError] = useState('');
+  const [suggestionsExpanded, setSuggestionsExpanded] = useState(false);
   const [busyIds, toggleFollow] = useFollowAction(onToggleFollow);
   const scrollRef = useRef(null);
   const sentinelRef = useRef(null);
   const friendsRef = useRef(null);
+  const suggestedRef = useRef(null);
   const loadingMoreRef = useRef(false);
   const loadMoreRef = useRef(() => {});
 
@@ -185,7 +187,7 @@ export default function ConnectScreen({
       try {
         const [ctx, activity] = await Promise.all([loadViewerContext(supabase, userId), loadRecentActivity(supabase)]);
         const [suggested, firstPage] = await Promise.all([
-          suggestTravelers(supabase, { userId, ctx, activity, limit: SUGGESTION_POOL }).catch((error) => {
+          suggestTravelers(supabase, { userId, ctx, activity, limit: SUGGESTION_POOL, pageSize: SUGGESTION_POOL }).catch((error) => {
             console.error('Connect suggestions error:', error?.message || error);
             return [];
           }),
@@ -326,7 +328,15 @@ export default function ConnectScreen({
     Number(onlineSet.has(second.id)) - Number(onlineSet.has(first.id)) || Number(noteActive(second)) - Number(noteActive(first))
   )).slice(0, 20);
   const ownNote = noteActive(circle.own) ? circle.own.profile_note : '';
-  const suggestions = data.suggested.filter((traveler) => !dismissed.has(traveler.id)).slice(0, SUGGESTION_LIMIT);
+  const eligibleSuggestions = data.suggested.filter((traveler) => !dismissed.has(traveler.id));
+  const canExpandSuggestions = eligibleSuggestions.length > SUGGESTION_LIMIT;
+  const showAllSuggestions = suggestionsExpanded && canExpandSuggestions;
+  const suggestions = showAllSuggestions ? eligibleSuggestions : eligibleSuggestions.slice(0, SUGGESTION_LIMIT);
+  const toggleSuggestions = () => {
+    setSuggestionsExpanded((value) => !value);
+    // Keep the section heading in view whether the list grows or shrinks.
+    window.requestAnimationFrame(() => suggestedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   // Live filter: loaded members instantly, merged with server matches once they arrive.
   let results = [];
@@ -445,18 +455,21 @@ export default function ConnectScreen({
               </section>
 
               {(status === 'loading' || suggestions.length > 0) && (
-                <section aria-labelledby="cp-connect-suggested" className="pt-5">
+                <section ref={suggestedRef} aria-labelledby="cp-connect-suggested" className="scroll-mt-2 pt-5">
                   <div className="mb-2.5 flex items-end justify-between gap-3 px-4">
-                    <h2 id="cp-connect-suggested" className="text-[15px] font-bold tracking-[-0.02em]">Suggested for you</h2>
-                    {status === 'ready' && (
+                    <h2 id="cp-connect-suggested" className="text-[15px] font-bold tracking-[-0.02em]">
+                      Suggested for you
+                      {showAllSuggestions && <span className="ml-1.5 text-xs font-semibold tabular-nums text-[#9CA3AF]">{eligibleSuggestions.length}</span>}
+                    </h2>
+                    {status === 'ready' && canExpandSuggestions && (
                       <button
                         type="button"
-                        aria-label="See all travelers in Search"
-                        // Opens Search → Travelers; without that handler it falls back to the list below.
-                        onClick={() => (typeof onSeeAll === 'function' ? onSeeAll() : friendsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
+                        aria-expanded={showAllSuggestions}
+                        aria-controls="cp-connect-suggested-list"
+                        onClick={toggleSuggestions}
                         className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-[#FBBF24] transition hover:bg-white/[0.04] active:scale-95"
                       >
-                        See all
+                        {showAllSuggestions ? 'Show less' : 'See all'}
                       </button>
                     )}
                   </div>
@@ -465,10 +478,16 @@ export default function ConnectScreen({
                       {[0, 1, 2].map((index) => <Skeleton key={index} className="h-[214px] w-[156px] shrink-0 rounded-2xl" />)}
                     </SkeletonGroup>
                   ) : (
-                    <div className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1">
+                    <div
+                      id="cp-connect-suggested-list"
+                      className={showAllSuggestions
+                        ? 'grid grid-cols-2 gap-2.5 px-4 pb-1'
+                        : 'native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1'}
+                    >
                       {suggestions.map((traveler) => (
                         <TravelerMiniCard
                           key={traveler.id}
+                          fluid={showAllSuggestions}
                           traveler={traveler}
                           followState={followStateFor(traveler.id, followingUserIds, pendingFollowUserIds)}
                           busy={busyIds.has(traveler.id)}

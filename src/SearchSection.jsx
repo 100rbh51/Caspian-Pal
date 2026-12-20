@@ -1,23 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, CalendarDays, ChevronRight, Compass, Film, Layers3, MapPin, Music2, Play, RefreshCw,
-  Search, UserRound, Users, Wallet, X
+  ArrowLeft, Bookmark, CalendarDays, ChevronRight, Clapperboard, Compass, Eye, Film, Heart, Layers3, MapPin, Music2,
+  RefreshCw, Search, UserRound, Wallet, X
 } from 'lucide-react';
 import {
-  TRAVEL_INTERESTS, TRIP_COLUMNS, cleanSearchTerm, formatDateRange, formatINR, isTripCode, normalizeTripCode, spotsLeft, todayIST
+  TRIP_COLUMNS, cleanSearchTerm, formatDateRange, formatINR, isMissingSchemaError, isTripCode, normalizeTripCode, spotsLeft, todayIST
 } from './tripUtils';
-import { EmptyState, GridSkeleton, ListRowSkeleton, Skeleton, SkeletonGroup, TripCodeBadge } from './travelUi';
-import { ui } from './travelTheme';
-import {
-  fetchTravelersPage, hasTravelColumns, loadRecentActivity, loadViewerContext, searchTravelers, travelerMatches
-} from './discoverApi';
+import { EmptyState, GridSkeleton, ListRowSkeleton, SkeletonGroup, TripCodeBadge } from './travelUi';
+import { loadRecentActivity, loadViewerContext, searchTravelers } from './discoverApi';
 import { TravelerRow } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
+import { matchesTopic, tasteScore, topicText } from './travelTopics';
 
 const POSTS_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
 const SEARCH_TABS = ['For You', 'Trips', 'Travelers', 'Audio', 'Tags', 'Places'];
+// Category chips on the default Explore grid.
+const EXPLORE_CHIPS = ['For You', 'Travel', 'Mountains', 'Beach', 'Trekking', 'Road Trips', 'Solo'];
+const OWNER_COLUMNS = 'id,username,full_name,avatar_url,is_private,privacy_settings,blocked_users,muted_users';
 const EMPTY_RESULT = { data: [], error: null };
+const NO_TASTE = { interests: [], places: new Set() };
+
+const compactCount = (value) => {
+  const number = Math.max(0, Number(value) || 0);
+  if (number < 1000) return String(number);
+  const [divisor, suffix] = number < 1_000_000 ? [1000, 'K'] : [1_000_000, 'M'];
+  const scaled = number / divisor;
+  return `${scaled < 10 ? scaled.toFixed(1).replace(/\.0$/, '') : Math.floor(scaled)}${suffix}`;
+};
 
 const getPublicUrl = (supabase, bucket, path) => (
   path ? supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl : ''
@@ -37,30 +47,39 @@ const rankExploreItem = (item) => {
 
 function MediaGrid({ items, onOpen }) {
   return (
-    <div className="grid grid-cols-3 gap-[2px]" style={{ gridAutoRows: 'min(33vw, 142px)' }}>
-      {items.map((item, index) => {
-        const isTall = index % 9 === 2 || index % 9 === 7;
+    <div className="grid grid-cols-3 gap-0.5">
+      {items.map((item) => {
+        const isReel = item.type === 'reel';
+        const isVideo = isReel && item.media_type !== 'slideshow';
+        const isAlbum = !isReel && item.media_urls.length > 1;
+        const count = isReel ? item.views_count : item.likes_count;
         return (
           <button
             key={`${item.type}-${item.id}`}
-            aria-label={`Open ${item.type === 'reel' ? 'Reel' : 'post'} by @${item.username || 'member'}`}
+            type="button"
+            aria-label={`Open ${isReel ? 'Reel' : 'post'} by @${item.username || 'member'}`}
             onClick={() => onOpen(item)}
-            className={`group relative min-w-0 overflow-hidden bg-zinc-900 text-left ${isTall ? 'row-span-2' : ''}`}
+            className="relative aspect-[3/4] min-w-0 overflow-hidden bg-zinc-900 text-left active:opacity-80"
           >
             {item.tileUrl ? (
-              item.type === 'reel' && item.media_type !== 'slideshow' ? (
-                <video src={item.tileUrl} poster={item.cover_url || undefined} muted playsInline preload="metadata" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+              isVideo && !item.cover_url ? (
+                // No cover: the first frame of the video is the thumbnail.
+                <video src={`${item.tileUrl}#t=0.1`} muted playsInline preload="metadata" aria-hidden className="h-full w-full object-cover" />
               ) : (
-                <img src={item.tileUrl} alt={item.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+                <img src={item.tileUrl} alt={item.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover" />
               )
-            ) : <span className="flex h-full items-center justify-center text-zinc-600"><Compass size={24} /></span>}
-            <span className="absolute inset-0 bg-black/0 transition group-hover:bg-black/10" />
-            {item.type === 'reel' && (
-              <span className="absolute right-2 top-2 text-white drop-shadow"><Play size={17} fill="currentColor" /></span>
+            ) : <span className="flex h-full items-center justify-center text-zinc-600"><Compass size={22} aria-hidden /></span>}
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-[linear-gradient(to_top,rgba(0,0,0,0.6),rgba(0,0,0,0))]" />
+            {(isReel || isAlbum) && (
+              <span aria-hidden className="absolute right-1.5 top-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
+                {isReel ? <Clapperboard size={15} /> : <Layers3 size={15} />}
+              </span>
             )}
-            {item.type === 'post' && item.media_urls.length > 1 && (
-              <span className="absolute right-2 top-2 text-white drop-shadow"><Layers3 size={17} /></span>
-            )}
+            <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
+              {isReel ? <Eye size={13} aria-hidden /> : <Heart size={12} fill="currentColor" aria-hidden />}
+              {compactCount(count)}
+              <span className="sr-only">{isReel ? ' views' : ' likes'}</span>
+            </span>
           </button>
         );
       })}
@@ -99,7 +118,7 @@ export default function SearchSection({
   onOpenProfile = () => {},
   onOpenTrip = () => {},
   onMessage = () => {},
-  travelersRequest = null
+  onOpenSaved = () => {}
 }) {
   const [explorePosts, setExplorePosts] = useState([]);
   const [exploreReels, setExploreReels] = useState([]);
@@ -120,37 +139,17 @@ export default function SearchSection({
   const [recentError, setRecentError] = useState('');
   // Trip matches are stored with the query they answer, so stale results never show.
   const [tripSearch, setTripSearch] = useState({ query: '', rows: [] });
-  // Discover Travelers: the default view when the search bar is empty.
-  const [discoverView, setDiscoverView] = useState('travelers');
-  const [discoverInterest, setDiscoverInterest] = useState('');
-  const [discoverReload, setDiscoverReload] = useState(0);
-  const [discover, setDiscover] = useState({ key: '', status: 'loading', travelers: [], page: 0, hasMore: false, error: '' });
-  const [loadingMoreTravelers, setLoadingMoreTravelers] = useState(false);
+  const [exploreChip, setExploreChip] = useState('For You');
+  // The viewer's travel interests and visited places, for "For You" ranking.
+  const [taste, setTaste] = useState(NO_TASTE);
   const [followBusyIds, toggleFollowFromCard] = useFollowAction(onToggleFollow);
   const discoverContextRef = useRef({ key: '', promise: null });
-  const discoverRequestRef = useRef(0);
   const scrollRef = useRef(null);
-  const [handledTravelersKey, setHandledTravelersKey] = useState(0);
-
-  // "See all" from Connect: show the full Travelers directory, with no search text or interest filter.
-  if (travelersRequest?.key && travelersRequest.key !== handledTravelersKey) {
-    setHandledTravelersKey(travelersRequest.key);
-    setSearchQuery('');
-    setActiveTab('Travelers');
-    setDiscoverView('travelers');
-    setDiscoverInterest('');
-    setSearchFocused(false);
-    setSelectedItem(null);
-  }
-  useEffect(() => {
-    if (handledTravelersKey) scrollRef.current?.scrollTo({ top: 0 });
-  }, [handledTravelersKey]);
 
   const userId = currentUser?.id || '';
   const isSearching = searchQuery.trim().length > 0;
   const searchTerm = searchQuery.trim().replace(/^[@#]/, '').toLowerCase();
-  const contextKey = `${userId}:${refreshToken}:${autoRefreshToken}:${discoverReload}`;
-  const discoverKey = `${contextKey}:${discoverInterest}`;
+  const contextKey = `${userId}:${refreshToken}:${autoRefreshToken}`;
 
   // Viewer context (blocks, followers, interests) + recent activity, shared by Discover and typed search.
   const getDiscoverContext = useCallback(() => {
@@ -177,6 +176,10 @@ export default function SearchSection({
 
     setLoading(true);
     setError('');
+    // Taste is best-effort: without it "For You" still ranks by engagement and recency.
+    getDiscoverContext()
+      .then(({ ctx }) => setTaste({ interests: ctx.interests, places: ctx.places }))
+      .catch(() => setTaste(NO_TASTE));
     try {
       const [postsResult, reelsResult, followsResult] = await Promise.all([
         supabase.from('posts')
@@ -193,11 +196,10 @@ export default function SearchSection({
       const posts = postsResult.data || [];
       const reels = reelsResult.data || [];
       const profileIds = [...new Set([userId, ...posts.map((post) => post.user_id), ...reels.map((reel) => reel.user_id)])];
-      const profilesResult = profileIds.length
-        ? await supabase.from('profiles')
-          .select('id,username,full_name,avatar_url,is_private,privacy_settings,blocked_users,muted_users')
-          .in('id', profileIds)
-        : EMPTY_RESULT;
+      const loadOwners = (columns) => supabase.from('profiles').select(columns).in('id', profileIds);
+      let profilesResult = profileIds.length ? await loadOwners(`${OWNER_COLUMNS},travel_interests`) : EMPTY_RESULT;
+      // Before the trips migration profiles have no travel_interests.
+      if (profilesResult.error && isMissingSchemaError(profilesResult.error)) profilesResult = await loadOwners(OWNER_COLUMNS);
       if (profilesResult.error) throw profilesResult.error;
 
       const profiles = profilesResult.data || [];
@@ -221,6 +223,7 @@ export default function SearchSection({
           ...post,
           username: owner?.username || post.username,
           avatar_url: owner?.avatar_url || post.avatar_url,
+          creator_interests: owner?.travel_interests || [],
           media_urls: mediaUrls,
           tileUrl: mediaUrls[0] || ''
         };
@@ -234,6 +237,7 @@ export default function SearchSection({
           ...reel,
           username: owner?.username || reel.username,
           avatar_url: owner?.avatar_url || reel.avatar_url,
+          creator_interests: owner?.travel_interests || [],
           media_urls: mediaUrls,
           cover_url: coverUrl,
           tileUrl: coverUrl || mediaUrls[0] || ''
@@ -245,7 +249,7 @@ export default function SearchSection({
     } finally {
       setLoading(false);
     }
-  }, [supabase, userId, viewerProfile]);
+  }, [getDiscoverContext, supabase, userId, viewerProfile]);
 
   const recordRecentSearch = useCallback((value) => {
     const term = String(value || '').trim();
@@ -305,7 +309,6 @@ export default function SearchSection({
 
   const handleRefresh = useCallback(() => {
     void loadExplore();
-    setDiscoverReload((value) => value + 1);
   }, [loadExplore]);
 
   const selectTag = useCallback((tag) => {
@@ -421,50 +424,6 @@ export default function SearchSection({
     };
   }, [getDiscoverContext, searchQuery, supabase, userId]);
 
-  // Discover list: public travellers, most active and newest first, optionally by interest.
-  useEffect(() => {
-    if (!userId) return;
-    discoverRequestRef.current += 1;
-    const requestId = discoverRequestRef.current;
-    getDiscoverContext()
-      .then((context) => fetchTravelersPage(supabase, { userId, ...context, interest: discoverInterest }))
-      .then((page) => {
-        if (requestId !== discoverRequestRef.current) return;
-        setDiscover({ key: discoverKey, status: 'ready', travelers: page.travelers, page: 0, hasMore: page.hasMore, error: '' });
-      })
-      .catch((loadError) => {
-        if (requestId !== discoverRequestRef.current) return;
-        console.error('Discover travelers error:', loadError?.message || loadError);
-        setDiscover({ key: discoverKey, status: 'error', travelers: [], page: 0, hasMore: false, error: loadError?.message || 'Please try again.' });
-      });
-  }, [discoverInterest, discoverKey, getDiscoverContext, supabase, userId]);
-  const discoverStatus = discover.key === discoverKey ? discover.status : 'loading';
-
-  const loadMoreTravelers = useCallback(async () => {
-    if (loadingMoreTravelers || !discover.hasMore || discover.key !== discoverKey) return;
-    const requestId = discoverRequestRef.current;
-    setLoadingMoreTravelers(true);
-    try {
-      const context = await getDiscoverContext();
-      const next = await fetchTravelersPage(supabase, { userId, ...context, page: discover.page + 1, interest: discoverInterest });
-      if (requestId !== discoverRequestRef.current) return;
-      setDiscover((previous) => {
-        const seen = new Set(previous.travelers.map((traveler) => traveler.id));
-        return {
-          ...previous,
-          travelers: [...previous.travelers, ...next.travelers.filter((traveler) => !seen.has(traveler.id))],
-          page: previous.page + 1,
-          hasMore: next.hasMore,
-          error: ''
-        };
-      });
-    } catch (loadError) {
-      if (requestId === discoverRequestRef.current) setDiscover((previous) => ({ ...previous, error: loadError?.message || 'Please try again.' }));
-    } finally {
-      setLoadingMoreTravelers(false);
-    }
-  }, [discover.hasMore, discover.key, discover.page, discoverInterest, discoverKey, getDiscoverContext, loadingMoreTravelers, supabase, userId]);
-
   // Trips by CP-TRIP code, destination, title or starting city ("@name" searches people only).
   const tripQuery = searchQuery.trim();
   const tripQueryIsCode = isTripCode(tripQuery);
@@ -513,15 +472,25 @@ export default function SearchSection({
     ))
   ), [explorePosts, exploreReels]);
 
+  // Default grid: "For You" puts posts and Reels that match your interests or places first;
+  // a category chip shows only items about that topic.
+  const exploreGridItems = useMemo(() => {
+    if (exploreChip !== 'For You') {
+      return rankedItems.filter((item) => matchesTopic(item, exploreChip));
+    }
+    const ownInterests = new Set(taste.interests.map((interest) => interest.toLowerCase()));
+    return rankedItems.map((item, index) => {
+      const words = topicText(item);
+      const contentMatch = tasteScore(item, taste, words);
+      const creatorShared = (item.creator_interests || []).filter((interest) => ownInterests.has(String(interest).toLowerCase())).length;
+      const fit = contentMatch * 2 + Math.min(creatorShared, 3) * 0.5;
+      return { item, index, score: (contentMatch > 0 ? 1000 : 0) + fit * 4 + rankExploreItem(item) };
+    }).sort((first, second) => second.score - first.score || first.index - second.index).map(({ item }) => item);
+  }, [exploreChip, rankedItems, taste]);
+
   const accountResults = useMemo(() => {
     const normalized = searchTerm.replace(/^@/, '');
     const byId = new Map(matchingProfiles.map((traveler) => [traveler.id, traveler]));
-    // Partial destination/interest matches among travellers already loaded in Discover.
-    if (normalized.length >= 2) {
-      discover.travelers.forEach((traveler) => {
-        if (!byId.has(traveler.id) && travelerMatches(traveler, normalized)) byId.set(traveler.id, traveler);
-      });
-    }
     return [...byId.values()].sort((first, second) => {
       const score = (profile) => {
         const username = (profile.username || '').toLowerCase();
@@ -534,7 +503,7 @@ export default function SearchSection({
       };
       return score(second) - score(first);
     });
-  }, [discover.travelers, followingUserIds, matchingProfiles, searchTerm]);
+  }, [followingUserIds, matchingProfiles, searchTerm]);
 
   const hashtagResults = useMemo(() => {
     const counts = new Map();
@@ -636,85 +605,51 @@ export default function SearchSection({
     />
   );
 
-  const discoverPanel = (
-    <section aria-label="Discover travelers" className="px-4 pb-6 pt-4">
-      <div className="mb-3">
-        <h2 className="text-lg font-extrabold tracking-[-0.02em] text-[#F3F4F6]">Discover Travelers</h2>
-        <p className="mt-0.5 text-xs text-[#9CA3AF]">Public members on Caspian. Follow them or say hello, no @username needed.</p>
-      </div>
-      {hasTravelColumns() && (
-        <div role="group" aria-label="Filter travelers by interest" className="native-scrollbar-hidden -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
-          {['', ...TRAVEL_INTERESTS].map((interest) => (
-            <button
-              key={interest || 'all'}
-              type="button"
-              aria-pressed={discoverInterest === interest}
-              onClick={() => setDiscoverInterest(interest)}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${discoverInterest === interest ? 'border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#FBBF24]' : 'border-white/[0.07] bg-white/[0.02] text-[#9CA3AF] hover:text-[#F3F4F6]'}`}
-            >
-              {interest || 'All'}
-            </button>
-          ))}
-        </div>
-      )}
-      {discoverStatus === 'loading' && (
-        <SkeletonGroup label="Loading travelers" className="space-y-3">
-          {[0, 1, 2, 3].map((index) => <Skeleton key={index} className="h-[138px] rounded-2xl" />)}
-        </SkeletonGroup>
-      )}
-      {discoverStatus === 'error' && (
-        <div role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">
-          Could not load travelers. {discover.error}
-          <button type="button" onClick={() => setDiscoverReload((value) => value + 1)} className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-rose-100"><RefreshCw size={13} />Try again</button>
-        </div>
-      )}
-      {discoverStatus === 'ready' && discover.travelers.length === 0 && (
-        <EmptyState
-          icon={Users}
-          title={discoverInterest ? `No public travelers into ${discoverInterest} yet` : 'No other travelers here yet'}
-          description={discoverInterest ? 'Try another interest, or see everyone on Caspian.' : 'When more people join Caspian, they will show up here.'}
-          actionLabel={discoverInterest ? 'Show all travelers' : ''}
-          onAction={() => setDiscoverInterest('')}
-          className="py-10"
-        />
-      )}
-      {discoverStatus === 'ready' && discover.travelers.length > 0 && (
-        <div className="space-y-3">{discover.travelers.map(renderTraveler)}</div>
-      )}
-      {discoverStatus === 'ready' && discover.error && discover.travelers.length > 0 && (
-        <p role="alert" className="mt-3 text-center text-xs text-rose-300">Could not load more travelers. {discover.error}</p>
-      )}
-      {discoverStatus === 'ready' && discover.hasMore && (
-        <button type="button" disabled={loadingMoreTravelers} onClick={() => void loadMoreTravelers()} className={`${ui.secondary} mt-4 h-11 w-full text-sm`}>
-          {loadingMoreTravelers ? 'Loading…' : 'Show more travelers'}
-        </button>
-      )}
-    </section>
-  );
-
   return (
     <section ref={scrollRef} className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black pb-20 text-white">
       <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/95 px-3 py-3 will-change-transform">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
-            <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-zinc-500"><Search size={18} /></span>
             <input
+              type="search"
               value={searchQuery}
               onChange={(event) => updateQuery(event.target.value)}
               onFocus={() => setSearchFocused(true)}
               onKeyDown={(event) => { if (event.key === 'Enter') submitSearch(); }}
-              placeholder="Travelers, destinations, interests or CP-TRIP-001"
-              aria-label="Search travelers, destinations, interests or trip IDs"
-              className="cp-input h-11 w-full rounded-xl pl-10 pr-3 text-sm"
+              placeholder="Search @username, destinations, interests, or CP-TRIP-001..."
+              aria-label="Search @username, destinations, interests or trip IDs"
+              className="cp-input h-11 w-full rounded-full pl-10 pr-4 text-sm"
             />
           </label>
-          <button aria-label="Refresh Explore" onClick={handleRefresh} disabled={loading} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 disabled:opacity-50">
-            <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-          </button>
-          {searchFocused && (
-            <button onClick={() => setSearchFocused(false)} className="shrink-0 px-1 text-sm font-medium text-zinc-300">Cancel</button>
+          {searchFocused ? (
+            <button type="button" onClick={() => setSearchFocused(false)} className="shrink-0 px-1 text-sm font-medium text-zinc-300">Cancel</button>
+          ) : (
+            <button
+              type="button"
+              aria-label="Saved posts and Reels"
+              onClick={onOpenSaved}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-[#E5E7EB] transition hover:bg-white/[0.06] active:scale-95"
+            >
+              <Bookmark size={19} />
+            </button>
           )}
         </div>
+        {!isSearching && !searchFocused && (
+          <div role="group" aria-label="Explore categories" className="native-scrollbar-hidden -mx-3 mt-2.5 flex gap-2 overflow-x-auto px-3">
+            {EXPLORE_CHIPS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                aria-pressed={exploreChip === chip}
+                onClick={() => { setExploreChip(chip); scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${exploreChip === chip ? 'bg-[#F59E0B] text-[#07090E]' : 'border border-white/[0.08] bg-white/[0.03] text-[#D1D5DB] hover:text-white'}`}
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {error && (
@@ -788,23 +723,28 @@ export default function SearchSection({
 
           {activeTab === 'For You' && (
             <>
-              {tripResults.length > 0 && (
-                <section className="border-b border-zinc-900 py-2">
-                  <h2 className="px-4 py-2 text-sm font-semibold">Trips</h2>
-                  {tripResults.slice(0, 3).map((trip) => <TripResult key={trip.id} trip={trip} onOpen={(id) => { recordRecentSearch(searchQuery.trim()); onOpenTrip(id); }} />)}
-                  {tripResults.length > 3 && <button type="button" onClick={() => setActiveTab('Trips')} className="px-4 py-2 text-xs font-semibold text-[#F59E0B]">See all {tripResults.length} trips</button>}
-                </section>
-              )}
               {accountResults.length > 0 && (
-                <section className="border-b border-zinc-900 px-4 py-3">
-                  <h2 className="py-1 text-sm font-semibold">Travelers</h2>
+                <section aria-labelledby="search-travelers" className="border-b border-zinc-900 px-4 py-3">
+                  <h2 id="search-travelers" className="py-1 text-sm font-semibold">Travelers</h2>
                   <div className="mt-2 space-y-3">{accountResults.slice(0, 3).map(renderTraveler)}</div>
                   {accountResults.length > 3 && (
                     <button type="button" onClick={() => setActiveTab('Travelers')} className="mt-2 py-1 text-xs font-semibold text-[#F59E0B]">See all {accountResults.length} travelers</button>
                   )}
                 </section>
               )}
-              {matchingItems.length > 0 && <MediaGrid items={matchingItems} onOpen={openItem} />}
+              {tripResults.length > 0 && (
+                <section aria-labelledby="search-trips" className="border-b border-zinc-900 py-2">
+                  <h2 id="search-trips" className="px-4 py-2 text-sm font-semibold">Trips</h2>
+                  {tripResults.slice(0, 3).map((trip) => <TripResult key={trip.id} trip={trip} onOpen={(id) => { recordRecentSearch(searchQuery.trim()); onOpenTrip(id); }} />)}
+                  {tripResults.length > 3 && <button type="button" onClick={() => setActiveTab('Trips')} className="px-4 py-2 text-xs font-semibold text-[#F59E0B]">See all {tripResults.length} trips</button>}
+                </section>
+              )}
+              {matchingItems.length > 0 && (
+                <section aria-labelledby="search-media" className="pt-2">
+                  <h2 id="search-media" className="px-4 pb-2 pt-1 text-sm font-semibold">Reels &amp; Posts</h2>
+                  <MediaGrid items={matchingItems} onOpen={openItem} />
+                </section>
+              )}
             </>
           )}
 
@@ -887,37 +827,31 @@ export default function SearchSection({
           )}
         </>
       ) : (
-        <>
-          <div role="tablist" aria-label="Explore" className="mx-4 mt-3 grid grid-cols-2 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
-            {[['travelers', 'Travelers', Users], ['media', 'Posts & Reels', Compass]].map(([key, label, Icon]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={discoverView === key}
-                onClick={() => setDiscoverView(key)}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${discoverView === key ? 'bg-[#F59E0B] text-[#07090E] shadow-[0_2px_12px_rgba(245,158,11,0.3)]' : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'}`}
-              >
-                <Icon size={15} aria-hidden />{label}
-              </button>
-            ))}
+        loading ? (
+          <SkeletonGroup label="Loading Explore" className="mt-0.5"><GridSkeleton tiles={12} /></SkeletonGroup>
+        ) : error ? (
+          <div className="flex flex-1 items-center justify-center px-8 py-12 text-center text-sm text-zinc-500">
+            Explore could not be loaded. Use Retry to try again.
           </div>
-          {discoverView === 'travelers' ? discoverPanel : loading ? (
-            <SkeletonGroup label="Loading Explore" className="mt-3"><GridSkeleton tiles={12} /></SkeletonGroup>
-          ) : error ? (
-            <div className="flex flex-1 items-center justify-center px-8 py-12 text-center text-sm text-zinc-500">
-              Explore could not be loaded. Use Retry to try again.
-            </div>
-          ) : rankedItems.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-8 py-16 text-center">
-              <span className="flex h-16 w-16 items-center justify-center rounded-full border border-zinc-800 text-zinc-300"><Compass size={29} /></span>
-              <h2 className="mt-4 text-base font-semibold">Explore is waiting for the first public posts</h2>
-              <p className="mt-2 text-sm text-zinc-500">When public posts and Reels are shared, you’ll find them here.</p>
-            </div>
-          ) : (
-            <div className="mt-3"><MediaGrid items={rankedItems} onOpen={openItem} /></div>
-          )}
-        </>
+        ) : rankedItems.length === 0 ? (
+          <EmptyState
+            icon={Compass}
+            title="Explore is waiting for the first public posts"
+            description="When travellers share public posts and Reels, you’ll find them here."
+            className="flex-1 py-16"
+          />
+        ) : exploreGridItems.length === 0 ? (
+          <EmptyState
+            icon={Compass}
+            title={`No ${exploreChip} posts or Reels yet`}
+            description="Try another category, or share your own trip moment."
+            actionLabel="Show For You"
+            onAction={() => setExploreChip('For You')}
+            className="flex-1 py-16"
+          />
+        ) : (
+          <div className="mt-0.5"><MediaGrid items={exploreGridItems} onOpen={openItem} /></div>
+        )
       )}
 
       {selectedItem && (

@@ -12,7 +12,10 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
 import { TRAVEL_PROFILE_COLUMNS, isMissingSchemaError } from './tripUtils';
-import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton } from './travelUi';
+import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton, VerifiedBadge } from './travelUi';
+import { ExpandableCaption, FeedMedia } from './FeedMedia';
+import { tasteScore } from './travelTopics';
+import { useFollowAction } from './followActions';
 import SideDrawer from './SideDrawer';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
@@ -55,34 +58,69 @@ const SOCIAL_MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_POST_IMAGES = 10;
-// Keywords used to rank Home posts by the travel topics chosen in Content preferences.
-const FEED_TOPIC_TERMS = {
-  Mountains: ['mountain', 'hills', 'himalaya', 'manali', 'shimla', 'spiti', 'ladakh', 'snow'],
-  Beach: ['beach', 'goa', 'sea', 'coast', 'island', 'gokarna', 'varkala'],
-  Trekking: ['trek', 'hike', 'trail', 'summit', 'pass', 'kedarkantha', 'triund'],
-  Solo: ['solo', 'alone', 'myself'],
-  Budget: ['budget', 'cheap', 'hostel', 'under ₹', 'backpack'],
-  'Bike Trip': ['bike', 'ride', 'riding', 'motorcycle', 'enfield'],
-  Backpacking: ['backpack', 'hostel', 'zostel'],
-  'Road Trip': ['road trip', 'roadtrip', 'drive', 'highway'],
-  Camping: ['camp', 'tent', 'bonfire'],
-  Spiritual: ['temple', 'rishikesh', 'varanasi', 'ganga', 'aarti', 'monastery'],
-  Food: ['food', 'street food', 'cafe', 'maggi', 'thali'],
-  Heritage: ['fort', 'palace', 'heritage', 'jaipur', 'udaipur', 'hampi'],
-  Wildlife: ['wildlife', 'safari', 'tiger', 'corbett', 'birding'],
-  Adventure: ['adventure', 'rafting', 'paragliding', 'bungee', 'scuba'],
-  Travel: ['travel', 'trip', 'vacation', 'journey', 'destination']
+// Home "For You": recent posts and Reels from people you follow come first (boosted for 72
+// hours), then travel content matching your interests and places, weighted by engagement and
+// recency. Ranking inputs are frozen when a page loads (rank_*), so liking or following
+// something never reshuffles cards you are looking at.
+const FOLLOWED_BOOST_HOURS = 72;
+const forYouScore = (item, viewerId, taste) => {
+  const created = new Date(item.created_at).getTime() || 0;
+  const reference = item.rank_loaded_at || created;
+  const ageHours = Math.max(0, (reference - created) / 3_600_000);
+  const followed = item.user_id === viewerId || item.rank_followed;
+  let score = 0;
+  if (followed) {
+    score += ageHours <= FOLLOWED_BOOST_HOURS ? 60 + 40 * (1 - ageHours / FOLLOWED_BOOST_HOURS) : 8;
+  }
+  score += Math.min(tasteScore(item, taste), 4) * 12;
+  const likes = Number(item.rank_likes ?? item.likes_count) || 0;
+  const comments = Number(item.rank_comments ?? item.comments_count) || 0;
+  const views = Number(item.rank_views ?? item.views_count) || 0;
+  score += Math.log1p(likes + comments * 2 + views * 0.1) * 4;
+  score += 20 * Math.exp(-ageHours / 48);
+  return score;
 };
+const FEED_PAGE_SIZE = 10;
+const FEED_PROFILE_COLUMNS = 'id, username, full_name, avatar_url, is_private, privacy_settings, blocked_users, muted_users, close_friends';
+const FEED_REEL_COLUMNS = 'id, user_id, username, avatar_url, media_type, media_paths, video_path, cover_path, caption, topic, location, audio_track, trial_reel, likes_count, comments_count, views_count, created_at';
+// get_or_create_dm_thread ships in 20261222000000_dm_threads_and_trip_notifications.sql.
+const isMissingRpc = (error) => ['PGRST202', '42883'].includes(error?.code)
+  || /could not find the function/i.test(error?.message || '');
+const DM_UNAVAILABLE_TEXT = {
+  blocked: 'You can’t message this account.',
+  people_you_follow: 'They only accept messages from people they follow.',
+  no_one: 'They aren’t accepting new messages.',
+  limited: 'They are limiting messages from new followers for now.'
+};
+
 const toFeedPost = (row) => ({
   ...row,
+  kind: 'post',
   media: (row.media_paths || []).map((path) =>
     supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(path).data.publicUrl
   )
 });
+const toFeedReel = (row) => {
+  const paths = row.media_paths?.length ? row.media_paths : row.video_path ? [row.video_path] : [];
+  return {
+    ...row,
+    kind: 'reel',
+    media_urls: paths.map((path) => supabase.storage.from(REELS_BUCKET).getPublicUrl(path).data.publicUrl),
+    cover_url: row.cover_path ? supabase.storage.from(REELS_BUCKET).getPublicUrl(row.cover_path).data.publicUrl : ''
+  };
+};
 const toStory = (row) => ({
   ...row,
   image: supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(row.media_path).data.publicUrl
 });
+const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
+const NOTIFICATION_PREF_KEYS = { like: 'likes', comment: 'comments', trip_request: 'trip_requests' };
+const notificationAllowed = (notification, prefs) => {
+  if (prefs.paused) return false;
+  const key = NOTIFICATION_PREF_KEYS[notification.type];
+  return key ? prefs[key] !== false : TRIP_NOTIFICATION_TYPES.has(notification.type);
+};
+
 const formatRelativeTimestamp = (value) => {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return '';
@@ -143,19 +181,23 @@ export default function App() {
   const [storyViewerIndex, setStoryViewerIndex] = useState(null);
   const [storyReply, setStoryReply] = useState('');
   const [storyReplyBusy, setStoryReplyBusy] = useState(false);
-  const [carouselIndexes, setCarouselIndexes] = useState({});
   const [feedPosts, setFeedPosts] = useState([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
   const [feedHasMore, setFeedHasMore] = useState(true);
   const [feedLoadingMore, setFeedLoadingMore] = useState(false);
+  const [feedReels, setFeedReels] = useState([]);
+  const [likedReelIds, setLikedReelIds] = useState([]);
+  const [savedReelIds, setSavedReelIds] = useState([]);
+  // Feed videos start muted; one tap on the speaker applies to every video.
+  const [feedMuted, setFeedMuted] = useState(true);
+  const [commentKind, setCommentKind] = useState('post');
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [repostedPostIds, setRepostedPostIds] = useState([]);
   const [mutedAuthors, setMutedAuthors] = useState([]);
   const [hiddenPostIds, setHiddenPostIds] = useState([]);
   const [openPostMenuId, setOpenPostMenuId] = useState(null);
-  const [heartPopPostId, setHeartPopPostId] = useState(null);
   const [commentPostId, setCommentPostId] = useState(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [comments, setComments] = useState([]);
@@ -172,6 +214,8 @@ export default function App() {
   const [shareActionBusy, setShareActionBusy] = useState('');
   const [shareCopied, setShareCopied] = useState(false);
   const [directMessageTargetId, setDirectMessageTargetId] = useState('');
+  // Changes on every Message tap, so the same person's chat reopens even from the inbox.
+  const [directMessageKey, setDirectMessageKey] = useState(0);
   const [postComposerOpen, setPostComposerOpen] = useState(false);
   const [postFiles, setPostFiles] = useState([]);
   const [postPreviewUrls, setPostPreviewUrls] = useState([]);
@@ -209,7 +253,6 @@ export default function App() {
   const [profileRequest, setProfileRequest] = useState(null);
   const [profileRefreshBump, setProfileRefreshBump] = useState(0);
   const [tripsViewRequest, setTripsViewRequest] = useState(null);
-  const [searchTravelersRequest, setSearchTravelersRequest] = useState(null);
   const [tripFocusRequest, setTripFocusRequest] = useState(null);
   const [safetySettings, setSafetySettings] = useState(null);
   const [activeSafetyTrip, setActiveSafetyTrip] = useState(null);
@@ -227,10 +270,11 @@ export default function App() {
   const feedMorePendingRef = useRef(false);
   const storyFileRef = useRef(null);
   const postFileRef = useRef(null);
-  const lastPostTapAt = useRef({});
-  const heartPopTimer = useRef(null);
   const pendingLikeIds = useRef(new Set());
   const pendingSaveIds = useRef(new Set());
+  const pendingReelLikeIds = useRef(new Set());
+  const pendingReelSaveIds = useRef(new Set());
+  const viewedFeedReelIds = useRef(new Set());
   const pendingRepostIds = useRef(new Set());
   const pendingStoryViewIds = useRef(new Set());
   const postPreviewUrlsRef = useRef([]);
@@ -269,6 +313,9 @@ export default function App() {
     const cached = !append ? socialFeedCache.get(userId) : null;
     if (cached && !silent) {
       setFeedPosts(cached.feedPosts);
+      setFeedReels(cached.feedReels || []);
+      setLikedReelIds(cached.likedReelIds || []);
+      setSavedReelIds(cached.savedReelIds || []);
       setStories(cached.stories);
       setPrivacyProfile(cached.privacyProfile);
       setLikedPostIds(cached.likedPostIds);
@@ -286,11 +333,20 @@ export default function App() {
     const page = append ? feedPageRef.current + 1 : 0;
     if (page === 0) feedPageRef.current = 0;
 
-    const { data: posts, error: postsError } = await supabase
-      .from('posts')
-      .select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at')
-      .order('created_at', { ascending: false })
-      .range(page * 10, page * 10 + 9);
+    // Each page holds the next 10 posts and the next 10 Reels.
+    const from = page * FEED_PAGE_SIZE;
+    const [{ data: posts, error: postsError }, reelsResponse] = await Promise.all([
+      supabase
+        .from('posts')
+        .select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at')
+        .order('created_at', { ascending: false })
+        .range(from, from + FEED_PAGE_SIZE - 1),
+      supabase
+        .from('reels')
+        .select(FEED_REEL_COLUMNS)
+        .order('created_at', { ascending: false })
+        .range(from, from + FEED_PAGE_SIZE - 1)
+    ]);
 
     if (postsError) {
       console.error('Social feed load error:', postsError.message);
@@ -298,12 +354,16 @@ export default function App() {
       setFeedLoading(false);
       return;
     }
+    // Without the Reels migration the feed simply shows posts.
+    const reelsMissing = Boolean(reelsResponse.error) && isMissingSchemaError(reelsResponse.error);
+    const reelRows = reelsResponse.error ? [] : reelsResponse.data || [];
     feedPageRef.current = page;
-    setFeedHasMore((posts || []).length === 10);
+    setFeedHasMore((posts || []).length === FEED_PAGE_SIZE || reelRows.length === FEED_PAGE_SIZE);
 
     const postIds = (posts || []).map((post) => post.id);
+    const reelIds = reelRows.map((reel) => reel.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
-    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult] = await Promise.all([
+    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult, reelLikesResult, reelSavesResult] = await Promise.all([
       postIds.length
         ? supabase.from('post_likes').select('post_id').eq('user_id', userId).in('post_id', postIds)
         : emptyResult,
@@ -321,7 +381,13 @@ export default function App() {
         .select('id, user_id, username, avatar_url, media_path, is_close_friends, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at, expires_at')
         .gt('expires_at', new Date().toISOString())
         .order('created_at', { ascending: false })
-        .limit(100)
+        .limit(100),
+      reelIds.length
+        ? supabase.from('reel_likes').select('reel_id').eq('user_id', userId).in('reel_id', reelIds)
+        : emptyResult,
+      reelIds.length
+        ? supabase.from('reel_saves').select('reel_id').eq('user_id', userId).in('reel_id', reelIds)
+        : emptyResult
     ]);
 
     const activeStories = storiesResult.data || [];
@@ -334,13 +400,19 @@ export default function App() {
     const profileUserIds = [...new Set([
       userId,
       ...(posts || []).map((post) => post.user_id),
+      ...reelRows.map((reel) => reel.user_id),
       ...latestRepostersByPost.values(),
       ...activeStories.map((story) => story.user_id),
       ...(incomingFollowsResult.data || []).map((request) => request.follower_id)
     ])];
-    const profilesResult = profileUserIds.length
-      ? await supabase.from('profiles').select('id, username, full_name, avatar_url, is_private, privacy_settings, blocked_users, muted_users, close_friends').in('id', profileUserIds)
+    const loadFeedProfiles = (columns) => supabase.from('profiles').select(columns).in('id', profileUserIds);
+    let profilesResult = profileUserIds.length
+      ? await loadFeedProfiles(`${FEED_PROFILE_COLUMNS}, is_verified, travel_interests, visited_places`)
       : { data: [], error: null };
+    // Verified badges and travel taste come with the trips migration.
+    if (profilesResult.error && isMissingSchemaError(profilesResult.error)) {
+      profilesResult = await loadFeedProfiles(FEED_PROFILE_COLUMNS);
+    }
     const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
     const ownProfile = profilesById.get(userId);
     const activityResult = ownProfile?.privacy_settings?.show_activity_status === false || !profileUserIds.length
@@ -349,7 +421,8 @@ export default function App() {
         .in('user_id', profileUserIds)
         .eq('is_online', true)
         .gte('updated_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
-    const relatedError = likesResult.error || savesResult.error || repostsResult.error || favoritesResult.error || followsResult.error || pendingFollowsResult.error || incomingFollowsResult.error || storiesResult.error || profilesResult.error || activityResult.error;
+    const relatedError = likesResult.error || savesResult.error || repostsResult.error || favoritesResult.error || followsResult.error || pendingFollowsResult.error || incomingFollowsResult.error || storiesResult.error || profilesResult.error || activityResult.error
+      || reelLikesResult.error || reelSavesResult.error || (reelsMissing ? null : reelsResponse.error);
     const storyIds = activeStories.map((story) => story.id);
     const viewsResult = storyIds.length
       ? await supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
@@ -368,6 +441,26 @@ export default function App() {
         && owner?.privacy_settings?.account_suggestions === false) return false;
       return true;
     });
+    const visibleReels = reelRows.filter((reel) => {
+      if (reel.user_id === userId) return true;
+      const owner = profilesById.get(reel.user_id);
+      if (blockedIds.has(reel.user_id) || (owner?.blocked_users || []).includes(userId)) return false;
+      if (mutedIds.has(reel.user_id)) return false;
+      if (owner?.is_private && !acceptedFollowing.has(reel.user_id)) return false;
+      if (!acceptedFollowing.has(reel.user_id) && owner?.privacy_settings?.account_suggestions === false) return false;
+      // Trial Reels are only shown to people who don't follow the creator.
+      if (reel.trial_reel && acceptedFollowing.has(reel.user_id)) return false;
+      return true;
+    });
+    const loadedAt = Date.now();
+    const rankFields = (item) => ({
+      rank_page: page,
+      rank_loaded_at: loadedAt,
+      rank_followed: acceptedFollowing.has(item.user_id),
+      rank_likes: Number(item.likes_count) || 0,
+      rank_comments: Number(item.comments_count) || 0,
+      rank_views: Number(item.views_count) || 0
+    });
     const repostRows = repostsResult.data || [];
     const loadedPosts = visiblePosts.map((post) => {
       const postReposts = repostRows.filter((repost) => repost.post_id === post.id);
@@ -382,12 +475,27 @@ export default function App() {
         username: displayUsername(profilesById.get(post.user_id)?.username, post.username),
         avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url,
         hide_like_counts: profilesById.get(post.user_id)?.privacy_settings?.hide_like_counts === true,
+        is_verified: profilesById.get(post.user_id)?.is_verified === true,
+        ...rankFields(post),
         repost_count: postReposts.length,
         reposted_by_username: visibleReposter
           ? displayUsername(profilesById.get(visibleReposter.user_id)?.username, '')
           : ''
       });
     });
+    const loadedReels = visibleReels.map((reel) => {
+      const owner = profilesById.get(reel.user_id);
+      return toFeedReel({
+        ...reel,
+        username: displayUsername(owner?.username, reel.username),
+        avatar_url: owner?.avatar_url || reel.avatar_url,
+        hide_like_counts: owner?.privacy_settings?.hide_like_counts === true,
+        is_verified: owner?.is_verified === true,
+        ...rankFields(reel)
+      });
+    });
+    const nextLikedReelIds = (reelLikesResult.data || []).map((like) => like.reel_id);
+    const nextSavedReelIds = (reelSavesResult.data || []).map((save) => save.reel_id);
     const nextLikedIds = (likesResult.data || []).map((like) => like.post_id);
     const nextSavedIds = (savesResult.data || []).map((save) => save.post_id);
     const nextRepostedIds = repostRows.filter((repost) => repost.user_id === userId).map((repost) => repost.post_id);
@@ -416,6 +524,13 @@ export default function App() {
       return [...previous, ...loadedPosts.filter((post) => !seen.has(post.id))];
     });
     const mergeIds = (previous, next) => page ? [...new Set([...previous, ...next])] : next;
+    setFeedReels((previous) => {
+      if (!page) return loadedReels;
+      const seen = new Set(previous.map((reel) => reel.id));
+      return [...previous, ...loadedReels.filter((reel) => !seen.has(reel.id))];
+    });
+    setLikedReelIds((previous) => mergeIds(previous, nextLikedReelIds));
+    setSavedReelIds((previous) => mergeIds(previous, nextSavedReelIds));
     setLikedPostIds((previous) => mergeIds(previous, nextLikedIds));
     setSavedPostIds((previous) => mergeIds(previous, nextSavedIds));
     setRepostedPostIds((previous) => mergeIds(previous, nextRepostedIds));
@@ -449,6 +564,9 @@ export default function App() {
     if (!page && !relatedError && !viewsResult.error) {
       socialFeedCache.set(userId, {
         feedPosts: loadedPosts,
+        feedReels: loadedReels,
+        likedReelIds: nextLikedReelIds,
+        savedReelIds: nextSavedReelIds,
         stories: nextStories,
         privacyProfile: ownProfile || null,
         likedPostIds: nextLikedIds,
@@ -509,18 +627,22 @@ export default function App() {
     node.addEventListener('scroll', checkNearBottom, { passive: true });
     checkNearBottom();
     return () => node.removeEventListener('scroll', checkNearBottom);
-  }, [feedLoadingMore, feedPosts.length, loadMoreFeed, screen, tab]);
+  }, [feedLoadingMore, feedPosts.length, feedReels.length, loadMoreFeed, screen, tab]);
 
   const fetchNotifications = useCallback(async (userId) => {
     if (!userId) return [];
     setNotificationLoading(true);
     setNotificationError('');
-    const { data, error } = await supabase
+    const loadRows = (columns) => supabase
       .from('notifications')
-      .select('id, recipient_id, actor_id, actor_username, actor_avatar, type, post_id, text, is_read, created_at')
+      .select(columns)
       .eq('recipient_id', userId)
       .order('created_at', { ascending: false })
       .limit(50);
+    const baseColumns = 'id, recipient_id, actor_id, actor_username, actor_avatar, type, post_id, text, is_read, created_at';
+    let { data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id`);
+    // Before the trip-notifications migration there are no trip columns.
+    if (error && isMissingSchemaError(error)) ({ data, error } = await loadRows(baseColumns));
     setNotificationLoading(false);
     if (error) {
       console.error('Notification load error:', error.message);
@@ -757,6 +879,8 @@ export default function App() {
           payload.new,
           ...previous.filter((notification) => notification.id !== payload.new.id)
         ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 50));
+        // Trip answers and join requests are worth a heads-up wherever you are in the app.
+        if (TRIP_NOTIFICATION_TYPES.has(payload.new?.type) && payload.new?.text) showToast(payload.new.text);
       })
       .on('postgres_changes', {
         event: 'UPDATE',
@@ -780,7 +904,7 @@ export default function App() {
       active = false;
       supabase.removeChannel(channel);
     };
-  }, [screen, currentUser?.id, fetchNotifications]);
+  }, [screen, currentUser?.id, fetchNotifications, showToast]);
 
   useEffect(() => {
     if (!notificationOpen || !currentUser?.id) return;
@@ -792,7 +916,7 @@ export default function App() {
     const prefs = privacyProfile?.privacy_settings?.notifications || {};
     if (prefs.paused) return;
     const unreadIds = notifications.filter((notification) => (
-      !notification.is_read && prefs[notification.type === 'like' ? 'likes' : 'comments'] !== false
+      !notification.is_read && notification.type !== 'trip_request' && notificationAllowed(notification, prefs)
     )).map((notification) => notification.id);
     if (unreadIds.length > 0) markNotificationsRead(unreadIds);
   }, [notificationOpen, notifications, markNotificationsRead, privacyProfile]);
@@ -1213,16 +1337,11 @@ export default function App() {
   }, []);
 
   const openTripsView = useCallback((view) => {
-    setTripsViewRequest({ view, key: Date.now() });
-    setTab('trips');
-  }, []);
-
-  // Connect → "See all": the full Travelers directory in Search.
-  const openTravelersDirectory = useCallback(() => {
     setConnectOpen(false);
     setSelectedProfileId('');
-    setSearchTravelersRequest({ key: Date.now() });
-    setTab('search');
+    setJourneyTripId('');
+    setTripsViewRequest({ view, key: Date.now() });
+    setTab('trips');
   }, []);
 
   const openProfileTarget = useCallback((target) => {
@@ -1234,10 +1353,20 @@ export default function App() {
     setConnectOpen(false);
     setJourneyTripId('');
     setSelectedProfileId('');
-    setDirectMessageTargetId(recipientId);
+    setDirectMessageTargetId(recipientId || '');
+    setDirectMessageKey(Date.now());
     setMessageMode('direct');
     setTab('message');
   }, []);
+
+  // Join request → Explore → Requests (accept/decline in one tap); an answer → that trip.
+  const openTripNotification = useCallback((notification) => {
+    if (!notification.is_read) void markNotificationsRead([notification.id]);
+    setNotificationOpen(false);
+    if (notification.type === 'trip_request') openTripsView('requests');
+    else if (notification.trip_id) openTrip(notification.trip_id);
+    else openTripsView('mine');
+  }, [markNotificationsRead, openTrip, openTripsView]);
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
@@ -1405,18 +1534,24 @@ export default function App() {
       .map((story) => ({ ...story, storyId: story.id, viewed: viewedStoryIds.includes(story.id) }))
   ], [currentUser?.id, currentUser?.username, resolvedAvatarUrl, stories, viewedStoryIds]);
   const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
-  const commentPost = feedPosts.find((post) => post.id === commentPostId);
+  const commentPost = (commentKind === 'reel' ? feedReels : feedPosts).find((item) => item.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
+  const feedVideoPaused = tab !== 'home' || connectOpen || drawerOpen || notificationOpen || createChooserOpen
+    || Boolean(selectedProfileId) || storyViewerIndex !== null || Boolean(journeyTripId);
   const notificationPrefs = privacyProfile?.privacy_settings?.notifications || {};
-  const visibleNotifications = notifications.filter((notification) => (
-    !notificationPrefs.paused
-    && notificationPrefs[notification.type === 'like' ? 'likes' : 'comments'] !== false
-  ));
+  const visibleNotifications = notifications.filter((notification) => notificationAllowed(notification, notificationPrefs));
   const visibleFollowRequests = notificationPrefs.paused || notificationPrefs.new_followers === false
     ? [] : incomingFollowRequests;
-  const unreadNotificationCount = visibleNotifications.filter((notification) => !notification.is_read).length + visibleFollowRequests.length;
+  // Unread join-request notifications and the live pending-request count describe the same
+  // requests, so the badge takes whichever is larger instead of adding them.
+  const unreadTripRequestCount = visibleNotifications.filter((notification) => (
+    notification.type === 'trip_request' && !notification.is_read
+  )).length;
+  const unreadNotificationCount = visibleNotifications.filter((notification) => (
+    !notification.is_read && notification.type !== 'trip_request'
+  )).length + visibleFollowRequests.length;
   const visibleTripPendingCount = notificationPrefs.paused || notificationPrefs.trip_requests === false ? 0 : tripPendingCount;
-  const menuBadgeCount = unreadNotificationCount + visibleTripPendingCount;
+  const menuBadgeCount = unreadNotificationCount + Math.max(visibleTripPendingCount, unreadTripRequestCount);
   const showSafetyCheckin = Boolean(
     safetySettings?.safety_checkin && activeSafetyTrip
     && (!safetySettings.last_checkin_at || istDayKey(safetySettings.last_checkin_at) !== istDayKey())
@@ -1427,30 +1562,42 @@ export default function App() {
     avatar_url: resolvedAvatarUrl,
     is_verified: Boolean(privacyProfile?.is_verified ?? travellerProfile?.is_verified)
   };
+  // Home feed: posts and Reels together.
+  //   For You  - ranked (see forYouScore); pages stay in load order so "load more" only appends.
+  //   Following / Favorites - newest first, only from those people.
   const feed = useMemo(() => {
-    const visiblePosts = feedPosts.filter((post) => {
-      const hiddenByPrivacy = [
-        ...(privacyProfile?.blocked_users || []),
-        ...(privacyProfile?.muted_users || [])
-      ].includes(post.user_id);
-      if (hiddenPostIds.includes(post.id) || mutedAuthors.includes(post.user_id) || hiddenByPrivacy) return false;
-      if (feedMode === 'Following') return followingUserIds.includes(post.user_id);
-      if (feedMode === 'Favorites') return favoriteUserIds.includes(post.user_id);
+    const viewerId = currentUser?.id || '';
+    const hiddenAuthors = new Set([
+      ...(privacyProfile?.blocked_users || []),
+      ...(privacyProfile?.muted_users || []),
+      ...mutedAuthors
+    ]);
+    const hiddenItems = new Set(hiddenPostIds);
+    const following = new Set(followingUserIds);
+    const favorites = new Set(favoriteUserIds);
+    const items = [
+      ...feedPosts.map((post) => (post.kind ? post : { ...post, kind: 'post' })),
+      ...feedReels
+    ].filter((item) => {
+      if (hiddenItems.has(item.id) || hiddenAuthors.has(item.user_id)) return false;
+      if (feedMode === 'Following') return following.has(item.user_id);
+      if (feedMode === 'Favorites') return favorites.has(item.user_id);
       return true;
     });
-    const selectedTopics = privacyProfile?.privacy_settings?.feed_topics || [];
-    if (feedMode !== 'Home' || !selectedTopics.length) return visiblePosts;
-    const score = (post) => {
-      const content = `${post.caption || ''} ${post.location || ''}`.toLowerCase();
-      return selectedTopics.reduce((total, topic) => total + (
-        (FEED_TOPIC_TERMS[topic] || [topic.toLowerCase()]).some((term) => content.includes(term)) ? 1 : 0
-      ), 0);
+    const newestFirst = (first, second) => new Date(second.created_at).getTime() - new Date(first.created_at).getTime();
+    if (feedMode !== 'Home') return items.sort(newestFirst);
+    const taste = {
+      interests: [...new Set([
+        ...(privacyProfile?.travel_interests || []),
+        ...(privacyProfile?.privacy_settings?.feed_topics || [])
+      ])],
+      places: new Set((privacyProfile?.visited_places || []).map((place) => String(place).toLowerCase()))
     };
-    return visiblePosts.sort((first, second) => (
-      score(second) - score(first)
-      || new Date(second.created_at).getTime() - new Date(first.created_at).getTime()
-    ));
-  }, [feedMode, feedPosts, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors, privacyProfile]);
+    return items
+      .map((item) => ({ item, page: item.rank_page ?? -1, score: forYouScore(item, viewerId, taste) }))
+      .sort((first, second) => first.page - second.page || second.score - first.score || newestFirst(first.item, second.item))
+      .map(({ item }) => item);
+  }, [currentUser?.id, feedMode, feedPosts, feedReels, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors, privacyProfile]);
 
   const getCurrentProfile = async () => {
     if (!currentUser?.id) return { profile: null, error: new Error('Sign in before creating a post or story.') };
@@ -1514,7 +1661,7 @@ export default function App() {
       : await supabase.from('post_likes').insert({ post_id: postId, user_id: currentUser.id });
 
     pendingLikeIds.current.delete(postId);
-    if (error) {
+    if (result.error) {
       console.error('Post like update error:', result.error.message);
       setLikedPostIds((previous) => wasLiked ? [...previous, postId] : previous.filter((id) => id !== postId));
       setFeedPosts((previous) => previous.map((post) => post.id === postId
@@ -1545,6 +1692,62 @@ export default function App() {
       console.error('Post save update error:', result.error.message);
       setSavedPostIds((previous) => wasSaved ? [...previous, postId] : previous.filter((id) => id !== postId));
       showToast(`Save could not be updated. ${result.error.message}`, 'err');
+    }
+  };
+
+  const toggleReelLike = async (reelId) => {
+    if (!currentUser?.id || pendingReelLikeIds.current.has(reelId)) return;
+    const wasLiked = likedReelIds.includes(reelId);
+    const adjust = (delta) => setFeedReels((previous) => previous.map((reel) => reel.id === reelId
+      ? { ...reel, likes_count: Math.max(0, (Number(reel.likes_count) || 0) + delta) }
+      : reel));
+    pendingReelLikeIds.current.add(reelId);
+    setLikedReelIds((previous) => wasLiked ? previous.filter((id) => id !== reelId) : [...previous, reelId]);
+    adjust(wasLiked ? -1 : 1);
+    const result = wasLiked
+      ? await supabase.from('reel_likes').delete().eq('reel_id', reelId).eq('user_id', currentUser.id)
+      : await supabase.from('reel_likes').insert({ reel_id: reelId, user_id: currentUser.id });
+    pendingReelLikeIds.current.delete(reelId);
+    if (result.error) {
+      console.error('Reel like update error:', result.error.message);
+      setLikedReelIds((previous) => wasLiked ? [...previous, reelId] : previous.filter((id) => id !== reelId));
+      adjust(wasLiked ? 1 : -1);
+      showToast(`Like could not be saved. ${result.error.message}`, 'err');
+    }
+  };
+
+  const toggleReelSave = async (reelId) => {
+    if (!currentUser?.id || pendingReelSaveIds.current.has(reelId)) return;
+    const wasSaved = savedReelIds.includes(reelId);
+    pendingReelSaveIds.current.add(reelId);
+    setSavedReelIds((previous) => wasSaved ? previous.filter((id) => id !== reelId) : [...previous, reelId]);
+    const result = wasSaved
+      ? await supabase.from('reel_saves').delete().eq('reel_id', reelId).eq('user_id', currentUser.id)
+      : await supabase.from('reel_saves').insert({ reel_id: reelId, user_id: currentUser.id });
+    pendingReelSaveIds.current.delete(reelId);
+    if (result.error) {
+      console.error('Reel save update error:', result.error.message);
+      setSavedReelIds((previous) => wasSaved ? [...previous, reelId] : previous.filter((id) => id !== reelId));
+      showToast(`Save could not be updated. ${result.error.message}`, 'err');
+      return;
+    }
+    showToast(wasSaved ? 'Removed from Saved.' : 'Saved.');
+  };
+
+  // One view per Reel per session; a repeat view (23505) is already counted.
+  const recordFeedReelView = async (reelId) => {
+    if (!currentUser?.id || viewedFeedReelIds.current.has(reelId)) return;
+    viewedFeedReelIds.current.add(reelId);
+    const { error } = await supabase.from('reel_views').insert({ reel_id: reelId, user_id: currentUser.id });
+    if (error && error.code !== '23505') {
+      viewedFeedReelIds.current.delete(reelId);
+      console.error('Reel view count error:', error.message);
+      return;
+    }
+    if (!error) {
+      setFeedReels((previous) => previous.map((reel) => reel.id === reelId
+        ? { ...reel, views_count: (Number(reel.views_count) || 0) + 1 }
+        : reel));
     }
   };
 
@@ -1634,6 +1837,8 @@ export default function App() {
     else setPendingFollowUserIds((previous) => [...new Set([...previous, userId])]);
     showToast(status === 'pending' ? 'Follow request sent.' : 'Following.');
   };
+
+  const [feedFollowBusyIds, toggleFeedFollow] = useFollowAction(toggleFollow);
 
   const hidePost = (postId) => {
     setHiddenPostIds((previous) => [...previous, postId]);
@@ -1839,29 +2044,19 @@ export default function App() {
     showToast('Your story is live for 24 hours.');
   };
 
-  const handlePostMediaTap = (postId) => {
-    const now = Date.now();
-    if (now - (lastPostTapAt.current[postId] || 0) < 320) {
-      if (!likedPostIds.includes(postId)) toggleLike(postId);
-      setHeartPopPostId(postId);
-      if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
-      heartPopTimer.current = setTimeout(() => setHeartPopPostId(null), 900);
-      lastPostTapAt.current[postId] = 0;
-      return;
-    }
-    lastPostTapAt.current[postId] = now;
-  };
-
-  const openComments = async (postId) => {
+  const openComments = async (postId, kind = 'post') => {
+    const isReel = kind === 'reel';
+    setCommentKind(isReel ? 'reel' : 'post');
     setCommentPostId(postId);
     setCommentDraft('');
     setCommentError('');
     setCommentLoading(true);
     const { data, error } = await supabase
-      .from('post_comments')
-      .select('id, post_id, user_id, username, avatar_url, body, created_at')
-      .eq('post_id', postId)
-      .order('created_at', { ascending: true });
+      .from(isReel ? 'reel_comments' : 'post_comments')
+      .select(`id, ${isReel ? 'reel_id' : 'post_id'}, user_id, username, avatar_url, body, created_at`)
+      .eq(isReel ? 'reel_id' : 'post_id', postId)
+      .order('created_at', { ascending: true })
+      .limit(300);
     if (error) {
       setCommentLoading(false);
       console.error('Post comments load error:', error.message);
@@ -1892,22 +2087,25 @@ export default function App() {
       setCommentError(profileError.message);
       return;
     }
-    const { data, error } = await supabase.from('post_comments').insert({
-      post_id: commentPostId,
+    const isReel = commentKind === 'reel';
+    const { data, error } = await supabase.from(isReel ? 'reel_comments' : 'post_comments').insert({
+      [isReel ? 'reel_id' : 'post_id']: commentPostId,
       user_id: currentUser.id,
       username: profile.username,
       avatar_url: profile.avatar_url,
       body: text
-    }).select('id, post_id, user_id, username, avatar_url, body, created_at').single();
+    }).select(`id, ${isReel ? 'reel_id' : 'post_id'}, user_id, username, avatar_url, body, created_at`).single();
     if (error) {
-      console.error('Post comment insert error:', error.message);
+      console.error('Comment insert error:', error.message);
       setCommentError(error.message);
       return;
     }
     setComments((previous) => [...previous, data]);
-    setFeedPosts((previous) => previous.map((post) => post.id === commentPostId
-      ? { ...post, comments_count: post.comments_count + 1 }
-      : post));
+    const bumpComments = (previous) => previous.map((item) => item.id === commentPostId
+      ? { ...item, comments_count: (Number(item.comments_count) || 0) + 1 }
+      : item);
+    if (isReel) setFeedReels(bumpComments);
+    else setFeedPosts(bumpComments);
     setCommentDraft('');
   };
 
@@ -2022,25 +2220,37 @@ export default function App() {
     void loadShareContacts();
   };
 
+  // Whether a shared post/Reel lands in Requests, using the database's DM rule when available.
+  const resolveDmSend = async (recipientId) => {
+    const { data, error } = await supabase.rpc('get_or_create_dm_thread', { target_user_id: recipientId });
+    if (!error && data) {
+      if (!data.can_message) throw new Error(DM_UNAVAILABLE_TEXT[data.reason] || 'This traveller isn’t accepting messages from you right now.');
+      return Boolean(data.is_request);
+    }
+    if (error && !isMissingRpc(error)) throw error;
+    const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
+      supabase.from('follows').select('follower_id')
+        .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
+      supabase.from('follows').select('following_id')
+        .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
+    ]);
+    if (recipientFollowsSender.error || senderFollowsRecipient.error) {
+      throw recipientFollowsSender.error || senderFollowsRecipient.error;
+    }
+    return !recipientFollowsSender.data && !senderFollowsRecipient.data;
+  };
+
   const sendPostInDM = async (recipientId) => {
     if (!currentUser?.id || !sharePost || !recipientId || shareSending || shareSentIds.includes(recipientId)) return;
     setShareSending(true);
     try {
-      const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
-        supabase.from('follows').select('follower_id')
-          .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
-        supabase.from('follows').select('following_id')
-          .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
-      ]);
-      if (recipientFollowsSender.error || senderFollowsRecipient.error) {
-        throw recipientFollowsSender.error || senderFollowsRecipient.error;
-      }
+      const isRequest = await resolveDmSend(recipientId);
       const { error } = await supabase.from('direct_messages').insert({
         sender_id: currentUser.id,
         recipient_id: recipientId,
         body: 'Shared a post',
         shared_post_id: sharePost.id,
-        is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
+        is_request: isRequest
       });
       if (error) throw error;
       setShareSentIds((ids) => [...new Set([...ids, recipientId])]);
@@ -2056,15 +2266,7 @@ export default function App() {
     if (!currentUser?.id || !shareReel || !recipientId || shareSending || shareSentIds.includes(recipientId)) return;
     setShareSending(true);
     try {
-      const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
-        supabase.from('follows').select('follower_id')
-          .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
-        supabase.from('follows').select('following_id')
-          .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
-      ]);
-      if (recipientFollowsSender.error || senderFollowsRecipient.error) {
-        throw recipientFollowsSender.error || senderFollowsRecipient.error;
-      }
+      const isRequest = await resolveDmSend(recipientId);
       const mediaUrl = shareReel.media_urls?.[0] || '';
       const { error } = await supabase.from('direct_messages').insert({
         sender_id: currentUser.id,
@@ -2072,7 +2274,7 @@ export default function App() {
         body: `Shared a Reel${shareReel.caption ? `: ${shareReel.caption}` : ''}`.slice(0, 2000),
         media_url: mediaUrl || null,
         media_type: shareReel.media_type === 'video' ? 'video' : 'image',
-        is_request: !recipientFollowsSender.data && !senderFollowsRecipient.data
+        is_request: isRequest
       });
       if (error) throw error;
       setShareSentIds((ids) => [...new Set([...ids, recipientId])]);
@@ -2447,7 +2649,6 @@ export default function App() {
   }, [markStoryViewed, storyItems, storyViewerIndex]);
 
   useEffect(() => () => {
-    if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
     postPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     storyPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
   }, []);
@@ -2660,9 +2861,9 @@ export default function App() {
                     </section>
                   )}
 
-                  {feedPosts.length > 0 && (
+                  {(feedPosts.length > 0 || feedReels.length > 0) && (
                     <div role="group" aria-label="Feed" className="flex gap-2 px-4 pb-2">
-                      {[['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites']].map(([mode, label]) => (
+                      {[['Home', 'For You'], ['Following', 'Following'], ['Favorites', 'Favorites']].map(([mode, label]) => (
                         <button
                           key={mode}
                           type="button"
@@ -2676,129 +2877,141 @@ export default function App() {
                     </div>
                   )}
 
-                  {feed.map((post) => {
-                    const isLiked = likedPostIds.includes(post.id);
-                    const isSaved = savedPostIds.includes(post.id);
-                    const isReposted = repostedPostIds.includes(post.id);
-                    const isFavorite = favoriteUserIds.includes(post.user_id);
-                    const isFollowing = followingUserIds.includes(post.user_id);
-                    const isSuggested = post.user_id !== currentUser?.id && !isFollowing;
-                    const slideIndex = carouselIndexes[post.id] || 0;
+                  {feed.map((item) => {
+                    const isReel = item.kind === 'reel';
+                    const itemKey = `${item.kind}-${item.id}`;
+                    const isOwn = item.user_id === currentUser?.id;
+                    const isLiked = isReel ? likedReelIds.includes(item.id) : likedPostIds.includes(item.id);
+                    const isSaved = isReel ? savedReelIds.includes(item.id) : savedPostIds.includes(item.id);
+                    const isReposted = !isReel && repostedPostIds.includes(item.id);
+                    const isFavorite = favoriteUserIds.includes(item.user_id);
+                    const isFollowing = followingUserIds.includes(item.user_id);
+                    const isPending = pendingFollowUserIds.includes(item.user_id);
+                    // Shown on cards from people you didn't follow when the page loaded, so it can
+                    // turn into "Following"/"Requested" in place instead of vanishing mid-tap.
+                    const showFollowPill = !isOwn && item.rank_followed === false;
+                    const isSuggested = feedMode === 'Home' && showFollowPill && !isFollowing;
+                    const isVideo = isReel && item.media_type !== 'slideshow';
+                    const likesCount = Number(item.likes_count) || 0;
+                    const commentsCount = Number(item.comments_count) || 0;
+                    const likeItem = () => (isReel ? toggleReelLike(item.id) : toggleLike(item.id));
+                    const saveItem = () => (isReel ? toggleReelSave(item.id) : toggleSaved(item.id));
+                    const openAuthor = () => setSelectedProfileId(item.user_id);
+                    const subtitle = item.location || (isSuggested ? 'Suggested for you' : '');
                     return (
-                      <article key={post.id} className="relative border-b border-zinc-900 pb-1">
-                        {isSuggested && feedMode === 'Home' && (
-                          <div className="flex items-center justify-between px-4 pt-3 pb-2 text-xs">
-                            <span className="font-semibold text-zinc-400">Suggested for you</span>
-                            <button aria-label="Hide suggested post" onClick={() => hidePost(post.id)} className="text-zinc-500 hover:text-white"><X size={17} /></button>
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between px-3 py-2.5">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(to_bottom_right,#71717A,#27272A)] text-xs font-bold text-white">
-                              <AvatarImage src={post.avatar_url} initial={(post.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
-                              {onlineUserIds.includes(post.user_id) && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
+                      <article key={itemKey} aria-label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`} className="relative pb-4">
+                        <div className="flex items-center gap-2.5 px-3 py-2">
+                          <button type="button" onClick={openAuthor} aria-label={`Open @${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
+                            <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-xs font-bold text-white ring-1 ring-white/10">
+                              <AvatarImage src={item.avatar_url} initial={(item.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
+                            </span>
+                            {onlineUserIds.includes(item.user_id) && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 items-center gap-1">
+                              <button type="button" onClick={openAuthor} className="min-w-0 truncate text-[13px] font-bold text-white">@{item.username}</button>
+                              <VerifiedBadge verified={item.is_verified} size={13} />
+                              {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-amber-300" />}
+                              {showFollowPill && (
+                                <button
+                                  type="button"
+                                  disabled={feedFollowBusyIds.has(item.user_id)}
+                                  aria-label={isFollowing ? `Unfollow @${item.username}` : isPending ? `Cancel follow request to @${item.username}` : `Follow @${item.username}`}
+                                  onClick={() => void toggleFeedFollow(item.user_id)}
+                                  className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-[#D1D5DB]' : 'bg-[#F59E0B] text-[#07090E]'}`}
+                                >
+                                  {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
+                                </button>
+                              )}
                             </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate text-[13px] font-bold text-white">{post.username}</span>
-                                {isFavorite && <Star size={13} fill="currentColor" className="text-amber-300" />}
-                              </div>
-                              {post.music_title && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{post.music_title}{post.music_artist ? ` · ${post.music_artist}` : ''}</span></div>}
-                              {post.location && <p className="truncate text-[11px] leading-tight text-zinc-400">{post.location}</p>}
-                            </div>
+                            {subtitle && <p className="truncate text-[11px] leading-tight text-zinc-400">{subtitle}</p>}
+                            {!isReel && item.music_title && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{item.music_title}{item.music_artist ? ` · ${item.music_artist}` : ''}</span></div>}
+                            {isReel && item.audio_track && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="truncate">{item.audio_track}</span></div>}
                           </div>
-                          <div className="relative" data-post-menu-open={openPostMenuId === post.id ? 'true' : undefined}>
-                            <button aria-label={`More options for ${post.username}'s post`} onClick={() => setOpenPostMenuId((id) => id === post.id ? null : post.id)} className="p-2 text-white">
+                          <div className="relative" data-post-menu-open={openPostMenuId === itemKey ? 'true' : undefined}>
+                            <button type="button" aria-label={`More options for @${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="p-2 text-white">
                               <MoreHorizontal size={22} />
                             </button>
-                            {openPostMenuId === post.id && (
+                            {openPostMenuId === itemKey && (
                               <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#191b21] py-1 shadow-2xl">
-                                <button onClick={() => { toggleSaved(post.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
-                                <button onClick={() => { toggleFavorite(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-                                {post.user_id !== currentUser?.id && <button onClick={() => { void toggleFollow(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : pendingFollowUserIds.includes(post.user_id) ? 'Cancel follow request' : 'Follow'}</button>}
-                                {post.user_id !== currentUser?.id && <button onClick={() => { toggleMute(post.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(post.user_id) ? 'Unmute' : 'Mute'}</button>}
-                                {post.user_id === currentUser?.id && <button onClick={() => { void deletePost(post); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
-                                <button onClick={() => { hidePost(post.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
+                                <button onClick={() => { saveItem(); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
+                                <button onClick={() => { toggleFavorite(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+                                {!isOwn && <button onClick={() => { void toggleFeedFollow(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : isPending ? 'Cancel follow request' : 'Follow'}</button>}
+                                {!isOwn && <button onClick={() => { toggleMute(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(item.user_id) ? 'Unmute' : 'Mute'}</button>}
+                                {isOwn && !isReel && <button onClick={() => { void deletePost(item); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
+                                <button onClick={() => { hidePost(item.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
                               </div>
                             )}
                           </div>
                         </div>
-                        {post.repost_count > 0 && post.reposted_by_username && (
+                        {!isReel && item.repost_count > 0 && item.reposted_by_username && (
                           <p className="flex items-center gap-1.5 px-4 pb-2 text-[11px] text-zinc-400">
                             <Repeat2 size={13} className="text-emerald-400" />
-                            Reposted by @{post.reposted_by_username.replace(/^@/, '')}
+                            Reposted by @{item.reposted_by_username.replace(/^@/, '')}
                           </p>
                         )}
 
-                        <div
-                          role="button"
-                          aria-label={`Post by ${post.username}${post.media.length > 1 ? `, image ${slideIndex + 1} of ${post.media.length}` : ''}`}
-                          tabIndex={0}
-                          onClick={() => handlePostMediaTap(post.id)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              toggleLike(post.id);
-                              setHeartPopPostId(post.id);
-                              if (heartPopTimer.current) clearTimeout(heartPopTimer.current);
-                              heartPopTimer.current = setTimeout(() => setHeartPopPostId(null), 900);
-                            }
-                          }}
-                          className="relative aspect-square w-full select-none overflow-hidden bg-zinc-900"
-                        >
-                          <img src={post.media[slideIndex]} alt="" loading="lazy" decoding="async" draggable="false" className="h-full w-full object-cover" />
-                          {post.music_preview_url && <MusicSegmentPlayer
-                            src={post.music_preview_url}
-                            title={post.music_title}
-                            artist={post.music_artist}
-                            startSec={post.music_start_sec}
-                            duration={post.music_duration}
-                            volume={post.media_edits?.musicVolume ?? 100}
-                            className="absolute bottom-3 right-3 z-10"
-                          />}
-                          {post.media.length > 1 && (
-                            <>
-                              <span className="absolute right-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">{slideIndex + 1}/{post.media.length}</span>
-                              {slideIndex > 0 && <button aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); setCarouselIndexes((indexes) => ({ ...indexes, [post.id]: slideIndex - 1 })); }} className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white">‹</button>}
-                              {slideIndex < post.media.length - 1 && <button aria-label="Next photo" onClick={(event) => { event.stopPropagation(); setCarouselIndexes((indexes) => ({ ...indexes, [post.id]: slideIndex + 1 })); }} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white">›</button>}
-                              <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1.5">
-                                {post.media.map((_, dotIndex) => <span key={dotIndex} className={`h-1.5 w-1.5 rounded-full ${dotIndex === slideIndex ? 'bg-sky-400' : 'bg-white/55'}`} />)}
-                              </div>
-                            </>
-                          )}
-                          {heartPopPostId === post.id && <Heart fill="white" className="post-heart-pop absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 text-white drop-shadow-lg" />}
+                        <div className="px-2">
+                          <FeedMedia
+                            kind={item.kind}
+                            urls={isReel ? item.media_urls : item.media}
+                            isVideo={isVideo}
+                            poster={isReel ? item.cover_url : ''}
+                            label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`}
+                            muted={feedMuted}
+                            onToggleMute={() => setFeedMuted((value) => !value)}
+                            onMuteRequired={() => setFeedMuted(true)}
+                            paused={feedVideoPaused}
+                            onDoubleTap={() => { if (!isLiked) void likeItem(); }}
+                            onView={isReel ? () => void recordFeedReelView(item.id) : null}
+                          >
+                            {!isReel && item.music_preview_url && <MusicSegmentPlayer
+                              src={item.music_preview_url}
+                              title={item.music_title}
+                              artist={item.music_artist}
+                              startSec={item.music_start_sec}
+                              duration={item.music_duration}
+                              volume={item.media_edits?.musicVolume ?? 100}
+                              className="absolute bottom-3 right-3 z-10"
+                            />}
+                          </FeedMedia>
                         </div>
 
                         <div className="flex items-center gap-4 px-3 pt-2.5">
-                          <button aria-label={isLiked ? 'Unlike post' : 'Like post'} onClick={() => toggleLike(post.id)} className={isLiked ? 'text-rose-500' : 'text-white'}>
+                          <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`transition-transform active:scale-90 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
                             <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
                           </button>
-                          <button aria-label="Open comments" onClick={() => openComments(post.id)} className="text-white"><MessageCircle size={24} /></button>
-                          <button aria-label="Share post" onClick={() => openShare(post.id)} className="text-white"><Send size={23} /></button>
-                          <button
-                            aria-label={isReposted ? 'Undo repost' : 'Repost'}
-                            aria-pressed={isReposted}
-                            onClick={() => togglePostRepost(post.id)}
-                            className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-emerald-400' : 'text-white'}`}
-                          >
-                            <Repeat2 size={22} />
-                            <span>{post.repost_count || 0}</span>
-                            {isReposted && <span>Reposted ✓</span>}
-                          </button>
-                          <button aria-label={isSaved ? 'Remove saved post' : 'Save post'} onClick={() => toggleSaved(post.id)} className={`ml-auto ${isSaved ? 'text-white' : 'text-white'}`}>
+                          <button type="button" aria-label="Comments" onClick={() => void openComments(item.id, item.kind)} className="text-white"><MessageCircle size={24} /></button>
+                          <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? openReelShare(item) : openShare(item.id))} className="text-white"><Send size={23} /></button>
+                          {!isReel && (
+                            <button
+                              type="button"
+                              aria-label={isReposted ? 'Undo repost' : 'Repost'}
+                              aria-pressed={isReposted}
+                              onClick={() => togglePostRepost(item.id)}
+                              className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-emerald-400' : 'text-white'}`}
+                            >
+                              <Repeat2 size={22} />
+                              <span>{item.repost_count || 0}</span>
+                            </button>
+                          )}
+                          <button type="button" aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="ml-auto text-white">
                             <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
                           </button>
                         </div>
-                        <div className="px-3 pb-3 pt-2">
-                          <p className="text-left text-[13px] font-bold text-white">{post.hide_like_counts && post.user_id !== currentUser?.id ? 'Likes hidden' : `${post.likes_count} ${post.likes_count === 1 ? 'like' : 'likes'}`}</p>
-                          <p className="mt-1 text-left text-[13px] leading-[1.4] text-zinc-100"><span className="mr-1 font-bold text-white">{post.username}</span>{post.caption}</p>
-                          {post.comments_count > 0 && <button onClick={() => openComments(post.id)} className="mt-1.5 block text-left text-[13px] text-zinc-500">{post.comments_count === 1 ? 'View 1 comment' : `View all ${post.comments_count} comments`}</button>}
-                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{formatRelativeTimestamp(post.created_at)}</p>
+                        <div className="px-3 pt-2">
+                          <p className="text-left text-[13px] font-bold text-white">
+                            {item.hide_like_counts && !isOwn ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}
+                            {isReel && <span className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} views</span>}
+                          </p>
+                          <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} />
+                          {commentsCount > 0 && <button type="button" onClick={() => void openComments(item.id, item.kind)} className="mt-1 block text-left text-[13px] text-zinc-500">{commentsCount === 1 ? 'View 1 comment' : `View all ${commentsCount} comments`}</button>}
+                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{formatRelativeTimestamp(item.created_at)}</p>
                         </div>
                       </article>
                     );
                   })}
-                  {!feedLoading && !feedError && feedPosts.length === 0 && (
+                  {!feedLoading && !feedError && feedPosts.length === 0 && feedReels.length === 0 && (
                     <div className="flex flex-col items-center pb-10">
                       <EmptyState
                         icon={Route}
@@ -2811,12 +3024,12 @@ export default function App() {
                       <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[#9CA3AF] transition hover:bg-white/[0.04] hover:text-[#F3F4F6] active:scale-95"><Film size={16} />or upload a Travel Reel</button>
                     </div>
                   )}
-                  {!feedLoading && !feedError && feedPosts.length > 0 && feed.length === 0 && (
-                    <p className="mx-4 my-6 rounded-2xl border border-dashed border-white/[0.08] px-6 py-10 text-center text-sm text-[#9CA3AF]">{feedMode === 'Home' ? 'Nothing to show right now.' : `No posts from your ${feedMode.toLowerCase()} yet.`}</p>
+                  {!feedLoading && !feedError && (feedPosts.length > 0 || feedReels.length > 0) && feed.length === 0 && (
+                    <p className="mx-4 my-6 rounded-2xl border border-dashed border-white/[0.08] px-6 py-10 text-center text-sm text-[#9CA3AF]">{feedMode === 'Home' ? 'Nothing to show right now.' : feedMode === 'Following' ? 'No posts or Reels from people you follow yet.' : 'No posts or Reels from your favorites yet.'}</p>
                   )}
                   {feedLoading && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
                   {feedLoadingMore && <SkeletonGroup label="Loading more posts"><PostSkeleton /></SkeletonGroup>}
-                  {!feedLoadingMore && feedHasMore && !feedError && feedPosts.length > 0 && (
+                  {!feedLoadingMore && feedHasMore && !feedError && (feedPosts.length > 0 || feedReels.length > 0) && (
                     <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block rounded-full border border-zinc-700 px-5 py-2 text-xs font-semibold text-zinc-300">
                       Load more
                     </button>
@@ -2869,9 +3082,11 @@ export default function App() {
                               currentUser={currentUser}
                               supabase={supabase}
                               initialRecipientId={directMessageTargetId}
+                              initialRecipientKey={directMessageKey}
                               initialGroupId={messageGroupTarget.id}
                               initialGroupKey={messageGroupTarget.key}
                               refreshToken={networkRefreshKey}
+                              onToast={showToast}
                             />
                           </Suspense>
                         </div>
@@ -2956,7 +3171,7 @@ export default function App() {
                         onOpenProfile={setSelectedProfileId}
                         onOpenTrip={openTrip}
                         onMessage={openDirectMessage}
-                        travelersRequest={searchTravelersRequest}
+                        onOpenSaved={() => openProfileTarget('saved')}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -3259,18 +3474,41 @@ export default function App() {
                     <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, false)} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Decline</button>
                   </div>
                 ))}
-                {!notificationLoading && visibleNotifications.map((notification) => (
-                  <div key={notification.id} className={`flex items-center gap-3 border-b border-zinc-900 px-4 py-3 ${notification.is_read ? '' : 'bg-white/[0.035]'}`}>
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                      <AvatarImage src={notification.actor_avatar} initial={(notification.actor_username || 'M').slice(0, 1).toUpperCase()} />
+                {!notificationLoading && visibleNotifications.map((notification) => {
+                  const isTrip = TRIP_NOTIFICATION_TYPES.has(notification.type);
+                  const rowClass = `flex w-full items-center gap-3 border-b border-zinc-900 px-4 py-3 text-left ${notification.is_read ? '' : 'bg-white/[0.035]'}`;
+                  const avatar = (
+                    <span className="relative h-11 w-11 shrink-0">
+                      <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+                        <AvatarImage src={notification.actor_avatar} initial={(notification.actor_username || 'M').slice(0, 1).toUpperCase()} />
+                      </span>
+                      {isTrip && (
+                        <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#111318] bg-[#F59E0B] text-[#111318]">
+                          {notification.type === 'trip_request_declined' ? <X size={10} strokeWidth={3} /> : notification.type === 'trip_request_accepted' ? <Check size={10} strokeWidth={3} /> : <Users size={10} strokeWidth={2.5} />}
+                        </span>
+                      )}
                     </span>
-                    <p className="min-w-0 flex-1 text-left text-[13px] leading-snug text-zinc-200">
-                      <span className="font-bold text-white">@{notification.actor_username}</span>{' '}{notification.text}
-                      <time className="ml-2 whitespace-nowrap text-[10px] text-zinc-500">{formatRelativeTimestamp(notification.created_at)}</time>
-                    </p>
-                    {!notification.is_read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-400" />}
-                  </div>
-                ))}
+                  );
+                  const body = (
+                    <>
+                      {avatar}
+                      <p className="min-w-0 flex-1 text-[13px] leading-snug text-zinc-200">
+                        {/* Trip notifications already name who they are about. */}
+                        {!isTrip && <><span className="font-bold text-white">@{notification.actor_username}</span>{' '}</>}
+                        {notification.text}
+                        <time className="ml-2 whitespace-nowrap text-[10px] text-zinc-500">{formatRelativeTimestamp(notification.created_at)}</time>
+                        {notification.type === 'trip_request' && <span className="mt-1 block text-xs font-semibold text-[#FBBF24]">Review request</span>}
+                      </p>
+                      {!notification.is_read && <span aria-label="Unread" className={`h-2 w-2 shrink-0 rounded-full ${isTrip ? 'bg-[#F59E0B]' : 'bg-sky-400'}`} />}
+                    </>
+                  );
+                  if (!isTrip) return <div key={notification.id} className={rowClass}>{body}</div>;
+                  return (
+                    <button key={notification.id} type="button" onClick={() => openTripNotification(notification)} className={rowClass}>
+                      {body}
+                    </button>
+                  );
+                })}
               </div>
             </section>
           </div>
@@ -3545,7 +3783,6 @@ export default function App() {
                 onOpenProfile={setSelectedProfileId}
                 onMessage={openDirectMessage}
                 onCompose={() => openDirectMessage('')}
-                onSeeAll={openTravelersDirectory}
                 onClose={() => setConnectOpen(false)}
                 refreshToken={networkRefreshKey}
               />

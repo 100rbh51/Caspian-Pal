@@ -105,12 +105,13 @@ export function TravelerRow({ traveler, followState, busy, onToggleFollow, onMes
 }
 
 /** Compact card for the Connect "Suggested for you" strip. */
-export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, onOpenProfile, onDismiss }) {
+// `fluid` fills a grid cell instead of the fixed-width card used in horizontal strips.
+export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, onOpenProfile, onDismiss, fluid = false }) {
   const name = traveler.full_name || traveler.username;
   const [shared] = traveler.commonInterests;
   const extraShared = traveler.commonInterests.length - 1;
   return (
-    <article className="cp-surface relative flex w-[156px] shrink-0 snap-start flex-col items-center rounded-2xl px-3 pb-3 pt-4 text-center">
+    <article className={`cp-surface relative flex flex-col items-center rounded-2xl px-3 pb-3 pt-4 text-center ${fluid ? 'w-full min-w-0' : 'w-[156px] shrink-0 snap-start'}`}>
       <button
         type="button"
         onClick={() => onDismiss(traveler.id)}

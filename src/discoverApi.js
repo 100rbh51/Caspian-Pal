@@ -202,7 +202,7 @@ export async function fetchMembersPage(supabase, { userId, ctx, activity, page =
 }
 
 /** Public travellers you don't follow or haven't requested yet, shared interests and places first. */
-export async function suggestTravelers(supabase, { userId, ctx, activity, limit = 12 }) {
-  const { travelers } = await fetchTravelersPage(supabase, { userId, ctx, activity, page: 0, pageSize: 40 });
+export async function suggestTravelers(supabase, { userId, ctx, activity, limit = 12, pageSize = 40 }) {
+  const { travelers } = await fetchTravelersPage(supabase, { userId, ctx, activity, page: 0, pageSize });
   return travelers.filter((traveler) => !ctx.followingIds.has(traveler.id)).sort(bySuggestion).slice(0, limit);
 }

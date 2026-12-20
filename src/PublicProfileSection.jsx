@@ -103,6 +103,8 @@ const PublicProfileSection = ({
   const [counts, setCounts] = useState({ followers: null, following: null });
   const [followStatus, setFollowStatus] = useState('');
   const [followsYou, setFollowsYou] = useState(false);
+  // Server answer to "may I message this person?" (get_or_create_dm_thread); null = not known.
+  const [dmAccess, setDmAccess] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -345,6 +347,16 @@ const PublicProfileSection = ({
   }, [loadContent]);
 
   useEffect(() => {
+    if (!currentUser?.id || !profileId || currentUser.id === profileId) return undefined;
+    let active = true;
+    supabase.rpc('get_or_create_dm_thread', { target_user_id: profileId }).then(({ data, error }) => {
+      // Without the function (older database) the client rule below is used.
+      if (active && !error && data) setDmAccess({ profileId, canMessage: Boolean(data.can_message) });
+    });
+    return () => { active = false; };
+  }, [currentUser?.id, profileId, supabase]);
+
+  useEffect(() => {
     if (!viewer) return undefined;
     const onKey = (event) => { if (event.key === 'Escape') setViewer(null); };
     window.addEventListener('keydown', onKey);
@@ -354,7 +366,9 @@ const PublicProfileSection = ({
   const interests = canSeeContent ? profile?.travel_interests || [] : [];
   const places = canSeeContent ? profile?.visited_places || [] : [];
   const website = canSeeContent ? safeWebsite(profile?.website) : null;
-  const canMessage = !isOwnProfile && !isBlocked && typeof onMessage === 'function' && messageAllowed(profile, followsYou);
+  const serverDmAccess = dmAccess?.profileId === profileId ? dmAccess.canMessage : null;
+  const canMessage = !isOwnProfile && !isBlocked && typeof onMessage === 'function'
+    && (serverDmAccess ?? messageAllowed(profile, followsYou));
   const today = todayIST();
   const upcomingTrips = trips.filter((trip) => trip.status !== 'Trip Completed' && (trip.end_date || trip.start_date) >= today)
     .sort((first, second) => String(first.start_date).localeCompare(String(second.start_date)));

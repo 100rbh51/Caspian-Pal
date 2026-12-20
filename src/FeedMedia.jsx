@@ -1,0 +1,282 @@
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ChevronLeft, ChevronRight, Heart, Play, Volume2, VolumeX } from 'lucide-react';
+
+// A video plays once this much of it is on screen; only one feed video can pass that at a time.
+const AUTOPLAY_RATIO = 0.6;
+const DOUBLE_TAP_MS = 280;
+// A Reel counts as viewed after this long on screen (same rule for videos and slideshows).
+const VIEW_AFTER_MS = 1200;
+
+const subscribeVisibility = (callback) => {
+  document.addEventListener('visibilitychange', callback);
+  return () => document.removeEventListener('visibilitychange', callback);
+};
+const pageVisibleSnapshot = () => document.visibilityState !== 'hidden';
+const serverVisibleSnapshot = () => true;
+
+/**
+ * Media for one Home feed card.
+ * Posts: 4:5 photos (swipe between several). Reels: 9:16 video or slideshow.
+ * Videos autoplay muted while on screen; tap plays/pauses, double-tap likes.
+ * Every position here uses insets and flexbox, never translate utilities (the Tailwind v3
+ * CDN and v4 would both apply them).
+ */
+export function FeedMedia({
+  kind = 'post',
+  urls = [],
+  isVideo = false,
+  poster = '',
+  label = '',
+  muted = true,
+  onToggleMute = () => {},
+  onMuteRequired = () => {},
+  paused = false,
+  onDoubleTap = () => {},
+  onView = null,
+  children = null
+}) {
+  const containerRef = useRef(null);
+  const videoRef = useRef(null);
+  const trackRef = useRef(null);
+  const tapTimerRef = useRef(null);
+  const lastTapRef = useRef(0);
+  const viewedRef = useRef(false);
+  const onViewRef = useRef(onView);
+  const onMuteRequiredRef = useRef(onMuteRequired);
+  const [inView, setInView] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [manualPlay, setManualPlay] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [slide, setSlide] = useState(0);
+  const [heartKey, setHeartKey] = useState(0);
+  const pageVisible = useSyncExternalStore(subscribeVisibility, pageVisibleSnapshot, serverVisibleSnapshot);
+
+  useEffect(() => {
+    onViewRef.current = onView;
+    onMuteRequiredRef.current = onMuteRequired;
+  });
+
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      const visible = entry.isIntersecting && entry.intersectionRatio >= AUTOPLAY_RATIO;
+      setInView(visible);
+      // Scrolling away resets a manual pause, like Instagram.
+      if (!entry.isIntersecting) {
+        setUserPaused(false);
+        setManualPlay(false);
+      }
+    }, { threshold: [0, AUTOPLAY_RATIO, 1] });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(tapTimerRef.current), []);
+
+  const shouldPlay = isVideo && (inView || manualPlay) && !paused && pageVisible && !userPaused;
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) video.muted = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!shouldPlay) {
+      video.pause();
+      return;
+    }
+    const attempt = video.play();
+    if (attempt?.catch) {
+      attempt.catch((error) => {
+        // Sound needs a user gesture on some browsers: fall back to muted playback.
+        if (error?.name === 'NotAllowedError' && !video.muted) onMuteRequiredRef.current?.();
+      });
+    }
+  }, [shouldPlay, muted]);
+
+  useEffect(() => {
+    if (kind !== 'reel' || !inView || paused || !pageVisible || viewedRef.current) return undefined;
+    const timer = window.setTimeout(() => {
+      viewedRef.current = true;
+      onViewRef.current?.();
+    }, VIEW_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [inView, kind, pageVisible, paused]);
+
+  const handleTap = (event) => {
+    const now = event.timeStamp || 0;
+    if (lastTapRef.current && now - lastTapRef.current < DOUBLE_TAP_MS) {
+      lastTapRef.current = 0;
+      window.clearTimeout(tapTimerRef.current);
+      setHeartKey((key) => key + 1);
+      onDoubleTap();
+      return;
+    }
+    lastTapRef.current = now;
+    if (!isVideo) return;
+    // Wait to see whether this is a double-tap before toggling playback.
+    window.clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = window.setTimeout(() => {
+      if (playing) {
+        setUserPaused(true);
+      } else {
+        setUserPaused(false);
+        setManualPlay(true);
+      }
+    }, DOUBLE_TAP_MS);
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      setHeartKey((key) => key + 1);
+      onDoubleTap();
+    } else if (event.key === ' ' && isVideo) {
+      event.preventDefault();
+      if (playing) setUserPaused(true);
+      else { setUserPaused(false); setManualPlay(true); }
+    }
+  };
+
+  const goToSlide = (index) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' });
+  };
+
+  const handleTrackScroll = () => {
+    const track = trackRef.current;
+    if (!track || !track.clientWidth) return;
+    const next = Math.round(track.scrollLeft / track.clientWidth);
+    if (next !== slide) setSlide(next);
+  };
+
+  const isReel = kind === 'reel';
+  const sizeClass = isReel ? 'aspect-[9/16] max-h-[78svh]' : 'aspect-[4/5]';
+  const multiple = !isVideo && urls.length > 1;
+
+  return (
+    <div
+      ref={containerRef}
+      role="button"
+      tabIndex={0}
+      aria-label={`${label}${multiple ? `, photo ${slide + 1} of ${urls.length}` : ''}. Double-tap to like${isVideo ? ', tap to play or pause' : ''}.`}
+      onClick={handleTap}
+      onKeyDown={handleKeyDown}
+      className={`relative w-full select-none overflow-hidden rounded-2xl bg-zinc-900 ${sizeClass}`}
+    >
+      {isVideo ? (
+        urls[0] ? (
+          <video
+            ref={videoRef}
+            src={urls[0]}
+            poster={poster || undefined}
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            className="h-full w-full object-cover"
+          />
+        ) : <MediaUnavailable />
+      ) : urls.length ? (
+        <div
+          ref={trackRef}
+          onScroll={handleTrackScroll}
+          className="native-scrollbar-hidden flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+        >
+          {urls.map((url, index) => (
+            <img
+              key={`${index}-${url}`}
+              src={url}
+              alt=""
+              draggable="false"
+              loading={index === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+              className="h-full w-full shrink-0 snap-center object-cover"
+            />
+          ))}
+        </div>
+      ) : <MediaUnavailable />}
+
+      {multiple && (
+        <>
+          <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white">{slide + 1}/{urls.length}</span>
+          {slide > 0 && (
+            <span className="absolute inset-y-0 left-2 flex items-center">
+              <button type="button" aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); goToSlide(slide - 1); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white">
+                <ChevronLeft size={18} aria-hidden />
+              </button>
+            </span>
+          )}
+          {slide < urls.length - 1 && (
+            <span className="absolute inset-y-0 right-2 flex items-center">
+              <button type="button" aria-label="Next photo" onClick={(event) => { event.stopPropagation(); goToSlide(slide + 1); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white">
+                <ChevronRight size={18} aria-hidden />
+              </button>
+            </span>
+          )}
+          <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center gap-1.5">
+            {urls.map((url, index) => <span key={`${index}-${url}`} className={`h-1.5 w-1.5 rounded-full ${index === slide ? 'bg-[#F59E0B]' : 'bg-white/55'}`} />)}
+          </span>
+        </>
+      )}
+
+      {isVideo && userPaused && !playing && (
+        <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/45 text-white"><Play size={30} fill="currentColor" /></span>
+        </span>
+      )}
+
+      {isVideo && urls[0] && (
+        <button
+          type="button"
+          aria-label={muted ? 'Turn sound on' : 'Mute'}
+          aria-pressed={!muted}
+          onClick={(event) => { event.stopPropagation(); onToggleMute(); }}
+          className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition active:scale-90"
+        >
+          {muted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
+        </button>
+      )}
+
+      {children}
+
+      {heartKey > 0 && (
+        <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <Heart key={heartKey} fill="white" className="cp-heart-pop h-24 w-24 text-white drop-shadow-lg" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function MediaUnavailable() {
+  return <span className="flex h-full w-full items-center justify-center text-xs text-zinc-500">Media unavailable</span>;
+}
+
+/** Caption with the author's name, clamped to two lines until "more" is tapped. */
+export function ExpandableCaption({ username, text, onOpenProfile = null }) {
+  const [expanded, setExpanded] = useState(false);
+  const body = String(text || '').trim();
+  if (!body) return null;
+  const long = body.length > 110 || body.split('\n').length > 2;
+  const clamped = long && !expanded;
+  return (
+    <div className="mt-1">
+      <p className={`whitespace-pre-line break-words text-left text-[13px] leading-[1.4] text-zinc-100 ${clamped ? 'line-clamp-2' : ''}`}>
+        {onOpenProfile
+          ? <button type="button" onClick={onOpenProfile} className="mr-1 font-bold text-white">{username}</button>
+          : <span className="mr-1 font-bold text-white">{username}</span>}
+        {body}
+      </p>
+      {clamped && (
+        <button type="button" onClick={() => setExpanded(true)} className="text-[13px] font-medium text-zinc-500">more</button>
+      )}
+    </div>
+  );
+}

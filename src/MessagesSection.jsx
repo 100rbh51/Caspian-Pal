@@ -13,6 +13,17 @@ const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
 
 const profileLabel = (profile) => profile?.username ? `@${profile.username}` : profile?.full_name || 'Conversation';
+// get_or_create_dm_thread ships in 20261222000000_dm_threads_and_trip_notifications.sql; older databases fall back.
+const isMissingRpc = (error) => ['PGRST202', '42883'].includes(error?.code)
+  || /could not find the function/i.test(error?.message || '');
+const dmUnavailableText = (reason, profile) => {
+  const name = profile?.username ? `@${profile.username}` : 'This traveller';
+  if (reason === 'blocked') return 'You can’t message this account.';
+  if (reason === 'people_you_follow') return `${name} only accepts messages from people they follow.`;
+  if (reason === 'no_one') return `${name} isn’t accepting new messages.`;
+  if (reason === 'limited') return `${name} is limiting messages from new followers for now.`;
+  return `You can’t message ${name} right now.`;
+};
 const getMediaType = (file) => (
   file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
 );
@@ -23,9 +34,11 @@ export default function MessagesSection({
   initialRecipientId = '',
   initialGroupId = '',
   initialGroupKey = 0,
+  initialRecipientKey = 0,
   sharedPostId = '',
   onSharedPostConsumed = () => {},
-  refreshToken = 0
+  refreshToken = 0,
+  onToast = null
 }) {
   const [threads, setThreads] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -72,6 +85,8 @@ export default function MessagesSection({
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollComposerOpen, setPollComposerOpen] = useState(false);
+  // Who the open 1-on-1 chat is with and whether you may send (from get_or_create_dm_thread).
+  const [threadStatus, setThreadStatus] = useState({ userId: '', status: 'idle', canMessage: null, reason: null });
 
   const scrollRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -91,15 +106,26 @@ export default function MessagesSection({
   const activeCallRef = useRef(null);
   const refreshTokenRef = useRef(refreshToken);
   const initialRecipientRef = useRef(initialRecipientId);
+  const initialRecipientKeyRef = useRef(initialRecipientKey);
+  const onToastRef = useRef(onToast);
   const initialGroupKeyRef = useRef(0);
   const remoteWatchControlRef = useRef(false);
   const userId = currentUser?.id || '';
+
+  useEffect(() => { onToastRef.current = onToast; });
+  // Errors show inline and as a toast, so a failed load or send is never silent.
+  const reportError = useCallback((message) => {
+    setError(message);
+    if (typeof onToastRef.current === 'function') onToastRef.current(message, 'err');
+  }, []);
 
   const activeProfile = profiles.find((profile) => profile.id === activeUserId) || null;
   const activeGroup = groups.find((group) => group.id === activeGroupId) || null;
   const isGroupChat = Boolean(activeGroupId);
   const activeConversationKey = activeGroupId || [userId, activeUserId].sort().join('-');
   const isOnlineVisible = showActivityStatus && onlinePals.some((profile) => profile.id === activeUserId);
+  const activeThread = !activeGroupId && threadStatus.userId === activeUserId ? threadStatus : null;
+  const sendBlocked = Boolean(activeThread && activeThread.canMessage === false);
 
   const loadInbox = useCallback(async () => {
     if (!userId) {
@@ -138,10 +164,27 @@ export default function MessagesSection({
       setShowActivityStatus(own.privacy_settings?.show_activity_status !== false);
       setBlockedIds([...hidden]);
 
-      const allProfiles = (profileResult.data || []).filter((profile) => (
-        !hidden.has(profile.id) && !(profile.blocked_users || []).includes(userId)
-      ));
-      setProfiles(allProfiles);
+      // The general list is capped at 500, so conversation partners outside it are loaded by id.
+      const listedIds = new Set((profileResult.data || []).map((profile) => profile.id));
+      const partnerIds = [...new Set((messageResult.data || []).map((message) => (
+        message.sender_id === userId ? message.recipient_id : message.sender_id
+      )))].filter((id) => id && !listedIds.has(id));
+      let partnerRows = [];
+      if (partnerIds.length) {
+        const partnerResult = await supabase.from('profiles')
+          .select('id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users')
+          .in('id', partnerIds.slice(0, 300));
+        if (partnerResult.error) throw partnerResult.error;
+        partnerRows = partnerResult.data || [];
+      }
+      const isVisibleProfile = (profile) => !hidden.has(profile.id) && !(profile.blocked_users || []).includes(userId);
+      const allProfiles = [...(profileResult.data || []), ...partnerRows].filter(isVisibleProfile);
+      // Keep a chat target added by get_or_create_dm_thread before any message exists.
+      setProfiles((previous) => {
+        const byId = new Map(allProfiles.map((profile) => [profile.id, profile]));
+        previous.forEach((profile) => { if (!byId.has(profile.id) && isVisibleProfile(profile)) byId.set(profile.id, profile); });
+        return [...byId.values()];
+      });
       const profileMap = new Map(allProfiles.map((profile) => [profile.id, profile]));
       const follows = new Set((followResult.data || [])
         .filter((follow) => follow.status === 'accepted')
@@ -223,11 +266,11 @@ export default function MessagesSection({
       }
     } catch (loadError) {
       console.error('Messages inbox load error:', loadError.message);
-      setError(`Could not load messages. ${loadError.message}`);
+      reportError(`Could not load messages. ${loadError.message}`);
     } finally {
       setLoading(false);
     }
-  }, [supabase, userId]);
+  }, [reportError, supabase, userId]);
 
   const loadConversation = useCallback(async (partnerId, groupId = '') => {
     if (!userId || (!partnerId && !groupId)) return;
@@ -264,12 +307,12 @@ export default function MessagesSection({
       void loadInbox();
     } catch (loadError) {
       console.error('Conversation load error:', loadError.message);
-      setError(`Could not load this conversation. ${loadError.message}`);
+      reportError(`Could not load this conversation. ${loadError.message}`);
       setMessages([]);
     } finally {
       setLoadingMessages(false);
     }
-  }, [blockedIds, loadInbox, readReceiptsEnabled, supabase, userId]);
+  }, [blockedIds, loadInbox, readReceiptsEnabled, reportError, supabase, userId]);
 
   const openDirectChat = useCallback((profileId) => {
     setActiveGroupId('');
@@ -343,27 +386,36 @@ export default function MessagesSection({
         });
         if (insertError) throw insertError;
       } else {
-        const [ownFollowResult, incomingFollowResult] = await Promise.all([
-          supabase.from('follows').select('following_id,created_at').eq('follower_id', userId).eq('following_id', activeUserId).eq('status', 'accepted').maybeSingle(),
-          supabase.from('follows').select('follower_id').eq('follower_id', activeUserId).eq('following_id', userId).eq('status', 'accepted').maybeSingle()
-        ]);
-        if (ownFollowResult.error || incomingFollowResult.error) throw ownFollowResult.error || incomingFollowResult.error;
-        const messagePrivacy = activeProfile?.privacy_settings?.who_can_message || 'everyone';
-        if (messagePrivacy === 'no_one'
-          || (messagePrivacy === 'people_you_follow' && !incomingFollowResult.data)) {
-          throw new Error('This person’s message privacy settings do not allow your message.');
-        }
-        const limitUntil = activeProfile?.privacy_settings?.limit_interactions_until;
-        const limitIsActive = Boolean(activeProfile?.privacy_settings?.limit_interactions)
-          && (!limitUntil || new Date(limitUntil).getTime() > Date.now());
-        if (limitIsActive) {
-          const days = Math.min(30, Math.max(1, Number(activeProfile.privacy_settings.limit_interactions_days) || 7));
-          const followedAt = new Date(ownFollowResult.data?.created_at || 0).getTime();
-          if (!ownFollowResult.data || followedAt > Date.now() - days * 86_400_000) {
-            throw new Error('This person is temporarily limiting messages from non-followers and recent followers.');
+        let isRequest;
+        const { data: thread, error: threadError } = await supabase.rpc('get_or_create_dm_thread', { target_user_id: activeUserId });
+        if (threadError && !isMissingRpc(threadError)) throw threadError;
+        if (thread) {
+          if (!thread.can_message) throw new Error(dmUnavailableText(thread.reason, activeProfile));
+          isRequest = Boolean(thread.is_request);
+        } else {
+          // Older databases without the thread function: same checks on the client.
+          const [ownFollowResult, incomingFollowResult] = await Promise.all([
+            supabase.from('follows').select('following_id,created_at').eq('follower_id', userId).eq('following_id', activeUserId).eq('status', 'accepted').maybeSingle(),
+            supabase.from('follows').select('follower_id').eq('follower_id', activeUserId).eq('following_id', userId).eq('status', 'accepted').maybeSingle()
+          ]);
+          if (ownFollowResult.error || incomingFollowResult.error) throw ownFollowResult.error || incomingFollowResult.error;
+          const messagePrivacy = activeProfile?.privacy_settings?.who_can_message || 'everyone';
+          if (messagePrivacy === 'no_one'
+            || (messagePrivacy === 'people_you_follow' && !incomingFollowResult.data)) {
+            throw new Error('This person’s message privacy settings do not allow your message.');
           }
+          const limitUntil = activeProfile?.privacy_settings?.limit_interactions_until;
+          const limitIsActive = Boolean(activeProfile?.privacy_settings?.limit_interactions)
+            && (!limitUntil || new Date(limitUntil).getTime() > Date.now());
+          if (limitIsActive) {
+            const days = Math.min(30, Math.max(1, Number(activeProfile.privacy_settings.limit_interactions_days) || 7));
+            const followedAt = new Date(ownFollowResult.data?.created_at || 0).getTime();
+            if (!ownFollowResult.data || followedAt > Date.now() - days * 86_400_000) {
+              throw new Error('This person is temporarily limiting messages from non-followers and recent followers.');
+            }
+          }
+          isRequest = !ownFollowResult.data && !incomingFollowResult.data;
         }
-        const isRequest = !ownFollowResult.data && !incomingFollowResult.data;
         const { error: insertError } = await supabase.from('direct_messages').insert({
           sender_id: userId,
           recipient_id: activeUserId,
@@ -395,11 +447,11 @@ export default function MessagesSection({
         if (cleanupError) console.error('Message media cleanup error:', cleanupError.message);
       }
       console.error('Message send error:', sendError.message);
-      setError(`Message could not be sent. ${sendError.message}`);
+      reportError(`Message could not be sent. ${sendError.message}`);
     } finally {
       setSending(false);
     }
-  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
+  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, reportError, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
 
   const acceptRequest = useCallback(async (request) => {
     const { error: acceptError } = await supabase.from('direct_messages')
@@ -920,12 +972,52 @@ export default function MessagesSection({
   }, [activeGroupId, activeUserId, loadConversation, loadInbox, refreshToken]);
 
   useEffect(() => {
-    if (initialRecipientRef.current !== initialRecipientId) {
+    const keyChanged = Boolean(initialRecipientKey) && initialRecipientKeyRef.current !== initialRecipientKey;
+    if (keyChanged || initialRecipientRef.current !== initialRecipientId) {
+      initialRecipientKeyRef.current = initialRecipientKey;
       initialRecipientRef.current = initialRecipientId;
       setActiveGroupId('');
       setActiveUserId(initialRecipientId);
     }
-  }, [initialRecipientId]);
+  }, [initialRecipientId, initialRecipientKey]);
+
+  // Open (or find) the 1-on-1 thread: loads the other person even if they are outside the
+  // inbox's profile list, and learns up front whether you may send.
+  useEffect(() => {
+    if (!userId || !activeUserId) return undefined;
+    let active = true;
+    (async () => {
+      const { data, error: threadError } = await supabase.rpc('get_or_create_dm_thread', { target_user_id: activeUserId });
+      if (!active) return;
+      let other = data?.other_user || null;
+      if (threadError) {
+        if (!isMissingRpc(threadError)) {
+          setThreadStatus({ userId: activeUserId, status: 'error', canMessage: null, reason: null });
+          reportError(`Could not open this chat. ${threadError.message}`);
+          return;
+        }
+        const fallback = await supabase.from('profiles')
+          .select('id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users')
+          .eq('id', activeUserId).maybeSingle();
+        if (!active) return;
+        if (fallback.error) {
+          reportError(`Could not open this chat. ${fallback.error.message}`);
+          return;
+        }
+        other = fallback.data && !(fallback.data.blocked_users || []).includes(userId) ? fallback.data : null;
+      }
+      if (other?.username) {
+        setProfiles((previous) => (previous.some((profile) => profile.id === other.id) ? previous : [...previous, other]));
+      }
+      setThreadStatus({
+        userId: activeUserId,
+        status: data ? 'ready' : 'unknown',
+        canMessage: data ? Boolean(data.can_message) : null,
+        reason: data?.reason || null
+      });
+    })();
+    return () => { active = false; };
+  }, [activeUserId, reportError, supabase, userId]);
 
   // Trip group chats are opened from the Trips tab and the Journey tracker.
   // A new key means "open this group now", even when it is the same group as last time.
@@ -1319,7 +1411,7 @@ export default function MessagesSection({
         {(activeUserId || activeGroupId) && (
           <section className="flex min-h-0 w-full flex-col">
             <header className="flex shrink-0 items-center gap-3 border-b border-zinc-900 px-3 py-2.5">
-              <button aria-label="Back to inbox" onClick={() => { setActiveUserId(''); setActiveGroupId(''); setTab('Primary'); }} className="md:hidden"><ArrowLeft size={20} /></button>
+              <button aria-label="Back to inbox" onClick={() => { setActiveUserId(''); setActiveGroupId(''); setTab('Primary'); }} className="-m-1 p-1"><ArrowLeft size={20} /></button>
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{activeGroup ? activeGroup.name || activeGroup.members.map((member) => member.profile?.username).filter(Boolean).join(', ') : profileLabel(activeProfile)}</p>{typingUserId ? <p className="text-[10px] text-sky-400">typing…</p> : isOnlineVisible && <p className="text-[10px] text-emerald-400">Active now</p>}</div>
               {FEATURES.calls && !isGroupChat && <><button aria-label="Start audio call" onClick={() => void startCall('audio')} className="p-2"><Phone size={19} /></button><button aria-label="Start video call" onClick={() => void startCall('video')} className="p-2"><Video size={20} /></button></>}
               <button aria-label="More chat options" onClick={() => setVanishMode((value) => !value)} className={`rounded-lg p-2 text-xs ${vanishMode ? 'bg-violet-600 text-white' : 'text-zinc-300'}`}><MoreHorizontal size={19} /></button>
@@ -1407,6 +1499,11 @@ export default function MessagesSection({
             {replyMessage && <div className="flex items-center gap-2 border-t border-zinc-900 px-3 py-2 text-xs text-zinc-400"><span className="min-w-0 flex-1 truncate">Replying to: {replyMessage.body}</span><button onClick={() => setReplyMessage(null)} aria-label="Cancel reply"><X size={15} /></button></div>}
             {mediaFile && <div className="flex items-center gap-2 px-3 py-1 text-xs text-zinc-400"><ImagePlus size={14} />{mediaFile.name}<button onClick={() => setMediaFile(null)} aria-label="Remove selected media"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
             {pollComposerOpen && activeGroupId && <form onSubmit={sendPoll} className="space-y-2 border-t border-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}
+            {sendBlocked ? (
+              <p role="status" className="shrink-0 border-t border-zinc-900 px-4 py-3.5 text-center text-xs text-zinc-400">
+                {dmUnavailableText(activeThread.reason, activeProfile)}
+              </p>
+            ) : (
             <form onSubmit={sendMessage} className="flex shrink-0 items-center gap-1.5 border-t border-zinc-900 p-2">
               <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadMedia(file); }} />
               <button type="button" aria-label="Add photo or video" onClick={() => fileInputRef.current?.click()} className="p-2 text-zinc-300"><ImagePlus size={19} /></button>
@@ -1415,6 +1512,7 @@ export default function MessagesSection({
               <input value={draft} maxLength={2000} onChange={(event) => { setDraft(event.target.value); sendTyping(true); window.clearTimeout(typingTimeoutRef.current); typingTimeoutRef.current = window.setTimeout(() => sendTyping(false), 1200); }} placeholder={recording ? 'Recording voice note…' : 'Message…'} className="h-10 min-w-0 flex-1 rounded-full bg-zinc-900 px-4 text-sm outline-none focus:ring-1 focus:ring-zinc-700" />
               <button type="submit" data-message-submit="true" disabled={sending || (!draft.trim() && !mediaFile)} aria-label="Send message" className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-600 disabled:opacity-40"><Send size={17} /></button>
             </form>
+            )}
           </section>
         )}
       </div>
