@@ -143,11 +143,18 @@ p {
 .cp-grad-accent { background-image: linear-gradient(to bottom right, #3B82F6, #1D4ED8); }
 .cp-grad-insta { background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #93C5FD); }
 
-/* Home floating Create button: solid blue with a white, high-contrast plus. */
+/* Home floating Create button: compact (40px) solid blue with a white, high-contrast plus. */
 .cp-fab {
   background-color: #2563EB;
   color: #FFFFFF;
-  box-shadow: 0 8px 24px -4px rgba(37, 99, 235, 0.55), 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.5), 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+/* Invisible ring keeps a 48px tap target around the smaller button. */
+.cp-fab::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
 }
 .cp-fab:hover { background-color: #3B82F6; }
 .cp-fab:focus-visible { outline: 2px solid #60A5FA; outline-offset: 3px; }

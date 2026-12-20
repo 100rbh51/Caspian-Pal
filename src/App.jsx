@@ -3035,10 +3035,11 @@ export default function App() {
                   aria-label="Create a trip, travel reel or post"
                   aria-haspopup="dialog"
                   onClick={() => setCreateChooserOpen(true)}
-                  className="cp-fab absolute right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl transition-transform duration-150 active:scale-90"
-                  style={{ bottom: 'calc(4.75rem + max(var(--cp-safe-bottom), 10px))' }}
+                  className="cp-fab absolute right-4 z-20 flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-150 active:scale-90"
+                  // 1rem above the nav (its content is 3.4375rem tall), matching the 1rem right inset.
+                  style={{ bottom: 'calc(3.4375rem + 1rem + max(var(--cp-safe-bottom), 10px))' }}
                 >
-                  <Plus size={28} strokeWidth={2.5} color="#0A0A0A" aria-hidden />
+                  <Plus size={20} strokeWidth={2.5} color="#FFFFFF" aria-hidden />
                 </button>
               )}
 
