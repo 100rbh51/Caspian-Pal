@@ -9,7 +9,7 @@
 // error is shown if it refuses.
 
 /** The SQL file that sets up (or repairs) direct messages in Supabase. */
-export const DM_FIX_MIGRATION = 'supabase/migrations/20261223000000_dm_messaging_fix.sql';
+export const DM_FIX_MIGRATION = 'supabase/migrations/20261224000000_dm_one_shot_fix.sql';
 
 export const DM_PROFILE_COLUMNS = 'id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users';
 const DM_PROFILE_BASE_COLUMNS = 'id,username,full_name,avatar_url,privacy_settings,blocked_users';
@@ -74,13 +74,12 @@ export function describeDmError(error) {
  * canMessage is false only for a block or "No one"; when unsure it is true.
  */
 export async function openDmThread(supabase, { userId, targetId }) {
-  const [targetResult, ownResult, blockResult, ownFollow, theirFollow, theirMessage] = await Promise.all([
+  const [targetResult, ownResult, blockResult, theirFollow, theirMessage] = await Promise.all([
     settle(supabase.from('profiles').select(DM_PROFILE_COLUMNS).eq('id', targetId).maybeSingle()),
     settle(supabase.from('profiles').select('blocked_users').eq('id', userId).maybeSingle()),
     settle(supabase.from('blocked_users').select('user_id')
       .or(`and(user_id.eq.${userId},blocked_user_id.eq.${targetId}),and(user_id.eq.${targetId},blocked_user_id.eq.${userId})`)
       .limit(1)),
-    settle(supabase.from('follows').select('following_id').eq('follower_id', userId).eq('following_id', targetId).eq('status', 'accepted').limit(1)),
     settle(supabase.from('follows').select('follower_id').eq('follower_id', targetId).eq('following_id', userId).eq('status', 'accepted').limit(1)),
     settle(supabase.from('direct_messages').select('id').eq('sender_id', targetId).eq('recipient_id', userId).limit(1))
   ]);
@@ -102,11 +101,10 @@ export async function openDmThread(supabase, { userId, targetId }) {
   const rule = target?.privacy_settings?.who_can_message || 'everyone';
   const reason = blocked ? 'blocked' : rule === 'no_one' && !theyWrote ? 'no_one' : null;
 
-  const iFollow = found(ownFollow);
   const theyFollow = found(theirFollow);
-  // Strangers land in Requests, as do people the recipient doesn't follow when they only
-  // accept messages from people they follow. A reply is never a request.
-  const isRequest = !theyWrote && (!(iFollow || theyFollow) || (rule === 'people_you_follow' && !theyFollow));
+  // Messages go straight to the recipient's Primary inbox. Only someone who accepts messages
+  // from "People you follow" and doesn't follow you gets yours in Requests. A reply never is.
+  const isRequest = !theyWrote && rule === 'people_you_follow' && !theyFollow;
 
   return {
     canMessage: !reason,
@@ -184,12 +182,22 @@ export async function insertMessageRow(supabase, table, row, { returnRow = false
     const insert = supabase.from(table).insert(attempt);
     const { data, error } = await settle(readBack ? insert.select().single() : insert);
     if (!error) return { data: readBack ? data || null : null, error: null, dropped };
-    if (retriedWithoutReadBack && error.code === '23505' && attempt.id) return { data: null, error: null, dropped };
+    // Same client id already saved (an earlier attempt got through): the message is sent.
+    const duplicateId = error.code === '23505' && attempt.id
+      && (retriedWithoutReadBack || /_pkey/.test(`${error.message || ''} ${error.details || ''}`));
+    if (duplicateId) return { data: null, error: null, dropped };
     const column = missingColumnOf(error);
     if (column && !required.has(column) && column in attempt) {
       console.warn(`${table}: column "${column}" is missing; sending without it.`);
       delete attempt[column];
       dropped.push(column);
+      continue;
+    }
+    // An older table whose id isn't a uuid (or is always generated): let the database pick it.
+    if (attempt.id && (error.code === '428C9' || (error.code === '22P02' && /bigint|integer|smallint/i.test(error.message || '')))) {
+      console.warn(`${table}: the id column does not take client ids; letting the database choose.`);
+      delete attempt.id;
+      dropped.push('id');
       continue;
     }
     if (readBack && attempt.id && ['42501', 'PGRST116'].includes(error.code)) {
@@ -216,11 +224,11 @@ export const RECENT_MESSAGE_MS = 10000;
 
 const messageTime = (message) => Date.parse(message?.created_at) || 0;
 
-/** Oldest first; messages still being sent stay at the bottom. */
+const isPending = (message) => message.localStatus === 'sending' || message.localStatus === 'failed';
+
+/** Oldest first; messages still being sent (or not sent) stay at the bottom. */
 export function orderMessages(list) {
-  return [...list].sort((a, b) => (
-    Number(a.localStatus === 'sending') - Number(b.localStatus === 'sending') || messageTime(a) - messageTime(b)
-  ));
+  return [...list].sort((a, b) => Number(isPending(a)) - Number(isPending(b)) || messageTime(a) - messageTime(b));
 }
 
 /** The same message saved under another id: same sender, chat and text, within 10 seconds. */
@@ -245,11 +253,26 @@ export function upsertMessages(previous, rows, now = Date.now()) {
       next[index] = { ...next[index], ...row, localStatus: row.localStatus || '', localAt: next[index].localAt };
     } else {
       // A row saved under a different id than its on-screen copy replaces that copy.
-      const twin = next.findIndex((message) => message.localStatus === 'sending' && isSameMessage(message, row));
+      const twin = next.findIndex((message) => isPending(message) && isSameMessage(message, row));
       if (twin >= 0) next[twin] = { ...next[twin], ...row, localStatus: row.localStatus || '' };
       else next.push({ ...row, localAt: row.localAt || now });
     }
   }
+  return orderMessages(next);
+}
+
+/**
+ * Swaps the on-screen copy (localId) for the saved row. If a live event already added the
+ * saved row under its own id, the copy is dropped instead, so nothing appears twice.
+ */
+export function confirmMessage(previous, localId, saved) {
+  const done = { localStatus: '', localError: null };
+  if (!saved?.id) return previous.map((message) => (message.id === localId ? { ...message, ...done } : message));
+  const alreadyShown = saved.id !== localId && previous.some((message) => message.id === saved.id);
+  const next = alreadyShown
+    ? previous.filter((message) => message.id !== localId)
+      .map((message) => (message.id === saved.id ? { ...message, ...saved, ...done } : message))
+    : previous.map((message) => (message.id === localId ? { ...message, ...saved, ...done } : message));
   return orderMessages(next);
 }
 
@@ -268,7 +291,8 @@ export function mergeFetchedMessages(previous, fetched, now = Date.now()) {
   const kept = [];
   for (const message of previous) {
     if (fetchedIds.has(message.id)) continue;
-    const recent = message.localStatus === 'sending' || (message.localAt && now - message.localAt < RECENT_MESSAGE_MS);
+    // Unsent and failed copies stay until they are sent or discarded.
+    const recent = isPending(message) || (message.localAt && now - message.localAt < RECENT_MESSAGE_MS);
     if (!recent) continue;
     const twin = unclaimed.findIndex((row) => isSameMessage(row, message));
     if (twin >= 0) {

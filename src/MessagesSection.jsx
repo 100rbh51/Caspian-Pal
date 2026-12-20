@@ -7,8 +7,8 @@ import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtil
 import { FEATURES } from './featureFlags';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import {
-  buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, insertMessageRow,
-  mergeFetchedMessages, newMessageId, openDmThread, upsertMessages
+  buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertMessageRow,
+  confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages
 } from './dmApi';
 
 const MEDIA_BUCKET = 'social-media';
@@ -155,8 +155,10 @@ export default function MessagesSection({
         supabase.from('profiles').select('username,privacy_settings,blocked_users,muted_users,hidden_words')
           .eq('id', userId).maybeSingle()
       ]);
-      const queryError = messageResult.error || membershipResult.error || profileResult.error || followResult.error || ownResult.error;
-      if (queryError) throw queryError;
+      // Only the messages query is essential; anything else that fails just shows less.
+      if (messageResult.error) throw messageResult.error;
+      [['group memberships', membershipResult], ['profiles', profileResult], ['follows', followResult], ['your settings', ownResult]]
+        .forEach(([label, result]) => { if (result.error) console.error(`Messages inbox: ${label} could not load:`, formatSupabaseError(result.error)); });
 
       const own = ownResult.data || {};
       const hidden = new Set(own.blocked_users || []);
@@ -180,11 +182,13 @@ export default function MessagesSection({
         const partnerResult = await supabase.from('profiles')
           .select('id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users')
           .in('id', partnerIds.slice(0, 300));
-        if (partnerResult.error) throw partnerResult.error;
+        if (partnerResult.error) console.error('Messages inbox: partner profiles could not load:', formatSupabaseError(partnerResult.error));
         partnerRows = partnerResult.data || [];
       }
       const isVisibleProfile = (profile) => !hidden.has(profile.id) && !(profile.blocked_users || []).includes(userId);
-      const allProfiles = [...(profileResult.data || []), ...partnerRows].filter(isVisibleProfile);
+      const fetchedProfiles = [...(profileResult.data || []), ...partnerRows];
+      const blockedMe = new Set(fetchedProfiles.filter((profile) => (profile.blocked_users || []).includes(userId)).map((profile) => profile.id));
+      const allProfiles = fetchedProfiles.filter(isVisibleProfile);
       // Keep a chat target added by get_or_create_dm_thread before any message exists.
       setProfiles((previous) => {
         const byId = new Map(allProfiles.map((profile) => [profile.id, profile]));
@@ -197,10 +201,14 @@ export default function MessagesSection({
         .map((follow) => follow.following_id));
       const latestByUser = new Map();
       const incomingRequestsByUser = new Map();
+      // Anyone you have written to is a conversation, not a request.
+      const wroteTo = new Set((messageResult.data || []).filter((message) => message.sender_id === userId).map((message) => message.recipient_id));
       for (const message of messageResult.data || []) {
         const partnerId = message.sender_id === userId ? message.recipient_id : message.sender_id;
-        if (!profileMap.has(partnerId)) continue;
-        if (message.recipient_id === userId && message.is_request && !follows.has(message.sender_id)) {
+        // Hidden only across a block; a profile that can't be read still shows its messages.
+        if (!partnerId || hidden.has(partnerId) || blockedMe.has(partnerId)) continue;
+        if (!profileMap.has(partnerId)) profileMap.set(partnerId, { id: partnerId, username: '', full_name: 'Traveller', avatar_url: '' });
+        if (message.recipient_id === userId && message.is_request && !follows.has(message.sender_id) && !wroteTo.has(message.sender_id)) {
           if (containsHiddenWord(message.body)) continue;
           if (!incomingRequestsByUser.has(partnerId)) incomingRequestsByUser.set(partnerId, { ...message, partnerId });
           continue;
@@ -219,60 +227,68 @@ export default function MessagesSection({
 
       const memberships = membershipResult.data || [];
       const groupIds = memberships.map((membership) => membership.group_id);
-      if (groupIds.length) {
-        const [groupResult, allMemberResult] = await Promise.all([
-          supabase.from('group_chats').select('id,name,created_by,created_at').in('id', groupIds),
-          supabase.from('group_members').select('group_id,user_id,role').in('group_id', groupIds)
-        ]);
-        if (groupResult.error || allMemberResult.error) throw groupResult.error || allMemberResult.error;
-        const memberRows = allMemberResult.data || [];
-        const { data: memberProfiles, error: memberProfileError } = memberRows.length
-          ? await supabase.from('profiles')
-            .select('id,username,full_name,avatar_url').in('id', [...new Set(memberRows.map((row) => row.user_id))])
-          : { data: [], error: null };
-        if (memberProfileError) throw memberProfileError;
-        const memberProfileMap = new Map((memberProfiles || []).map((profile) => [profile.id, profile]));
-        const latestGroupMessages = await Promise.all((groupResult.data || []).map(async (group) => {
-          const { data, error: latestError } = await supabase.from('group_messages')
-            .select('id,group_id,sender_id,body,message_type,created_at')
-            .eq('group_id', group.id).order('created_at', { ascending: false }).limit(1);
-          if (latestError) throw latestError;
-          return {
-            ...group,
-            lastMessage: data?.[0] || null,
-            members: memberRows.filter((member) => member.group_id === group.id)
-              .map((member) => ({ ...member, profile: memberProfileMap.get(member.user_id) }))
-          };
-        }));
-        setGroups(latestGroupMessages.sort((first, second) => (
-          new Date(second.lastMessage?.created_at || second.created_at)
-          - new Date(first.lastMessage?.created_at || first.created_at)
-        )));
-      } else {
-        setGroups([]);
+      try {
+        if (groupIds.length) {
+          const [groupResult, allMemberResult] = await Promise.all([
+            supabase.from('group_chats').select('id,name,created_by,created_at').in('id', groupIds),
+            supabase.from('group_members').select('group_id,user_id,role').in('group_id', groupIds)
+          ]);
+          if (groupResult.error || allMemberResult.error) throw groupResult.error || allMemberResult.error;
+          const memberRows = allMemberResult.data || [];
+          const { data: memberProfiles, error: memberProfileError } = memberRows.length
+            ? await supabase.from('profiles')
+              .select('id,username,full_name,avatar_url').in('id', [...new Set(memberRows.map((row) => row.user_id))])
+            : { data: [], error: null };
+          if (memberProfileError) throw memberProfileError;
+          const memberProfileMap = new Map((memberProfiles || []).map((profile) => [profile.id, profile]));
+          const latestGroupMessages = await Promise.all((groupResult.data || []).map(async (group) => {
+            const { data, error: latestError } = await supabase.from('group_messages')
+              .select('id,group_id,sender_id,body,message_type,created_at')
+              .eq('group_id', group.id).order('created_at', { ascending: false }).limit(1);
+            if (latestError) throw latestError;
+            return {
+              ...group,
+              lastMessage: data?.[0] || null,
+              members: memberRows.filter((member) => member.group_id === group.id)
+                .map((member) => ({ ...member, profile: memberProfileMap.get(member.user_id) }))
+            };
+          }));
+          setGroups(latestGroupMessages.sort((first, second) => (
+            new Date(second.lastMessage?.created_at || second.created_at)
+            - new Date(first.lastMessage?.created_at || first.created_at)
+          )));
+        } else {
+          setGroups([]);
+        }
+      } catch (groupError) {
+        console.error('Messages inbox: group chats could not load:', formatSupabaseError(groupError));
       }
 
-      if (own.privacy_settings?.show_activity_status !== false && follows.size) {
-        const followedIds = [...follows];
-        const [presenceResult, notesResult] = await Promise.all([
-          supabase.from('user_activity_status').select('user_id,updated_at')
-            .in('user_id', followedIds).eq('is_online', true),
-          supabase.from('profiles')
-            .select('id,username,full_name,avatar_url,profile_note,note_expires_at')
-            .in('id', followedIds).not('profile_note', 'is', null)
-            .gt('note_expires_at', new Date().toISOString())
-        ]);
-        if (presenceResult.error || notesResult.error) throw presenceResult.error || notesResult.error;
-        const onlineIds = new Set((presenceResult.data || []).map((row) => row.user_id));
-        setOnlinePals(allProfiles.filter((profile) => onlineIds.has(profile.id)));
-        setActiveNotes(notesResult.data || []);
-      } else {
-        setOnlinePals([]);
-        setActiveNotes([]);
+      try {
+        if (own.privacy_settings?.show_activity_status !== false && follows.size) {
+          const followedIds = [...follows];
+          const [presenceResult, notesResult] = await Promise.all([
+            supabase.from('user_activity_status').select('user_id,updated_at')
+              .in('user_id', followedIds).eq('is_online', true),
+            supabase.from('profiles')
+              .select('id,username,full_name,avatar_url,profile_note,note_expires_at')
+              .in('id', followedIds).not('profile_note', 'is', null)
+              .gt('note_expires_at', new Date().toISOString())
+          ]);
+          if (presenceResult.error || notesResult.error) throw presenceResult.error || notesResult.error;
+          const onlineIds = new Set((presenceResult.data || []).map((row) => row.user_id));
+          setOnlinePals(allProfiles.filter((profile) => onlineIds.has(profile.id)));
+          setActiveNotes(notesResult.data || []);
+        } else {
+          setOnlinePals([]);
+          setActiveNotes([]);
+        }
+      } catch (presenceError) {
+        console.error('Messages inbox: activity status could not load:', formatSupabaseError(presenceError));
       }
     } catch (loadError) {
-      console.error('Messages inbox load error:', loadError.message);
-      reportError(`Could not load messages. ${loadError.message}`);
+      console.error('Messages inbox load error:', formatSupabaseError(loadError));
+      reportError(`Could not load messages. ${formatSupabaseError(loadError)}`);
     } finally {
       setLoading(false);
     }
@@ -378,29 +394,34 @@ export default function MessagesSection({
     setError('');
     setSendFailure(null);
     const chatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
-    const draftBeforeSend = draft;
+    const table = activeGroupId ? 'group_messages' : 'direct_messages';
     let optimisticId = '';
-    // Shows the message at once (marked "Sending…"); confirmSent swaps in the saved row.
+    let shownOnScreen = false;
+    let mediaUrl = '';
+    const bucket = supabase.storage.from(MEDIA_BUCKET);
+    let uploadedPath = '';
+    // Shows the message at once (marked "Sending…") and frees the composer. The copy keeps
+    // its insert payload so a failed send can be retried with the same id (never twice).
     const showSending = (row) => {
       if (openChatRef.current === chatKey) {
         setMessages((previous) => upsertMessages(previous, [{
           reactions: {}, read_at: null, edited_at: null,
           ...row,
           created_at: new Date().toISOString(),
-          localStatus: 'sending'
+          localStatus: 'sending',
+          localRow: row,
+          localTable: table
         }]));
       }
+      shownOnScreen = true;
       setDraft('');
+      setMediaFile(null);
+      setVoiceWaveform([]);
+      setViewOnce(false);
+      setReplyMessage(null);
+      setPollComposerOpen(false);
+      sendTyping(false);
     };
-    const confirmSent = (id, saved) => {
-      setMessages((previous) => {
-        if (saved) return openChatRef.current === chatKey ? upsertMessages(previous, [saved]) : previous;
-        return previous.map((message) => (message.id === id ? { ...message, localStatus: '' } : message));
-      });
-    };
-    let mediaUrl = '';
-    const bucket = supabase.storage.from(MEDIA_BUCKET);
-    let uploadedPath = '';
     try {
       if (mediaFile) {
         if (mediaFile.type.startsWith('video/') && mediaFile.size > MAX_VIDEO_BYTES) {
@@ -419,9 +440,10 @@ export default function MessagesSection({
         mediaUrl = bucket.getPublicUrl(uploadedPath).data.publicUrl;
       }
 
+      let row;
       if (activeGroupId) {
         optimisticId = newMessageId();
-        const row = {
+        row = {
           id: optimisticId,
           group_id: activeGroupId,
           sender_id: userId,
@@ -435,10 +457,6 @@ export default function MessagesSection({
         if (mediaFile?.type.startsWith('audio/') && voiceWaveform.length) row.waveform = voiceWaveform;
         if (vanishMode) row.is_vanish = true;
         if (replyMessage?.id) row.reply_to_id = replyMessage.id;
-        showSending(row);
-        const { data: saved, error: insertError } = await insertMessageRow(supabase, 'group_messages', row, { returnRow: true });
-        if (insertError) throw insertError;
-        confirmSent(optimisticId, saved);
       } else {
         // Use what opening the chat already learned; check now only if it hasn't finished.
         const known = threadStatus.userId === activeUserId && threadStatus.status === 'ready'
@@ -450,7 +468,7 @@ export default function MessagesSection({
         // A reply (they have written in this chat) never lands in Requests.
         const isRequest = Boolean(known.isRequest) && !messages.some((message) => message.sender_id === activeUserId);
         optimisticId = newMessageId();
-        const row = buildDirectMessageRow({
+        row = buildDirectMessageRow({
           id: optimisticId,
           senderId: userId,
           recipientId: activeUserId,
@@ -464,40 +482,64 @@ export default function MessagesSection({
           replyToId: replyMessage?.id || '',
           isRequest
         });
-        showSending(row);
-        const { data: saved, error: insertError, dropped } = await insertDirectMessage(supabase, row, { returnRow: true });
-        if (insertError) throw insertError;
-        confirmSent(optimisticId, saved);
-        if (dropped.length) console.warn(`Direct message sent without: ${dropped.join(', ')}.`);
-        if (sharedPostId) onSharedPostConsumed();
       }
-      setDraft('');
-      setMediaFile(null);
-      setVoiceWaveform([]);
-      setViewOnce(false);
-      setReplyMessage(null);
-      setPollComposerOpen(false);
-      sendTyping(false);
-      // The saved row is already on screen: no refetch, just the inbox preview.
+      showSending(row);
+      if (sharedPostId && !activeGroupId) onSharedPostConsumed();
+      // insert(...).select().single(): the saved row replaces the on-screen copy by id.
+      const { data: saved, error: insertError, dropped } = await insertMessageRow(supabase, table, row, { returnRow: true });
+      if (insertError) throw insertError;
+      if (dropped.length) console.warn(`Message sent without: ${dropped.join(', ')}.`);
+      if (openChatRef.current === chatKey) setMessages((previous) => confirmMessage(previous, optimisticId, saved));
+      // No refetch (it could be stale); the inbox preview updates in the background.
       void loadInbox();
     } catch (sendError) {
-      if (optimisticId) {
-        setMessages((previous) => previous.filter((message) => message.id !== optimisticId));
-        setDraft((current) => current || draftBeforeSend);
-      }
-      if (uploadedPath) {
+      const failure = describeDmError(sendError);
+      console.error('Message send error:', formatSupabaseError(sendError), sendError);
+      if (shownOnScreen) {
+        // Keep it visible as "Not sent" with Retry; its media stays uploaded for the retry.
+        setMessages((previous) => previous.map((message) => (
+          message.id === optimisticId ? { ...message, localStatus: 'failed', localError: failure } : message
+        )));
+      } else if (uploadedPath) {
         const { error: cleanupError } = await bucket.remove([uploadedPath]);
         if (cleanupError) console.error('Message media cleanup error:', cleanupError.message);
       }
-      console.error('Message send error:', formatSupabaseError(sendError), sendError);
-      setSendFailure({ chatKey, ...describeDmError(sendError) });
+      setSendFailure({ chatKey, ...failure });
       if (typeof onToastRef.current === 'function') {
-        onToastRef.current(`Message could not be sent. ${formatSupabaseError(sendError)}`, 'err');
+        onToastRef.current(`Message not sent. ${formatSupabaseError(sendError)}`, 'err');
       }
     } finally {
       setSending(false);
     }
   }, [activeGroupId, activeProfile, activeUserId, draft, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, threadStatus, userId, vanishMode, viewOnce, voiceWaveform]);
+
+  // Sends a "Not sent" message again with the same id, so it can never be saved twice.
+  const retryMessage = useCallback(async (message) => {
+    if (!message?.localRow || message.localStatus === 'sending') return;
+    const chatKey = message.localTable === 'group_messages' ? `group:${message.group_id}` : `user:${message.recipient_id}`;
+    setSendFailure(null);
+    setMessages((previous) => previous.map((item) => (
+      item.id === message.id ? { ...item, localStatus: 'sending', localError: null } : item
+    )));
+    const { data: saved, error: insertError } = await insertMessageRow(supabase, message.localTable, message.localRow, { returnRow: true });
+    if (insertError) {
+      const failure = describeDmError(insertError);
+      console.error('Message retry error:', formatSupabaseError(insertError), insertError);
+      setMessages((previous) => previous.map((item) => (
+        item.id === message.id ? { ...item, localStatus: 'failed', localError: failure } : item
+      )));
+      setSendFailure({ chatKey, ...failure });
+      if (typeof onToastRef.current === 'function') onToastRef.current(`Message not sent. ${formatSupabaseError(insertError)}`, 'err');
+      return;
+    }
+    setMessages((previous) => confirmMessage(previous, message.id, saved));
+    void loadInbox();
+  }, [loadInbox, supabase]);
+
+  const discardMessage = useCallback((messageId) => {
+    setMessages((previous) => previous.filter((item) => item.id !== messageId));
+    setSendFailure(null);
+  }, []);
 
   const acceptRequest = useCallback(async (request) => {
     const { error: acceptError } = await supabase.from('direct_messages')
@@ -1422,7 +1464,10 @@ export default function MessagesSection({
           <div className="flex shrink-0 border-b border-zinc-900">
             {['Primary', 'Groups', 'Requests'].map((filter) => (
               <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-zinc-500'}`}>
-                {filter === 'Primary' ? 'Primary (Messages)' : filter}{filter === 'Requests' && requests.length ? ` · ${requests.length}` : ''}
+                {filter === 'Primary' ? 'Primary (Messages)' : filter}
+                {filter === 'Requests' && requests.length > 0 && (
+                  <span className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{requests.length}</span>
+                )}
               </button>
             ))}
           </div>
@@ -1432,6 +1477,16 @@ export default function MessagesSection({
       <div className="flex min-h-0 flex-1">
         {(!activeUserId && !activeGroupId) && (
           <aside className="min-h-0 w-full overflow-y-auto">
+            {tab === 'Primary' && requests.length > 0 && (
+              <button type="button" onClick={() => setTab('Requests')} className="flex w-full items-center gap-3 border-b border-zinc-900 bg-rose-500/10 px-4 py-3 text-left">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-300"><MessageCircle size={20} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-white">Message requests</span>
+                  <span className="block truncate text-xs text-zinc-400">{requests.length === 1 ? '1 person wants to message you' : `${requests.length} people want to message you`}</span>
+                </span>
+                <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{requests.length}</span>
+              </button>
+            )}
             {tab === 'Primary' && visibleThreads.map((thread) => (
               <button key={thread.partnerId} onClick={() => openDirectChat(thread.partnerId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 font-semibold">
@@ -1487,6 +1542,20 @@ export default function MessagesSection({
             </header>
             {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-zinc-500">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}
             {vanishMode && <p className="bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
+            {chatFailure && (
+              <div role="alert" className="shrink-0 border-b border-rose-400 bg-rose-600 px-3 py-2.5 text-xs text-white">
+                <div className="flex items-start gap-2">
+                  <p className="min-w-0 flex-1 text-[13px] font-bold">{chatFailure.title || 'Message not sent'}</p>
+                  <button type="button" aria-label="Dismiss error" onClick={() => setSendFailure(null)} className="-m-1 shrink-0 p-1 text-white"><X size={16} /></button>
+                </div>
+                <p className="mt-1 break-words font-mono text-[11px] font-semibold">
+                  {chatFailure.code ? `${chatFailure.code}: ` : ''}{chatFailure.message}
+                </p>
+                {chatFailure.details && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-50">Details: {chatFailure.details}</p>}
+                {chatFailure.hint && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-50">Hint: {chatFailure.hint}</p>}
+                {chatFailure.help && <p className="mt-1 text-[11px] text-rose-50">{chatFailure.help}</p>}
+              </div>
+            )}
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
               {loadingMessages && messages.length === 0 && (
                 <SkeletonGroup label="Loading conversation" className="space-y-3">
@@ -1505,7 +1574,7 @@ export default function MessagesSection({
                   <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div className="max-w-[84%]">
                       {reply && <div className="mb-1 rounded-lg border-l-2 border-zinc-600 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400">{reply.body}</div>}
-                      <div onContextMenu={(event) => { event.preventDefault(); setActionMessageId(message.id); }} className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}`}>
+                      <div onContextMenu={(event) => { event.preventDefault(); setActionMessageId(message.id); }} className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}`}>
                         {message.message_type === 'poll' ? (
                           <div className="min-w-48"><p className="mb-2 font-semibold">{message.body}</p>{(message.poll_options || []).map((option) => {
                             const voters = message.poll_votes?.[option.id] || [];
@@ -1549,7 +1618,14 @@ export default function MessagesSection({
                         </div>
                         {Object.entries(message.reactions || {}).map(([emoji, voters]) => voters?.length > 0 && <span key={emoji} className="mr-1 rounded-full bg-black/20 px-1.5 py-0.5 text-[10px]">{emoji} {voters.length}</span>)}
                       </div>
-                      <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-zinc-500 ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>
+                      {mine && message.localStatus === 'failed' && (
+                        <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
+                          <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
+                          <button type="button" onClick={() => void retryMessage(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white">Retry</button>
+                          <button type="button" onClick={() => discardMessage(message.id)} className="px-1 text-zinc-400">Delete</button>
+                        </div>
+                      )}
+                      {!message.localStatus && <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-zinc-500 ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>}
                       {actionMessageId === message.id && (
                         <div className="mt-1 flex flex-wrap gap-1 rounded-lg bg-zinc-900 p-1">
                           <button onClick={() => setReplyMessage(message)} className="rounded px-2 py-1 text-[10px]">Reply</button>
@@ -1566,20 +1642,6 @@ export default function MessagesSection({
               <div ref={scrollRef} />
             </div>
             {error && !chatFailure && <p role="alert" className="px-3 py-1 text-xs text-rose-300">{error}</p>}
-            {chatFailure && (
-              <div role="alert" className="mx-2 mb-1 shrink-0 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-100">
-                <div className="flex items-start gap-2">
-                  <p className="min-w-0 flex-1 font-semibold">{chatFailure.title || 'Message not sent'}</p>
-                  <button type="button" aria-label="Dismiss error" onClick={() => setSendFailure(null)} className="-m-1 shrink-0 p-1 text-rose-200"><X size={14} /></button>
-                </div>
-                <p className="mt-1 break-words font-mono text-[11px] text-rose-200">
-                  {chatFailure.code ? `${chatFailure.code}: ` : ''}{chatFailure.message}
-                </p>
-                {chatFailure.details && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-200/80">Details: {chatFailure.details}</p>}
-                {chatFailure.hint && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-200/80">Hint: {chatFailure.hint}</p>}
-                {chatFailure.help && <p className="mt-1 text-[11px] text-rose-100/90">{chatFailure.help}</p>}
-              </div>
-            )}
             {replyMessage && <div className="flex items-center gap-2 border-t border-zinc-900 px-3 py-2 text-xs text-zinc-400"><span className="min-w-0 flex-1 truncate">Replying to: {replyMessage.body}</span><button onClick={() => setReplyMessage(null)} aria-label="Cancel reply"><X size={15} /></button></div>}
             {mediaFile && <div className="flex items-center gap-2 px-3 py-1 text-xs text-zinc-400"><ImagePlus size={14} />{mediaFile.name}<button onClick={() => setMediaFile(null)} aria-label="Remove selected media"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
             {pollComposerOpen && activeGroupId && <form onSubmit={sendPoll} className="space-y-2 border-t border-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}
