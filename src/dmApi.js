@@ -276,6 +276,51 @@ export function confirmMessage(previous, localId, saved) {
   return orderMessages(next);
 }
 
+// ---------------------------------------------------------------------------
+// Catching up on what live updates missed
+// ---------------------------------------------------------------------------
+// Supabase Realtime only pushes changes to an open connection and never replays them. A chat
+// that was opening, reconnecting, or in the background (locked phone, hidden tab) misses
+// whatever was sent meanwhile, so the open chat fetches anything newer than what it shows.
+
+/** Columns a chat shows, for 1-on-1 and group chats. */
+export const DM_MESSAGE_COLUMNS = 'id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,waveform,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at';
+export const GROUP_MESSAGE_COLUMNS = 'id,group_id,sender_id,body,media_url,media_type,waveform,is_vanish,reply_to_id,reactions,edited_at,message_type,poll_options,poll_votes,created_at';
+
+/** While a chat is open and on screen, it also checks this often, in case live updates stop. */
+export const CATCH_UP_INTERVAL_MS = 6000;
+
+// created_at is when the sender's transaction started, so a row can be saved a moment after a
+// newer one; the catch-up looks this far back past the newest saved message.
+const CATCH_UP_MARGIN_MS = 60000;
+
+/** Where a catch-up fetch starts (ISO time), or '' to fetch the whole chat. */
+export function catchUpSince(messages, marginMs = CATCH_UP_MARGIN_MS) {
+  let newest = 0;
+  for (const message of messages) {
+    if (!message.localStatus) newest = Math.max(newest, messageTime(message));
+  }
+  return newest ? new Date(newest - marginMs).toISOString() : '';
+}
+
+const SAVED_FIELDS = ['body', 'read_at', 'viewed_at', 'edited_at', 'reactions', 'media_url', 'poll_votes'];
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * The fetched rows that change what is on screen: new ones, ones still shown as sending or
+ * not sent, and ones whose saved fields differ. Everything else is left alone, so a quiet
+ * chat does not re-render on every check.
+ */
+export function changedMessages(previous, fetched) {
+  const byId = new Map(previous.map((message) => [message.id, message]));
+  return fetched.filter((row) => {
+    const current = byId.get(row?.id);
+    if (!current) return Boolean(row?.id);
+    if (current.localStatus) return true;
+    return SAVED_FIELDS.some((field) => !sameValue(current[field], row[field]));
+  });
+}
+
 /**
  * Merges a fetched conversation into what is on screen. The fetch is the truth for what it
  * contains; a message added on this device in the last 10 seconds (or still sending) that

@@ -8,7 +8,8 @@ import { FEATURES } from './featureFlags';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import {
   buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertMessageRow,
-  confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages
+  confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
+  CATCH_UP_INTERVAL_MS, DM_MESSAGE_COLUMNS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages
 } from './dmApi';
 
 const MEDIA_BUCKET = 'social-media';
@@ -110,9 +111,18 @@ export default function MessagesSection({
   const onToastRef = useRef(onToast);
   const initialGroupKeyRef = useRef(0);
   const remoteWatchControlRef = useRef(false);
+  // Latest values for catch-up fetches, which must not restart the live subscriptions.
+  const messagesRef = useRef([]);
+  const blockedIdsRef = useRef([]);
+  const readReceiptsRef = useRef(true);
   const userId = currentUser?.id || '';
 
   useEffect(() => { onToastRef.current = onToast; });
+  useEffect(() => {
+    messagesRef.current = messages;
+    blockedIdsRef.current = blockedIds;
+    readReceiptsRef.current = readReceiptsEnabled;
+  });
   // Errors show inline and as a toast, so a failed load or send is never silent.
   const reportError = useCallback((message) => {
     setError(message);
@@ -129,7 +139,9 @@ export default function MessagesSection({
   const activeChatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
   const chatFailure = sendFailure?.chatKey === activeChatKey ? sendFailure : null;
 
-  const loadInbox = useCallback(async () => {
+  // quiet: a background refresh (back in the foreground, reconnected) -- no loading rows and,
+  // if it fails, no error toast; the next refresh tries again.
+  const loadInbox = useCallback(async ({ quiet = false } = {}) => {
     if (!userId) {
       setThreads([]);
       setRequests([]);
@@ -139,8 +151,10 @@ export default function MessagesSection({
       return;
     }
 
-    setLoading(true);
-    setError('');
+    if (!quiet) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const [messageResult, membershipResult, profileResult, followResult, ownResult] = await Promise.all([
         supabase.from('direct_messages')
@@ -288,9 +302,9 @@ export default function MessagesSection({
       }
     } catch (loadError) {
       console.error('Messages inbox load error:', formatSupabaseError(loadError));
-      reportError(`Could not load messages. ${formatSupabaseError(loadError)}`);
+      if (!quiet) reportError(`Could not load messages. ${formatSupabaseError(loadError)}`);
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [reportError, supabase, userId]);
 
@@ -326,7 +340,7 @@ export default function MessagesSection({
     try {
       if (groupId) {
         const { data, error: queryError } = await supabase.from('group_messages')
-          .select('id,group_id,sender_id,body,media_url,media_type,waveform,is_vanish,reply_to_id,reactions,edited_at,message_type,poll_options,poll_votes,created_at')
+          .select(GROUP_MESSAGE_COLUMNS)
           .eq('group_id', groupId).order('created_at', { ascending: true }).limit(500);
         if (!isCurrent()) return;
         if (queryError) throw queryError;
@@ -334,7 +348,7 @@ export default function MessagesSection({
         setMessages((previous) => mergeFetchedMessages(previous, rows));
       } else {
         const { data, error: queryError } = await supabase.from('direct_messages')
-          .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,waveform,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
+          .select(DM_MESSAGE_COLUMNS)
           .or(`and(sender_id.eq.${userId},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${userId})`)
           .order('created_at', { ascending: true }).limit(500);
         if (!isCurrent()) return;
@@ -354,6 +368,43 @@ export default function MessagesSection({
       if (isCurrent()) setLoadingMessages(false);
     }
   }, [blockedIds, loadInbox, markConversationRead, readReceiptsEnabled, reportError, supabase, userId]);
+
+  // Fetches what live updates missed (the moment a chat opens, a reconnect, the app coming
+  // back from the background, or live updates not arriving at all) and adds it by id. It never
+  // removes or reorders what is on screen, never shows loading, and only re-renders on change.
+  const catchUpConversation = useCallback(async (partnerId, groupId = '') => {
+    if (!userId || (!partnerId && !groupId)) return;
+    const chatKey = groupId ? `group:${groupId}` : `user:${partnerId}`;
+    if (openChatRef.current !== chatKey || loadedChatRef.current !== chatKey) return;
+    const since = catchUpSince(messagesRef.current);
+    let query = groupId
+      ? supabase.from('group_messages').select(GROUP_MESSAGE_COLUMNS).eq('group_id', groupId)
+      : supabase.from('direct_messages').select(DM_MESSAGE_COLUMNS)
+        .or(`and(sender_id.eq.${userId},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${userId})`);
+    if (since) query = query.gte('created_at', since);
+    let result;
+    try {
+      result = await query.order('created_at', { ascending: true }).limit(500);
+    } catch (catchUpError) {
+      result = { data: null, error: catchUpError };
+    }
+    if (result.error) {
+      console.warn('Message catch-up failed (will retry):', formatSupabaseError(result.error));
+      return;
+    }
+    if (openChatRef.current !== chatKey) return;
+    const rows = (result.data || []).filter((row) => !groupId || !blockedIdsRef.current.includes(row.sender_id));
+    const changed = changedMessages(messagesRef.current, rows);
+    if (!changed.length) return;
+    const onScreen = new Set(messagesRef.current.map((message) => message.id));
+    setMessages((previous) => upsertMessages(previous, changedMessages(previous, rows)));
+    if (!groupId && readReceiptsRef.current) {
+      const unread = changed.filter((row) => row.recipient_id === userId && !row.read_at).map((row) => row.id);
+      if (unread.length) void markConversationRead(unread);
+    }
+    // Something new arrived that was never pushed live: refresh the inbox previews too.
+    if (changed.some((row) => !onScreen.has(row.id))) void loadInbox({ quiet: true });
+  }, [loadInbox, markConversationRead, supabase, userId]);
 
   const openDirectChat = useCallback((profileId) => {
     setActiveGroupId('');
@@ -1129,6 +1180,7 @@ export default function MessagesSection({
   }, [initialGroupId, initialGroupKey, loadInbox, openGroupChat]);
 
   useEffect(() => {
+    let joinedBefore = false;
     const channel = supabase.channel(`messages-inbox-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'direct_messages' }, (payload) => {
         const row = payload.new || payload.old;
@@ -1140,7 +1192,15 @@ export default function MessagesSection({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_activity_status' }, () => {
         void loadInbox();
       })
-      .subscribe();
+      .subscribe((status, subscribeError) => {
+        if (status === 'SUBSCRIBED') {
+          // Rejoined after a dropped connection: messages sent meanwhile were never pushed.
+          if (joinedBefore) void loadInbox({ quiet: true });
+          joinedBefore = true;
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn(`Messages inbox: live updates interrupted (${status}), reconnecting.`, subscribeError?.message || '');
+        }
+      });
     return () => {
       void supabase.removeChannel(channel);
     };
@@ -1189,7 +1249,13 @@ export default function MessagesSection({
           }
         }
       })
-      .subscribe();
+      .subscribe((status, subscribeError) => {
+        // Joined (or rejoined after a drop): fetch whatever was sent before live updates resumed.
+        if (status === 'SUBSCRIBED') void catchUpConversation(activeUserId, activeGroupId);
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn(`Chat: live updates interrupted (${status}), reconnecting.`, subscribeError?.message || '');
+        }
+      });
     typingChannelRef.current = conversationChannel;
     return () => {
       sendTyping(false);
@@ -1197,7 +1263,37 @@ export default function MessagesSection({
       window.clearTimeout(typingTimeoutRef.current);
       void supabase.removeChannel(conversationChannel);
     };
-  }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, loadConversation, markConversationRead, readReceiptsEnabled, sendTyping, supabase, userId]);
+  }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, catchUpConversation, loadConversation, markConversationRead, readReceiptsEnabled, sendTyping, supabase, userId]);
+
+  // Back on screen (app reopened, tab shown, window focused): live updates may have been
+  // paused while hidden, so refresh the inbox and the open chat.
+  useEffect(() => {
+    let lastRun = 0;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastRun < 2000) return;
+      lastRun = Date.now();
+      void loadInbox({ quiet: true });
+      const openChat = openChatRef.current;
+      if (openChat.startsWith('user:')) void catchUpConversation(openChat.slice(5));
+      else if (openChat.startsWith('group:')) void catchUpConversation('', openChat.slice(6));
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [catchUpConversation, loadInbox]);
+
+  // Safety net while a chat is open and on screen: if live updates are blocked or silently
+  // stop, new messages still appear within a few seconds.
+  useEffect(() => {
+    if (!userId || (!activeUserId && !activeGroupId)) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void catchUpConversation(activeUserId, activeGroupId);
+    }, CATCH_UP_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [activeGroupId, activeUserId, catchUpConversation, userId]);
 
   useEffect(() => {
     if (!userId || !search.trim()) {
