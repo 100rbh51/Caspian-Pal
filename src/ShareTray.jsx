@@ -1,5 +1,5 @@
 // src/ShareTray.jsx
-// Bottom social tray for your EXISTING Share modal. Keep your in-app friend DM list above it.
+// Bottom share tray for your EXISTING Share modal. Keep your in-app friend DM list above it.
 //
 // <ShareTray me={user} item={{ id, media_url, media_type: 'image'|'video', caption }} onDone={closeModal} />
 import { useState } from 'react';
@@ -15,10 +15,6 @@ export default function ShareTray({ me, item, onDone }) {
   const flash = (m) => {
     setNote(m);
     setTimeout(() => setNote(''), 2000);
-  };
-
-  const whatsapp = () => {
-    window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${link}`)}`, '_blank', 'noopener');
   };
 
   const moreApps = async () => {
@@ -65,7 +61,6 @@ export default function ShareTray({ me, item, onDone }) {
   };
 
   const actions = [
-    { label: 'WhatsApp', icon: '💬', run: whatsapp },
     { label: 'More Apps', icon: '↗️', run: moreApps },
     { label: 'Your Story', icon: '➕', run: toStory },
     { label: 'Copy Link', icon: '🔗', run: copy },

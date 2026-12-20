@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
-  Download, Camera, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard
+  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -241,6 +241,7 @@ export default function App() {
   const [companionsOpen, setCompanionsOpen] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [infoPage, setInfoPage] = useState('');
+  const [infoTopic, setInfoTopic] = useState('');
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [profileRequest, setProfileRequest] = useState(null);
   const [profileRefreshBump, setProfileRefreshBump] = useState(0);
@@ -2327,20 +2328,6 @@ export default function App() {
     }
   };
 
-  const shareToWhatsApp = () => {
-    const text = `${shareCaption}${shareCaption ? '\n\n' : ''}${shareUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-  };
-
-  const shareToSnapchat = async () => {
-    if (navigator.share) {
-      await shareExternally();
-      return;
-    }
-    window.open('https://www.snapchat.com/', '_blank', 'noopener,noreferrer');
-    showToast('Snapchat opened. Share the Caspian link from the system share sheet on mobile.');
-  };
-
   const shareToStory = async () => {
     if (!currentUser?.id || shareActionBusy) return;
     const sourcePath = shareReel
@@ -3184,6 +3171,7 @@ export default function App() {
                         onOpenProfile={setSelectedProfileId}
                         onCreateTrip={openCreateTrip}
                         onSafetySettingsChanged={() => { void refreshSafetyState(); }}
+                        onOpenInfoPage={(page, topic) => { setInfoTopic(topic || ''); setInfoPage(page); }}
                         openRequest={profileRequest}
                         onProfileUpdated={(updates) => setCurrentUser((user) => user ? {
                           ...user,
@@ -3646,17 +3634,9 @@ export default function App() {
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-600 text-white"><Plus size={22} /></span>
                   <span className="mt-1 block text-[10px] text-zinc-300">{shareActionBusy === 'story' ? 'Adding…' : 'Add to Story'}</span>
                 </button>
-                <button type="button" onClick={shareToWhatsApp} className="w-[62px] shrink-0 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white"><MessageCircle size={21} /></span>
-                  <span className="mt-1 block text-[10px] text-zinc-300">WhatsApp</span>
-                </button>
                 <button type="button" onClick={() => void shareExternally()} className="w-[62px] shrink-0 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full cp-grad-insta text-white"><Camera size={21} /></span>
-                  <span className="mt-1 block text-[10px] text-zinc-300">Instagram / Share</span>
-                </button>
-                <button type="button" onClick={() => void shareToSnapchat()} className="w-[62px] shrink-0 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#2563EB] text-xl text-white">👻</span>
-                  <span className="mt-1 block text-[10px] text-zinc-300">Snapchat</span>
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full cp-grad-blue text-white"><Share2 size={20} /></span>
+                  <span className="mt-1 block text-[10px] text-zinc-300">Share</span>
                 </button>
                 <button type="button" onClick={() => void copyShareLink()} className="w-[62px] shrink-0 text-center">
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-700 text-white">{shareCopied ? <Check size={21} /> : <Copy size={20} />}</span>
@@ -3797,8 +3777,9 @@ export default function App() {
               page={infoPage}
               supabase={supabase}
               currentUser={currentUser}
-              onClose={() => setInfoPage('')}
-              onOpenPage={setInfoPage}
+              initialTopic={infoTopic}
+              onClose={() => { setInfoPage(''); setInfoTopic(''); }}
+              onOpenPage={(page) => { setInfoTopic(''); setInfoPage(page); }}
             />
           </Suspense>
         )}

@@ -62,7 +62,7 @@ export function FeedMedia({
     const observer = new IntersectionObserver(([entry]) => {
       const visible = entry.isIntersecting && entry.intersectionRatio >= AUTOPLAY_RATIO;
       setInView(visible);
-      // Scrolling away resets a manual pause, like Instagram.
+      // Scrolling away resets a manual pause, so the next view autoplays again.
       if (!entry.isIntersecting) {
         setUserPaused(false);
         setManualPlay(false);

@@ -141,7 +141,7 @@ p {
    "color position" into --tw-gradient-from/to, which Tailwind v4 registers as <color>,
    so those gradients compute to transparent. */
 .cp-grad-accent { background-image: linear-gradient(to bottom right, #3B82F6, #1D4ED8); }
-.cp-grad-insta { background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #93C5FD); }
+.cp-grad-blue { background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #93C5FD); }
 
 /* Home floating Create button: compact (40px) solid blue with a white, high-contrast plus. */
 .cp-fab {

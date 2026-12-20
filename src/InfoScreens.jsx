@@ -26,8 +26,8 @@ function SupportActions() {
   );
 }
 
-function ContactPage({ supabase, currentUser }) {
-  const [category, setCategory] = useState('Trip guidance');
+function ContactPage({ supabase, currentUser, initialTopic = '' }) {
+  const [category, setCategory] = useState(SUPPORT_CATEGORIES.includes(initialTopic) ? initialTopic : 'Trip guidance');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -215,8 +215,9 @@ function AboutPage({ onOpenPage }) {
   );
 }
 
-// Full-screen pages opened from the side drawer: 'help' | 'about' | 'contact'.
-export default function InfoScreen({ page, supabase, currentUser, onClose, onOpenPage }) {
+// Full-screen pages opened from the side drawer or Settings: 'help' | 'about' | 'contact'.
+// `initialTopic` preselects a Contact topic, e.g. 'Bug or problem'.
+export default function InfoScreen({ page, supabase, currentUser, onClose, onOpenPage, initialTopic = '' }) {
   return (
     <div role="dialog" aria-modal="true" aria-label={TITLES[page]} className="absolute inset-0 z-[87] flex flex-col bg-[#0A0A0A] text-[#F3F4F6]">
       <header className="safe-top-header flex shrink-0 items-center gap-3 px-4 pb-3">
@@ -224,7 +225,7 @@ export default function InfoScreen({ page, supabase, currentUser, onClose, onOpe
         <h1 className="m-0 text-lg font-bold">{TITLES[page]}</h1>
       </header>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-1">
-        {page === 'contact' && <ContactPage supabase={supabase} currentUser={currentUser} />}
+        {page === 'contact' && <ContactPage supabase={supabase} currentUser={currentUser} initialTopic={initialTopic} />}
         {page === 'help' && <HelpPage onOpenPage={onOpenPage} />}
         {page === 'about' && <AboutPage onOpenPage={onOpenPage} />}
       </div>

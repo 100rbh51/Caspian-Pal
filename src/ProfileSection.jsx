@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BadgeCheck, Bookmark, Camera, Check, ChevronDown, ChevronLeft,
-  ChevronRight, CirclePlus, Clock3, Copy, Download, Eye, EyeOff, ExternalLink, Film, Flag, Grid3X3,
-  Heart, ImagePlus, Lock, LogOut, Luggage, Mail, MapPin, Menu, MessageCircle, Music2, Phone, Pin, Plus,
-  QrCode, RefreshCw, Repeat2, Route, Search, Settings, Share2, Shield, ShieldCheck, Tag, Trash2, Users, X
+  Activity, Archive, ArrowLeft, BadgeCheck, Bookmark, Bug, Camera, Check, ChevronDown, ChevronLeft,
+  ChevronRight, CirclePlus, Clock3, Copy, Download, Eye, EyeOff, ExternalLink, FileText, Film, Flag, Grid3X3,
+  Heart, ImagePlus, LifeBuoy, Lock, LogOut, Luggage, Mail, MapPin, Menu, MessageCircle, Music2, Phone, Pin, Plus,
+  QrCode, RefreshCw, Repeat2, Route, Scale, Search, Settings, Share2, Shield, ShieldAlert, ShieldCheck, Tag, Trash2, Users, X
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase as defaultSupabase } from './supabase';
@@ -51,8 +51,13 @@ const DEFAULT_PRIVACY_SETTINGS = {
   hide_story_from: []
 };
 
-// Settings & Privacy, organised into five sections. Rows are either a page to open,
-// an inline toggle/select, or an action. Older Instagram-style options live under "More".
+const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
+// No separate terms page is hosted yet; the sign-in screen's "Terms & Privacy Policy" link
+// points at the same document. Swap this URL once a dedicated terms page is live.
+const TERMS_OF_SERVICE_URL = PRIVACY_POLICY_URL;
+
+// Settings & Privacy, organised into sections. Rows are either a page to open,
+// an inline toggle/select, or an action. Less-used options live under "More settings".
 const SETTINGS_GROUPS = [
   {
     title: 'Account',
@@ -100,6 +105,25 @@ const SETTINGS_GROUPS = [
       { page: 'saved', title: 'Saved Reels & Trips', description: 'Everything you bookmarked', icon: Bookmark },
       { page: 'export-data', title: 'Download data', description: 'Export a JSON copy of your account data', icon: Download },
       { page: 'delete-account', title: 'Delete account', description: 'Permanently remove your Caspian account', icon: Trash2, danger: true }
+    ]
+  },
+  // `info` rows open the app's Help or Contact screen (with `topic` preselected);
+  // `href` rows open a hosted page in the browser.
+  {
+    title: 'Support and feedback',
+    rows: [
+      { info: 'contact', topic: 'Bug or problem', title: 'Bugs and suggestions', description: 'Report a problem or share an idea', icon: Bug },
+      { info: 'contact', topic: 'Safety concern', title: 'Safety and privacy', description: 'Tell our team about a safety or privacy concern', icon: ShieldAlert },
+      { info: 'help', title: 'Help Centre', description: 'Answers to common questions', icon: LifeBuoy }
+    ]
+  },
+  {
+    title: 'More information',
+    rows: [
+      { href: PRIVACY_POLICY_URL, title: 'Privacy Policy', description: 'How Caspian collects and protects your data', icon: Lock },
+      { href: TERMS_OF_SERVICE_URL, title: 'Terms of Service', description: 'The rules for using Caspian', icon: FileText },
+      { page: 'privacy-center', title: 'Other legal', description: 'Child safety and community guidelines', icon: Scale },
+      { info: 'help', title: 'Safety Centre', description: 'Travel safety tips and how to report', icon: ShieldCheck }
     ]
   }
 ];
@@ -151,7 +175,7 @@ const relativeTime = (value) => {
 const Avatar = ({ profile, size = 'h-10 w-10', ring = false, className = '' }) => {
   const username = profile?.username || profile?.full_name || '';
   return (
-    <span className={`${size} ${ring ? 'cp-grad-insta p-[2px]' : 'bg-zinc-800'} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
+    <span className={`${size} ${ring ? 'cp-grad-blue p-[2px]' : 'bg-zinc-800'} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
         {profile?.avatar_url
           ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -203,6 +227,7 @@ const ProfileSection = ({
   onCreateTrip = null,
   onOpenProfile = null,
   onSafetySettingsChanged = null,
+  onOpenInfoPage = null,
   openRequest = null,
   refreshToken = 0
 }) => {
@@ -2005,7 +2030,7 @@ const ProfileSection = ({
   const storyRing = activeStories.some((story) => story.is_close_friends)
     ? 'border-2 border-emerald-500 p-[3px]'
     : activeOwnStory
-      ? 'cp-grad-insta p-[3px]'
+      ? 'cp-grad-blue p-[3px]'
       : 'border border-zinc-700 p-[3px]';
   const followersForPanel = membersPanel === 'followers'
     ? followerRows
@@ -2111,9 +2136,14 @@ const ProfileSection = ({
         </div>
       );
     }
-    const onClick = row.action === 'photo' ? openEditor : () => openSettingsPage(row.page);
+    const onClick = row.action === 'photo' ? openEditor
+      : row.info ? () => onOpenInfoPage?.(row.info, row.topic)
+        : () => openSettingsPage(row.page);
+    // Same row markup for every kind; hosted pages are links so they open in the browser.
+    const RowElement = row.href ? 'a' : 'button';
+    const rowProps = row.href ? { href: row.href, target: '_blank', rel: 'noreferrer' } : { type: 'button', onClick };
     return (
-      <button key={row.page || row.action} type="button" onClick={onClick} className="flex w-full items-center gap-3 py-3 text-left">
+      <RowElement key={row.page || row.action || row.title} {...rowProps} className="flex w-full items-center gap-3 py-3 text-left">
         <Icon size={18} className={`shrink-0 ${row.danger ? 'text-rose-400' : 'text-[#9CA3AF]'}`} />
         <span className="min-w-0 flex-1">
           <span className={`block text-sm font-semibold ${row.danger ? 'text-rose-300' : ''}`}>{row.title}</span>
@@ -2121,7 +2151,7 @@ const ProfileSection = ({
         </span>
         {row.page === 'verification' && verified && <VerifiedBadge verified size={15} />}
         <ChevronRight size={17} className="shrink-0 text-zinc-600" />
-      </button>
+      </RowElement>
     );
   };
   const limitInteractionsActive = Boolean(privacySettings.limit_interactions)
@@ -2567,7 +2597,7 @@ const ProfileSection = ({
                         {verificationRequests[0]?.status === 'rejected' && (
                           <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">Your last request was not approved. Add a clear profile photo and your real name, then try again.</p>
                         )}
-                        <label className="block text-xs font-semibold text-zinc-400">Anything we should know? (optional)<textarea maxLength={300} rows={3} value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} placeholder="e.g. My Instagram is @… or I host weekend treks from Pune." className="mt-1 w-full resize-none rounded-lg border border-white/[0.07] bg-[#171717] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
+                        <label className="block text-xs font-semibold text-zinc-400">Anything we should know? (optional)<textarea maxLength={300} rows={3} value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} placeholder="e.g. I host weekend treks from Pune." className="mt-1 w-full resize-none rounded-lg border border-white/[0.07] bg-[#171717] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
                         <p className="text-[11px] leading-5 text-[#8A8A8A]">Tip: a clear face photo, your real name and a short bio speed up approval. We never ask for passwords or OTPs.</p>
                         <button disabled={verificationBusy} className="h-11 w-full rounded-lg bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50">{verificationBusy ? 'Sending…' : 'Request free verification'}</button>
                       </form>
