@@ -5,11 +5,11 @@ import { BadgeCheck, Plus, Star, X } from 'lucide-react';
 import { ui } from './travelTheme';
 
 export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verified ? (
-  <BadgeCheck size={size} className={`shrink-0 text-[#F59E0B] ${className}`} aria-label="Verified" role="img" />
+  <BadgeCheck size={size} className={`shrink-0 text-[#3B82F6] ${className}`} aria-label="Verified" role="img" />
 ) : null);
 
 export const TripCodeBadge = ({ code, className = '' }) => (
-  <span className={`inline-flex shrink-0 items-center rounded-md border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-[#F59E0B] ${className}`}>
+  <span className={`inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-[#3B82F6] ${className}`}>
     {code}
   </span>
 );
@@ -19,7 +19,7 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
   const src = profile?.avatar_url;
   const initial = (profile?.username || profile?.full_name || 'C').slice(0, 1).toUpperCase();
   return (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-xs font-bold text-[#F3F4F6] ${size} ${className}`}>
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-[#F3F4F6] ${size} ${className}`}>
       {src && failed !== src
         ? <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(src)} />
         : initial}
@@ -30,7 +30,7 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
 export const StatusPill = ({ children, tone = 'neutral' }) => {
   const tones = {
     neutral: 'border-white/[0.08] bg-white/[0.04] text-[#9CA3AF]',
-    accent: 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]',
+    accent: 'border-[#2563EB]/40 bg-[#2563EB]/10 text-[#3B82F6]',
     good: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     bad: 'border-rose-500/30 bg-rose-500/10 text-rose-300'
   };
@@ -50,8 +50,8 @@ export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label
           disabled={disabled}
           onClick={() => onChange(selected ? value.filter((item) => item !== option) : [...value, option])}
           className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-40 ${selected
-            ? 'border-[#F59E0B] bg-[#F59E0B] text-[#07090E] shadow-[0_2px_12px_rgba(245,158,11,0.25)]'
-            : 'border-white/[0.08] bg-[#161B26] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+            ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-[0_2px_12px_rgba(37,99,235,0.25)]'
+            : 'border-white/[0.08] bg-[#171717] text-[#F3F4F6] hover:border-white/[0.16]'}`}
         >
           {option}
         </button>
@@ -93,7 +93,7 @@ export const PlacesInput = ({ value = [], onChange, max = 60, placeholder = 'Add
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((place) => (
-            <span key={place} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.08] bg-[#161B26] py-1 pl-3 pr-1.5 text-xs text-[#F3F4F6]">
+            <span key={place} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.08] bg-[#171717] py-1 pl-3 pr-1.5 text-xs text-[#F3F4F6]">
               <span className="truncate">{place}</span>
               <button type="button" aria-label={`Remove ${place}`} onClick={() => onChange(value.filter((item) => item !== place))} className="shrink-0 rounded-full p-0.5 text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6]">
                 <X size={12} />
@@ -112,7 +112,7 @@ export const TagList = ({ items = [], tone = 'neutral', icon: Icon = null, label
   const shown = items.slice(0, limit);
   const hidden = items.length - shown.length;
   const pill = `inline-flex max-w-full items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold ${tone === 'accent'
-    ? 'border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#FBBF24]'
+    ? 'border-[#2563EB]/30 bg-[#2563EB]/10 text-[#60A5FA]'
     : 'border-white/[0.08] bg-white/[0.04] text-[#E5E7EB]'}`;
   return (
     <ul aria-label={label || undefined} className="flex flex-wrap gap-1.5">
@@ -132,7 +132,7 @@ export const RatingSummary = ({ stats, className = '' }) => {
   const rating = stats.ratings_count > 0 ? Number(stats.average_rating).toFixed(1) : null;
   return (
     <span className={`inline-flex items-center gap-1 text-[11px] tabular-nums text-[#9CA3AF] ${className}`}>
-      {rating && <><Star size={11} className="fill-[#F59E0B] text-[#F59E0B]" /><span className="font-semibold text-[#F3F4F6]">{rating}</span><span aria-hidden>·</span></>}
+      {rating && <><Star size={11} className="fill-[#3B82F6] text-[#3B82F6]" /><span className="font-semibold text-[#F3F4F6]">{rating}</span><span aria-hidden>·</span></>}
       {stats.completed_trips || 0} trip{stats.completed_trips === 1 ? '' : 's'} done
     </span>
   );
@@ -151,7 +151,7 @@ export const StarInput = ({ value = 0, onChange, disabled = false, label }) => (
         onClick={() => onChange(score)}
         className="p-0.5 transition active:scale-90 disabled:opacity-60"
       >
-        <Star size={22} className={score <= value ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#3A4354]'} />
+        <Star size={22} className={score <= value ? 'fill-[#3B82F6] text-[#3B82F6]' : 'text-[#3A3A3A]'} />
       </button>
     ))}
   </div>
@@ -166,7 +166,7 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
       aria-label={labelledBy ? undefined : title}
       aria-labelledby={labelledBy}
       onClick={(event) => event.stopPropagation()}
-      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-white/[0.08] bg-[#0C1018] text-[#F3F4F6] shadow-[0_-24px_60px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[28px]"
+      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-white/[0.08] bg-[#111111] text-[#F3F4F6] shadow-[0_-24px_60px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[28px]"
       style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
       <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
@@ -278,11 +278,11 @@ export const ProfileSkeleton = () => (
 
 // ---------- Empty states ----------
 
-/** Circular amber icon badge, one sentence, and at most one primary action. */
+/** Circular blue icon badge, one sentence, and at most one primary action. */
 export const EmptyState = ({ icon: Icon, title, description = '', actionLabel = '', onAction = null, className = '' }) => (
   <div className={`flex flex-col items-center px-6 py-12 text-center ${className}`}>
     {Icon && (
-      <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-[#F59E0B] shadow-[0_0_40px_-8px_rgba(245,158,11,0.45)]">
+      <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#3B82F6] shadow-[0_0_40px_-8px_rgba(37,99,235,0.45)]">
         <Icon size={26} strokeWidth={1.9} />
       </span>
     )}

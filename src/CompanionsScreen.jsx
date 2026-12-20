@@ -74,7 +74,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
   }, [load]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="My Companions" className="absolute inset-0 z-[87] flex flex-col bg-[#07090E] text-[#F3F4F6]">
+    <div role="dialog" aria-modal="true" aria-label="My Companions" className="absolute inset-0 z-[87] flex flex-col bg-[#0A0A0A] text-[#F3F4F6]">
       <header className="safe-top-header flex shrink-0 items-center gap-3 px-4 pb-3">
         <button type="button" aria-label="Back" onClick={onClose} className="rounded-full p-1"><ArrowLeft size={21} /></button>
         <div className="min-w-0">
@@ -92,7 +92,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
         )}
         {state === 'ready' && !companions.length && (
           <div className="flex flex-col items-center px-6 py-14 text-center">
-            <Users size={40} className="text-[#3A4354]" />
+            <Users size={40} className="text-[#3A3A3A]" />
             <p className="mt-3 text-sm font-semibold">No companions yet</p>
             <p className="mt-1 text-xs text-[#9CA3AF]">Join or host a trip. Everyone you travel with will show up here.</p>
             {onExplore && <button type="button" onClick={onExplore} className={`${ui.primary} mt-4 h-10 px-4 text-sm`}>Explore trips</button>}

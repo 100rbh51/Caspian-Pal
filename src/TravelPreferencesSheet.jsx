@@ -80,16 +80,16 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
       ) : (
         <div className="space-y-6 pt-1">
           <section>
-            <h3 className={ui.label}>Travel interests <span className="font-normal text-[#6B7280]">· up to 10</span></h3>
-            <p className="mt-0.5 text-[11px] text-[#6B7280]">Shown on your profile so hosts know your travel style.</p>
+            <h3 className={ui.label}>Travel interests <span className="font-normal text-[#8A8A8A]">· up to 10</span></h3>
+            <p className="mt-0.5 text-[11px] text-[#8A8A8A]">Shown on your profile so hosts know your travel style.</p>
             <div className="mt-2"><ChipToggleGroup label="Travel interests" options={TRAVEL_INTERESTS} value={interests} onChange={setInterests} max={10} /></div>
           </section>
           <section>
             <h3 className={ui.label}>Places you have visited</h3>
             <div className="mt-2"><PlacesInput value={places} onChange={setPlaces} /></div>
           </section>
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#161B26] p-3.5 transition hover:border-white/[0.14]">
-            <input type="checkbox" checked={personalise} onChange={(event) => setPersonalise(event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#F59E0B]" />
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#171717] p-3.5 transition hover:border-white/[0.14]">
+            <input type="checkbox" checked={personalise} onChange={(event) => setPersonalise(event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" />
             <span>
               <span className="block text-sm font-semibold">Personalise my Home feed</span>
               <span className="block text-xs text-[#9CA3AF]">Show posts about my travel interests first.</span>

@@ -91,14 +91,14 @@ function TripResult({ trip, onOpen }) {
   const left = spotsLeft(trip);
   return (
     <button type="button" onClick={() => onOpen(trip.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B]/10 text-[#F59E0B]"><MapPin size={19} /></span>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/10 text-[#3B82F6]"><MapPin size={19} /></span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5"><TripCodeBadge code={trip.trip_code} /><span className="truncate text-sm font-semibold text-white">{trip.title}</span></span>
         <span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-zinc-400">
           <span>{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination}</span>
           <span className="flex items-center gap-1"><CalendarDays size={11} />{formatDateRange(trip)}</span>
           <span className="flex items-center gap-1"><Wallet size={11} />{formatINR(trip.budget_per_person)}</span>
-          {trip.status === 'Planning' && <span className="text-[#F59E0B]">{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>}
+          {trip.status === 'Planning' && <span className="text-[#3B82F6]">{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>}
         </span>
       </span>
       <ChevronRight size={16} className="shrink-0 text-zinc-600" />
@@ -610,7 +610,7 @@ export default function SearchSection({
       <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/95 px-3 py-3 will-change-transform">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-zinc-500"><Search size={18} /></span>
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[#8A8A8A]"><Search size={18} /></span>
             <input
               type="search"
               value={searchQuery}
@@ -643,7 +643,7 @@ export default function SearchSection({
                 type="button"
                 aria-pressed={exploreChip === chip}
                 onClick={() => { setExploreChip(chip); scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${exploreChip === chip ? 'bg-[#F59E0B] text-[#07090E]' : 'border border-white/[0.08] bg-white/[0.03] text-[#D1D5DB] hover:text-white'}`}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${exploreChip === chip ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-[#D1D5DB] hover:text-white'}`}
               >
                 {chip}
               </button>
@@ -675,26 +675,26 @@ export default function SearchSection({
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-zinc-400"><RefreshCw size={15} /></span>
                     <span className="truncate text-sm text-zinc-200">{item}</span>
                   </button>
-                  <button aria-label={`Remove ${item} from recent searches`} onClick={() => removeRecentSearch(item)} className="p-2 text-zinc-500"><X size={17} /></button>
+                  <button aria-label={`Remove ${item} from recent searches`} onClick={() => removeRecentSearch(item)} className="p-2 text-[#8A8A8A]"><X size={17} /></button>
                 </li>
               ))}
             </ul>
-          ) : <p className="py-4 text-sm text-zinc-500">No recent searches.</p>}
+          ) : <p className="py-4 text-sm text-[#8A8A8A]">No recent searches.</p>}
         </div>
       ) : isSearching ? (
         <>
           {searchFocused && (
             <div className="border-b border-zinc-900 px-4 py-3">
-              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Suggestions</h2>
+              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#8A8A8A]">Suggestions</h2>
               {searchLoading && <SkeletonGroup label="Searching"><ListRowSkeleton rows={3} /></SkeletonGroup>}
               {!searchLoading && suggestions.profiles.length === 0 && suggestions.tags.length === 0 && suggestions.audio.length === 0 && (
-                <p className="py-2 text-sm text-zinc-500">No suggestions yet.</p>
+                <p className="py-2 text-sm text-[#8A8A8A]">No suggestions yet.</p>
               )}
               {suggestions.profiles.map((profile) => (
                 <button key={profile.id} onClick={() => { recordRecentSearch(`@${profile.username}`); setSearchFocused(false); onOpenProfile(profile.id); }} className="flex w-full items-center gap-3 py-2 text-left">
                   <UserRound size={17} className="shrink-0 text-zinc-400" />
                   <span className="min-w-0 flex-1 truncate text-sm">@{profile.username}</span>
-                  <span className="truncate text-xs text-zinc-500">{profile.full_name}</span>
+                  <span className="truncate text-xs text-[#8A8A8A]">{profile.full_name}</span>
                 </button>
               ))}
               {suggestions.tags.map((tag) => (
@@ -707,7 +707,7 @@ export default function SearchSection({
                 <button key={track.title} onClick={() => selectAudio(track.title)} className="flex w-full items-center gap-3 py-2 text-left">
                   <Music2 size={17} className="shrink-0 text-zinc-400" />
                   <span className="min-w-0 flex-1 truncate text-sm">{track.title}</span>
-                  <span className="text-xs text-zinc-500">{track.count} Reels</span>
+                  <span className="text-xs text-[#8A8A8A]">{track.count} Reels</span>
                 </button>
               ))}
             </div>
@@ -715,7 +715,7 @@ export default function SearchSection({
 
           <nav aria-label="Search result filters" className="sticky top-[68px] z-20 flex overflow-x-auto border-b border-zinc-900 bg-black">
             {SEARCH_TABS.map((tab) => (
-              <button key={tab} onClick={() => { setActiveTab(tab); setSearchFocused(false); }} className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === tab ? 'border-white text-white' : 'border-transparent text-zinc-500'}`}>
+              <button key={tab} onClick={() => { setActiveTab(tab); setSearchFocused(false); }} className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === tab ? 'border-white text-white' : 'border-transparent text-[#8A8A8A]'}`}>
                 {tab}
               </button>
             ))}
@@ -728,7 +728,7 @@ export default function SearchSection({
                   <h2 id="search-travelers" className="py-1 text-sm font-semibold">Travelers</h2>
                   <div className="mt-2 space-y-3">{accountResults.slice(0, 3).map(renderTraveler)}</div>
                   {accountResults.length > 3 && (
-                    <button type="button" onClick={() => setActiveTab('Travelers')} className="mt-2 py-1 text-xs font-semibold text-[#F59E0B]">See all {accountResults.length} travelers</button>
+                    <button type="button" onClick={() => setActiveTab('Travelers')} className="mt-2 py-1 text-xs font-semibold text-[#3B82F6]">See all {accountResults.length} travelers</button>
                   )}
                 </section>
               )}
@@ -736,7 +736,7 @@ export default function SearchSection({
                 <section aria-labelledby="search-trips" className="border-b border-zinc-900 py-2">
                   <h2 id="search-trips" className="px-4 py-2 text-sm font-semibold">Trips</h2>
                   {tripResults.slice(0, 3).map((trip) => <TripResult key={trip.id} trip={trip} onOpen={(id) => { recordRecentSearch(searchQuery.trim()); onOpenTrip(id); }} />)}
-                  {tripResults.length > 3 && <button type="button" onClick={() => setActiveTab('Trips')} className="px-4 py-2 text-xs font-semibold text-[#F59E0B]">See all {tripResults.length} trips</button>}
+                  {tripResults.length > 3 && <button type="button" onClick={() => setActiveTab('Trips')} className="px-4 py-2 text-xs font-semibold text-[#3B82F6]">See all {tripResults.length} trips</button>}
                 </section>
               )}
               {matchingItems.length > 0 && (
@@ -765,7 +765,7 @@ export default function SearchSection({
                   {audioResults.map((track) => (
                     <button key={track.title} onClick={() => selectAudio(track.title)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-zinc-900 text-zinc-300"><Music2 size={20} /></span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{track.title}</span><span className="mt-1 block text-xs text-zinc-500">{track.count} Reels</span></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{track.title}</span><span className="mt-1 block text-xs text-[#8A8A8A]">{track.count} Reels</span></span>
                     </button>
                   ))}
                 </div>
@@ -785,7 +785,7 @@ export default function SearchSection({
                   {hashtagResults.map((tag) => (
                     <button key={tag.name} onClick={() => selectTag(tag.name)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-900 text-lg font-semibold">#</span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">#{tag.name}</span><span className="mt-1 block text-xs text-zinc-500">{tag.count} posts &amp; Reels</span></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">#{tag.name}</span><span className="mt-1 block text-xs text-[#8A8A8A]">{tag.count} posts &amp; Reels</span></span>
                     </button>
                   ))}
                 </div>
@@ -805,7 +805,7 @@ export default function SearchSection({
                   {placeResults.map((place) => (
                     <button key={place.name} onClick={() => selectPlace(place.name)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-900 text-zinc-300"><MapPin size={19} /></span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{place.name}</span><span className="mt-1 block text-xs text-zinc-500">{place.count} posts &amp; Reels</span></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{place.name}</span><span className="mt-1 block text-xs text-[#8A8A8A]">{place.count} posts &amp; Reels</span></span>
                     </button>
                   ))}
                 </div>
@@ -820,9 +820,9 @@ export default function SearchSection({
 
           {!searchLoading && !hasSearchMatches && (
             <div className="flex flex-col items-center px-6 py-16 text-center">
-              <Search size={28} className="text-zinc-500" />
+              <Search size={28} className="text-[#8A8A8A]" />
               <p className="mt-3 text-base font-semibold">No results found</p>
-              <p className="mt-1 text-sm text-zinc-500">Try a name, an @username, an interest like Trekking, a destination like Manali or a trip ID like CP-TRIP-001.</p>
+              <p className="mt-1 text-sm text-[#8A8A8A]">Try a name, an @username, an interest like Trekking, a destination like Manali or a trip ID like CP-TRIP-001.</p>
             </div>
           )}
         </>
@@ -830,7 +830,7 @@ export default function SearchSection({
         loading ? (
           <SkeletonGroup label="Loading Explore" className="mt-0.5"><GridSkeleton tiles={12} /></SkeletonGroup>
         ) : error ? (
-          <div className="flex flex-1 items-center justify-center px-8 py-12 text-center text-sm text-zinc-500">
+          <div className="flex flex-1 items-center justify-center px-8 py-12 text-center text-sm text-[#8A8A8A]">
             Explore could not be loaded. Use Retry to try again.
           </div>
         ) : rankedItems.length === 0 ? (
@@ -860,7 +860,7 @@ export default function SearchSection({
             <button aria-label="Back to Explore" onClick={closeItem} className="text-white"><ArrowLeft size={21} /></button>
             <button onClick={() => { closeItem(); onOpenProfile(selectedItem.user_id); }} className="min-w-0 flex-1 text-left">
               <span className="block truncate text-sm font-semibold">@{selectedItem.username || 'member'}</span>
-              {selectedItem.location && <span className="block truncate text-xs text-zinc-500">{selectedItem.location}</span>}
+              {selectedItem.location && <span className="block truncate text-xs text-[#8A8A8A]">{selectedItem.location}</span>}
             </button>
             {selectedItem.type === 'reel' && <Film size={19} className="text-zinc-300" />}
           </header>
@@ -869,7 +869,7 @@ export default function SearchSection({
               <video key={selectedMediaUrl} src={selectedMediaUrl} poster={selectedItem.cover_url || undefined} controls autoPlay playsInline className="max-h-full max-w-full" />
             ) : selectedMediaUrl ? (
               <img src={selectedMediaUrl} alt={selectedItem.caption || ''} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
-            ) : <p className="text-sm text-zinc-500">Media unavailable.</p>}
+            ) : <p className="text-sm text-[#8A8A8A]">Media unavailable.</p>}
             {selectedItem.type === 'post' && selectedItem.media_urls.length > 1 && (
               <>
                 {viewerSlide > 0 && <button aria-label="Previous photo" onClick={() => setViewerSlide((slide) => slide - 1)} className="absolute left-3 rounded-full bg-black/60 p-2"><ArrowLeft size={19} /></button>}
@@ -880,12 +880,12 @@ export default function SearchSection({
           <div className="shrink-0 space-y-2 border-t border-zinc-900 px-4 py-4">
             {selectedItem.type === 'reel' && selectedItem.audio_track && <p className="flex items-center gap-2 text-xs text-zinc-400"><Music2 size={14} />{selectedItem.audio_track}</p>}
             <p className="text-xs text-zinc-400"><span className="font-semibold text-white">@{selectedItem.username || 'member'}</span>{selectedItem.caption ? ` ${selectedItem.caption}` : ''}</p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-[#8A8A8A]">
               {(Number(selectedItem.likes_count) || 0).toLocaleString()} likes
               {' · '}{(Number(selectedItem.comments_count) || 0).toLocaleString()} comments
               {selectedItem.type === 'reel' && ` · ${(Number(selectedItem.views_count) || 0).toLocaleString()} views`}
             </p>
-            {selectedItem.type === 'post' && selectedItem.media_urls.length > 1 && <p className="text-center text-[11px] text-zinc-500">{viewerSlide + 1} / {selectedItem.media_urls.length}</p>}
+            {selectedItem.type === 'post' && selectedItem.media_urls.length > 1 && <p className="text-center text-[11px] text-[#8A8A8A]">{viewerSlide + 1} / {selectedItem.media_urls.length}</p>}
           </div>
         </div>
       )}

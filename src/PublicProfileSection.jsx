@@ -59,16 +59,16 @@ function ProfileTripCard({ trip, cta, onOpen }) {
         <span className="flex items-center gap-1"><CalendarDays size={12} aria-hidden />{formatDateRange(trip)}</span>
         <span className="flex items-center gap-1"><Wallet size={12} aria-hidden />{formatINR(trip.budget_per_person)}/person</span>
         {trip.status === 'Planning' && (
-          <span className="flex items-center gap-1 font-semibold text-[#FBBF24]"><Users size={12} aria-hidden />{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>
+          <span className="flex items-center gap-1 font-semibold text-[#60A5FA]"><Users size={12} aria-hidden />{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>
         )}
       </div>
       {trip.status === 'Planning' && (
         <span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden>
-          <span className={`cp-bar cp-bar-grow block h-full rounded-full ${left === 0 ? 'bg-slate-400' : 'bg-[#F59E0B]'}`} style={{ width: `${Math.round((filled / capacity) * 100)}%` }} />
+          <span className={`cp-bar cp-bar-grow block h-full rounded-full ${left === 0 ? 'bg-slate-400' : 'bg-[#2563EB]'}`} style={{ width: `${Math.round((filled / capacity) * 100)}%` }} />
         </span>
       )}
       <div className="mt-3 flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-[11px] text-[#6B7280]">{timing.label}</span>
+        <span className="min-w-0 truncate text-[11px] text-[#8A8A8A]">{timing.label}</span>
         {cta && (
           <button type="button" onClick={() => onOpen(trip.id)} className={`${isRequest ? ui.primary : ui.secondary} h-9 shrink-0 px-3.5 text-xs`}>
             {cta === 'Requested' && <Clock3 size={13} aria-hidden />}
@@ -392,7 +392,7 @@ const PublicProfileSection = ({
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {reels.map((reel) => (
-            <button key={reel.id} type="button" onClick={() => setViewer({ type: 'reel', item: reel, slide: 0 })} aria-label={`Open Reel${reel.caption ? `: ${reel.caption.slice(0, 60)}` : ''}`} className="group relative aspect-[9/16] overflow-hidden bg-[#10141D]">
+            <button key={reel.id} type="button" onClick={() => setViewer({ type: 'reel', item: reel, slide: 0 })} aria-label={`Open Reel${reel.caption ? `: ${reel.caption.slice(0, 60)}` : ''}`} className="group relative aspect-[9/16] overflow-hidden bg-[#121212]">
               {reel.coverUrl
                 ? <img src={reel.coverUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                 : reel.tileUrl && reel.isVideo
@@ -414,7 +414,7 @@ const PublicProfileSection = ({
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {posts.map((post) => (
-            <button key={post.id} type="button" onClick={() => setViewer({ type: 'post', item: post, slide: 0 })} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-[#10141D]">
+            <button key={post.id} type="button" onClick={() => setViewer({ type: 'post', item: post, slide: 0 })} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-[#121212]">
               {post.tileUrl
                 ? <img src={post.tileUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                 : <span className="flex h-full items-center justify-center text-[#4B5563]"><Grid3X3 size={22} /></span>}
@@ -444,7 +444,7 @@ const PublicProfileSection = ({
             <div className="space-y-3">{renderTrips(pastTrips)}</div>
           </section>
         )}
-        <p className="text-center text-[11px] text-[#6B7280]">Shows trips {handle} hosts. Live trips are visible to companions only.</p>
+        <p className="text-center text-[11px] text-[#8A8A8A]">Shows trips {handle} hosts. Live trips are visible to companions only.</p>
       </div>
     );
   };
@@ -538,7 +538,7 @@ const PublicProfileSection = ({
 
               {!isBlocked && profile?.bio && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-[#E5E7EB]">{profile.bio}</p>}
               {website && (
-                <a href={website.href} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex max-w-full items-center gap-1 text-sm font-semibold text-[#FBBF24]">
+                <a href={website.href} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex max-w-full items-center gap-1 text-sm font-semibold text-[#60A5FA]">
                   <span className="truncate">{website.label}</span><ExternalLink size={13} aria-hidden className="shrink-0" />
                 </a>
               )}
@@ -546,13 +546,13 @@ const PublicProfileSection = ({
                 <div className="mt-4 space-y-3">
                   {interests.length > 0 && (
                     <div>
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">Travel interests</p>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">Travel interests</p>
                       <TagList items={interests} tone="accent" label="Travel interests" />
                     </div>
                   )}
                   {places.length > 0 && (
                     <div>
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">Been to</p>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">Been to</p>
                       <TagList items={places} icon={MapPin} label="Places visited" limit={12} />
                     </div>
                   )}
@@ -591,7 +591,7 @@ const PublicProfileSection = ({
                         role="tab"
                         aria-selected={selected}
                         onClick={() => setActiveTab(key)}
-                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#F59E0B]/[0.14] text-[#FBBF24] ring-1 ring-[#F59E0B]/30' : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'}`}
+                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-[#60A5FA] ring-1 ring-[#2563EB]/30' : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'}`}
                       >
                         <Icon size={15} strokeWidth={selected ? 2.2 : 1.8} aria-hidden />
                         <span className="truncate">{label}</span>

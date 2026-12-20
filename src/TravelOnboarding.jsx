@@ -135,7 +135,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
     <div className="cp-ambient absolute inset-0 z-[95] flex flex-col text-[#F3F4F6]">
       <div className="cp-glass-header relative z-10 flex shrink-0 items-center justify-between px-5 pb-2">
         <span className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl cp-grad-amber text-sm font-black text-[#07090E] shadow-[0_0_18px_rgba(245,158,11,0.4)]">CP</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl cp-grad-accent text-sm font-black text-white shadow-[0_0_18px_rgba(37,99,235,0.4)]">CP</span>
           <span className="text-base font-extrabold tracking-[-0.02em]">Caspian</span>
         </span>
         {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-[#9CA3AF] transition hover:text-[#F3F4F6] active:scale-95"><LogOut size={14} />Sign out</button>}
@@ -147,7 +147,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
         <div className="mt-6 space-y-6">
           <label className={ui.label}>Username
             <div className="relative mt-1">
-              <span className="pointer-events-none absolute left-3 top-3 text-sm text-[#6B7280]">@</span>
+              <span className="pointer-events-none absolute left-3 top-3 text-sm text-[#8A8A8A]">@</span>
               <input
                 value={username}
                 maxLength={30}
@@ -174,7 +174,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                 : availability === 'invalid' ? <span className="font-normal text-rose-300">3–30 characters: lowercase letters, numbers, _ and . only</span>
                 : availability === 'checking' ? <span className="font-normal text-[#9CA3AF]">Checking…</span>
                 : availability === 'error' ? <span className="font-normal text-rose-300">Could not check right now. Try again in a moment.</span>
-                : <span className="font-normal text-[#6B7280]">Lowercase letters, numbers, _ and . only. No spaces.</span>}
+                : <span className="font-normal text-[#8A8A8A]">Lowercase letters, numbers, _ and . only. No spaces.</span>}
             </span>
           </label>
           {availability === 'taken' && suggestions.length > 0 && (
@@ -182,7 +182,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
               <p className="text-[11px] text-[#9CA3AF]">Try one of these:</p>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 text-xs font-semibold text-[#FBBF24] transition active:scale-95">
+                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-3 py-1.5 text-xs font-semibold text-[#60A5FA] transition active:scale-95">
                     @{suggestion}
                   </button>
                 ))}
@@ -191,7 +191,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
           )}
 
           <fieldset>
-            <legend className={ui.label}>Gender <span className="text-[#F59E0B]">*</span></legend>
+            <legend className={ui.label}>Gender <span className="text-[#3B82F6]">*</span></legend>
             <div className="mt-1 grid grid-cols-2 gap-2">
               {GENDER_OPTIONS.map((option) => (
                 <button
@@ -200,7 +200,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                   aria-pressed={gender === option}
                   disabled={Boolean(initialProfile?.gender)}
                   onClick={() => { setGender(option); setErrors((e) => ({ ...e, gender: undefined })); }}
-                  className={`h-11 rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 ${gender === option ? 'border-[#F59E0B] bg-[#F59E0B] text-[#07090E] shadow-[0_2px_14px_rgba(245,158,11,0.3)]' : 'border-white/[0.07] bg-[#161B26] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`h-11 rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 ${gender === option ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-[0_2px_14px_rgba(37,99,235,0.3)]' : 'border-white/[0.07] bg-[#171717] text-[#F3F4F6] hover:border-white/[0.16]'}`}
                 >
                   {option}
                 </button>
@@ -215,7 +215,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
 
           <label className={ui.label}>Bio
             <textarea rows={2} maxLength={150} value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Weekend trekker from Delhi. Chai, hills and budget hostels." className={`${ui.textarea} mt-1`} />
-            <span className="mt-1 block text-right text-[10px] font-normal text-[#6B7280]">{bio.length}/150</span>
+            <span className="mt-1 block text-right text-[10px] font-normal text-[#8A8A8A]">{bio.length}/150</span>
           </label>
 
           <div>
@@ -236,7 +236,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
             {availability !== 'available' ? 'Choose an available username' : 'Choose your gender'} to continue.
           </p>
         )}
-        <p className="mt-3 text-center text-[11px] text-[#6B7280]">Live location is always off. You choose what to share.</p>
+        <p className="mt-3 text-center text-[11px] text-[#8A8A8A]">Live location is always off. You choose what to share.</p>
       </form>
     </div>
   );

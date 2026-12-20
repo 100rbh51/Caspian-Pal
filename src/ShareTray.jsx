@@ -82,7 +82,7 @@ export default function ShareTray({ me, item, onDone }) {
           </button>
         ))}
       </div>
-      {note && <p className="text-center text-xs text-gray-500 mt-2">{note}</p>}
+      {note && <p className="text-center text-xs text-[#8A8A8A] mt-2">{note}</p>}
     </div>
   );
 }

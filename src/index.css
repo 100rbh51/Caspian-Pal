@@ -20,21 +20,25 @@ html, body, #root {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Caspian dark theme tokens ("obsidian depth"). Amber is the single accent colour. */
+/* Caspian dark theme tokens: deep black and charcoal surfaces, royal blue as the single accent.
+   Fills use --cp-accent (#2563EB) with white ink (5.2:1); accent text and icons on black use
+   --cp-accent-text (#3B82F6, 5.4:1) so small type stays crisp. */
 :root {
   color-scheme: dark;
   --cp-font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --cp-bg: #07090E;
-  --cp-card: #10141D;
-  --cp-raised: #1C2230;
-  --cp-input: #161B26;
-  --cp-border: rgb(255 255 255 / 0.07);
-  --cp-border-strong: rgb(255 255 255 / 0.12);
-  --cp-text: #F3F4F6;
-  --cp-muted: #9CA3AF;
-  --cp-accent: #F59E0B;
-  --cp-accent-ink: #07090E;
-  --cp-ambient: radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.08), transparent 60%);
+  --cp-bg: #0A0A0A;
+  --cp-card: #121212;
+  --cp-raised: #1E1E1E;
+  --cp-input: #171717;
+  --cp-border: rgb(255 255 255 / 0.08);
+  --cp-border-strong: rgb(255 255 255 / 0.14);
+  --cp-text: #F5F5F5;
+  --cp-muted: #A3A3A3;
+  --cp-accent: #2563EB;
+  --cp-accent-hover: #3B82F6;
+  --cp-accent-text: #3B82F6;
+  --cp-accent-ink: #FFFFFF;
+  --cp-ambient: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.1), transparent 60%);
   --cp-elevation: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.65);
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), 28px);
   --cp-safe-top: var(--safe-top);
@@ -65,7 +69,7 @@ p {
 
 /* ---------- Surfaces & lighting ---------- */
 
-/* Canvas with a soft amber glow from the top edge. */
+/* Canvas with a soft blue glow from the top edge. */
 .cp-ambient {
   background-color: var(--cp-bg);
   background-image: var(--cp-ambient);
@@ -95,19 +99,19 @@ p {
 /* Frosted glass header and dock. Padding uses the Android-safe inset variables. */
 .cp-glass-header {
   padding-top: max(calc(0.5rem + var(--cp-safe-top)), 12px);
-  background-color: rgb(7 9 14 / 0.8);
+  background-color: rgb(10 10 10 / 0.8);
   -webkit-backdrop-filter: blur(40px) saturate(1.6);
   backdrop-filter: blur(40px) saturate(1.6);
 }
 .cp-glass-dock {
   padding-bottom: max(var(--cp-safe-bottom), 10px);
-  background-color: rgb(7 9 14 / 0.85);
+  background-color: rgb(10 10 10 / 0.85);
   -webkit-backdrop-filter: blur(40px) saturate(1.6);
   backdrop-filter: blur(40px) saturate(1.6);
   box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.05), 0 -18px 40px -24px rgba(0, 0, 0, 0.9);
 }
 
-/* Inputs: interactive surface with a crisp amber focus ring. */
+/* Inputs: interactive surface with a crisp blue focus ring. */
 .cp-input {
   background-color: var(--cp-input);
   border: 1px solid var(--cp-border);
@@ -115,20 +119,20 @@ p {
   outline: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
-.cp-input::placeholder { color: #6B7280; }
+.cp-input::placeholder { color: #737373; }
 .cp-input:focus,
 .cp-input:focus-visible {
   border-color: var(--cp-accent);
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.4);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.45);
 }
 /* Validation states, driven by aria-invalid / data-valid on the field. */
 .cp-input[data-valid="true"] { border-color: rgb(16 185 129 / 0.6); }
 .cp-input[aria-invalid="true"] { border-color: rgb(244 63 94 / 0.6); }
 .cp-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px rgb(244 63 94 / 0.3); }
 
-/* Primary amber call to action with a warm glow. */
+/* Primary blue call to action with a cool glow. */
 .cp-cta-glow {
-  box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 20px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 .cp-cta-glow:disabled { box-shadow: none; }
 
@@ -136,21 +140,21 @@ p {
    Tailwind's from-/via-/to- utilities: the Tailwind v3 Play CDN in index.html writes
    "color position" into --tw-gradient-from/to, which Tailwind v4 registers as <color>,
    so those gradients compute to transparent. */
-.cp-grad-amber { background-image: linear-gradient(to bottom right, #FBBF24, #D97706); }
-.cp-grad-insta { background-image: linear-gradient(to top right, #FBBF24, #EC4899, #9333EA); }
+.cp-grad-accent { background-image: linear-gradient(to bottom right, #3B82F6, #1D4ED8); }
+.cp-grad-insta { background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #93C5FD); }
 
-/* Home floating Create button: solid amber with a dark, high-contrast plus. */
+/* Home floating Create button: solid blue with a white, high-contrast plus. */
 .cp-fab {
-  background-color: #F59E0B;
-  color: #07090E;
-  box-shadow: 0 8px 24px -4px rgba(245, 158, 11, 0.5), 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  background-color: #2563EB;
+  color: #FFFFFF;
+  box-shadow: 0 8px 24px -4px rgba(37, 99, 235, 0.55), 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
-.cp-fab:hover { background-color: #FBBF24; }
-.cp-fab:focus-visible { outline: 2px solid #FBBF24; outline-offset: 3px; }
+.cp-fab:hover { background-color: #3B82F6; }
+.cp-fab:focus-visible { outline: 2px solid #60A5FA; outline-offset: 3px; }
 
-/* Warm amber story ring for unseen stories. */
+/* Electric blue story ring for unseen stories. */
 .cp-story-ring {
-  background-image: linear-gradient(to top right, #F59E0B, #FBBF24, #D97706);
+  background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #60A5FA);
 }
 
 /* ---------- Motion ---------- */
@@ -161,7 +165,7 @@ p {
   100% { background-position: -150% 0; }
 }
 .cp-skeleton {
-  background-color: #131823;
+  background-color: #161616;
   background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.07) 50%, rgba(255, 255, 255, 0) 100%);
   background-size: 200% 100%;
   background-repeat: no-repeat;
@@ -184,7 +188,7 @@ p {
   inset: 0;
   z-index: -1;
   border-radius: 9999px;
-  background: rgba(245, 158, 11, 0.45);
+  background: rgba(59, 130, 246, 0.5);
   animation: cpBeacon 2s ease-out infinite;
 }
 .cp-beacon::after { animation-delay: 1s; }
@@ -285,28 +289,28 @@ button, a, [role="button"], input, select, textarea {
  * Older components use Tailwind's sky accent and a mix of near-black surfaces.
  * These unlayered, :root-prefixed rules map them onto the Caspian Pal tokens and
  * win over both the Tailwind v4 build and the Tailwind CDN script in index.html.
- * New code should use the tokens (or the #0B0E14 / #141821 / #242B38 / #F59E0B values) directly.
+ * New code should use the tokens (or the #0A0A0A / #121212 / #1E1E1E / #2563EB values) directly.
  */
 
-/* Accent: sky → amber, with dark ink on filled accent surfaces for contrast. */
+/* Accent: sky → royal blue, with white ink on filled accent surfaces for contrast. */
 :root .bg-sky-400,
 :root .bg-sky-500,
 :root .bg-sky-600 {
   background-color: var(--cp-accent);
   color: var(--cp-accent-ink);
 }
-:root .bg-sky-600\/20 { background-color: rgb(245 158 11 / 0.2); }
-:root .bg-sky-950\/30 { background-color: rgb(245 158 11 / 0.08); }
+:root .bg-sky-600\/20 { background-color: rgb(37 99 235 / 0.2); }
+:root .bg-sky-950\/30 { background-color: rgb(37 99 235 / 0.1); }
 :root .text-sky-200,
 :root .text-sky-300,
-:root .text-sky-400 { color: var(--cp-accent); }
+:root .text-sky-400 { color: var(--cp-accent-text); }
 :root .border-sky-400,
 :root .border-sky-500 { border-color: var(--cp-accent); }
 :root .focus\:border-sky-500:focus {
   border-color: var(--cp-accent);
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.4);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.45);
 }
-:root .border-sky-500\/40 { border-color: rgb(245 158 11 / 0.4); }
+:root .border-sky-500\/40 { border-color: rgb(37 99 235 / 0.4); }
 :root .accent-sky-500 { accent-color: var(--cp-accent); }
 
 /* Page background. */

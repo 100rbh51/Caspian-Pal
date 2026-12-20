@@ -62,8 +62,8 @@ function NoteBubble({ text, placeholder = false }) {
   return (
     <span aria-hidden className="pointer-events-none absolute inset-x-0 -top-[18px] z-10 flex justify-center">
       <span className={`flex w-max max-w-[92px] shrink-0 items-center gap-0.5 rounded-2xl border px-2 py-1 text-[10px] leading-tight shadow-[0_6px_16px_-6px_rgba(0,0,0,0.8)] ${placeholder
-        ? 'border-white/[0.1] bg-[#161B26] text-[#9CA3AF]'
-        : 'border-white/[0.12] bg-[#1C2230] font-medium text-[#F3F4F6]'}`}
+        ? 'border-white/[0.1] bg-[#171717] text-[#9CA3AF]'
+        : 'border-white/[0.12] bg-[#1E1E1E] font-medium text-[#F3F4F6]'}`}
       >
         {placeholder && <Plus size={10} strokeWidth={3} className="shrink-0" />}
         <span className="line-clamp-2 break-words text-center">{text}</span>
@@ -383,7 +383,7 @@ export default function ConnectScreen({
         <div className="mx-auto w-full max-w-lg pb-[max(2rem,var(--cp-safe-bottom))]">
           <div className="px-4 pt-2">
             <label className="relative block">
-              <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-3.5 text-[#6B7280]" />
+              <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-3.5 text-[#8A8A8A]" />
               <input
                 type="search"
                 value={term}
@@ -404,7 +404,7 @@ export default function ConnectScreen({
 
           {query ? (
             <section aria-label="Search results" aria-busy={searching} className="px-2 pt-4">
-              <p className="mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
+              <p className="mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">
                 <span>{status === 'ready' ? `${results.length} traveler${results.length === 1 ? '' : 's'}` : 'Travelers'}</span>
                 {searching && <span className="normal-case tracking-normal text-[#9CA3AF]">Searching…</span>}
               </p>
@@ -443,7 +443,7 @@ export default function ConnectScreen({
                       <span className="relative mx-auto block w-fit">
                         {note && <NoteBubble text={note} />}
                         <TravellerAvatar profile={person} size="h-16 w-16" className="text-lg ring-1 ring-white/10" />
-                        {online && <span aria-hidden className="absolute bottom-0.5 right-0.5 h-4 w-4 rounded-full border-[3px] border-[#07090E] bg-emerald-400" />}
+                        {online && <span aria-hidden className="absolute bottom-0.5 right-0.5 h-4 w-4 rounded-full border-[3px] border-[#0A0A0A] bg-emerald-400" />}
                       </span>
                       <span className="mt-1.5 block truncate text-[11px] text-[#D1D5DB]">{person.full_name?.split(' ')[0] || person.username}</span>
                     </button>
@@ -467,7 +467,7 @@ export default function ConnectScreen({
                         aria-expanded={showAllSuggestions}
                         aria-controls="cp-connect-suggested-list"
                         onClick={toggleSuggestions}
-                        className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-[#FBBF24] transition hover:bg-white/[0.04] active:scale-95"
+                        className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-[#60A5FA] transition hover:bg-white/[0.04] active:scale-95"
                       >
                         {showAllSuggestions ? 'Show less' : 'See all'}
                       </button>
@@ -504,7 +504,7 @@ export default function ConnectScreen({
               <section ref={friendsRef} aria-labelledby="cp-connect-friends" className="scroll-mt-2 px-2 pt-6">
                 <div className="mb-1.5 px-2">
                   <h2 id="cp-connect-friends" className="flex items-center gap-1.5 text-[15px] font-bold tracking-[-0.02em]">
-                    <UserRoundPlus size={16} aria-hidden className="shrink-0 text-[#F59E0B]" />
+                    <UserRoundPlus size={16} aria-hidden className="shrink-0 text-[#3B82F6]" />
                     Find friends to follow and message
                   </h2>
                   <p className="mt-0.5 text-xs text-[#9CA3AF]">Everyone on Caspian, newest members first. Tap anyone to see their profile.</p>
@@ -526,7 +526,7 @@ export default function ConnectScreen({
                       </div>
                     )}
                     {!data.hasMore && data.members.length > 6 && (
-                      <p className="py-6 text-center text-xs text-[#6B7280]">You've seen everyone on Caspian.</p>
+                      <p className="py-6 text-center text-xs text-[#8A8A8A]">You've seen everyone on Caspian.</p>
                     )}
                   </>
                 )}
@@ -555,7 +555,7 @@ export default function ConnectScreen({
                 className={ui.input}
               />
             </label>
-            <p className="flex justify-between text-[11px] text-[#6B7280]">
+            <p className="flex justify-between text-[11px] text-[#8A8A8A]">
               <span>People who follow you see it for 24 hours.</span>
               <span className="tabular-nums">{noteDraft.length}/{NOTE_MAX}</span>
             </p>

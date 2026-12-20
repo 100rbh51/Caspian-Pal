@@ -37,7 +37,7 @@ const TravelPreferencesSheet = lazy(() => import('./TravelPreferencesSheet'));
 
 const socialFeedCache = new Map();
 const TAB_FALLBACK = (
-  <SkeletonGroup label="Loading" className="h-full bg-[#07090E] pt-3">
+  <SkeletonGroup label="Loading" className="h-full bg-[#0A0A0A] pt-3">
     <ListRowSkeleton rows={6} />
   </SkeletonGroup>
 );
@@ -130,7 +130,7 @@ const displayUsername = (preferred, fallback) =>
   String(preferred || '').trim() || String(fallback || '').trim() || 'Member';
 
 /* ---------- small shared pieces ---------- */
-const inputCls = 'w-full h-12 px-4 rounded-xl bg-[#171a24] border border-[#262b3a] text-[15px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition';
+const inputCls = 'w-full h-12 px-4 rounded-xl bg-[#171717] border border-[#262626] text-[15px] text-slate-100 placeholder:text-[#8A8A8A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/25 transition';
 const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full object-cover' }) => {
   const [failedSrc, setFailedSrc] = useState('');
   if (!src || failedSrc === src) {
@@ -2639,18 +2639,18 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-[100dvh] bg-[#040508] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
-      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#07090E] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
+    <div className="min-h-[100dvh] bg-[#0A0A0A] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
+      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0A0A0A] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
 
         {toast && (
-          <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#F59E0B]/40 bg-[#10141D] text-[#F3F4F6] [&>svg]:text-[#F59E0B]' : 'bg-rose-500 text-white'}`}>
+          <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#121212] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}>
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
           </div>
         )}
 
         {authResolving && (
-          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#07090E] text-[#F3F4F6]">
-            <span aria-hidden className="h-9 w-9 animate-spin rounded-full border-4 border-slate-600 border-t-amber-400" />
+          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#0A0A0A] text-[#F3F4F6]">
+            <span aria-hidden className="h-9 w-9 animate-spin rounded-full border-4 border-slate-600 border-t-[#2563EB]" />
             <p className="text-sm font-semibold">Signing you in...</p>
           </div>
         )}
@@ -2658,7 +2658,7 @@ export default function App() {
         {isOffline && (
           <div
             role="status"
-            className="absolute left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-400/30 bg-[#17191f]/95 px-3 py-1.5 text-[11px] font-medium text-amber-100 shadow-lg"
+            className="absolute left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#2563EB]/40 bg-[#171717]/95 px-3 py-1.5 text-[11px] font-medium text-[#DBEAFE] shadow-lg"
             style={{ top: 'calc(var(--cp-safe-top) + 0.75rem)' }}
           >
             You're offline — reconnecting...
@@ -2667,7 +2667,7 @@ export default function App() {
 
         {/* WELCOME */}
         {screen === 'welcome' && (
-          <div className="cp-welcome safe-top-surface relative flex flex-col h-full p-6 justify-between overflow-hidden bg-[#07090E] text-[#F3F4F6]">
+          <div className="cp-welcome safe-top-surface relative flex flex-col h-full p-6 justify-between overflow-hidden bg-[#0A0A0A] text-[#F3F4F6]">
             <style>{`
               @keyframes cpRise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
               @keyframes cpPop{0%{opacity:0;transform:scale(.6) rotate(-6deg)}70%{transform:scale(1.06) rotate(1deg)}100%{opacity:1;transform:none}}
@@ -2679,34 +2679,34 @@ export default function App() {
               @media (prefers-reduced-motion:reduce){.cp-welcome *{animation:none!important;opacity:1!important}}
             `}</style>
 
-            <div aria-hidden className="absolute -top-20 -left-16 w-60 h-60 rounded-full bg-[#F59E0B]/15 blur-3xl" style={{ animation: 'cpDrift 9s ease-in-out infinite' }} />
-            <div aria-hidden className="absolute top-1/2 -right-24 w-60 h-60 rounded-full bg-[#F59E0B]/10 blur-3xl" style={{ animation: 'cpDrift 11s ease-in-out infinite reverse' }} />
+            <div aria-hidden className="absolute -top-20 -left-16 w-60 h-60 rounded-full bg-[#2563EB]/15 blur-3xl" style={{ animation: 'cpDrift 9s ease-in-out infinite' }} />
+            <div aria-hidden className="absolute top-1/2 -right-24 w-60 h-60 rounded-full bg-[#2563EB]/10 blur-3xl" style={{ animation: 'cpDrift 11s ease-in-out infinite reverse' }} />
 
             <div className="relative">
               <div className="cp-in flex items-center gap-2" style={{ animationDelay: '.05s' }}>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F59E0B] text-sm font-black text-[#07090E]">CP</span>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-sm font-black text-white">CP</span>
                 <span className="text-base font-extrabold tracking-tight">Caspian</span>
               </div>
 
               <div className="relative mx-auto mt-8 h-44 w-44">
-                <div className="cp-in absolute inset-0 overflow-hidden rounded-[2rem] border border-white/[0.07] bg-[#10141D] shadow-[0_20px_60px_-20px_rgba(245,158,11,.35)]" style={{ animation: 'cpPop .8s cubic-bezier(.2,.8,.2,1) .1s forwards, cpFloat 5s ease-in-out 1s infinite' }}>
+                <div className="cp-in absolute inset-0 overflow-hidden rounded-[2rem] border border-white/[0.07] bg-[#121212] shadow-[0_20px_60px_-20px_rgba(37,99,235,.35)]" style={{ animation: 'cpPop .8s cubic-bezier(.2,.8,.2,1) .1s forwards, cpFloat 5s ease-in-out 1s infinite' }}>
                   <svg viewBox="0 0 176 176" role="img" aria-label="Mountain road illustration" className="h-full w-full">
                     <defs>
                       <linearGradient id="cpSky" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stopColor="#1F2533" />
-                        <stop offset="1" stopColor="#10141D" />
+                        <stop offset="0" stopColor="#1E1E1E" />
+                        <stop offset="1" stopColor="#121212" />
                       </linearGradient>
                     </defs>
                     <rect width="176" height="176" fill="url(#cpSky)" />
-                    <circle cx="124" cy="52" r="18" fill="#F59E0B" />
-                    <path d="M0 122 L44 70 L72 100 L104 58 L176 128 L176 176 L0 176 Z" fill="#2C3445" />
+                    <circle cx="124" cy="52" r="18" fill="#3B82F6" />
+                    <path d="M0 122 L44 70 L72 100 L104 58 L176 128 L176 176 L0 176 Z" fill="#2E2E2E" />
                     <path d="M92 72 L104 58 L116 70 L108 68 L100 74 Z" fill="#F3F4F6" opacity=".85" />
-                    <path d="M0 140 L36 112 L70 132 L118 98 L176 140 L176 176 L0 176 Z" fill="#242B38" />
-                    <path d="M78 176 C86 150 98 140 112 128 C118 123 122 118 124 112" fill="none" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 9" />
+                    <path d="M0 140 L36 112 L70 132 L118 98 L176 140 L176 176 L0 176 Z" fill="#262626" />
+                    <path d="M78 176 C86 150 98 140 112 128 C118 123 122 118 124 112" fill="none" stroke="#3B82F6" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 9" />
                   </svg>
                 </div>
-                <span className="cp-in absolute -bottom-3 -right-4 flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#10141D] px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.6s' }}>
-                  <Compass size={13} className="text-[#F59E0B]" /> CP-TRIP-001
+                <span className="cp-in absolute -bottom-3 -right-4 flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#121212] px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.6s' }}>
+                  <Compass size={13} className="text-[#3B82F6]" /> CP-TRIP-001
                 </span>
               </div>
 
@@ -2718,7 +2718,7 @@ export default function App() {
               </p>
               <ul className="cp-in mt-6 flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.65s' }}>
                 {['Trips with CP-TRIP IDs', 'Verified travellers', 'Group chats'].map((label) => (
-                  <li key={label} className="rounded-full border border-white/[0.07] bg-[#10141D] px-3 py-1.5">{label}</li>
+                  <li key={label} className="rounded-full border border-white/[0.07] bg-[#121212] px-3 py-1.5">{label}</li>
                 ))}
               </ul>
             </div>
@@ -2728,13 +2728,13 @@ export default function App() {
                 type="button"
                 onClick={googleLogin}
                 disabled={authResolving}
-                className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#F3F4F6] text-base font-bold text-[#07090E] transition-transform active:scale-[0.97] disabled:opacity-60"
+                className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#F3F4F6] text-base font-bold text-[#0A0A0A] transition-transform active:scale-[0.97] disabled:opacity-60"
               >
                 <GoogleMark />
                 Continue with Google
               </button>
               <p className="text-center text-xs text-[#9CA3AF]">New here or coming back, one tap signs you in. No passwords, no OTPs.</p>
-              <p className="text-center text-[11px] text-[#6B7280]">
+              <p className="text-center text-[11px] text-[#8A8A8A]">
                 By continuing you agree to our{' '}
                 <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer" className="font-semibold text-[#9CA3AF] underline underline-offset-2">Terms &amp; Privacy Policy</a>.
               </p>
@@ -2757,8 +2757,8 @@ export default function App() {
                     onClick={() => setDrawerOpen(true)}
                     className="relative h-9 w-9 justify-self-start transition-transform duration-150 active:scale-90"
                   >
-                    <span className={`flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-xs font-bold text-white ring-offset-2 ring-offset-[#07090E] transition-shadow duration-300 ${menuBadgeCount > 0
-                      ? 'ring-2 ring-[#F59E0B] shadow-[0_0_14px_rgba(245,158,11,0.55)]'
+                    <span className={`flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-white ring-offset-2 ring-offset-[#0A0A0A] transition-shadow duration-300 ${menuBadgeCount > 0
+                      ? 'ring-2 ring-[#2563EB] shadow-[0_0_14px_rgba(37,99,235,0.55)]'
                       : 'ring-1 ring-white/15'}`}>
                       <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                     </span>
@@ -2787,22 +2787,22 @@ export default function App() {
                 <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.125rem)' }}>
                   <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5">
                     {storyItems.map((story, index) => {
-                      // Warm amber gradient for unseen stories, muted slate once seen.
+                      // Electric blue gradient for unseen stories, muted slate once seen.
                       const ring = story.isOwn
                         ? story.image
-                          ? 'cp-story-ring p-[2.5px] shadow-[0_0_16px_-4px_rgba(245,158,11,0.6)]'
+                          ? 'cp-story-ring p-[2.5px] shadow-[0_0_16px_-4px_rgba(37,99,235,0.6)]'
                           : 'border-2 border-dashed border-white/20 p-[2px]'
                         : story.viewed
                           ? 'bg-slate-600/50 p-[2px]'
                           : story.is_close_friends
                             ? 'bg-[linear-gradient(to_top_right,#10B981,#6EE7B7)] p-[2.5px]'
-                          : 'cp-story-ring p-[2.5px] shadow-[0_0_16px_-4px_rgba(245,158,11,0.6)]';
+                          : 'cp-story-ring p-[2.5px] shadow-[0_0_16px_-4px_rgba(37,99,235,0.6)]';
                       return (
                         <div key={story.id} className="w-[66px] shrink-0 snap-start">
                           <div className="relative mx-auto w-fit">
                             <button onClick={() => openStory(index)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block transition-transform duration-150 active:scale-95">
                               <span className={`block h-[64px] w-[64px] rounded-full ${ring}`}>
-                                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-sm font-semibold text-white ring-2 ring-[#07090E]">
+                                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-sm font-semibold text-white ring-2 ring-[#0A0A0A]">
                                   <AvatarImage
                                     src={story.avatar_url}
                                     initial={(story.username || currentUser?.name || 'C').slice(0, 1).toUpperCase()}
@@ -2812,12 +2812,12 @@ export default function App() {
                             </button>
                             {!story.isOwn && onlineUserIds.includes(story.user_id) && <span aria-label="Active now" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400" />}
                             {story.isOwn && (
-                              <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#07090E] bg-[#F59E0B] text-[#07090E] transition-transform active:scale-90">
+                              <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0A0A0A] bg-[#2563EB] text-white transition-transform active:scale-90">
                                 <Plus size={13} strokeWidth={3} />
                               </button>
                             )}
                           </div>
-                          <p className={`mt-1.5 truncate text-center text-[10px] ${story.viewed && !story.isOwn ? 'text-zinc-500' : 'text-zinc-200'}`}>{story.isOwn ? 'Your story' : story.username}</p>
+                          <p className={`mt-1.5 truncate text-center text-[10px] ${story.viewed && !story.isOwn ? 'text-[#8A8A8A]' : 'text-zinc-200'}`}>{story.isOwn ? 'Your story' : story.username}</p>
                         </div>
                       );
                     })}
@@ -2833,13 +2833,13 @@ export default function App() {
                         </div>
                       </div>
                       <div className="mt-3 flex gap-2">
-                        <button type="button" disabled={checkinBusy} onClick={() => void confirmSafeCheckin()} className="h-9 flex-1 rounded-lg bg-emerald-400 text-xs font-bold text-[#07090E] disabled:opacity-60">{checkinBusy ? 'Saving…' : 'I’m safe'}</button>
+                        <button type="button" disabled={checkinBusy} onClick={() => void confirmSafeCheckin()} className="h-9 flex-1 rounded-lg bg-emerald-400 text-xs font-bold text-[#0A0A0A] disabled:opacity-60">{checkinBusy ? 'Saving…' : 'I’m safe'}</button>
                         {safetySettings?.emergency_contact_phone ? (
-                          <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#10141D] px-2 text-xs font-semibold text-[#F3F4F6]">
+                          <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#121212] px-2 text-xs font-semibold text-[#F3F4F6]">
                             <Phone size={13} /><span className="truncate">Call {safetySettings.emergency_contact_name || 'contact'}</span>
                           </a>
                         ) : (
-                          <button type="button" onClick={() => openProfileTarget('settings')} className="h-9 flex-1 rounded-lg border border-white/[0.07] bg-[#10141D] text-xs font-semibold text-[#F3F4F6]">Add emergency contact</button>
+                          <button type="button" onClick={() => openProfileTarget('settings')} className="h-9 flex-1 rounded-lg border border-white/[0.07] bg-[#121212] text-xs font-semibold text-[#F3F4F6]">Add emergency contact</button>
                         )}
                       </div>
                       <a href="tel:112" className="mt-2 block text-center text-[11px] font-semibold text-rose-300">Emergency? Call 112</a>
@@ -2854,7 +2854,7 @@ export default function App() {
                           type="button"
                           aria-pressed={feedMode === mode}
                           onClick={() => { setFeedMode(mode); feedScrollRef.current?.scrollTo({ top: 0 }); }}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${feedMode === mode ? 'bg-[#F59E0B] text-[#07090E]' : 'border border-white/[0.07] bg-[#10141D] text-[#9CA3AF]'}`}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${feedMode === mode ? 'bg-[#2563EB] text-white' : 'border border-white/[0.07] bg-[#121212] text-[#9CA3AF]'}`}
                         >
                           {label}
                         </button>
@@ -2887,7 +2887,7 @@ export default function App() {
                       <article key={itemKey} aria-label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`} className="relative pb-4">
                         <div className="flex items-center gap-2.5 px-3 py-2">
                           <button type="button" onClick={openAuthor} aria-label={`Open @${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
-                            <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1C2230] text-xs font-bold text-white ring-1 ring-white/10">
+                            <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-white ring-1 ring-white/10">
                               <AvatarImage src={item.avatar_url} initial={(item.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
                             </span>
                             {onlineUserIds.includes(item.user_id) && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
@@ -2896,14 +2896,14 @@ export default function App() {
                             <div className="flex min-w-0 items-center gap-1">
                               <button type="button" onClick={openAuthor} className="min-w-0 truncate text-[13px] font-bold text-white">@{item.username}</button>
                               <VerifiedBadge verified={item.is_verified} size={13} />
-                              {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-amber-300" />}
+                              {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-[#60A5FA]" />}
                               {showFollowPill && (
                                 <button
                                   type="button"
                                   disabled={feedFollowBusyIds.has(item.user_id)}
                                   aria-label={isFollowing ? `Unfollow @${item.username}` : isPending ? `Cancel follow request to @${item.username}` : `Follow @${item.username}`}
                                   onClick={() => void toggleFeedFollow(item.user_id)}
-                                  className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-[#D1D5DB]' : 'bg-[#F59E0B] text-[#07090E]'}`}
+                                  className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-[#D1D5DB]' : 'bg-[#2563EB] text-white'}`}
                                 >
                                   {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
                                 </button>
@@ -2918,7 +2918,7 @@ export default function App() {
                               <MoreHorizontal size={22} />
                             </button>
                             {openPostMenuId === itemKey && (
-                              <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#191b21] py-1 shadow-2xl">
+                              <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#171717] py-1 shadow-2xl">
                                 <button onClick={() => { saveItem(); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
                                 <button onClick={() => { toggleFavorite(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
                                 {!isOwn && <button onClick={() => { void toggleFeedFollow(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : isPending ? 'Cancel follow request' : 'Follow'}</button>}
@@ -2990,8 +2990,8 @@ export default function App() {
                             {isReel && <span className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} views</span>}
                           </p>
                           <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} />
-                          {commentsCount > 0 && <button type="button" onClick={() => void openComments(item.id, item.kind)} className="mt-1 block text-left text-[13px] text-zinc-500">{commentsCount === 1 ? 'View 1 comment' : `View all ${commentsCount} comments`}</button>}
-                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-zinc-500">{formatRelativeTimestamp(item.created_at)}</p>
+                          {commentsCount > 0 && <button type="button" onClick={() => void openComments(item.id, item.kind)} className="mt-1 block text-left text-[13px] text-[#8A8A8A]">{commentsCount === 1 ? 'View 1 comment' : `View all ${commentsCount} comments`}</button>}
+                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-[#8A8A8A]">{formatRelativeTimestamp(item.created_at)}</p>
                         </div>
                       </article>
                     );
@@ -3038,7 +3038,7 @@ export default function App() {
                   className="cp-fab absolute right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl transition-transform duration-150 active:scale-90"
                   style={{ bottom: 'calc(4.75rem + max(var(--cp-safe-bottom), 10px))' }}
                 >
-                  <Plus size={28} strokeWidth={2.5} color="#07090E" aria-hidden />
+                  <Plus size={28} strokeWidth={2.5} color="#0A0A0A" aria-hidden />
                 </button>
               )}
 
@@ -3057,8 +3057,8 @@ export default function App() {
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
                   <div className="grid grid-cols-2 gap-1 px-3 pb-2 pt-1">
-                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-[#10141D] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-zinc-500'}`}>Trip chats &amp; DMs</button>
-                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-[#10141D] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-zinc-500'}`}>Community</button>
+                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-[#121212] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-[#8A8A8A]'}`}>Trip chats &amp; DMs</button>
+                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-[#121212] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-[#8A8A8A]'}`}>Community</button>
                   </div>
                   {messageMode === 'direct' ? (
                         <div className="min-h-0 flex-1">
@@ -3094,8 +3094,8 @@ export default function App() {
                       return (
                         <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                           <div className="max-w-[78%]">
-                            <div className={`px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed ${mine ? 'bg-amber-400 text-[#1a1300] rounded-br-md' : 'bg-[#1a1e2b] text-slate-100 rounded-bl-md'}`}>{m.body}</div>
-                            <p className={`text-[10px] text-slate-500 mt-1 ${mine ? 'text-right' : ''}`}>{mine ? 'You' : m.sender_name} · {time}</p>
+                            <div className={`px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed ${mine ? 'bg-[#2563EB] text-white rounded-br-md' : 'bg-[#1E1E1E] text-slate-100 rounded-bl-md'}`}>{m.body}</div>
+                            <p className={`text-[10px] text-[#8A8A8A] mt-1 ${mine ? 'text-right' : ''}`}>{mine ? 'You' : m.sender_name} · {time}</p>
                           </div>
                         </div>
                       );
@@ -3103,10 +3103,10 @@ export default function App() {
                     {chatError && <p role="alert" className="text-center text-xs text-rose-300 py-2">{chatError}</p>}
                     <div ref={chatEnd} />
                   </div>
-                  <div className="p-3 border-t border-[#1c2030] flex gap-2">
+                  <div className="p-3 border-t border-[#1E1E1E] flex gap-2">
                     <input value={inputMessage} maxLength={2000} onChange={(e) => setInputMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())}
                       placeholder="Write a message" className={inputCls + ' h-11 text-sm'} />
-                    <button aria-label="Send" onClick={send} disabled={chatBusy || !inputMessage.trim()} className="w-11 h-11 shrink-0 rounded-xl bg-amber-400 text-[#1a1300] flex items-center justify-center disabled:opacity-50"><Send size={17} /></button>
+                    <button aria-label="Send" onClick={send} disabled={chatBusy || !inputMessage.trim()} className="w-11 h-11 shrink-0 rounded-xl bg-[#2563EB] text-white flex items-center justify-center disabled:opacity-50"><Send size={17} /></button>
                   </div>
                     </>
                   )}
@@ -3218,10 +3218,10 @@ export default function App() {
                 const activeIndex = navItems.findIndex((item) => item.key === tab);
                 return (
                   <>
-                    {/* Sliding amber pill behind the active icon. */}
+                    {/* Sliding blue pill behind the active icon. */}
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-1.5 h-[30px] w-[54px] rounded-full bg-[#F59E0B]/[0.14] ring-1 ring-[#F59E0B]/30 transition-[left,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                      className="pointer-events-none absolute top-1.5 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.14] ring-1 ring-[#2563EB]/30 transition-[left,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
                       style={{
                         left: `calc(0.25rem + (100% - 0.5rem) * ${((Math.max(activeIndex, 0) * 2) + 1) / 10} - 27px)`,
                         opacity: activeIndex < 0 ? 0 : 1
@@ -3236,16 +3236,16 @@ export default function App() {
                           aria-label={badge ? `${label}, ${badge} trip request${badge === 1 ? '' : 's'} waiting` : label}
                           aria-current={active ? 'page' : undefined}
                           onClick={onClick}
-                          className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-transform duration-150 active:scale-90 ${active ? 'text-[#F59E0B]' : 'text-[#6B7280] hover:text-[#9CA3AF]'}`}
+                          className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-transform duration-150 active:scale-90 ${active ? 'text-[#3B82F6]' : 'text-[#8A8A8A] hover:text-[#9CA3AF]'}`}
                         >
                           <Icon
                             size={22}
                             strokeWidth={active ? 2.3 : 1.9}
-                            className={`transition-transform duration-200 ${active ? 'scale-110 drop-shadow-[0_0_8px_rgba(245,158,11,0.55)]' : ''}`}
+                            className={`transition-transform duration-200 ${active ? 'scale-110 drop-shadow-[0_0_8px_rgba(37,99,235,0.55)]' : ''}`}
                           />
                           <span aria-hidden="true" className="max-w-full truncate">{label}</span>
                           {badge > 0 && (
-                            <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] font-bold tabular-nums text-[#07090E] ring-2 ring-[#07090E]">
+                            <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-[#0A0A0A]">
                               {badge > 9 ? '9+' : badge}
                             </span>
                           )}
@@ -3274,7 +3274,7 @@ export default function App() {
 
         {postComposerOpen && (
           <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => !postBusy && setPostComposerOpen(false)}>
-            <section aria-label="Create a post" className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-zinc-800 bg-[#111318] p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+            <section aria-label="Create a post" className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-zinc-800 bg-[#121212] p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <header className="flex items-center justify-between">
                 <h2 className="m-0 text-lg font-bold text-white">New post</h2>
                 <button aria-label="Close post composer" disabled={postBusy} onClick={() => setPostComposerOpen(false)} className="text-zinc-400"><X size={20} /></button>
@@ -3304,7 +3304,7 @@ export default function App() {
               <button onClick={() => postFileRef.current?.click()} className="flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-5 text-zinc-300">
                 <Plus size={24} />
                 <span className="text-sm font-semibold">{postFiles.length ? `${postFiles.length} photo${postFiles.length === 1 ? '' : 's'} selected` : 'Choose photos'}</span>
-                <span className="text-xs text-zinc-500">JPG, PNG, WebP or GIF · Up to 10 photos</span>
+                <span className="text-xs text-[#8A8A8A]">JPG, PNG, WebP or GIF · Up to 10 photos</span>
               </button>
               {postFiles.length > 0 && (
                 <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
@@ -3328,11 +3328,11 @@ export default function App() {
               <button type="button" disabled={!postFiles.length || postBusy} onClick={() => setMediaEditorMode('post')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 py-3 text-xs font-semibold text-zinc-100 disabled:opacity-40">
                 <Music2 size={16} />{postMusic?.title ? `Edit · ${postMusic.title}` : 'Edit photos & add music'}
               </button>
-              <textarea value={postCaption} maxLength={2200} onChange={(event) => setPostCaption(event.target.value)} placeholder="Write a caption..." className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-[#0b0d12] p-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
-              <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Add location (optional)" className="h-11 w-full rounded-xl border border-zinc-800 bg-[#0b0d12] px-3 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-zinc-600" />
+              <textarea value={postCaption} maxLength={2200} onChange={(event) => setPostCaption(event.target.value)} placeholder="Write a caption..." className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-[#0A0A0A] p-3 text-sm text-white placeholder:text-[#8A8A8A] outline-none focus:border-zinc-600" />
+              <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Add location (optional)" className="h-11 w-full rounded-xl border border-zinc-800 bg-[#0A0A0A] px-3 text-sm text-white placeholder:text-[#8A8A8A] outline-none focus:border-zinc-600" />
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
               <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-sky-500 text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
-              <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setCreateTripOpen(true); }} className="w-full py-2 text-xs text-zinc-500">Planning a trip? Create a trip instead</button>
+              <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setCreateTripOpen(true); }} className="w-full py-2 text-xs text-[#8A8A8A]">Planning a trip? Create a trip instead</button>
             </section>
           </div>
         )}
@@ -3350,7 +3350,7 @@ export default function App() {
           >
             <section
               aria-label="Create a story"
-              className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-zinc-800 bg-[#111318] p-5"
+              className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-3xl border-t border-zinc-800 bg-[#121212] p-5"
               style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
@@ -3391,7 +3391,7 @@ export default function App() {
                 >
                   <Plus size={24} />
                   <span className="text-sm font-semibold">Choose a photo</span>
-                  <span className="text-xs text-zinc-500">JPG, PNG, WebP or GIF · Up to 10 MB</span>
+                  <span className="text-xs text-[#8A8A8A]">JPG, PNG, WebP or GIF · Up to 10 MB</span>
                 </button>
               )}
               <button type="button" disabled={!storyFiles.length || storyBusy} onClick={() => setMediaEditorMode('story')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 py-3 text-xs font-semibold text-zinc-100 disabled:opacity-40">
@@ -3418,7 +3418,7 @@ export default function App() {
 
         {notificationOpen && (
           <div className="absolute inset-0 z-[70] bg-black/60" onClick={() => setNotificationOpen(false)}>
-            <section aria-label="Notifications" className="ml-auto flex h-full w-[88%] max-w-[360px] flex-col border-l border-zinc-800 bg-[#111318] shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <section aria-label="Notifications" className="ml-auto flex h-full w-[88%] max-w-[360px] flex-col border-l border-zinc-800 bg-[#121212] shadow-2xl" onClick={(event) => event.stopPropagation()}>
               <header className="safe-top-header flex items-center justify-between border-b border-zinc-800 px-4 pb-4">
                 <h2 className="m-0 text-lg font-bold text-white">Notifications</h2>
                 <button aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="text-zinc-300"><X size={20} /></button>
@@ -3430,20 +3430,20 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => { setNotificationOpen(false); openTripsView('requests'); }}
-                    className="flex w-full items-center gap-3 border-b border-zinc-900 bg-[#F59E0B]/[0.06] px-4 py-3 text-left"
+                    className="flex w-full items-center gap-3 border-b border-zinc-900 bg-[#2563EB]/[0.06] px-4 py-3 text-left"
                   >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#F59E0B]"><Users size={20} /></span>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[#3B82F6]"><Users size={20} /></span>
                     <span className="min-w-0 flex-1 text-[13px] text-zinc-200">
                       <span className="font-bold text-white">{visibleTripPendingCount} trip join request{visibleTripPendingCount === 1 ? '' : 's'}</span> waiting for your answer.
                     </span>
-                    <ChevronLeft size={16} className="rotate-180 text-zinc-500" />
+                    <ChevronLeft size={16} className="rotate-180 text-[#8A8A8A]" />
                   </button>
                 )}
                 {!notificationLoading && !notificationError && visibleNotifications.length === 0 && visibleFollowRequests.length === 0 && visibleTripPendingCount === 0 && (
                   <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                     <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
                     <p className="text-sm font-semibold text-white">You’re all caught up</p>
-                    <p className="mt-1 text-xs text-zinc-500">Trip requests, likes, comments and new followers show up here.</p>
+                    <p className="mt-1 text-xs text-[#8A8A8A]">Trip requests, likes, comments and new followers show up here.</p>
                   </div>
                 )}
                 {visibleFollowRequests.map((request) => (
@@ -3453,7 +3453,7 @@ export default function App() {
                     </span>
                     <div className="min-w-0 flex-1 text-left">
                       <p className="text-[13px] text-zinc-200"><span className="font-bold text-white">@{request.profile?.username || request.profile?.full_name || 'Member'}</span> requested to follow you.</p>
-                      <time className="text-[10px] text-zinc-500">{formatRelativeTimestamp(request.created_at)}</time>
+                      <time className="text-[10px] text-[#8A8A8A]">{formatRelativeTimestamp(request.created_at)}</time>
                     </div>
                     <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, true)} className="rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Approve</button>
                     <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, false)} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Decline</button>
@@ -3468,7 +3468,7 @@ export default function App() {
                         <AvatarImage src={notification.actor_avatar} initial={(notification.actor_username || 'M').slice(0, 1).toUpperCase()} />
                       </span>
                       {isTrip && (
-                        <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#111318] bg-[#F59E0B] text-[#111318]">
+                        <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#121212] bg-[#2563EB] text-[#121212]">
                           {notification.type === 'trip_request_declined' ? <X size={10} strokeWidth={3} /> : notification.type === 'trip_request_accepted' ? <Check size={10} strokeWidth={3} /> : <Users size={10} strokeWidth={2.5} />}
                         </span>
                       )}
@@ -3481,10 +3481,10 @@ export default function App() {
                         {/* Trip notifications already name who they are about. */}
                         {!isTrip && <><span className="font-bold text-white">@{notification.actor_username}</span>{' '}</>}
                         {notification.text}
-                        <time className="ml-2 whitespace-nowrap text-[10px] text-zinc-500">{formatRelativeTimestamp(notification.created_at)}</time>
-                        {notification.type === 'trip_request' && <span className="mt-1 block text-xs font-semibold text-[#FBBF24]">Review request</span>}
+                        <time className="ml-2 whitespace-nowrap text-[10px] text-[#8A8A8A]">{formatRelativeTimestamp(notification.created_at)}</time>
+                        {notification.type === 'trip_request' && <span className="mt-1 block text-xs font-semibold text-[#60A5FA]">Review request</span>}
                       </p>
-                      {!notification.is_read && <span aria-label="Unread" className={`h-2 w-2 shrink-0 rounded-full ${isTrip ? 'bg-[#F59E0B]' : 'bg-sky-400'}`} />}
+                      {!notification.is_read && <span aria-label="Unread" className={`h-2 w-2 shrink-0 rounded-full ${isTrip ? 'bg-[#2563EB]' : 'bg-sky-400'}`} />}
                     </>
                   );
                   if (!isTrip) return <div key={notification.id} className={rowClass}>{body}</div>;
@@ -3571,7 +3571,7 @@ export default function App() {
 
         {commentPost && (
           <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => setCommentPostId(null)}>
-            <section aria-label="Comments" className="flex max-h-[78%] w-full flex-col rounded-t-2xl bg-[#17191f] pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+            <section aria-label="Comments" className="flex max-h-[78%] w-full flex-col rounded-t-2xl bg-[#171717] pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
               <header className="flex items-center justify-center border-b border-zinc-800 px-4 py-4">
                 <h2 className="m-0 text-sm font-bold text-white">Comments</h2>
@@ -3580,7 +3580,7 @@ export default function App() {
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
                 {commentLoading && <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={3} /></SkeletonGroup>}
                 {!commentLoading && commentError && <p role="alert" className="text-center text-sm text-rose-300">{commentError}</p>}
-                {!commentLoading && !commentError && comments.length === 0 && <p className="text-center text-sm text-zinc-500">No comments yet.</p>}
+                {!commentLoading && !commentError && comments.length === 0 && <p className="text-center text-sm text-[#8A8A8A]">No comments yet.</p>}
                 {!commentLoading && !commentError && comments.map((comment) => (
                   <div key={comment.id} className="flex gap-2.5">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
@@ -3588,7 +3588,7 @@ export default function App() {
                     </span>
                     <p className="text-left text-[13px] leading-relaxed text-zinc-300">
                       <span className="font-bold text-white">{comment.username}</span>
-                      <time className="ml-1.5 text-[10px] text-zinc-500">{formatRelativeTimestamp(comment.created_at)}</time>
+                      <time className="ml-1.5 text-[10px] text-[#8A8A8A]">{formatRelativeTimestamp(comment.created_at)}</time>
                       <span className="ml-1.5">{comment.body}</span>
                     </p>
                   </div>
@@ -3598,7 +3598,7 @@ export default function App() {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
                   <AvatarImage src={resolvedAvatarUrl} initial={initial} alt="Your avatar" />
                 </span>
-                <input value={commentDraft} maxLength={2000} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment..." className="h-10 min-w-0 flex-1 bg-transparent text-left text-sm text-white placeholder:text-zinc-500 outline-none" />
+                <input value={commentDraft} maxLength={2000} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment..." className="h-10 min-w-0 flex-1 bg-transparent text-left text-sm text-white placeholder:text-[#8A8A8A] outline-none" />
                 <button type="submit" disabled={!commentDraft.trim() || commentLoading} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
               </form>
             </section>
@@ -3607,22 +3607,22 @@ export default function App() {
 
         {(sharePost || shareReel) && (
           <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => { setSharePostId(null); setShareReel(null); }}>
-            <section aria-label="Share post" className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-[#17191f] pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+            <section aria-label="Share post" className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-[#171717] pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
               <header className="flex items-center justify-between px-4 py-4">
                 <h2 className="m-0 text-base font-bold text-white">Send {shareReel ? 'Reel' : 'post'} to Pal in DM</h2>
                 <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="text-zinc-400"><X size={19} /></button>
               </header>
-              <p className="px-4 pb-3 text-xs text-zinc-500">Send privately or share this {shareReel ? 'Reel' : 'post'} outside Caspian.</p>
+              <p className="px-4 pb-3 text-xs text-[#8A8A8A]">Send privately or share this {shareReel ? 'Reel' : 'post'} outside Caspian.</p>
               <label className="mx-4 mb-3 flex h-10 shrink-0 items-center gap-2 rounded-xl border border-zinc-700 bg-black/20 px-3 text-zinc-400">
                 <Search size={16} />
-                <input value={shareSearch} onChange={(event) => setShareSearch(event.target.value)} placeholder="Search friends" aria-label="Search share contacts" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-zinc-500" />
+                <input value={shareSearch} onChange={(event) => setShareSearch(event.target.value)} placeholder="Search friends" aria-label="Search share contacts" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-[#8A8A8A]" />
                 {shareSearch && <button type="button" aria-label="Clear search" onClick={() => setShareSearch('')} className="text-zinc-400"><X size={15} /></button>}
               </label>
               <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-3">
                 {shareLoading && <SkeletonGroup label="Loading recent chats"><ListRowSkeleton rows={4} /></SkeletonGroup>}
                 {!shareLoading && matchingShareProfiles.length === 0 && (
-                  <p className="py-8 text-center text-sm text-zinc-500">
+                  <p className="py-8 text-center text-sm text-[#8A8A8A]">
                     {shareProfiles.length ? 'No pals match your search.' : 'No recent chats or followed pals yet.'}
                   </p>
                 )}
@@ -3639,7 +3639,7 @@ export default function App() {
                   </>
                 )}
               </div>
-              {shareSending && <p className="px-4 text-xs text-zinc-500">Sending post…</p>}
+              {shareSending && <p className="px-4 text-xs text-[#8A8A8A]">Sending post…</p>}
               <div className="native-scrollbar-hidden flex shrink-0 gap-4 overflow-x-auto border-t border-zinc-800 px-4 pt-3">
                 <button type="button" disabled={Boolean(shareActionBusy)} onClick={() => void shareToStory()} className="w-[62px] shrink-0 text-center disabled:opacity-50">
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-600 text-white"><Plus size={22} /></span>
@@ -3654,7 +3654,7 @@ export default function App() {
                   <span className="mt-1 block text-[10px] text-zinc-300">Instagram / Share</span>
                 </button>
                 <button type="button" onClick={() => void shareToSnapchat()} className="w-[62px] shrink-0 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-yellow-300 text-xl text-black">👻</span>
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#2563EB] text-xl text-white">👻</span>
                   <span className="mt-1 block text-[10px] text-zinc-300">Snapchat</span>
                 </button>
                 <button type="button" onClick={() => void copyShareLink()} className="w-[62px] shrink-0 text-center">
@@ -3675,7 +3675,7 @@ export default function App() {
           <div className="absolute inset-0 z-[60] flex items-end bg-black/60 backdrop-blur-md" onClick={() => setCreateChooserOpen(false)}>
             <section
               aria-label="Create"
-              className="w-full space-y-2 rounded-t-[28px] border-t border-white/[0.08] bg-[#0C1018] p-5 shadow-[0_-24px_60px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.06)]"
+              className="w-full space-y-2 rounded-t-[28px] border-t border-white/[0.08] bg-[#111111] p-5 shadow-[0_-24px_60px_-12px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.06)]"
               style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
@@ -3693,9 +3693,9 @@ export default function App() {
                   key={title}
                   type="button"
                   onClick={action}
-                  className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10' : 'border-white/[0.07] bg-[#10141D]'}`}
+                  className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#2563EB]/50 bg-[#2563EB]/10' : 'border-white/[0.07] bg-[#121212]'}`}
                 >
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#F59E0B] text-[#07090E]' : 'bg-[#1C2230] text-[#F3F4F6]'}`}><Icon size={21} color={primary ? '#07090E' : '#F3F4F6'} aria-hidden /></span>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#2563EB] text-white' : 'bg-[#1E1E1E] text-[#F3F4F6]'}`}><Icon size={21} color={primary ? '#FFFFFF' : '#F3F4F6'} aria-hidden /></span>
                   <span className="min-w-0">
                     <span className="block text-sm font-bold text-[#F3F4F6]">{title}</span>
                     <span className="block text-xs text-[#9CA3AF]">{description}</span>
@@ -3724,7 +3724,7 @@ export default function App() {
         )}
 
         {journeyTripId && currentUser && (
-          <Suspense fallback={<SkeletonGroup label="Loading journey" className="absolute inset-0 z-[88] bg-[#07090E] px-4 pt-24"><TripCardSkeleton /></SkeletonGroup>}>
+          <Suspense fallback={<SkeletonGroup label="Loading journey" className="absolute inset-0 z-[88] bg-[#0A0A0A] px-4 pt-24"><TripCardSkeleton /></SkeletonGroup>}>
             <JourneyTracker
               key={journeyTripId}
               tripId={journeyTripId}
@@ -3753,7 +3753,7 @@ export default function App() {
         )}
 
         {connectOpen && currentUser && (
-          <div className="absolute inset-0 z-[87] bg-[#07090E]">
+          <div className="absolute inset-0 z-[87] bg-[#0A0A0A]">
             <Suspense fallback={TAB_FALLBACK}>
               <ConnectScreen
                 supabase={supabase}
@@ -3776,7 +3776,7 @@ export default function App() {
         )}
 
         {companionsOpen && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#07090E]" />}>
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#0A0A0A]" />}>
             <CompanionsScreen
               supabase={supabase}
               currentUser={currentUser}
@@ -3790,7 +3790,7 @@ export default function App() {
         )}
 
         {infoPage && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#07090E]" />}>
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-[#0A0A0A]" />}>
             <InfoScreen
               key={infoPage}
               page={infoPage}
@@ -3818,7 +3818,7 @@ export default function App() {
         )}
 
         {screen === 'dashboard' && onboardingProfile && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[95] bg-[#07090E]" />}>
+          <Suspense fallback={<div className="absolute inset-0 z-[95] bg-[#0A0A0A]" />}>
             <TravelOnboarding
               currentUser={currentUser}
               supabase={supabase}

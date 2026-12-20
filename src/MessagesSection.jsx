@@ -1407,7 +1407,7 @@ export default function MessagesSection({
       )}
 
       <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
-        <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-zinc-500">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
+        <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-[#8A8A8A]">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
         <div className="flex items-center gap-1">
           <button aria-label="New chat" onClick={startNewChat} className="rounded-lg p-2 text-white"><Plus size={22} /></button>
           <button aria-label="Create group chat" onClick={() => { startNewChat(); setTab('Groups'); setGroupComposerOpen(true); }} className="rounded-lg p-2 text-white"><Users size={20} /></button>
@@ -1422,7 +1422,7 @@ export default function MessagesSection({
                 <button key={`note-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-16 shrink-0 text-center">
                   <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-sky-400 bg-zinc-800 text-sm font-semibold">
                     {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
-                  </span><span className="mt-1 block truncate text-[10px]">{profile.profile_note}</span><span className="block truncate text-[10px] text-zinc-500">@{profile.username}</span>
+                  </span><span className="mt-1 block truncate text-[10px]">{profile.profile_note}</span><span className="block truncate text-[10px] text-[#8A8A8A]">@{profile.username}</span>
                 </button>
               ))}
               {onlinePals.filter((profile) => !activeNotes.some((note) => note.id === profile.id)).map((profile) => (
@@ -1435,7 +1435,7 @@ export default function MessagesSection({
             </div>
           )}
           <label className="relative mx-3 my-3 block shrink-0">
-            <Search size={16} className="absolute left-3 top-3 text-zinc-500" />
+            <Search size={16} className="absolute left-3 top-3 text-[#8A8A8A]" />
             <input id="cp-inbox-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people and chats" aria-label="Search people and chats" className="cp-input h-10 w-full rounded-xl pl-9 pr-3 text-sm" />
           </label>
           {search && profileResults.length > 0 && (
@@ -1453,17 +1453,17 @@ export default function MessagesSection({
               ))}
             </div>
           )}
-          {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-zinc-500">Search for a registered account to start a chat.</p>}
+          {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-[#8A8A8A]">Search for a registered account to start a chat.</p>}
           {groupComposerOpen && (
             <div className="shrink-0 space-y-2 border-b border-zinc-900 p-3">
               <input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="Group name (optional)" className="h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
-              <p className="text-xs text-zinc-500">Select accounts above to add them to the group.</p>
+              <p className="text-xs text-[#8A8A8A]">Select accounts above to add them to the group.</p>
               <button onClick={() => void createGroup()} disabled={sending || selectedGroupMembers.length === 0} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold disabled:opacity-40">Create group ({selectedGroupMembers.length})</button>
             </div>
           )}
           <div className="flex shrink-0 border-b border-zinc-900">
             {['Primary', 'Groups', 'Requests'].map((filter) => (
-              <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-zinc-500'}`}>
+              <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-[#8A8A8A]'}`}>
                 {filter === 'Primary' ? 'Primary (Messages)' : filter}
                 {filter === 'Requests' && requests.length > 0 && (
                   <span className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{requests.length}</span>
@@ -1493,21 +1493,21 @@ export default function MessagesSection({
                   {thread.profile?.avatar_url ? <img src={thread.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : thread.profile?.username?.slice(0, 1).toUpperCase()}
                   {onlinePals.some((profile) => profile.id === thread.partnerId) && <i className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
                 </span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(thread.profile)}</span><span className="block truncate text-xs text-zinc-500">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(thread.profile)}</span><span className="block truncate text-xs text-[#8A8A8A]">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span></span>
                 {thread.unread && <span className="h-2 w-2 rounded-full bg-sky-500" />}
               </button>
             ))}
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-zinc-500">{group.lastMessage?.body || `${group.members.length} members`}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-[#8A8A8A]">{group.lastMessage?.body || `${group.members.length} members`}</span></span>
               </button>
             ))}
             {tab === 'Requests' && visibleRequests.map((request) => (
               <article key={request.id} className="border-b border-zinc-900 px-4 py-3">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{profileLabel(request.profile)}</p><p className="truncate text-xs text-zinc-500">{request.body}</p></div>
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{profileLabel(request.profile)}</p><p className="truncate text-xs text-[#8A8A8A]">{request.body}</p></div>
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => void acceptRequest(request)} className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-semibold">Accept</button>
@@ -1526,8 +1526,8 @@ export default function MessagesSection({
                 onAction={() => document.getElementById('cp-inbox-search')?.focus()}
               />
             )}
-            {!loading && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No group chats yet. Create a group to get started.</p>}
-            {!loading && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-zinc-500">No message requests.</p>}
+            {!loading && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No group chats yet. Create a group to get started.</p>}
+            {!loading && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No message requests.</p>}
             {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create Group</button>}
           </aside>
         )}
@@ -1540,7 +1540,7 @@ export default function MessagesSection({
               {FEATURES.calls && !isGroupChat && <><button aria-label="Start audio call" onClick={() => void startCall('audio')} className="p-2"><Phone size={19} /></button><button aria-label="Start video call" onClick={() => void startCall('video')} className="p-2"><Video size={20} /></button></>}
               <button aria-label="More chat options" onClick={() => setVanishMode((value) => !value)} className={`rounded-lg p-2 text-xs ${vanishMode ? 'bg-violet-600 text-white' : 'text-zinc-300'}`}><MoreHorizontal size={19} /></button>
             </header>
-            {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-zinc-500">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}
+            {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-[#8A8A8A]">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}
             {vanishMode && <p className="bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
             {chatFailure && (
               <div role="alert" className="shrink-0 border-b border-rose-400 bg-rose-600 px-3 py-2.5 text-xs text-white">
@@ -1610,7 +1610,7 @@ export default function MessagesSection({
                           </>
                         )}
                         {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
-                        <div className={`mt-1 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-zinc-500'}`}>
+                        <div className={`mt-1 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-[#8A8A8A]'}`}>
                           {message.edited_at && <span>(edited)</span>}{message.is_vanish && <span>Vanish</span>}
                           {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                           {mine && message.localStatus === 'sending' && <span>Sending…</span>}
@@ -1625,7 +1625,7 @@ export default function MessagesSection({
                           <button type="button" onClick={() => discardMessage(message.id)} className="px-1 text-zinc-400">Delete</button>
                         </div>
                       )}
-                      {!message.localStatus && <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-zinc-500 ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>}
+                      {!message.localStatus && <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-[#8A8A8A] ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>}
                       {actionMessageId === message.id && (
                         <div className="mt-1 flex flex-wrap gap-1 rounded-lg bg-zinc-900 p-1">
                           <button onClick={() => setReplyMessage(message)} className="rounded px-2 py-1 text-[10px]">Reply</button>

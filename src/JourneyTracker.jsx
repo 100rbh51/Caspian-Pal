@@ -189,16 +189,16 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
           </SkeletonGroup>
         )}
         {!loading && error && (
-          <div role="alert" className="mt-6 rounded-2xl border border-white/[0.07] bg-[#10141D] p-5 text-center text-sm text-[#9CA3AF]">
+          <div role="alert" className="mt-6 rounded-2xl border border-white/[0.07] bg-[#121212] p-5 text-center text-sm text-[#9CA3AF]">
             {error}
-            <button type="button" onClick={() => void load()} className="mx-auto mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#F59E0B]"><RefreshCw size={13} />Try again</button>
+            <button type="button" onClick={() => void load()} className="mx-auto mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#3B82F6]"><RefreshCw size={13} />Try again</button>
           </div>
         )}
 
         {!loading && trip && (
           <div className="space-y-4">
             <section aria-label="Trip telemetry" className="cp-surface relative overflow-hidden rounded-3xl">
-              <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-60 w-60 rounded-full bg-[#F59E0B]/[0.12] blur-3xl" />
+              <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-60 w-60 rounded-full bg-[#2563EB]/[0.12] blur-3xl" />
               <div className="relative p-4">
                 <div className="flex items-center justify-between gap-2">
                   <TripCodeBadge code={trip.trip_code} className="text-[11px]" />
@@ -207,18 +207,18 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
                 <div className="mt-4 flex items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">From</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8A8A8A]">From</p>
                     <p className="truncate text-[17px] font-extrabold tracking-[-0.02em]">{trip.origin_city || 'Flexible'}</p>
                   </div>
-                  <div aria-hidden className="flex shrink-0 items-center gap-1 pt-3 text-[#F59E0B]">
-                    <span className="h-1.5 w-1.5 rounded-full border border-[#F59E0B]" />
-                    <span className="w-5 border-t border-dashed border-[#F59E0B]/50 min-[380px]:w-9" />
+                  <div aria-hidden className="flex shrink-0 items-center gap-1 pt-3 text-[#3B82F6]">
+                    <span className="h-1.5 w-1.5 rounded-full border border-[#2563EB]" />
+                    <span className="w-5 border-t border-dashed border-[#2563EB]/50 min-[380px]:w-9" />
                     <Route size={15} />
-                    <span className="w-5 border-t border-dashed border-[#F59E0B]/50 min-[380px]:w-9" />
+                    <span className="w-5 border-t border-dashed border-[#2563EB]/50 min-[380px]:w-9" />
                     <MapPin size={13} />
                   </div>
                   <div className="min-w-0 flex-1 text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">To</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8A8A8A]">To</p>
                     <p className="truncate text-[17px] font-extrabold tracking-[-0.02em]">{trip.destination}</p>
                   </div>
                 </div>
@@ -227,12 +227,12 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${timing.phase === 'live'
                     ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30'
                     : timing.phase === 'upcoming'
-                      ? 'bg-[#F59E0B]/15 text-[#FBBF24] ring-1 ring-[#F59E0B]/30'
+                      ? 'bg-[#2563EB]/15 text-[#60A5FA] ring-1 ring-[#2563EB]/30'
                       : 'bg-white/[0.06] text-[#D1D5DB] ring-1 ring-white/10'}`}
                   >
                     {timing.phase === 'done'
                       ? <Check size={12} strokeWidth={3} />
-                      : <span className={`h-1.5 w-1.5 rounded-full ${timing.phase === 'live' ? 'cp-live-dot bg-emerald-400' : timing.phase === 'upcoming' ? 'cp-live-dot bg-[#F59E0B]' : 'bg-slate-500'}`} />}
+                      : <span className={`h-1.5 w-1.5 rounded-full ${timing.phase === 'live' ? 'cp-live-dot bg-emerald-400' : timing.phase === 'upcoming' ? 'cp-live-dot bg-[#2563EB]' : 'bg-slate-500'}`} />}
                     {timing.label}
                   </span>
                   <span className="flex items-center gap-1 text-xs tabular-nums text-[#9CA3AF]"><CalendarDays size={12} />{formatDateRange(trip)} · {tripLengthDays(trip)}d</span>
@@ -245,7 +245,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                     [`${currentIndex + 1}/5`, 'stage', false]
                   ].map(([value, label, accent]) => (
                     <div key={label} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2 py-2.5">
-                      <p className={`text-xl font-black leading-none tabular-nums tracking-[-0.02em] ${accent ? 'text-[#FBBF24]' : 'text-[#F3F4F6]'}`}>{value}</p>
+                      <p className={`text-xl font-black leading-none tabular-nums tracking-[-0.02em] ${accent ? 'text-[#60A5FA]' : 'text-[#F3F4F6]'}`}>{value}</p>
                       <p className="mt-1 text-[10px] font-medium text-[#9CA3AF]">{label}</p>
                     </div>
                   ))}
@@ -253,12 +253,12 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
                 <div aria-label="Budget" role="group" className="mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold"><Wallet size={14} className="text-[#F59E0B]" />Budget per person</p>
-                    <p className={`text-xs font-bold tabular-nums ${budgetTone === 'over' ? 'text-rose-300' : budgetTone === 'tight' ? 'text-[#FBBF24]' : 'text-[#9CA3AF]'}`}>{usedPercent}% used</p>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold"><Wallet size={14} className="text-[#3B82F6]" />Budget per person</p>
+                    <p className={`text-xs font-bold tabular-nums ${budgetTone === 'over' ? 'text-rose-300' : budgetTone === 'tight' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'}`}>{usedPercent}% used</p>
                   </div>
                   <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/[0.08]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={budgetPercent} aria-label="Budget used">
                     <div
-                      className={`cp-bar cp-bar-grow h-full rounded-full ${budgetTone === 'over' ? 'bg-[linear-gradient(to_right,#F43F5E,#FB7185)]' : budgetTone === 'tight' ? 'bg-[linear-gradient(to_right,#F59E0B,#F97316)]' : 'bg-[linear-gradient(to_right,#FBBF24,#F59E0B)]'}`}
+                      className={`cp-bar cp-bar-grow h-full rounded-full ${budgetTone === 'over' ? 'bg-[linear-gradient(to_right,#F43F5E,#FB7185)]' : budgetTone === 'tight' ? 'bg-[linear-gradient(to_right,#60A5FA,#93C5FD)]' : 'bg-[linear-gradient(to_right,#3B82F6,#2563EB)]'}`}
                       style={{ width: `${budgetPercent}%` }}
                     />
                   </div>
@@ -266,7 +266,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                     <span><span className="font-bold text-[#F3F4F6]">{formatINR(spent)}</span> <span className="text-[#9CA3AF]">spent</span></span>
                     <span className="text-right text-[#9CA3AF]">of <span className="font-semibold text-[#D1D5DB]">{formatINR(plannedBudget)}</span> planned</span>
                   </div>
-                  <p className={`mt-1 text-[11px] font-semibold tabular-nums ${overBudget ? 'text-rose-300' : 'text-[#6B7280]'}`}>
+                  <p className={`mt-1 text-[11px] font-semibold tabular-nums ${overBudget ? 'text-rose-300' : 'text-[#8A8A8A]'}`}>
                     {overBudget ? `${formatINR(spent - plannedBudget)} over budget` : `${formatINR(plannedBudget - spent)} left`}
                   </p>
                 </div>
@@ -276,8 +276,8 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
             {formError && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{formError}</p>}
 
             {suggestion && suggestion.stage !== trip.status && (
-              <section className="flex items-start gap-3 rounded-2xl border border-[#F59E0B]/30 bg-[linear-gradient(to_bottom_right,rgba(245,158,11,0.14),rgba(245,158,11,0.04))] p-3.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#FBBF24]"><Lightbulb size={16} /></span>
+              <section className="flex items-start gap-3 rounded-2xl border border-[#2563EB]/30 bg-[linear-gradient(to_bottom_right,rgba(37,99,235,0.14),rgba(37,99,235,0.04))] p-3.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[#60A5FA]"><Lightbulb size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-[#F3F4F6]">{suggestion.reason}</p>
                   <button type="button" disabled={Boolean(busy)} onClick={() => void postUpdate(suggestion.stage, '', null)} className={`${ui.primary} mt-2 h-9 px-3 text-xs`}>
@@ -289,7 +289,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
             <section aria-label="Journey timeline" className={`${ui.card} p-4`}>
               <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><Route size={15} className="text-[#F59E0B]" />Journey</h2>
+                <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><Route size={15} className="text-[#3B82F6]" />Journey</h2>
                 <span className="text-[11px] font-semibold tabular-nums text-[#9CA3AF]">{tripDone ? 'All stages done' : `Stage ${currentIndex + 1} of ${TRIP_STAGES.length}`}</span>
               </div>
               <ol className="relative">
@@ -303,7 +303,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   const reachedAt = stageUpdates[0]?.created_at;
                   const isLast = index === TRIP_STAGES.length - 1;
                   const connector = index < currentIndex
-                    ? (index + 1 === currentIndex && !tripDone ? 'bg-[linear-gradient(to_bottom,rgba(52,211,153,0.7),rgba(245,158,11,0.8))]' : 'bg-emerald-400/60')
+                    ? (index + 1 === currentIndex && !tripDone ? 'bg-[linear-gradient(to_bottom,rgba(52,211,153,0.7),rgba(37,99,235,0.8))]' : 'bg-emerald-400/60')
                     : 'bg-white/[0.08]';
                   return (
                     <li key={stage} className="relative flex gap-3.5 pb-6 last:pb-0">
@@ -313,16 +313,16 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                         className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${done
                           ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/50'
                           : current
-                            ? 'cp-beacon bg-[#F59E0B] text-[#07090E] shadow-[0_0_18px_rgba(245,158,11,0.55)]'
-                            : 'border border-white/[0.1] bg-[#10141D] text-[#6B7280]'}`}
+                            ? 'cp-beacon bg-[#2563EB] text-white shadow-[0_0_18px_rgba(37,99,235,0.55)]'
+                            : 'border border-white/[0.1] bg-[#121212] text-[#8A8A8A]'}`}
                       >
-                        {done ? <Check size={15} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-[#07090E]" /> : index + 1}
+                        {done ? <Check size={15} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-[#0A0A0A]" /> : index + 1}
                       </span>
                       <div className="min-w-0 flex-1 pt-1">
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                          <p className={`flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] ${current ? 'text-[#FBBF24]' : reached ? 'text-[#F3F4F6]' : 'text-[#6B7280]'}`}>
+                          <p className={`flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] ${current ? 'text-[#60A5FA]' : reached ? 'text-[#F3F4F6]' : 'text-[#8A8A8A]'}`}>
                             {stage}
-                            {current && <span className="rounded-full bg-[#F59E0B]/15 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-[#FBBF24]">Now</span>}
+                            {current && <span className="rounded-full bg-[#2563EB]/15 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-[#60A5FA]">Now</span>}
                             <span className="sr-only">{done ? ' (done)' : current ? ' (current stage)' : ' (upcoming)'}</span>
                           </p>
                           {reachedAt && <time className="text-[10px] tabular-nums text-[#9CA3AF]">{formatTimestamp(reachedAt)}</time>}
@@ -333,9 +333,9 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                             {notes.map((update) => (
                               <li key={update.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
                                 <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#E5E7EB]">{update.note}</p>
-                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] tabular-nums text-[#6B7280]">
+                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] tabular-nums text-[#8A8A8A]">
                                   <time>{formatTimestamp(update.created_at)}</time>
-                                  {update.budget_spent_snapshot > 0 && <span className="rounded-full bg-[#F59E0B]/10 px-1.5 py-px font-semibold text-[#FBBF24]">{formatINR(update.budget_spent_snapshot)} spent</span>}
+                                  {update.budget_spent_snapshot > 0 && <span className="rounded-full bg-[#2563EB]/10 px-1.5 py-px font-semibold text-[#60A5FA]">{formatINR(update.budget_spent_snapshot)} spent</span>}
                                 </div>
                               </li>
                             ))}
@@ -370,13 +370,13 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   <input inputMode="numeric" value={budgetDraft} onChange={(event) => setBudgetDraft(event.target.value.replace(/\D/g, '').slice(0, 9))} className={`${ui.input} mt-1`} />
                 </label>
                 <button type="submit" disabled={Boolean(busy)} className={`${ui.primary} h-11 w-full text-sm`}><Send size={15} />{busy === 'stage' ? 'Posting…' : 'Post update'}</button>
-                <p className="text-[11px] text-[#6B7280]">Stages only move forward. Companions see every update; your live location is never shared.</p>
+                <p className="text-[11px] text-[#8A8A8A]">Stages only move forward. Companions see every update; your live location is never shared.</p>
               </form>
             )}
 
             {companionsToRate.length > 0 && (
               <section className={`${ui.card} space-y-3 p-4`} aria-label="Rate your companions">
-                <h2 className="flex items-center gap-1.5 text-sm font-bold"><Star size={15} className="text-[#F59E0B]" />How was travelling together?</h2>
+                <h2 className="flex items-center gap-1.5 text-sm font-bold"><Star size={15} className="text-[#3B82F6]" />How was travelling together?</h2>
                 <p className="text-xs text-[#9CA3AF]">Ratings are private. Only an average appears on profiles, helping future travellers trust each other.</p>
                 {companionsToRate.map((member) => {
                   const profile = profiles[member.user_id];
@@ -399,7 +399,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
             {isCompanion && (
               <section className={`${ui.card} p-4`} aria-label="Companions">
                 <div className="mb-3 flex items-center justify-between">
-                  <h2 className="flex items-center gap-1.5 text-sm font-bold"><Users size={15} className="text-[#F59E0B]" />Companions</h2>
+                  <h2 className="flex items-center gap-1.5 text-sm font-bold"><Users size={15} className="text-[#3B82F6]" />Companions</h2>
                   <button type="button" disabled={!trip.group_chat_id} onClick={() => onOpenTripChat?.(trip.group_chat_id)} className={`${ui.secondary} h-8 px-3 text-xs`}>
                     <MessageCircle size={14} />Trip chat
                   </button>

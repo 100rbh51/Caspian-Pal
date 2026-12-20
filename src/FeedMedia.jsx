@@ -221,7 +221,7 @@ export function FeedMedia({
             </span>
           )}
           <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center gap-1.5">
-            {urls.map((url, index) => <span key={`${index}-${url}`} className={`h-1.5 w-1.5 rounded-full ${index === slide ? 'bg-[#F59E0B]' : 'bg-white/55'}`} />)}
+            {urls.map((url, index) => <span key={`${index}-${url}`} className={`h-1.5 w-1.5 rounded-full ${index === slide ? 'bg-[#2563EB]' : 'bg-white/55'}`} />)}
           </span>
         </>
       )}
@@ -256,7 +256,7 @@ export function FeedMedia({
 }
 
 function MediaUnavailable() {
-  return <span className="flex h-full w-full items-center justify-center text-xs text-zinc-500">Media unavailable</span>;
+  return <span className="flex h-full w-full items-center justify-center text-xs text-[#8A8A8A]">Media unavailable</span>;
 }
 
 /** Caption with the author's name, clamped to two lines until "more" is tapped. */
@@ -275,7 +275,7 @@ export function ExpandableCaption({ username, text, onOpenProfile = null }) {
         {body}
       </p>
       {clamped && (
-        <button type="button" onClick={() => setExpanded(true)} className="text-[13px] font-medium text-zinc-500">more</button>
+        <button type="button" onClick={() => setExpanded(true)} className="text-[13px] font-medium text-[#8A8A8A]">more</button>
       )}
     </div>
   );

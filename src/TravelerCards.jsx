@@ -43,9 +43,9 @@ export function TravelerTags({ traveler, max = 3 }) {
         <li
           key={`${tone}-${value}`}
           className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tone === 'shared'
-            ? 'border-[#F59E0B]/40 bg-[#F59E0B]/[0.14] text-[#FBBF24]'
+            ? 'border-[#2563EB]/40 bg-[#2563EB]/[0.14] text-[#60A5FA]'
             : tone === 'interest'
-              ? 'border-[#F59E0B]/20 bg-[#F59E0B]/[0.06] text-[#FCD34D]'
+              ? 'border-[#2563EB]/20 bg-[#2563EB]/[0.06] text-[#93C5FD]'
               : 'border-white/[0.08] bg-white/[0.04] text-[#E5E7EB]'}`}
         >
           {tone === 'shared' && <Sparkles size={10} aria-hidden className="shrink-0" />}
@@ -67,7 +67,7 @@ function MemberMeta({ traveler }) {
     );
   }
   if (traveler.isNew) {
-    return <span className="inline-flex shrink-0 items-center rounded-full bg-[#F59E0B]/10 px-2 py-0.5 text-[10px] font-semibold text-[#FBBF24]">New</span>;
+    return <span className="inline-flex shrink-0 items-center rounded-full bg-[#2563EB]/10 px-2 py-0.5 text-[10px] font-semibold text-[#60A5FA]">New</span>;
   }
   return null;
 }
@@ -116,7 +116,7 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
         type="button"
         onClick={() => onDismiss(traveler.id)}
         aria-label={`Hide suggestion @${traveler.username}`}
-        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#F3F4F6] active:scale-90"
+        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-[#8A8A8A] transition hover:bg-white/[0.06] hover:text-[#F3F4F6] active:scale-90"
       >
         <X size={14} aria-hidden />
       </button>
@@ -129,7 +129,7 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
         <span className="block max-w-full truncate text-[11px] text-[#9CA3AF]">@{traveler.username}</span>
         <span className="mt-2 flex h-[22px] max-w-full items-center justify-center">
           {shared ? (
-            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#F59E0B]/40 bg-[#F59E0B]/[0.14] px-2 py-0.5 text-[10px] font-semibold text-[#FBBF24]">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/[0.14] px-2 py-0.5 text-[10px] font-semibold text-[#60A5FA]">
               <Sparkles size={10} aria-hidden className="shrink-0" />
               <span className="truncate">{shared}</span>
               {extraShared > 0 && <span className="shrink-0 tabular-nums">+{extraShared}</span>}
@@ -141,7 +141,7 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
               <span className="truncate">{traveler.interests[0] || traveler.places[0]}</span>
             </span>
           ) : (
-            <span className="text-[10px] text-[#6B7280]">{traveler.followsYou ? 'Follows you' : traveler.isNew ? 'New on Caspian' : 'Caspian traveller'}</span>
+            <span className="text-[10px] text-[#8A8A8A]">{traveler.followsYou ? 'Follows you' : traveler.isNew ? 'New on Caspian' : 'Caspian traveller'}</span>
           )}
         </span>
       </button>

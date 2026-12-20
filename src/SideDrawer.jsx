@@ -80,14 +80,14 @@ export default function SideDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
-        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[330px] flex-col overflow-hidden rounded-r-[28px] border-r border-white/[0.08] bg-[#0C1018] text-[#F3F4F6] shadow-[24px_0_80px_-12px_rgba(0,0,0,0.85),inset_-1px_0_0_rgba(255,255,255,0.04)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[330px] flex-col overflow-hidden rounded-r-[28px] border-r border-white/[0.08] bg-[#111111] text-[#F3F4F6] shadow-[24px_0_80px_-12px_rgba(0,0,0,0.85),inset_-1px_0_0_rgba(255,255,255,0.04)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <span aria-hidden className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-[#F59E0B]/[0.1] blur-3xl" />
+        <span aria-hidden className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-[#2563EB]/[0.1] blur-3xl" />
         <div className="relative shrink-0 px-4 pb-4" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
           <div className="flex items-start justify-between gap-2">
             <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="flex min-w-0 items-center gap-3 rounded-2xl text-left transition-transform duration-150 active:scale-[0.98]">
-              <span className="cp-story-ring shrink-0 rounded-full p-[2px] shadow-[0_0_18px_rgba(245,158,11,0.3)]">
-                <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-14 w-14" className="ring-2 ring-[#0C1018]" />
+              <span className="cp-story-ring shrink-0 rounded-full p-[2px] shadow-[0_0_18px_rgba(37,99,235,0.3)]">
+                <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-14 w-14" className="ring-2 ring-[#111111]" />
               </span>
               <span className="min-w-0">
                 <span className="flex items-center gap-1 text-base font-bold tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
@@ -109,7 +109,7 @@ export default function SideDrawer({
         <nav aria-label="Menu" className="native-scrollbar-hidden relative min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3 pt-1">
           {DRAWER_GROUPS.map(([group, keys]) => (
             <section key={group} aria-label={group}>
-              <h2 className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#6B7280]">{group}</h2>
+              <h2 className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8A8A8A]">{group}</h2>
               <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.025]">
                 {keys.map((key, index) => {
                   const [, label, Icon, hint] = DRAWER_BY_KEY[key];
@@ -119,17 +119,17 @@ export default function SideDrawer({
                       type="button"
                       tabIndex={open ? 0 : -1}
                       onClick={() => onSelect(key)}
-                      className={`group flex w-full items-center gap-3 px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#F59E0B]/[0.08] ${index ? 'border-t border-white/[0.05]' : ''}`}
+                      className={`group flex w-full items-center gap-3 px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08] ${index ? 'border-t border-white/[0.05]' : ''}`}
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B]/[0.1] text-[#FBBF24] transition group-active:scale-90">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/[0.1] text-[#60A5FA] transition group-active:scale-90">
                         <Icon size={17} />
                       </span>
                       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
                         <span className="truncate">{label}</span>
-                        {hint && <span className="shrink-0 rounded-md border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-1 py-px font-mono text-[9px] font-bold text-[#F59E0B]">{hint}</span>}
+                        {hint && <span className="shrink-0 rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1 py-px font-mono text-[9px] font-bold text-[#3B82F6]">{hint}</span>}
                       </span>
                       {key === 'notifications' && unreadCount > 0 && (
-                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F59E0B] px-1.5 text-[10px] font-bold tabular-nums text-[#07090E]">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2563EB] px-1.5 text-[10px] font-bold tabular-nums text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
                       )}
                       <ChevronRight size={15} className="shrink-0 text-[#4B5563] transition group-hover:translate-x-0.5 group-hover:text-[#9CA3AF]" />
                     </button>

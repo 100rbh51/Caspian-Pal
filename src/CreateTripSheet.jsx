@@ -100,11 +100,11 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
     return (
       <Sheet title="Trip posted" onClose={onClose}>
         <div className="flex flex-col items-center py-4 text-center">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-[#F59E0B] shadow-[0_0_40px_-8px_rgba(245,158,11,0.5)]">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#3B82F6] shadow-[0_0_40px_-8px_rgba(37,99,235,0.5)]">
             <CheckCircle2 size={30} strokeWidth={1.9} />
           </span>
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9CA3AF]">Your trip ID</p>
-          <p className="mt-1.5 rounded-2xl border border-[#F59E0B]/30 bg-[#F59E0B]/[0.08] px-4 py-2 font-mono text-2xl font-black tabular-nums tracking-wide text-[#FBBF24] min-[380px]:text-3xl">{createdTrip.trip_code}</p>
+          <p className="mt-1.5 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-4 py-2 font-mono text-2xl font-black tabular-nums tracking-wide text-[#60A5FA] min-[380px]:text-3xl">{createdTrip.trip_code}</p>
           <p className="mt-3 text-sm font-semibold tracking-[-0.01em] text-[#F3F4F6]">{createdTrip.title}</p>
           <p className="mt-1 text-xs tabular-nums text-[#9CA3AF]">{createdTrip.destination} · {formatDateRange(createdTrip)} · {formatINR(createdTrip.budget_per_person)}/person</p>
           <p className="mt-4 max-w-xs text-xs leading-relaxed text-[#9CA3AF]">
@@ -195,7 +195,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
                   aria-pressed={selected}
                   disabled={!allowed}
                   onClick={() => update('gender_preference', preference)}
-                  className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#F59E0B] bg-[#F59E0B] text-[#07090E] shadow-[0_2px_14px_rgba(245,158,11,0.3)]' : 'border-white/[0.07] bg-[#161B26] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-[0_2px_14px_rgba(37,99,235,0.3)]' : 'border-white/[0.07] bg-[#171717] text-[#F3F4F6] hover:border-white/[0.16]'}`}
                 >
                   {preference}
                 </button>
@@ -210,10 +210,10 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           </p>
         </fieldset>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#161B26] p-3 transition hover:border-white/[0.14]">
-          <input type="checkbox" checked={form.verified_only} onChange={(event) => update('verified_only', event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#F59E0B]" />
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#171717] p-3 transition hover:border-white/[0.14]">
+          <input type="checkbox" checked={form.verified_only} onChange={(event) => update('verified_only', event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" />
           <span>
-            <span className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-[#F59E0B]" />Verified members only</span>
+            <span className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-[#3B82F6]" />Verified members only</span>
             <span className="mt-0.5 block text-xs leading-relaxed text-[#9CA3AF]">Only members with a verified badge can send a join request. Recommended for Girls Only trips.</span>
           </span>
         </label>
@@ -221,9 +221,9 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
         <label className={ui.label}>
           Plan &amp; vibe (optional)
           <textarea rows={3} maxLength={1000} value={form.description} onChange={(event) => update('description', event.target.value)} placeholder="Volvo from Delhi, hostel stay, Hampta Pass day hike. Looking for chill, budget travellers." className={`${ui.textarea} mt-1`} />
-          <span className="mt-1 block text-right text-[10px] font-normal text-[#6B7280]">{form.description.length}/1000</span>
+          <span className="mt-1 block text-right text-[10px] font-normal text-[#8A8A8A]">{form.description.length}/1000</span>
         </label>
-        <p className="text-[11px] leading-relaxed text-[#6B7280]">
+        <p className="text-[11px] leading-relaxed text-[#8A8A8A]">
           Your trip is shown with your profile. Live location is never shared; only you update the journey stages.
         </p>
       </form>

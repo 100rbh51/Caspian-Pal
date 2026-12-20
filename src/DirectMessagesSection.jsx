@@ -184,14 +184,14 @@ const DirectMessagesSection = ({ currentUser = null, supabase = defaultSupabase,
       <header className="flex items-center justify-between border-b border-zinc-900 px-4 py-3">
         <div>
           <h2 className="text-sm font-bold">Direct messages</h2>
-          <p className="text-xs text-zinc-500">{readReceiptsEnabled ? 'Read receipts are on' : 'Read receipts are off'}</p>
+          <p className="text-xs text-[#8A8A8A]">{readReceiptsEnabled ? 'Read receipts are on' : 'Read receipts are off'}</p>
         </div>
         <MessageCircle size={20} className="text-zinc-300" />
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(160px,35%)_1fr]">
         <aside className={`${activeUserId ? 'hidden md:block' : ''} min-h-0 overflow-y-auto border-r border-zinc-900`}>
           <label className="relative m-3 block">
-            <Search size={16} className="absolute left-3 top-3 text-zinc-500" />
+            <Search size={16} className="absolute left-3 top-3 text-[#8A8A8A]" />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people" className="h-10 w-full rounded-lg bg-zinc-900 pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-zinc-600" />
           </label>
           {visibleContacts.map((profile) => (
@@ -203,8 +203,8 @@ const DirectMessagesSection = ({ currentUser = null, supabase = defaultSupabase,
               <span className="text-xs text-sky-400">Message</span>
             </button>
           ))}
-          {loadingThreads && <p className="px-4 py-5 text-xs text-zinc-500">Loading conversations…</p>}
-          {!loadingThreads && threads.length === 0 && !visibleContacts.length && <p className="px-5 py-8 text-center text-xs text-zinc-500">Search for a Pal to start a conversation.</p>}
+          {loadingThreads && <p className="px-4 py-5 text-xs text-[#8A8A8A]">Loading conversations…</p>}
+          {!loadingThreads && threads.length === 0 && !visibleContacts.length && <p className="px-5 py-8 text-center text-xs text-[#8A8A8A]">Search for a Pal to start a conversation.</p>}
           {threads.map((thread) => (
             <button key={thread.partnerId} onClick={() => { setLoadingMessages(true); setError(''); setActiveUserId(thread.partnerId); }} className={`flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5 ${activeUserId === thread.partnerId ? 'bg-white/10' : ''}`}>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-bold">
@@ -212,7 +212,7 @@ const DirectMessagesSection = ({ currentUser = null, supabase = defaultSupabase,
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">@{thread.profile?.username || thread.profile?.full_name || 'Member'}</span>
-                <span className="block truncate text-xs text-zinc-500">{thread.body}</span>
+                <span className="block truncate text-xs text-[#8A8A8A]">{thread.body}</span>
               </span>
             </button>
           ))}
@@ -225,13 +225,13 @@ const DirectMessagesSection = ({ currentUser = null, supabase = defaultSupabase,
                 <span className="min-w-0 truncate text-sm font-bold">@{activeProfile?.username || activeProfile?.full_name || 'Conversation'}</span>
               </header>
               <div className="flex-1 space-y-3 overflow-y-auto p-4">
-                {loadingMessages && <p className="text-center text-xs text-zinc-500">Loading messages…</p>}
+                {loadingMessages && <p className="text-center text-xs text-[#8A8A8A]">Loading messages…</p>}
                 {threadMessages.map((message) => {
                   const mine = message.sender_id === userId;
                   return <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-100'}`}>
                       <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                      <p className={`mt-1 flex items-center gap-1 text-[10px] ${mine ? 'justify-end text-white/70' : 'text-zinc-500'}`}>
+                      <p className={`mt-1 flex items-center gap-1 text-[10px] ${mine ? 'justify-end text-white/70' : 'text-[#8A8A8A]'}`}>
                         {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                         {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={12} />Seen</>}
                       </p>
@@ -245,7 +245,7 @@ const DirectMessagesSection = ({ currentUser = null, supabase = defaultSupabase,
                 <button type="submit" disabled={sending || !draft.trim()} aria-label="Send message" className="flex h-11 w-11 items-center justify-center rounded-full bg-sky-500 disabled:opacity-40"><Send size={17} /></button>
               </form>
             </>
-          ) : <div className="flex flex-1 flex-col items-center justify-center text-center text-zinc-500"><MessageCircle size={42} strokeWidth={1.3} /><p className="mt-3 text-sm">Your messages</p><p className="mt-1 text-xs">Choose a conversation or search for a Pal.</p></div>}
+          ) : <div className="flex flex-1 flex-col items-center justify-center text-center text-[#8A8A8A]"><MessageCircle size={42} strokeWidth={1.3} /><p className="mt-3 text-sm">Your messages</p><p className="mt-1 text-xs">Choose a conversation or search for a Pal.</p></div>}
         </section>
       </div>
       {error && <p role="alert" className="border-t border-rose-900/60 px-4 py-2 text-xs text-rose-300">{error}</p>}

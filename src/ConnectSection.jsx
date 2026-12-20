@@ -213,12 +213,12 @@ export default function ConnectSection({ me, onOpenProfile, onMessage, onOpenGro
         ))}
       </nav>
 
-      {loading && <p className="p-6 text-center text-gray-500">Loading…</p>}
+      {loading && <p className="p-6 text-center text-[#8A8A8A]">Loading…</p>}
 
       {!loading && tab !== 'Communities' && (
         <ul className="px-4 space-y-3">
           {tab === 'For You (Mutual)' && !myInterests.length && (
-            <p className="text-sm text-gray-500 py-6 text-center">Pick your interests to see people who match you.</p>
+            <p className="text-sm text-[#8A8A8A] py-6 text-center">Pick your interests to see people who match you.</p>
           )}
           {visiblePeople.map((p) => (
             <li key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-gray-100">
@@ -226,7 +226,7 @@ export default function ConnectSection({ me, onOpenProfile, onMessage, onOpenGro
               <div className="flex-1 min-w-0">
                 <UserLink user={p} onOpenProfile={onOpenProfile} part="name" />
                 <p className="text-xs text-indigo-600 font-semibold">{p.pct}% match</p>
-                {p.shared.length > 0 && <p className="text-xs text-gray-500 truncate">{p.shared.join(', ')}</p>}
+                {p.shared.length > 0 && <p className="text-xs text-[#8A8A8A] truncate">{p.shared.join(', ')}</p>}
                 <div className="flex gap-2 mt-2">
                   <button onClick={() => onOpenProfile?.(p.id)} className="px-3 py-1 rounded-md bg-gray-100 text-xs font-semibold">
                     View Profile
@@ -247,7 +247,7 @@ export default function ConnectSection({ me, onOpenProfile, onMessage, onOpenGro
             </li>
           ))}
           {!visiblePeople.length && myInterests.length > 0 && (
-            <p className="text-sm text-gray-500 py-6 text-center">No one matches here yet.</p>
+            <p className="text-sm text-[#8A8A8A] py-6 text-center">No one matches here yet.</p>
           )}
         </ul>
       )}
@@ -262,7 +262,7 @@ export default function ConnectSection({ me, onOpenProfile, onMessage, onOpenGro
               <div className="flex-1 min-w-0">
                 <p className="font-semibold truncate">{g.name}</p>
                 {g.interest && <p className="text-xs text-indigo-600">{g.interest}</p>}
-                {g.description && <p className="text-xs text-gray-500 line-clamp-2">{g.description}</p>}
+                {g.description && <p className="text-xs text-[#8A8A8A] line-clamp-2">{g.description}</p>}
                 <p className="text-xs text-gray-400 mt-1">{g.members} member{g.members === 1 ? '' : 's'}</p>
               </div>
               {joinedIds.has(g.id) ? (
@@ -276,7 +276,7 @@ export default function ConnectSection({ me, onOpenProfile, onMessage, onOpenGro
               )}
             </div>
           ))}
-          {!groups.length && <p className="text-sm text-gray-500 py-6 text-center">No communities yet. Create the first one.</p>}
+          {!groups.length && <p className="text-sm text-[#8A8A8A] py-6 text-center">No communities yet. Create the first one.</p>}
         </section>
       )}
 
