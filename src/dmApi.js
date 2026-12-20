@@ -158,21 +158,128 @@ const missingColumnOf = (error) => {
   return match ? (match[1] || match[2]) : '';
 };
 
+// Columns every Caspian database has had since each table was added.
+const REQUIRED_COLUMNS_BY_TABLE = {
+  direct_messages: REQUIRED_COLUMNS,
+  group_messages: new Set(['group_id', 'sender_id', 'body'])
+};
+
 /**
- * Inserts a direct message. If the database lacks an optional column (an older schema),
- * the insert is retried without it instead of failing. Returns { error, dropped }.
+ * Inserts a chat message (direct_messages or group_messages).
+ * With returnRow, the saved row comes back (.select().single()) so it can replace the
+ * on-screen copy. Self-healing:
+ *   * an optional column the database lacks is dropped and the insert retried;
+ *   * if only reading the new row back is refused (RLS on RETURNING), it is sent without
+ *     reading it back -- the row carries a client-made id, so a retry never duplicates, and a
+ *     duplicate-id answer (23505) means the message is already saved.
+ * Returns { data (saved row or null), error, dropped }.
  */
-export async function insertDirectMessage(supabase, row) {
+export async function insertMessageRow(supabase, table, row, { returnRow = false } = {}) {
+  const required = REQUIRED_COLUMNS_BY_TABLE[table] || REQUIRED_COLUMNS;
   const attempt = { ...row };
   const dropped = [];
-  for (let tries = 0; tries < 10; tries += 1) {
-    const { error } = await settle(supabase.from('direct_messages').insert(attempt));
-    if (!error) return { error: null, dropped };
+  let readBack = returnRow;
+  let retriedWithoutReadBack = false;
+  for (let tries = 0; tries < 12; tries += 1) {
+    const insert = supabase.from(table).insert(attempt);
+    const { data, error } = await settle(readBack ? insert.select().single() : insert);
+    if (!error) return { data: readBack ? data || null : null, error: null, dropped };
+    if (retriedWithoutReadBack && error.code === '23505' && attempt.id) return { data: null, error: null, dropped };
     const column = missingColumnOf(error);
-    if (!column || REQUIRED_COLUMNS.has(column) || !(column in attempt)) return { error, dropped };
-    console.warn(`Direct messages: column "${column}" is missing; sending without it.`);
-    delete attempt[column];
-    dropped.push(column);
+    if (column && !required.has(column) && column in attempt) {
+      console.warn(`${table}: column "${column}" is missing; sending without it.`);
+      delete attempt[column];
+      dropped.push(column);
+      continue;
+    }
+    if (readBack && attempt.id && ['42501', 'PGRST116'].includes(error.code)) {
+      readBack = false;
+      retriedWithoutReadBack = true;
+      continue;
+    }
+    return { data: null, error, dropped };
   }
-  return { error: dmError('DM_RETRY_LIMIT', 'Too many missing columns in direct_messages.'), dropped };
+  return { data: null, error: dmError('DM_RETRY_LIMIT', `Too many missing columns in ${table}.`), dropped };
+}
+
+/** Inserts a direct message; see insertMessageRow. */
+export function insertDirectMessage(supabase, row, options) {
+  return insertMessageRow(supabase, 'direct_messages', row, options);
+}
+
+// ---------------------------------------------------------------------------
+// Keeping the on-screen message list steady
+// ---------------------------------------------------------------------------
+
+/** How long a message added on this device (sent, or received live) survives a refetch that lacks it. */
+export const RECENT_MESSAGE_MS = 10000;
+
+const messageTime = (message) => Date.parse(message?.created_at) || 0;
+
+/** Oldest first; messages still being sent stay at the bottom. */
+export function orderMessages(list) {
+  return [...list].sort((a, b) => (
+    Number(a.localStatus === 'sending') - Number(b.localStatus === 'sending') || messageTime(a) - messageTime(b)
+  ));
+}
+
+/** The same message saved under another id: same sender, chat and text, within 10 seconds. */
+export function isSameMessage(a, b) {
+  return a.sender_id === b.sender_id
+    && (a.group_id || a.recipient_id) === (b.group_id || b.recipient_id)
+    && String(a.body || '') === String(b.body || '')
+    && Math.abs(messageTime(a) - messageTime(b)) < RECENT_MESSAGE_MS;
+}
+
+/**
+ * Adds or updates rows by id (from a send or a live event). An update keeps on-screen fields
+ * the event lacks; a confirmed row is no longer "sending". Unchanged lists are returned as-is.
+ */
+export function upsertMessages(previous, rows, now = Date.now()) {
+  if (!rows.length) return previous;
+  const next = [...previous];
+  for (const row of rows) {
+    if (!row?.id) continue;
+    const index = next.findIndex((message) => message.id === row.id);
+    if (index >= 0) {
+      next[index] = { ...next[index], ...row, localStatus: row.localStatus || '', localAt: next[index].localAt };
+    } else {
+      // A row saved under a different id than its on-screen copy replaces that copy.
+      const twin = next.findIndex((message) => message.localStatus === 'sending' && isSameMessage(message, row));
+      if (twin >= 0) next[twin] = { ...next[twin], ...row, localStatus: row.localStatus || '' };
+      else next.push({ ...row, localAt: row.localAt || now });
+    }
+  }
+  return orderMessages(next);
+}
+
+/**
+ * Merges a fetched conversation into what is on screen. The fetch is the truth for what it
+ * contains; a message added on this device in the last 10 seconds (or still sending) that
+ * the fetch lacks -- because the fetch started before it was saved -- is kept, unless the
+ * fetch has it under another id. Nothing appears twice.
+ */
+export function mergeFetchedMessages(previous, fetched, now = Date.now()) {
+  const previousIds = new Set(previous.map((message) => message.id));
+  const fetchedIds = new Set(fetched.map((message) => message.id));
+  // Only rows never seen on screen may stand in for an on-screen copy with another id.
+  const unclaimed = fetched.filter((row) => !previousIds.has(row.id));
+  const byId = new Map(previous.map((message) => [message.id, message]));
+  const kept = [];
+  for (const message of previous) {
+    if (fetchedIds.has(message.id)) continue;
+    const recent = message.localStatus === 'sending' || (message.localAt && now - message.localAt < RECENT_MESSAGE_MS);
+    if (!recent) continue;
+    const twin = unclaimed.findIndex((row) => isSameMessage(row, message));
+    if (twin >= 0) {
+      unclaimed.splice(twin, 1);
+      continue;
+    }
+    kept.push(message);
+  }
+  const merged = fetched.map((row) => {
+    const onScreen = byId.get(row.id);
+    return onScreen?.localAt ? { ...row, localAt: onScreen.localAt } : row;
+  });
+  return orderMessages([...merged, ...kept]);
 }

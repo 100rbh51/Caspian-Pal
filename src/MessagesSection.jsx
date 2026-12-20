@@ -7,7 +7,8 @@ import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtil
 import { FEATURES } from './featureFlags';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import {
-  buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, newMessageId, openDmThread
+  buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, insertMessageRow,
+  mergeFetchedMessages, newMessageId, openDmThread, upsertMessages
 } from './dmApi';
 
 const MEDIA_BUCKET = 'social-media';
@@ -277,6 +278,23 @@ export default function MessagesSection({
     }
   }, [reportError, supabase, userId]);
 
+  // Marks messages sent to you as read (best-effort) and shows it on screen.
+  const markConversationRead = useCallback(async (ids) => {
+    if (!ids.length) return;
+    const readAt = new Date().toISOString();
+    const { error: readError } = await supabase.from('direct_messages')
+      .update({ read_at: readAt }).eq('recipient_id', userId).in('id', ids);
+    if (readError) {
+      console.error('Read receipt update error:', formatSupabaseError(readError));
+      return;
+    }
+    setMessages((previous) => previous.map((message) => (
+      ids.includes(message.id) ? { ...message, read_at: readAt } : message
+    )));
+  }, [supabase, userId]);
+
+  // Opening a chat shows a skeleton; refreshing an open chat never does, and merges by id so
+  // just-sent or just-received messages never vanish or jump (see dmApi.mergeFetchedMessages).
   const loadConversation = useCallback(async (partnerId, groupId = '') => {
     if (!userId || (!partnerId && !groupId)) return;
     const requestId = conversationRequestRef.current + 1;
@@ -285,9 +303,9 @@ export default function MessagesSection({
     if (loadedChatRef.current !== chatKey) {
       loadedChatRef.current = chatKey;
       setMessages([]);
+      setLoadingMessages(true);
     }
     const isCurrent = () => conversationRequestRef.current === requestId;
-    setLoadingMessages(true);
     setError('');
     try {
       if (groupId) {
@@ -296,7 +314,8 @@ export default function MessagesSection({
           .eq('group_id', groupId).order('created_at', { ascending: true }).limit(500);
         if (!isCurrent()) return;
         if (queryError) throw queryError;
-        setMessages((data || []).filter((message) => !blockedIds.includes(message.sender_id)));
+        const rows = (data || []).filter((message) => !blockedIds.includes(message.sender_id));
+        setMessages((previous) => mergeFetchedMessages(previous, rows));
       } else {
         const { data, error: queryError } = await supabase.from('direct_messages')
           .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,waveform,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
@@ -305,29 +324,9 @@ export default function MessagesSection({
         if (!isCurrent()) return;
         if (queryError) throw queryError;
         const rows = data || [];
-        // Messages just sent from this device stay visible until the server copy arrives.
-        setMessages((previous) => {
-          const fetchedIds = new Set(rows.map((message) => message.id));
-          const pending = previous.filter((message) => message.localStatus
-            && !fetchedIds.has(message.id)
-            && message.sender_id === userId && message.recipient_id === partnerId);
-          return [...rows, ...pending];
-        });
-        const unreadIds = readReceiptsEnabled
-          ? rows.filter((message) => message.recipient_id === userId && !message.read_at).map((message) => message.id)
-          : [];
-        if (unreadIds.length) {
-          const readAt = new Date().toISOString();
-          const { error: readError } = await supabase.from('direct_messages')
-            .update({ read_at: readAt }).eq('recipient_id', userId).in('id', unreadIds);
-          // Best-effort: the conversation still shows if read receipts can't be saved.
-          if (readError) {
-            console.error('Read receipt update error:', formatSupabaseError(readError));
-          } else if (isCurrent()) {
-            setMessages((previous) => previous.map((message) => (
-              unreadIds.includes(message.id) ? { ...message, read_at: readAt } : message
-            )));
-          }
+        setMessages((previous) => mergeFetchedMessages(previous, rows));
+        if (readReceiptsEnabled) {
+          await markConversationRead(rows.filter((message) => message.recipient_id === userId && !message.read_at).map((message) => message.id));
         }
       }
       void loadInbox();
@@ -338,7 +337,7 @@ export default function MessagesSection({
     } finally {
       if (isCurrent()) setLoadingMessages(false);
     }
-  }, [blockedIds, loadInbox, readReceiptsEnabled, reportError, supabase, userId]);
+  }, [blockedIds, loadInbox, markConversationRead, readReceiptsEnabled, reportError, supabase, userId]);
 
   const openDirectChat = useCallback((profileId) => {
     setActiveGroupId('');
@@ -381,6 +380,24 @@ export default function MessagesSection({
     const chatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
     const draftBeforeSend = draft;
     let optimisticId = '';
+    // Shows the message at once (marked "Sending…"); confirmSent swaps in the saved row.
+    const showSending = (row) => {
+      if (openChatRef.current === chatKey) {
+        setMessages((previous) => upsertMessages(previous, [{
+          reactions: {}, read_at: null, edited_at: null,
+          ...row,
+          created_at: new Date().toISOString(),
+          localStatus: 'sending'
+        }]));
+      }
+      setDraft('');
+    };
+    const confirmSent = (id, saved) => {
+      setMessages((previous) => {
+        if (saved) return openChatRef.current === chatKey ? upsertMessages(previous, [saved]) : previous;
+        return previous.map((message) => (message.id === id ? { ...message, localStatus: '' } : message));
+      });
+    };
     let mediaUrl = '';
     const bucket = supabase.storage.from(MEDIA_BUCKET);
     let uploadedPath = '';
@@ -403,18 +420,25 @@ export default function MessagesSection({
       }
 
       if (activeGroupId) {
-        const { error: insertError } = await supabase.from('group_messages').insert({
+        optimisticId = newMessageId();
+        const row = {
+          id: optimisticId,
           group_id: activeGroupId,
           sender_id: userId,
           body: body || (mediaFile ? 'Shared media' : ''),
-          media_url: mediaUrl || null,
-          media_type: mediaFile ? getMediaType(mediaFile) : null,
-          waveform: mediaFile?.type.startsWith('audio/') ? voiceWaveform : null,
-          is_vanish: vanishMode,
-          reply_to_id: replyMessage?.id || null,
           message_type: mediaFile ? 'media' : 'text'
-        });
+        };
+        if (mediaUrl) {
+          row.media_url = mediaUrl;
+          row.media_type = getMediaType(mediaFile);
+        }
+        if (mediaFile?.type.startsWith('audio/') && voiceWaveform.length) row.waveform = voiceWaveform;
+        if (vanishMode) row.is_vanish = true;
+        if (replyMessage?.id) row.reply_to_id = replyMessage.id;
+        showSending(row);
+        const { data: saved, error: insertError } = await insertMessageRow(supabase, 'group_messages', row, { returnRow: true });
         if (insertError) throw insertError;
+        confirmSent(optimisticId, saved);
       } else {
         // Use what opening the chat already learned; check now only if it hasn't finished.
         const known = threadStatus.userId === activeUserId && threadStatus.status === 'ready'
@@ -440,20 +464,10 @@ export default function MessagesSection({
           replyToId: replyMessage?.id || '',
           isRequest
         });
-        // Show it straight away; it is confirmed (or removed) when the database answers.
-        if (openChatRef.current === chatKey) setMessages((previous) => [...previous, {
-          shared_post_id: null, media_url: null, media_type: null, waveform: null, is_view_once: false, viewed_at: null,
-          is_vanish: false, reply_to_id: null, reactions: {}, edited_at: null, is_request: false, read_at: null,
-          ...row,
-          created_at: new Date().toISOString(),
-          localStatus: 'sending'
-        }]);
-        setDraft('');
-        const { error: insertError, dropped } = await insertDirectMessage(supabase, row);
+        showSending(row);
+        const { data: saved, error: insertError, dropped } = await insertDirectMessage(supabase, row, { returnRow: true });
         if (insertError) throw insertError;
-        setMessages((previous) => previous.map((message) => (
-          message.id === optimisticId ? { ...message, localStatus: 'sent' } : message
-        )));
+        confirmSent(optimisticId, saved);
         if (dropped.length) console.warn(`Direct message sent without: ${dropped.join(', ')}.`);
         if (sharedPostId) onSharedPostConsumed();
       }
@@ -464,9 +478,8 @@ export default function MessagesSection({
       setReplyMessage(null);
       setPollComposerOpen(false);
       sendTyping(false);
-      // Refresh in the background (if still in this chat); the sent message is already on screen.
-      if (openChatRef.current === chatKey) void loadConversation(activeUserId, activeGroupId);
-      else void loadInbox();
+      // The saved row is already on screen: no refetch, just the inbox preview.
+      void loadInbox();
     } catch (sendError) {
       if (optimisticId) {
         setMessages((previous) => previous.filter((message) => message.id !== optimisticId));
@@ -484,7 +497,7 @@ export default function MessagesSection({
     } finally {
       setSending(false);
     }
-  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, threadStatus, userId, vanishMode, viewOnce, voiceWaveform]);
+  }, [activeGroupId, activeProfile, activeUserId, draft, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, threadStatus, userId, vanishMode, viewOnce, voiceWaveform]);
 
   const acceptRequest = useCallback(async (request) => {
     const { error: acceptError } = await supabase.from('direct_messages')
@@ -564,14 +577,15 @@ export default function MessagesSection({
     event?.preventDefault();
     const options = pollOptions.map((option) => option.trim()).filter(Boolean);
     if (!activeGroupId || !pollQuestion.trim() || options.length < 2) return;
-    const { error: pollError } = await supabase.from('group_messages').insert({
+    const { data: savedPoll, error: pollError } = await insertMessageRow(supabase, 'group_messages', {
+      id: newMessageId(),
       group_id: activeGroupId,
       sender_id: userId,
       body: pollQuestion.trim(),
       message_type: 'poll',
-      poll_options: options.map((label) => ({ id: crypto.randomUUID(), label })),
+      poll_options: options.map((label) => ({ id: newMessageId(), label })),
       poll_votes: {}
-    });
+    }, { returnRow: true });
     if (pollError) {
       setError(`Poll could not be created. ${pollError.message}`);
       return;
@@ -579,7 +593,8 @@ export default function MessagesSection({
     setPollQuestion('');
     setPollOptions(['', '']);
     setPollComposerOpen(false);
-    await loadConversation('', activeGroupId);
+    if (savedPoll) setMessages((previous) => upsertMessages(previous, [savedPoll]));
+    else await loadConversation('', activeGroupId);
   }, [activeGroupId, loadConversation, pollOptions, pollQuestion, supabase, userId]);
 
   const votePoll = useCallback(async (message, optionId) => {
@@ -590,6 +605,7 @@ export default function MessagesSection({
     const { error: voteError } = await supabase.from('group_messages')
       .update({ poll_votes: nextVotes }).eq('id', message.id).eq('message_type', 'poll');
     if (voteError) setError(`Poll vote could not be saved. ${voteError.message}`);
+    else setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: nextVotes } : item)));
   }, [supabase, userId]);
 
   const updateReaction = useCallback(async (message, choice) => {
@@ -604,22 +620,26 @@ export default function MessagesSection({
     const { error: reactionError } = await supabase.from(table)
       .update({ reactions }).eq('id', message.id);
     if (reactionError) setError(`Reaction could not be saved. ${reactionError.message}`);
-    else setActionMessageId('');
+    else {
+      setActionMessageId('');
+      setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, reactions } : item)));
+    }
   }, [activeGroupId, supabase, userId]);
 
   const editMessage = useCallback(async (message) => {
     const body = editDraft.trim();
     if (!body || body.length > 2000) return;
     const table = activeGroupId ? 'group_messages' : 'direct_messages';
+    const editedAt = new Date().toISOString();
     const { error: editError } = await supabase.from(table)
-      .update({ body, edited_at: new Date().toISOString() }).eq('id', message.id).eq('sender_id', userId);
+      .update({ body, edited_at: editedAt }).eq('id', message.id).eq('sender_id', userId);
     if (editError) setError(`Message could not be edited. ${editError.message}`);
     else {
       setEditingMessageId('');
       setEditDraft('');
-      await loadConversation(activeUserId, activeGroupId);
+      setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, body, edited_at: editedAt } : item)));
     }
-  }, [activeGroupId, activeUserId, editDraft, loadConversation, supabase, userId]);
+  }, [activeGroupId, editDraft, supabase, userId]);
 
   const unsendMessage = useCallback(async (message) => {
     const table = activeGroupId ? 'group_messages' : 'direct_messages';
@@ -628,9 +648,9 @@ export default function MessagesSection({
     if (deleteError) setError(`Message could not be unsent. ${deleteError.message}`);
     else {
       setActionMessageId('');
-      await loadConversation(activeUserId, activeGroupId);
+      setMessages((previous) => previous.filter((item) => item.id !== message.id));
     }
-  }, [activeGroupId, activeUserId, loadConversation, supabase, userId]);
+  }, [activeGroupId, supabase, userId]);
 
   const uploadMedia = useCallback(async (file, asVoiceNote = false, waveform = []) => {
     if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
@@ -1070,12 +1090,7 @@ export default function MessagesSection({
     const channel = supabase.channel(`messages-inbox-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'direct_messages' }, (payload) => {
         const row = payload.new || payload.old;
-        if (row && [row.sender_id, row.recipient_id].includes(userId)) {
-          void loadInbox();
-          if (!activeGroupId && [row.sender_id, row.recipient_id].includes(activeUserId)) {
-            void loadConversation(activeUserId);
-          }
-        }
+        if (row && [row.sender_id, row.recipient_id].includes(userId)) void loadInbox();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members', filter: `user_id=eq.${userId}` }, () => {
         void loadInbox();
@@ -1087,10 +1102,11 @@ export default function MessagesSection({
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [activeGroupId, activeUserId, loadConversation, loadInbox, supabase, userId]);
+  }, [loadInbox, supabase, userId]);
 
   useEffect(() => {
     if (!activeUserId && !activeGroupId) {
+      loadedChatRef.current = '';
       setMessages([]);
       return undefined;
     }
@@ -1101,12 +1117,26 @@ export default function MessagesSection({
         schema: 'public',
         table: activeGroupId ? 'group_messages' : 'direct_messages'
       }, (payload) => {
-        const row = payload.new || payload.old;
+        // Live changes are merged by id: no refetch, no skeleton, no jump.
+        if (payload.eventType === 'DELETE') {
+          const removedId = payload.old?.id;
+          if (removedId) {
+            setMessages((previous) => (
+              previous.some((message) => message.id === removedId) ? previous.filter((message) => message.id !== removedId) : previous
+            ));
+          }
+          return;
+        }
+        const row = payload.new;
         const belongs = activeGroupId
-          ? row?.group_id === activeGroupId
+          ? row?.group_id === activeGroupId && !blockedIds.includes(row.sender_id)
           : [row?.sender_id, row?.recipient_id].includes(userId)
             && [row?.sender_id, row?.recipient_id].includes(activeUserId);
-        if (belongs) void loadConversation(activeUserId, activeGroupId);
+        if (!belongs || !row.id) return;
+        setMessages((previous) => upsertMessages(previous, [row]));
+        if (!activeGroupId && readReceiptsEnabled && row.recipient_id === userId && !row.read_at) {
+          void markConversationRead([row.id]);
+        }
       })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
         if (payload?.user_id !== userId) {
@@ -1125,7 +1155,7 @@ export default function MessagesSection({
       window.clearTimeout(typingTimeoutRef.current);
       void supabase.removeChannel(conversationChannel);
     };
-  }, [activeConversationKey, activeGroupId, activeUserId, loadConversation, sendTyping, supabase, userId]);
+  }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, loadConversation, markConversationRead, readReceiptsEnabled, sendTyping, supabase, userId]);
 
   useEffect(() => {
     if (!userId || !search.trim()) {
@@ -1173,9 +1203,11 @@ export default function MessagesSection({
     return () => { void cleanupVanish(); };
   }, [activeGroupId, activeUserId, supabase, userId]);
 
+  // Scroll when a message is added at the bottom, not on every refresh or reaction.
+  const lastMessageKey = messages.length ? `${messages.length}:${messages[messages.length - 1].id}` : '';
   useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (lastMessageKey) scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [lastMessageKey]);
 
   useEffect(() => {
     // Calls are switched off for v1 (see featureFlags.js), so don't listen for call signals.
@@ -1456,7 +1488,7 @@ export default function MessagesSection({
             {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-zinc-500">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}
             {vanishMode && <p className="bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-              {loadingMessages && (
+              {loadingMessages && messages.length === 0 && (
                 <SkeletonGroup label="Loading conversation" className="space-y-3">
                   <Skeleton className="h-10 w-3/5 rounded-2xl rounded-bl-md" />
                   <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl rounded-br-md" />
