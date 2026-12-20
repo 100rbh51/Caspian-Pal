@@ -16,6 +16,7 @@ import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkele
 import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
 import { useFollowAction } from './followActions';
+import { dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, resolveDmThread } from './dmApi';
 import SideDrawer from './SideDrawer';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
@@ -83,15 +84,6 @@ const forYouScore = (item, viewerId, taste) => {
 const FEED_PAGE_SIZE = 10;
 const FEED_PROFILE_COLUMNS = 'id, username, full_name, avatar_url, is_private, privacy_settings, blocked_users, muted_users, close_friends';
 const FEED_REEL_COLUMNS = 'id, user_id, username, avatar_url, media_type, media_paths, video_path, cover_path, caption, topic, location, audio_track, trial_reel, likes_count, comments_count, views_count, created_at';
-// get_or_create_dm_thread ships in 20261222000000_dm_threads_and_trip_notifications.sql.
-const isMissingRpc = (error) => ['PGRST202', '42883'].includes(error?.code)
-  || /could not find the function/i.test(error?.message || '');
-const DM_UNAVAILABLE_TEXT = {
-  blocked: 'You can’t message this account.',
-  people_you_follow: 'They only accept messages from people they follow.',
-  no_one: 'They aren’t accepting new messages.',
-  limited: 'They are limiting messages from new followers for now.'
-};
 
 const toFeedPost = (row) => ({
   ...row,
@@ -2220,24 +2212,15 @@ export default function App() {
     void loadShareContacts();
   };
 
-  // Whether a shared post/Reel lands in Requests, using the database's DM rule when available.
+  // Whether a shared post/Reel lands in Requests. Never blocked by a missing thread
+  // function: only a definite "no" stops it, otherwise the database decides.
   const resolveDmSend = async (recipientId) => {
-    const { data, error } = await supabase.rpc('get_or_create_dm_thread', { target_user_id: recipientId });
-    if (!error && data) {
-      if (!data.can_message) throw new Error(DM_UNAVAILABLE_TEXT[data.reason] || 'This traveller isn’t accepting messages from you right now.');
-      return Boolean(data.is_request);
+    const thread = await resolveDmThread(supabase, { userId: currentUser.id, targetId: recipientId });
+    if (thread.canMessage === false) {
+      const recipient = shareProfiles.find((person) => person.id === recipientId);
+      throw dmError(`DM_${String(thread.reason || 'not_allowed').toUpperCase()}`, dmUnavailableText(thread.reason, recipient));
     }
-    if (error && !isMissingRpc(error)) throw error;
-    const [recipientFollowsSender, senderFollowsRecipient] = await Promise.all([
-      supabase.from('follows').select('follower_id')
-        .eq('follower_id', recipientId).eq('following_id', currentUser.id).eq('status', 'accepted').maybeSingle(),
-      supabase.from('follows').select('following_id')
-        .eq('follower_id', currentUser.id).eq('following_id', recipientId).eq('status', 'accepted').maybeSingle()
-    ]);
-    if (recipientFollowsSender.error || senderFollowsRecipient.error) {
-      throw recipientFollowsSender.error || senderFollowsRecipient.error;
-    }
-    return !recipientFollowsSender.data && !senderFollowsRecipient.data;
+    return thread.isRequest;
   };
 
   const sendPostInDM = async (recipientId) => {
@@ -2245,7 +2228,7 @@ export default function App() {
     setShareSending(true);
     try {
       const isRequest = await resolveDmSend(recipientId);
-      const { error } = await supabase.from('direct_messages').insert({
+      const { error } = await insertDirectMessage(supabase, {
         sender_id: currentUser.id,
         recipient_id: recipientId,
         body: 'Shared a post',
@@ -2256,7 +2239,8 @@ export default function App() {
       setShareSentIds((ids) => [...new Set([...ids, recipientId])]);
       showToast('Post sent in a direct message.');
     } catch (error) {
-      showToast(`Post could not be sent. ${error.message}`, 'err');
+      console.error('Share post DM error:', formatSupabaseError(error), error);
+      showToast(`Post could not be sent. ${formatSupabaseError(error)}`, 'err');
     } finally {
       setShareSending(false);
     }
@@ -2268,7 +2252,7 @@ export default function App() {
     try {
       const isRequest = await resolveDmSend(recipientId);
       const mediaUrl = shareReel.media_urls?.[0] || '';
-      const { error } = await supabase.from('direct_messages').insert({
+      const { error } = await insertDirectMessage(supabase, {
         sender_id: currentUser.id,
         recipient_id: recipientId,
         body: `Shared a Reel${shareReel.caption ? `: ${shareReel.caption}` : ''}`.slice(0, 2000),
@@ -2280,7 +2264,8 @@ export default function App() {
       setShareSentIds((ids) => [...new Set([...ids, recipientId])]);
       showToast('Reel sent in a direct message.');
     } catch (error) {
-      showToast(`Reel could not be sent. ${error.message}`, 'err');
+      console.error('Share Reel DM error:', formatSupabaseError(error), error);
+      showToast(`Reel could not be sent. ${formatSupabaseError(error)}`, 'err');
     } finally {
       setShareSending(false);
     }

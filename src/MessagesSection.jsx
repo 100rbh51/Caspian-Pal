@@ -6,6 +6,9 @@ import {
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
+import {
+  DM_PROFILE_COLUMNS, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, resolveDmThread
+} from './dmApi';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -13,17 +16,6 @@ const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
 
 const profileLabel = (profile) => profile?.username ? `@${profile.username}` : profile?.full_name || 'Conversation';
-// get_or_create_dm_thread ships in 20261222000000_dm_threads_and_trip_notifications.sql; older databases fall back.
-const isMissingRpc = (error) => ['PGRST202', '42883'].includes(error?.code)
-  || /could not find the function/i.test(error?.message || '');
-const dmUnavailableText = (reason, profile) => {
-  const name = profile?.username ? `@${profile.username}` : 'This traveller';
-  if (reason === 'blocked') return 'You can’t message this account.';
-  if (reason === 'people_you_follow') return `${name} only accepts messages from people they follow.`;
-  if (reason === 'no_one') return `${name} isn’t accepting new messages.`;
-  if (reason === 'limited') return `${name} is limiting messages from new followers for now.`;
-  return `You can’t message ${name} right now.`;
-};
 const getMediaType = (file) => (
   file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
 );
@@ -85,8 +77,10 @@ export default function MessagesSection({
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollComposerOpen, setPollComposerOpen] = useState(false);
-  // Who the open 1-on-1 chat is with and whether you may send (from get_or_create_dm_thread).
-  const [threadStatus, setThreadStatus] = useState({ userId: '', status: 'idle', canMessage: null, reason: null });
+  // Who the open 1-on-1 chat is with and whether you may send (see dmApi.resolveDmThread).
+  const [threadStatus, setThreadStatus] = useState({ userId: '', status: 'idle', canMessage: null, reason: null, source: '' });
+  // The exact Supabase error behind the last failed send/open, shown above the composer.
+  const [sendFailure, setSendFailure] = useState(null);
 
   const scrollRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -126,6 +120,8 @@ export default function MessagesSection({
   const isOnlineVisible = showActivityStatus && onlinePals.some((profile) => profile.id === activeUserId);
   const activeThread = !activeGroupId && threadStatus.userId === activeUserId ? threadStatus : null;
   const sendBlocked = Boolean(activeThread && activeThread.canMessage === false);
+  const activeChatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
+  const chatFailure = sendFailure?.chatKey === activeChatKey ? sendFailure : null;
 
   const loadInbox = useCallback(async () => {
     if (!userId) {
@@ -298,16 +294,20 @@ export default function MessagesSection({
           const readAt = new Date().toISOString();
           const { error: readError } = await supabase.from('direct_messages')
             .update({ read_at: readAt }).eq('recipient_id', userId).in('id', unreadIds);
-          if (readError) throw readError;
-          setMessages((previous) => previous.map((message) => (
-            unreadIds.includes(message.id) ? { ...message, read_at: readAt } : message
-          )));
+          // Best-effort: the conversation still shows if read receipts can't be saved.
+          if (readError) {
+            console.error('Read receipt update error:', formatSupabaseError(readError));
+          } else {
+            setMessages((previous) => previous.map((message) => (
+              unreadIds.includes(message.id) ? { ...message, read_at: readAt } : message
+            )));
+          }
         }
       }
       void loadInbox();
     } catch (loadError) {
-      console.error('Conversation load error:', loadError.message);
-      reportError(`Could not load this conversation. ${loadError.message}`);
+      console.error('Conversation load error:', formatSupabaseError(loadError));
+      reportError(`Could not load this conversation. ${formatSupabaseError(loadError)}`);
       setMessages([]);
     } finally {
       setLoadingMessages(false);
@@ -351,6 +351,9 @@ export default function MessagesSection({
     }
     setSending(true);
     setError('');
+    setSendFailure(null);
+    const chatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
+    let rpcIssue = null;
     let mediaUrl = '';
     const bucket = supabase.storage.from(MEDIA_BUCKET);
     let uploadedPath = '';
@@ -386,37 +389,13 @@ export default function MessagesSection({
         });
         if (insertError) throw insertError;
       } else {
-        let isRequest;
-        const { data: thread, error: threadError } = await supabase.rpc('get_or_create_dm_thread', { target_user_id: activeUserId });
-        if (threadError && !isMissingRpc(threadError)) throw threadError;
-        if (thread) {
-          if (!thread.can_message) throw new Error(dmUnavailableText(thread.reason, activeProfile));
-          isRequest = Boolean(thread.is_request);
-        } else {
-          // Older databases without the thread function: same checks on the client.
-          const [ownFollowResult, incomingFollowResult] = await Promise.all([
-            supabase.from('follows').select('following_id,created_at').eq('follower_id', userId).eq('following_id', activeUserId).eq('status', 'accepted').maybeSingle(),
-            supabase.from('follows').select('follower_id').eq('follower_id', activeUserId).eq('following_id', userId).eq('status', 'accepted').maybeSingle()
-          ]);
-          if (ownFollowResult.error || incomingFollowResult.error) throw ownFollowResult.error || incomingFollowResult.error;
-          const messagePrivacy = activeProfile?.privacy_settings?.who_can_message || 'everyone';
-          if (messagePrivacy === 'no_one'
-            || (messagePrivacy === 'people_you_follow' && !incomingFollowResult.data)) {
-            throw new Error('This person’s message privacy settings do not allow your message.');
-          }
-          const limitUntil = activeProfile?.privacy_settings?.limit_interactions_until;
-          const limitIsActive = Boolean(activeProfile?.privacy_settings?.limit_interactions)
-            && (!limitUntil || new Date(limitUntil).getTime() > Date.now());
-          if (limitIsActive) {
-            const days = Math.min(30, Math.max(1, Number(activeProfile.privacy_settings.limit_interactions_days) || 7));
-            const followedAt = new Date(ownFollowResult.data?.created_at || 0).getTime();
-            if (!ownFollowResult.data || followedAt > Date.now() - days * 86_400_000) {
-              throw new Error('This person is temporarily limiting messages from non-followers and recent followers.');
-            }
-          }
-          isRequest = !ownFollowResult.data && !incomingFollowResult.data;
+        const thread = await resolveDmThread(supabase, { userId, targetId: activeUserId });
+        rpcIssue = thread.rpcIssue;
+        // Only a definite "no" stops the send here; when unsure, the database decides.
+        if (thread.canMessage === false) {
+          throw dmError(`DM_${String(thread.reason || 'not_allowed').toUpperCase()}`, dmUnavailableText(thread.reason, activeProfile));
         }
-        const { error: insertError } = await supabase.from('direct_messages').insert({
+        const { error: insertError, dropped } = await insertDirectMessage(supabase, {
           sender_id: userId,
           recipient_id: activeUserId,
           body: body || (mediaFile ? 'Shared media' : ''),
@@ -427,9 +406,10 @@ export default function MessagesSection({
           is_view_once: Boolean(mediaFile && viewOnce),
           is_vanish: vanishMode,
           reply_to_id: replyMessage?.id || null,
-          is_request: isRequest
+          is_request: thread.isRequest
         });
         if (insertError) throw insertError;
+        if (dropped.length) console.warn(`Direct message sent without: ${dropped.join(', ')}. Run the DM fix migration.`);
         if (sharedPostId) onSharedPostConsumed();
       }
       setDraft('');
@@ -446,12 +426,15 @@ export default function MessagesSection({
         const { error: cleanupError } = await bucket.remove([uploadedPath]);
         if (cleanupError) console.error('Message media cleanup error:', cleanupError.message);
       }
-      console.error('Message send error:', sendError.message);
-      reportError(`Message could not be sent. ${sendError.message}`);
+      console.error('Message send error:', formatSupabaseError(sendError), sendError);
+      setSendFailure({ chatKey, ...describeDmError(sendError, { rpcIssue }) });
+      if (typeof onToastRef.current === 'function') {
+        onToastRef.current(`Message could not be sent. ${formatSupabaseError(sendError)}`, 'err');
+      }
     } finally {
       setSending(false);
     }
-  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, reportError, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
+  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
 
   const acceptRequest = useCallback(async (request) => {
     const { error: acceptError } = await supabase.from('direct_messages')
@@ -987,37 +970,40 @@ export default function MessagesSection({
     if (!userId || !activeUserId) return undefined;
     let active = true;
     (async () => {
-      const { data, error: threadError } = await supabase.rpc('get_or_create_dm_thread', { target_user_id: activeUserId });
+      let thread;
+      try {
+        thread = await resolveDmThread(supabase, { userId, targetId: activeUserId });
+      } catch (openError) {
+        thread = { canMessage: null, reason: null, other: null, source: 'direct', rpcIssue: null, profileError: openError };
+      }
       if (!active) return;
-      let other = data?.other_user || null;
-      if (threadError) {
-        if (!isMissingRpc(threadError)) {
-          setThreadStatus({ userId: activeUserId, status: 'error', canMessage: null, reason: null });
-          reportError(`Could not open this chat. ${threadError.message}`);
-          return;
-        }
-        const fallback = await supabase.from('profiles')
-          .select('id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users')
-          .eq('id', activeUserId).maybeSingle();
+      let other = thread.other;
+      // The thread function returns only a few profile fields; fill in the rest when missing.
+      if (other && !other.privacy_settings) {
+        const { data } = await supabase.from('profiles').select(DM_PROFILE_COLUMNS).eq('id', activeUserId).maybeSingle();
         if (!active) return;
-        if (fallback.error) {
-          reportError(`Could not open this chat. ${fallback.error.message}`);
-          return;
-        }
-        other = fallback.data && !(fallback.data.blocked_users || []).includes(userId) ? fallback.data : null;
+        if (data) other = data;
       }
       if (other?.username) {
         setProfiles((previous) => (previous.some((profile) => profile.id === other.id) ? previous : [...previous, other]));
       }
+      if (thread.profileError && !other) {
+        setSendFailure({
+          chatKey: `user:${activeUserId}`,
+          ...describeDmError(thread.profileError, { rpcIssue: thread.rpcIssue }),
+          title: 'Could not open this chat'
+        });
+      }
       setThreadStatus({
         userId: activeUserId,
-        status: data ? 'ready' : 'unknown',
-        canMessage: data ? Boolean(data.can_message) : null,
-        reason: data?.reason || null
+        status: thread.source === 'rpc' ? 'ready' : 'unknown',
+        canMessage: thread.canMessage,
+        reason: thread.reason,
+        source: thread.source
       });
     })();
     return () => { active = false; };
-  }, [activeUserId, reportError, supabase, userId]);
+  }, [activeUserId, supabase, userId]);
 
   // Trip group chats are opened from the Trips tab and the Journey tracker.
   // A new key means "open this group now", even when it is the same group as last time.
@@ -1495,7 +1481,22 @@ export default function MessagesSection({
               })}
               <div ref={scrollRef} />
             </div>
-            {error && <p role="alert" className="px-3 py-1 text-xs text-rose-300">{error}</p>}
+            {error && !chatFailure && <p role="alert" className="px-3 py-1 text-xs text-rose-300">{error}</p>}
+            {chatFailure && (
+              <div role="alert" className="mx-2 mb-1 shrink-0 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-100">
+                <div className="flex items-start gap-2">
+                  <p className="min-w-0 flex-1 font-semibold">{chatFailure.title || 'Message not sent'}</p>
+                  <button type="button" aria-label="Dismiss error" onClick={() => setSendFailure(null)} className="-m-1 shrink-0 p-1 text-rose-200"><X size={14} /></button>
+                </div>
+                <p className="mt-1 break-words font-mono text-[11px] text-rose-200">
+                  {chatFailure.code ? `${chatFailure.code}: ` : ''}{chatFailure.message}
+                </p>
+                {chatFailure.details && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-200/80">Details: {chatFailure.details}</p>}
+                {chatFailure.hint && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-200/80">Hint: {chatFailure.hint}</p>}
+                {chatFailure.help && <p className="mt-1 text-[11px] text-rose-100/90">{chatFailure.help}</p>}
+                {chatFailure.rpcIssue && <p className="mt-1 break-words font-mono text-[10px] text-rose-200/70">get_or_create_dm_thread → {chatFailure.rpcIssue}</p>}
+              </div>
+            )}
             {replyMessage && <div className="flex items-center gap-2 border-t border-zinc-900 px-3 py-2 text-xs text-zinc-400"><span className="min-w-0 flex-1 truncate">Replying to: {replyMessage.body}</span><button onClick={() => setReplyMessage(null)} aria-label="Cancel reply"><X size={15} /></button></div>}
             {mediaFile && <div className="flex items-center gap-2 px-3 py-1 text-xs text-zinc-400"><ImagePlus size={14} />{mediaFile.name}<button onClick={() => setMediaFile(null)} aria-label="Remove selected media"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
             {pollComposerOpen && activeGroupId && <form onSubmit={sendPoll} className="space-y-2 border-t border-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}

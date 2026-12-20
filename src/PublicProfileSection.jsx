@@ -11,6 +11,7 @@ import {
 } from './travelUi';
 import { ui } from './travelTheme';
 import { messageAllowed } from './discoverApi';
+import { readThreadReply } from './dmApi';
 import ReportSheet from './ReportSheet';
 
 const MEDIA_BUCKET = 'social-media';
@@ -350,8 +351,9 @@ const PublicProfileSection = ({
     if (!currentUser?.id || !profileId || currentUser.id === profileId) return undefined;
     let active = true;
     supabase.rpc('get_or_create_dm_thread', { target_user_id: profileId }).then(({ data, error }) => {
-      // Without the function (older database) the client rule below is used.
-      if (active && !error && data) setDmAccess({ profileId, canMessage: Boolean(data.can_message) });
+      // Only a reply in the expected shape counts; otherwise the client rule below is used.
+      const reply = error ? null : readThreadReply(data);
+      if (active && reply) setDmAccess({ profileId, canMessage: reply.canMessage });
     });
     return () => { active = false; };
   }, [currentUser?.id, profileId, supabase]);
