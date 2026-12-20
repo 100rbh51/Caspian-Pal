@@ -16,7 +16,7 @@ import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkele
 import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
 import { useFollowAction } from './followActions';
-import { dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, resolveDmThread } from './dmApi';
+import { dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, openDmThread } from './dmApi';
 import SideDrawer from './SideDrawer';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
@@ -2212,13 +2212,13 @@ export default function App() {
     void loadShareContacts();
   };
 
-  // Whether a shared post/Reel lands in Requests. Never blocked by a missing thread
-  // function: only a definite "no" stops it, otherwise the database decides.
+  // Whether a shared post/Reel lands in Requests. Only a block or "No one" stops it;
+  // otherwise the database decides.
   const resolveDmSend = async (recipientId) => {
-    const thread = await resolveDmThread(supabase, { userId: currentUser.id, targetId: recipientId });
+    const thread = await openDmThread(supabase, { userId: currentUser.id, targetId: recipientId });
     if (thread.canMessage === false) {
       const recipient = shareProfiles.find((person) => person.id === recipientId);
-      throw dmError(`DM_${String(thread.reason || 'not_allowed').toUpperCase()}`, dmUnavailableText(thread.reason, recipient));
+      throw dmError(thread.reason === 'blocked' ? 'DM_BLOCKED' : 'DM_NO_ONE', dmUnavailableText(thread.reason, recipient));
     }
     return thread.isRequest;
   };

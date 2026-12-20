@@ -6,13 +6,21 @@
 -- starting a chat never creates rows. (The older public.conversations / public.messages
 -- tables are not used by the Messages screen and are left untouched.)
 --
+-- Who may message whom (the same rule the app uses):
+--   * any signed-in user may message any other user,
+--   * except across a block (either direction, profiles.blocked_users or public.blocked_users),
+--   * and except someone whose "Who can message me" is "No one" -- unless that person wrote
+--     to you first (replies always work).
+--   "People you follow" accounts still receive the message, in their Requests.
+--
 -- This file:
 --   1. creates public.direct_messages (and public.blocked_users) if missing and adds every
 --      column the app reads or writes;
---   2. resets the direct_messages grants, RLS policies and update guard;
+--   2. resets the direct_messages grants and update guard;
 --   3. replaces any existing get_or_create_dm_thread / caspian_dm_can_send (whatever their
---      signature or return type) with the versions the app expects;
---   4. reloads PostgREST's schema cache.
+--      signature or return type);
+--   4. resets the read/send/update/delete RLS policies;
+--   5. reloads PostgREST's schema cache.
 
 create extension if not exists pgcrypto;
 
@@ -186,84 +194,28 @@ $$;
 revoke all on function public.caspian_blocked_with_me(uuid) from public, anon;
 grant execute on function public.caspian_blocked_with_me(uuid) to authenticated;
 
--- Whether the signed-in user may send a direct message to p_recipient. Used by the insert
--- policy and by get_or_create_dm_thread, so the app and the database always agree.
---   * never to yourself, to a missing account, or across a block;
---   * always as a reply once the other person has written to you;
---   * otherwise the recipient's "who can message me" and "limit interactions" settings apply.
+-- Whether the signed-in user may send a direct message to p_recipient (rule at the top).
 create function public.caspian_dm_can_send(p_recipient uuid)
 returns boolean
-language plpgsql
+language sql
 stable
 security definer
 set search_path = public, pg_temp
 as $$
-declare
-  v_sender uuid := auth.uid();
-  recipient_profile public.profiles%rowtype;
-  settings jsonb;
-  message_rule text;
-  limit_until text;
-  limit_days integer;
-begin
-  if v_sender is null or p_recipient is null or p_recipient = v_sender then
-    return false;
-  end if;
-  if not exists (select 1 from public.profiles p where p.id = v_sender) then
-    return false;
-  end if;
-  select * into recipient_profile from public.profiles p where p.id = p_recipient;
-  if not found then
-    return false;
-  end if;
-  if public.caspian_blocked_with_me(p_recipient) then
-    return false;
-  end if;
-
-  if exists (
-    select 1 from public.direct_messages dm
-    where dm.sender_id = p_recipient and dm.recipient_id = v_sender
-  ) then
-    return true;
-  end if;
-
-  settings := coalesce(recipient_profile.privacy_settings, '{}'::jsonb);
-  message_rule := coalesce(settings ->> 'who_can_message', 'everyone');
-  if message_rule = 'people_you_follow' then
-    if not exists (
-      select 1 from public.follows f
-      where f.follower_id = p_recipient and f.following_id = v_sender and f.status = 'accepted'
-    ) then
-      return false;
-    end if;
-  elsif message_rule <> 'everyone' then
-    return false;
-  end if;
-
-  if coalesce(settings ->> 'limit_interactions', 'false') = 'true' then
-    limit_until := settings ->> 'limit_interactions_until';
-    if limit_until is null
-      or limit_until > to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') then
-      limit_days := case
-        when coalesce(settings ->> 'limit_interactions_days', '') ~ '^[0-9]{1,3}$'
-          then (settings ->> 'limit_interactions_days')::integer
-        else 7
-      end;
-      limit_days := greatest(1, least(30, limit_days));
-      if not exists (
-        select 1 from public.follows f
-        where f.follower_id = v_sender
-          and f.following_id = p_recipient
-          and f.status = 'accepted'
-          and f.created_at <= now() - make_interval(days => limit_days)
-      ) then
-        return false;
-      end if;
-    end if;
-  end if;
-
-  return true;
-end;
+  select auth.uid() is not null
+    and p_recipient is not null
+    and p_recipient <> auth.uid()
+    and not public.caspian_blocked_with_me(p_recipient)
+    and (
+      coalesce(
+        (select p.privacy_settings ->> 'who_can_message' from public.profiles p where p.id = p_recipient),
+        'everyone'
+      ) <> 'no_one'
+      or exists (
+        select 1 from public.direct_messages dm
+        where dm.sender_id = p_recipient and dm.recipient_id = auth.uid()
+      )
+    );
 $$;
 
 revoke all on function public.caspian_dm_can_send(uuid) from public, anon;
@@ -272,8 +224,8 @@ grant execute on function public.caspian_dm_can_send(uuid) to authenticated;
 -- Opens the 1-on-1 thread with target_user_id. Threads are user pairs, so nothing is
 -- inserted: any number of calls, from either side, return the same thread_key.
 -- Returns jsonb: thread_key, other_user {id, username, full_name, avatar_url},
--- can_message, reason (null | blocked | people_you_follow | no_one | limited),
--- is_request (lands in Requests), has_history.
+-- can_message, reason (null | blocked | no_one), is_request (lands in Requests), has_history.
+-- The app no longer needs it; it is kept for API callers.
 create function public.get_or_create_dm_thread(target_user_id uuid)
 returns jsonb
 language plpgsql
@@ -321,15 +273,11 @@ begin
     select 1 from public.direct_messages dm where dm.sender_id = me and dm.recipient_id = target_user_id
   );
 
+  message_rule := coalesce(target.privacy_settings ->> 'who_can_message', 'everyone');
   if is_blocked then
     reason := 'blocked';
   elsif not can_send then
-    message_rule := coalesce(target.privacy_settings ->> 'who_can_message', 'everyone');
-    reason := case
-      when message_rule = 'people_you_follow' and not they_follow then 'people_you_follow'
-      when message_rule not in ('everyone', 'people_you_follow') then 'no_one'
-      else 'limited'
-    end;
+    reason := 'no_one';
   end if;
 
   return jsonb_build_object(
@@ -345,7 +293,8 @@ begin
     end,
     'can_message', can_send,
     'reason', reason,
-    'is_request', not (i_follow or they_follow or they_wrote),
+    'is_request', not they_wrote
+      and (not (i_follow or they_follow) or (message_rule = 'people_you_follow' and not they_follow)),
     'has_history', has_history
   );
 end;
@@ -358,45 +307,29 @@ grant execute on function public.get_or_create_dm_thread(uuid) to authenticated;
 -- 4. Row-level security policies
 -- ---------------------------------------------------------------------------
 
--- Read: your own conversations, minus blocked people and hidden-word message requests.
+-- Read: both people in a conversation, unless one blocked the other. Message requests that
+-- contain one of the recipient's hidden words are hidden from the recipient.
 drop policy if exists "Participants can read direct messages" on public.direct_messages;
 create policy "Participants can read direct messages"
   on public.direct_messages for select to authenticated
   using (
-    (auth.uid() = sender_id or auth.uid() = recipient_id)
+    (sender_id = auth.uid() or recipient_id = auth.uid())
+    and not public.caspian_blocked_with_me(case when sender_id = auth.uid() then recipient_id else sender_id end)
     and not (
       recipient_id = auth.uid()
       and is_request
       and exists (
         select 1
-        from public.profiles recipient_profile,
-          unnest(coalesce(recipient_profile.hidden_words, '{}'::text[])) as hidden_word(value)
-        where recipient_profile.id = auth.uid()
+        from public.profiles me_profile,
+          unnest(coalesce(me_profile.hidden_words, '{}'::text[])) as hidden_word(value)
+        where me_profile.id = auth.uid()
           and length(trim(hidden_word.value)) > 0
           and position(lower(trim(hidden_word.value)) in lower(body)) > 0
       )
     )
-    and not exists (
-      select 1
-      from public.profiles viewer_profile, public.profiles other_profile
-      where viewer_profile.id = auth.uid()
-        and other_profile.id = case
-          when auth.uid() = sender_id then recipient_id
-          else sender_id
-        end
-        and (
-          viewer_profile.blocked_users @> array[other_profile.id]
-          or other_profile.blocked_users @> array[auth.uid()]
-          or exists (
-            select 1 from public.blocked_users blocked
-            where (blocked.user_id = auth.uid() and blocked.blocked_user_id = other_profile.id)
-               or (blocked.user_id = other_profile.id and blocked.blocked_user_id = auth.uid())
-          )
-        )
-    )
   );
 
--- Send: as yourself, 1–2000 characters, to someone caspian_dm_can_send allows.
+-- Send: as yourself, 1–2000 characters, to anyone caspian_dm_can_send allows (rule at the top).
 create policy "Users can send direct messages"
   on public.direct_messages for insert to authenticated
   with check (

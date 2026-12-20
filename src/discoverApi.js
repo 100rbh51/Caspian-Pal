@@ -49,12 +49,11 @@ export const placeVariants = (term) => {
 };
 
 /** Mirrors the who_can_message check that MessagesSection enforces when sending. */
-export const messageAllowed = (profile, followsYou) => {
-  const rule = profile?.privacy_settings?.who_can_message || 'everyone';
-  if (rule === 'no_one') return false;
-  if (rule === 'people_you_follow') return followsYou;
-  return true;
-};
+// Message buttons show for everyone except accounts that accept messages from no one
+// ("People you follow" accounts still get your message, in their Requests).
+export const messageAllowed = (profile) => (
+  (profile?.privacy_settings?.who_can_message || 'everyone') !== 'no_one'
+);
 
 /** The viewer's interests, places, block list, followers and who they already follow or requested. */
 export async function loadViewerContext(supabase, userId) {

@@ -7,7 +7,7 @@ import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtil
 import { FEATURES } from './featureFlags';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import {
-  DM_PROFILE_COLUMNS, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, resolveDmThread
+  buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, newMessageId, openDmThread
 } from './dmApi';
 
 const MEDIA_BUCKET = 'social-media';
@@ -77,8 +77,8 @@ export default function MessagesSection({
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollComposerOpen, setPollComposerOpen] = useState(false);
-  // Who the open 1-on-1 chat is with and whether you may send (see dmApi.resolveDmThread).
-  const [threadStatus, setThreadStatus] = useState({ userId: '', status: 'idle', canMessage: null, reason: null, source: '' });
+  // The open 1-on-1 chat: may you send (false only for a block or "No one") and does it land in Requests.
+  const [threadStatus, setThreadStatus] = useState({ userId: '', status: 'idle', canMessage: true, reason: null, isRequest: false });
   // The exact Supabase error behind the last failed send/open, shown above the composer.
   const [sendFailure, setSendFailure] = useState(null);
 
@@ -97,6 +97,11 @@ export default function MessagesSection({
   const pendingIceRef = useRef([]);
   const typingChannelRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  // Only the newest conversation load may update the screen (switching chats discards older ones).
+  const conversationRequestRef = useRef(0);
+  const loadedChatRef = useRef('');
+  // The chat on screen now, so a send that finishes after you switch chats doesn't touch the new one.
+  const openChatRef = useRef('');
   const activeCallRef = useRef(null);
   const refreshTokenRef = useRef(refreshToken);
   const initialRecipientRef = useRef(initialRecipientId);
@@ -158,7 +163,11 @@ export default function MessagesSection({
       const containsHiddenWord = (body) => hiddenWords.some((word) => String(body || '').toLowerCase().includes(word));
       setReadReceiptsEnabled(own.privacy_settings?.read_receipts !== false);
       setShowActivityStatus(own.privacy_settings?.show_activity_status !== false);
-      setBlockedIds([...hidden]);
+      // Keep the same array when nothing changed: a new one would re-create loadConversation,
+      // whose effects reload the chat, which reloads the inbox -- an endless refetch loop.
+      setBlockedIds((previous) => (
+        previous.length === hidden.size && previous.every((id) => hidden.has(id)) ? previous : [...hidden]
+      ));
 
       // The general list is capped at 500, so conversation partners outside it are loaded by id.
       const listedIds = new Set((profileResult.data || []).map((profile) => profile.id));
@@ -270,6 +279,14 @@ export default function MessagesSection({
 
   const loadConversation = useCallback(async (partnerId, groupId = '') => {
     if (!userId || (!partnerId && !groupId)) return;
+    const requestId = conversationRequestRef.current + 1;
+    conversationRequestRef.current = requestId;
+    const chatKey = groupId ? `group:${groupId}` : `user:${partnerId}`;
+    if (loadedChatRef.current !== chatKey) {
+      loadedChatRef.current = chatKey;
+      setMessages([]);
+    }
+    const isCurrent = () => conversationRequestRef.current === requestId;
     setLoadingMessages(true);
     setError('');
     try {
@@ -277,6 +294,7 @@ export default function MessagesSection({
         const { data, error: queryError } = await supabase.from('group_messages')
           .select('id,group_id,sender_id,body,media_url,media_type,waveform,is_vanish,reply_to_id,reactions,edited_at,message_type,poll_options,poll_votes,created_at')
           .eq('group_id', groupId).order('created_at', { ascending: true }).limit(500);
+        if (!isCurrent()) return;
         if (queryError) throw queryError;
         setMessages((data || []).filter((message) => !blockedIds.includes(message.sender_id)));
       } else {
@@ -284,9 +302,17 @@ export default function MessagesSection({
           .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,waveform,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
           .or(`and(sender_id.eq.${userId},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${userId})`)
           .order('created_at', { ascending: true }).limit(500);
+        if (!isCurrent()) return;
         if (queryError) throw queryError;
         const rows = data || [];
-        setMessages(rows);
+        // Messages just sent from this device stay visible until the server copy arrives.
+        setMessages((previous) => {
+          const fetchedIds = new Set(rows.map((message) => message.id));
+          const pending = previous.filter((message) => message.localStatus
+            && !fetchedIds.has(message.id)
+            && message.sender_id === userId && message.recipient_id === partnerId);
+          return [...rows, ...pending];
+        });
         const unreadIds = readReceiptsEnabled
           ? rows.filter((message) => message.recipient_id === userId && !message.read_at).map((message) => message.id)
           : [];
@@ -297,7 +323,7 @@ export default function MessagesSection({
           // Best-effort: the conversation still shows if read receipts can't be saved.
           if (readError) {
             console.error('Read receipt update error:', formatSupabaseError(readError));
-          } else {
+          } else if (isCurrent()) {
             setMessages((previous) => previous.map((message) => (
               unreadIds.includes(message.id) ? { ...message, read_at: readAt } : message
             )));
@@ -308,9 +334,9 @@ export default function MessagesSection({
     } catch (loadError) {
       console.error('Conversation load error:', formatSupabaseError(loadError));
       reportError(`Could not load this conversation. ${formatSupabaseError(loadError)}`);
-      setMessages([]);
+      // Keep anything already on screen (including just-sent messages).
     } finally {
-      setLoadingMessages(false);
+      if (isCurrent()) setLoadingMessages(false);
     }
   }, [blockedIds, loadInbox, readReceiptsEnabled, reportError, supabase, userId]);
 
@@ -353,7 +379,8 @@ export default function MessagesSection({
     setError('');
     setSendFailure(null);
     const chatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
-    let rpcIssue = null;
+    const draftBeforeSend = draft;
+    let optimisticId = '';
     let mediaUrl = '';
     const bucket = supabase.storage.from(MEDIA_BUCKET);
     let uploadedPath = '';
@@ -366,7 +393,7 @@ export default function MessagesSection({
           throw new Error('Media files must be 50 MB or smaller.');
         }
         const uploadFile = await prepareMediaForUpload(mediaFile);
-        uploadedPath = `${userId}/messages/${crypto.randomUUID()}-${uploadFile.name.replace(/[^\w.-]/g, '_')}`;
+        uploadedPath = `${userId}/messages/${newMessageId()}-${uploadFile.name.replace(/[^\w.-]/g, '_')}`;
         const { error: uploadError } = await bucket.upload(uploadedPath, uploadFile, {
           contentType: uploadFile.type,
           upsert: false
@@ -389,27 +416,45 @@ export default function MessagesSection({
         });
         if (insertError) throw insertError;
       } else {
-        const thread = await resolveDmThread(supabase, { userId, targetId: activeUserId });
-        rpcIssue = thread.rpcIssue;
-        // Only a definite "no" stops the send here; when unsure, the database decides.
-        if (thread.canMessage === false) {
-          throw dmError(`DM_${String(thread.reason || 'not_allowed').toUpperCase()}`, dmUnavailableText(thread.reason, activeProfile));
+        // Use what opening the chat already learned; check now only if it hasn't finished.
+        const known = threadStatus.userId === activeUserId && threadStatus.status === 'ready'
+          ? threadStatus
+          : await openDmThread(supabase, { userId, targetId: activeUserId });
+        if (known.canMessage === false) {
+          throw dmError(known.reason === 'blocked' ? 'DM_BLOCKED' : 'DM_NO_ONE', dmUnavailableText(known.reason, activeProfile));
         }
-        const { error: insertError, dropped } = await insertDirectMessage(supabase, {
-          sender_id: userId,
-          recipient_id: activeUserId,
+        // A reply (they have written in this chat) never lands in Requests.
+        const isRequest = Boolean(known.isRequest) && !messages.some((message) => message.sender_id === activeUserId);
+        optimisticId = newMessageId();
+        const row = buildDirectMessageRow({
+          id: optimisticId,
+          senderId: userId,
+          recipientId: activeUserId,
           body: body || (mediaFile ? 'Shared media' : ''),
-          shared_post_id: sharedPostId || null,
-          media_url: mediaUrl || null,
-          media_type: mediaFile ? getMediaType(mediaFile) : null,
+          sharedPostId,
+          mediaUrl,
+          mediaType: mediaFile ? getMediaType(mediaFile) : '',
           waveform: mediaFile?.type.startsWith('audio/') ? voiceWaveform : null,
-          is_view_once: Boolean(mediaFile && viewOnce),
-          is_vanish: vanishMode,
-          reply_to_id: replyMessage?.id || null,
-          is_request: thread.isRequest
+          viewOnce: Boolean(mediaFile && viewOnce),
+          vanish: vanishMode,
+          replyToId: replyMessage?.id || '',
+          isRequest
         });
+        // Show it straight away; it is confirmed (or removed) when the database answers.
+        if (openChatRef.current === chatKey) setMessages((previous) => [...previous, {
+          shared_post_id: null, media_url: null, media_type: null, waveform: null, is_view_once: false, viewed_at: null,
+          is_vanish: false, reply_to_id: null, reactions: {}, edited_at: null, is_request: false, read_at: null,
+          ...row,
+          created_at: new Date().toISOString(),
+          localStatus: 'sending'
+        }]);
+        setDraft('');
+        const { error: insertError, dropped } = await insertDirectMessage(supabase, row);
         if (insertError) throw insertError;
-        if (dropped.length) console.warn(`Direct message sent without: ${dropped.join(', ')}. Run the DM fix migration.`);
+        setMessages((previous) => previous.map((message) => (
+          message.id === optimisticId ? { ...message, localStatus: 'sent' } : message
+        )));
+        if (dropped.length) console.warn(`Direct message sent without: ${dropped.join(', ')}.`);
         if (sharedPostId) onSharedPostConsumed();
       }
       setDraft('');
@@ -419,22 +464,27 @@ export default function MessagesSection({
       setReplyMessage(null);
       setPollComposerOpen(false);
       sendTyping(false);
-      await loadConversation(activeUserId, activeGroupId);
-      await loadInbox();
+      // Refresh in the background (if still in this chat); the sent message is already on screen.
+      if (openChatRef.current === chatKey) void loadConversation(activeUserId, activeGroupId);
+      else void loadInbox();
     } catch (sendError) {
+      if (optimisticId) {
+        setMessages((previous) => previous.filter((message) => message.id !== optimisticId));
+        setDraft((current) => current || draftBeforeSend);
+      }
       if (uploadedPath) {
         const { error: cleanupError } = await bucket.remove([uploadedPath]);
         if (cleanupError) console.error('Message media cleanup error:', cleanupError.message);
       }
       console.error('Message send error:', formatSupabaseError(sendError), sendError);
-      setSendFailure({ chatKey, ...describeDmError(sendError, { rpcIssue }) });
+      setSendFailure({ chatKey, ...describeDmError(sendError) });
       if (typeof onToastRef.current === 'function') {
         onToastRef.current(`Message could not be sent. ${formatSupabaseError(sendError)}`, 'err');
       }
     } finally {
       setSending(false);
     }
-  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, userId, vanishMode, viewOnce, voiceWaveform]);
+  }, [activeGroupId, activeProfile, activeUserId, draft, loadConversation, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, threadStatus, userId, vanishMode, viewOnce, voiceWaveform]);
 
   const acceptRequest = useCallback(async (request) => {
     const { error: acceptError } = await supabase.from('direct_messages')
@@ -955,12 +1005,18 @@ export default function MessagesSection({
   }, [activeGroupId, activeUserId, loadConversation, loadInbox, refreshToken]);
 
   useEffect(() => {
+    openChatRef.current = activeGroupId ? `group:${activeGroupId}` : activeUserId ? `user:${activeUserId}` : '';
+  }, [activeGroupId, activeUserId]);
+
+  useEffect(() => {
     const keyChanged = Boolean(initialRecipientKey) && initialRecipientKeyRef.current !== initialRecipientKey;
     if (keyChanged || initialRecipientRef.current !== initialRecipientId) {
       initialRecipientKeyRef.current = initialRecipientKey;
       initialRecipientRef.current = initialRecipientId;
       setActiveGroupId('');
       setActiveUserId(initialRecipientId);
+      setDraft('');
+      setReplyMessage(null);
     }
   }, [initialRecipientId, initialRecipientKey]);
 
@@ -972,34 +1028,29 @@ export default function MessagesSection({
     (async () => {
       let thread;
       try {
-        thread = await resolveDmThread(supabase, { userId, targetId: activeUserId });
+        thread = await openDmThread(supabase, { userId, targetId: activeUserId });
       } catch (openError) {
-        thread = { canMessage: null, reason: null, other: null, source: 'direct', rpcIssue: null, profileError: openError };
+        thread = { canMessage: true, reason: null, isRequest: false, other: null, profileError: openError };
       }
       if (!active) return;
-      let other = thread.other;
-      // The thread function returns only a few profile fields; fill in the rest when missing.
-      if (other && !other.privacy_settings) {
-        const { data } = await supabase.from('profiles').select(DM_PROFILE_COLUMNS).eq('id', activeUserId).maybeSingle();
-        if (!active) return;
-        if (data) other = data;
-      }
+      const other = thread.other;
       if (other?.username) {
         setProfiles((previous) => (previous.some((profile) => profile.id === other.id) ? previous : [...previous, other]));
       }
-      if (thread.profileError && !other) {
+      if (thread.profileError && !other && thread.reason !== 'blocked') {
+        // Shown as a note; the message box stays available.
         setSendFailure({
           chatKey: `user:${activeUserId}`,
-          ...describeDmError(thread.profileError, { rpcIssue: thread.rpcIssue }),
-          title: 'Could not open this chat'
+          ...describeDmError(thread.profileError),
+          title: 'Could not load this person’s profile (you can still send)'
         });
       }
       setThreadStatus({
         userId: activeUserId,
-        status: thread.source === 'rpc' ? 'ready' : 'unknown',
+        status: 'ready',
         canMessage: thread.canMessage,
         reason: thread.reason,
-        source: thread.source
+        isRequest: thread.isRequest
       });
     })();
     return () => { active = false; };
@@ -1461,6 +1512,7 @@ export default function MessagesSection({
                         <div className={`mt-1 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-zinc-500'}`}>
                           {message.edited_at && <span>(edited)</span>}{message.is_vanish && <span>Vanish</span>}
                           {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                          {mine && message.localStatus === 'sending' && <span>Sending…</span>}
                           {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={11} />Seen</>}
                         </div>
                         {Object.entries(message.reactions || {}).map(([emoji, voters]) => voters?.length > 0 && <span key={emoji} className="mr-1 rounded-full bg-black/20 px-1.5 py-0.5 text-[10px]">{emoji} {voters.length}</span>)}
@@ -1494,7 +1546,6 @@ export default function MessagesSection({
                 {chatFailure.details && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-200/80">Details: {chatFailure.details}</p>}
                 {chatFailure.hint && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-200/80">Hint: {chatFailure.hint}</p>}
                 {chatFailure.help && <p className="mt-1 text-[11px] text-rose-100/90">{chatFailure.help}</p>}
-                {chatFailure.rpcIssue && <p className="mt-1 break-words font-mono text-[10px] text-rose-200/70">get_or_create_dm_thread → {chatFailure.rpcIssue}</p>}
               </div>
             )}
             {replyMessage && <div className="flex items-center gap-2 border-t border-zinc-900 px-3 py-2 text-xs text-zinc-400"><span className="min-w-0 flex-1 truncate">Replying to: {replyMessage.body}</span><button onClick={() => setReplyMessage(null)} aria-label="Cancel reply"><X size={15} /></button></div>}

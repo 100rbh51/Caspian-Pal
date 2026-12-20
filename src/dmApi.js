@@ -1,36 +1,28 @@
 // Direct-message helpers shared by Messages, the share sheet and public profiles.
 //
 // A 1-on-1 chat is the pair of users in public.direct_messages (no conversation table).
-// get_or_create_dm_thread(target_user_id) answers "may I message this person, and does it
-// land in Requests?". Its reply is only trusted when it has the expected shape; if the
-// function is missing, refuses, or is a different version, the same facts are read directly
-// and the database's insert policy stays the final judge. Nothing here ever blocks a send
-// just because the function is unavailable.
+// Opening and sending never depend on database functions: everything is read from plain
+// tables, every read is best-effort, and only two things stop a message:
+//   * a block, in either direction;
+//   * the recipient's "Who can message me" set to "No one" (unless they wrote to you first).
+// Anything else is sent; the database's insert policy stays the final judge, and its exact
+// error is shown if it refuses.
 
 /** The SQL file that sets up (or repairs) direct messages in Supabase. */
 export const DM_FIX_MIGRATION = 'supabase/migrations/20261223000000_dm_messaging_fix.sql';
 
 export const DM_PROFILE_COLUMNS = 'id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users';
+const DM_PROFILE_BASE_COLUMNS = 'id,username,full_name,avatar_url,privacy_settings,blocked_users';
 // Columns every Caspian database has had since direct messages were added.
 const REQUIRED_COLUMNS = new Set(['sender_id', 'recipient_id', 'body']);
 
-/** get_or_create_dm_thread's reply, or null when it is not the expected version. */
-export function readThreadReply(data) {
-  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.can_message !== 'boolean') return null;
-  return {
-    canMessage: data.can_message,
-    reason: data.reason || null,
-    isRequest: Boolean(data.is_request),
-    other: data.other_user && typeof data.other_user === 'object' ? data.other_user : null
-  };
-}
+/** Never rejects: a failed or thrown query becomes { data: null, error }. */
+const settle = (query) => Promise.resolve(query).then((result) => result, (error) => ({ data: null, error }));
 
 export function dmUnavailableText(reason, profile) {
   const name = profile?.username ? `@${profile.username}` : 'This traveller';
   if (reason === 'blocked') return 'You can’t message this account.';
-  if (reason === 'people_you_follow') return `${name} only accepts messages from people they follow.`;
-  if (reason === 'no_one') return `${name} isn’t accepting new messages.`;
-  if (reason === 'limited') return `${name} is limiting messages from new followers for now.`;
+  if (reason === 'no_one') return `${name} isn’t accepting messages.`;
   return `You can’t message ${name} right now.`;
 }
 
@@ -41,16 +33,18 @@ export function formatSupabaseError(error) {
   return `${code}${error.message || String(error)}`;
 }
 
-/**
- * Everything needed to show a failed send or load: the exact Supabase error plus what it
- * usually means. `rpcIssue` is the thread function's own error, if it had one.
- */
-export function describeDmError(error, { rpcIssue = null } = {}) {
+/** An Error that carries a code, for refusals decided before reaching the database. */
+export function dmError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+/** The exact Supabase error for the chat banner, plus what it usually means. */
+export function describeDmError(error) {
   const code = error?.code || '';
   const message = error?.message || String(error || 'Unknown error');
   let help = '';
   if (code === '42501' && /row-level security/i.test(message)) {
-    help = 'The database refused this message. Either their privacy settings or a block stop it, or the direct-message policy in Supabase is out of date.';
+    help = 'The database refused this message (row-level security). If neither of you blocked the other, the direct-message policy in Supabase is out of date.';
   } else if (code === '42501') {
     help = 'Your account is missing a database permission for direct messages.';
   } else if (['PGRST202', '42883'].includes(code)) {
@@ -70,51 +64,92 @@ export function describeDmError(error, { rpcIssue = null } = {}) {
     message,
     details: error?.details || '',
     hint: error?.hint || '',
-    help: setupProblem ? `${help} Run ${DM_FIX_MIGRATION} in the Supabase SQL Editor.` : help,
-    rpcIssue: rpcIssue ? formatSupabaseError(rpcIssue) : ''
+    help: setupProblem ? `${help} Run ${DM_FIX_MIGRATION} in the Supabase SQL Editor.` : help
   };
-}
-
-/** An Error that carries a code, for refusals decided before reaching the database. */
-export function dmError(code, message) {
-  return Object.assign(new Error(message), { code });
 }
 
 /**
- * Opens the 1-on-1 thread with targetId.
- * Returns { canMessage (true | false | null = unknown, let the database decide), reason,
- * isRequest, other (the other person's profile or null), source ('rpc' | 'direct'),
- * rpcIssue, profileError }.
+ * Opens the 1-on-1 chat with targetId using plain table reads (all best-effort).
+ * Returns { canMessage, reason ('blocked' | 'no_one' | null), isRequest, other, profileError }.
+ * canMessage is false only for a block or "No one"; when unsure it is true.
  */
-export async function resolveDmThread(supabase, { userId, targetId }) {
-  const rpc = await supabase.rpc('get_or_create_dm_thread', { target_user_id: targetId });
-  const reply = rpc.error ? null : readThreadReply(rpc.data);
-  if (reply) return { ...reply, source: 'rpc', rpcIssue: null, profileError: null };
-
-  const rpcIssue = rpc.error || {
-    code: 'UNEXPECTED_RESULT',
-    message: 'get_or_create_dm_thread returned a result in an unexpected format (an older or different version).'
-  };
-  console.warn('Direct messages: using direct checks instead of get_or_create_dm_thread.', formatSupabaseError(rpcIssue));
-
-  const [profileResult, ownFollow, theirFollow, theirMessage] = await Promise.all([
-    supabase.from('profiles').select(DM_PROFILE_COLUMNS).eq('id', targetId).maybeSingle(),
-    supabase.from('follows').select('following_id').eq('follower_id', userId).eq('following_id', targetId).eq('status', 'accepted').maybeSingle(),
-    supabase.from('follows').select('follower_id').eq('follower_id', targetId).eq('following_id', userId).eq('status', 'accepted').maybeSingle(),
-    supabase.from('direct_messages').select('id').eq('sender_id', targetId).eq('recipient_id', userId).limit(1)
+export async function openDmThread(supabase, { userId, targetId }) {
+  const [targetResult, ownResult, blockResult, ownFollow, theirFollow, theirMessage] = await Promise.all([
+    settle(supabase.from('profiles').select(DM_PROFILE_COLUMNS).eq('id', targetId).maybeSingle()),
+    settle(supabase.from('profiles').select('blocked_users').eq('id', userId).maybeSingle()),
+    settle(supabase.from('blocked_users').select('user_id')
+      .or(`and(user_id.eq.${userId},blocked_user_id.eq.${targetId}),and(user_id.eq.${targetId},blocked_user_id.eq.${userId})`)
+      .limit(1)),
+    settle(supabase.from('follows').select('following_id').eq('follower_id', userId).eq('following_id', targetId).eq('status', 'accepted').limit(1)),
+    settle(supabase.from('follows').select('follower_id').eq('follower_id', targetId).eq('following_id', userId).eq('status', 'accepted').limit(1)),
+    settle(supabase.from('direct_messages').select('id').eq('sender_id', targetId).eq('recipient_id', userId).limit(1))
   ]);
-  const profile = profileResult.data || null;
-  const blocksMe = Boolean(profile && (profile.blocked_users || []).includes(userId));
-  const related = Boolean(ownFollow.data || theirFollow.data || (theirMessage.data || []).length);
+
+  let target = targetResult.data || null;
+  let profileError = targetResult.error || null;
+  if (!target && profileError) {
+    // An older profiles table without note columns: try the basics.
+    const basic = await settle(supabase.from('profiles').select(DM_PROFILE_BASE_COLUMNS).eq('id', targetId).maybeSingle());
+    target = basic.data || null;
+    profileError = basic.error || profileError;
+  }
+
+  const found = (result) => Array.isArray(result.data) && result.data.length > 0;
+  const theyWrote = found(theirMessage);
+  const blocked = Boolean(target && (target.blocked_users || []).includes(userId))
+    || (ownResult.data?.blocked_users || []).includes(targetId)
+    || found(blockResult);
+  const rule = target?.privacy_settings?.who_can_message || 'everyone';
+  const reason = blocked ? 'blocked' : rule === 'no_one' && !theyWrote ? 'no_one' : null;
+
+  const iFollow = found(ownFollow);
+  const theyFollow = found(theirFollow);
+  // Strangers land in Requests, as do people the recipient doesn't follow when they only
+  // accept messages from people they follow. A reply is never a request.
+  const isRequest = !theyWrote && (!(iFollow || theyFollow) || (rule === 'people_you_follow' && !theyFollow));
+
   return {
-    canMessage: blocksMe ? false : null,
-    reason: blocksMe ? 'blocked' : null,
-    isRequest: !related,
-    other: profile && !blocksMe ? profile : null,
-    source: 'direct',
-    rpcIssue,
-    profileError: profileResult.error || (profile ? null : dmError('P0002', 'This account no longer exists.'))
+    canMessage: !reason,
+    reason,
+    isRequest,
+    other: blocked ? null : target,
+    profileError: target ? null : profileError || dmError('P0002', 'This account could not be found.')
   };
+}
+
+/** A new message id (UUID v4), also where crypto.randomUUID is missing (plain-http pages). */
+export function newMessageId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(bytes);
+  else for (let index = 0; index < 16; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * The smallest valid row: sender, recipient and body, plus optional fields only when they
+ * carry something. Pass a client-made id so the sent message can be shown immediately.
+ */
+export function buildDirectMessageRow({
+  id, senderId, recipientId, body, sharedPostId = '', mediaUrl = '', mediaType = '', waveform = null,
+  viewOnce = false, vanish = false, replyToId = '', isRequest = false
+}) {
+  const row = { sender_id: senderId, recipient_id: recipientId, body };
+  if (id) row.id = id;
+  if (sharedPostId) row.shared_post_id = sharedPostId;
+  if (mediaUrl) {
+    row.media_url = mediaUrl;
+    if (mediaType) row.media_type = mediaType;
+  }
+  if (Array.isArray(waveform) && waveform.length) row.waveform = waveform;
+  if (viewOnce) row.is_view_once = true;
+  if (vanish) row.is_vanish = true;
+  if (replyToId) row.reply_to_id = replyToId;
+  if (isRequest) row.is_request = true;
+  return row;
 }
 
 const missingColumnOf = (error) => {
@@ -130,8 +165,8 @@ const missingColumnOf = (error) => {
 export async function insertDirectMessage(supabase, row) {
   const attempt = { ...row };
   const dropped = [];
-  for (let tries = 0; tries < 8; tries += 1) {
-    const { error } = await supabase.from('direct_messages').insert(attempt);
+  for (let tries = 0; tries < 10; tries += 1) {
+    const { error } = await settle(supabase.from('direct_messages').insert(attempt));
     if (!error) return { error: null, dropped };
     const column = missingColumnOf(error);
     if (!column || REQUIRED_COLUMNS.has(column) || !(column in attempt)) return { error, dropped };
