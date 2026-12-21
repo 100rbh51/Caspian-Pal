@@ -18,6 +18,7 @@ import { tasteScore } from './travelTopics';
 import { useFollowAction } from './followActions';
 import { dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, openDmThread } from './dmApi';
 import SideDrawer from './SideDrawer';
+import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
@@ -46,14 +47,26 @@ const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
 const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
 const EMPTY_IDS = [];
 
-const GoogleMark = () => (
-  <svg viewBox="0 0 48 48" aria-hidden="true" className="h-5 w-5 shrink-0">
-    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
-  </svg>
-);
+// Supabase keeps a signed-in session in localStorage (sb-<project>-auth-token), and Google sends
+// people back with tokens or a code in the URL. Either one at startup means someone is signing in,
+// so the app shows "Signing you in..." from the first frame instead of the logged-out onboarding.
+const hasStoredSession = () => {
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith('sb-') && key.endsWith('-auth-token') && window.localStorage.getItem(key)) return true;
+    }
+  } catch {
+    // Storage can be blocked (private mode, strict settings): fall back to the normal startup.
+  }
+  return false;
+};
+const hasOAuthCallbackUrl = () => {
+  const url = new URL(window.location.href);
+  const hashParams = new URLSearchParams(url.hash.slice(1));
+  return Boolean(url.searchParams.get('code') || hashParams.get('access_token')
+    || url.searchParams.get('error') || hashParams.get('error') || hashParams.get('error_description'));
+};
 
 const SOCIAL_MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -293,7 +306,7 @@ export default function App() {
   const [screen, setScreen] = useState('welcome');
   const [toast, setToast] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
-  const [authResolving, setAuthResolving] = useState(false);
+  const [authResolving, setAuthResolving] = useState(() => hasStoredSession() || hasOAuthCallbackUrl());
   const profileSetupPromises = useRef(new Map());
 
   // dashboard
@@ -2822,7 +2835,7 @@ export default function App() {
   }, []);
   return (
     <div className="min-h-[100dvh] bg-[#0A0A0A] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
-      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0A0A0A] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
+      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[min(860px,calc(100dvh-2rem))] bg-[#0A0A0A] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
 
         {toast && (
           <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#121212] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}>
@@ -2847,81 +2860,9 @@ export default function App() {
           </div>
         )}
 
-        {/* WELCOME */}
+        {/* WELCOME: logged-out onboarding, then Google sign-in */}
         {screen === 'welcome' && (
-          <div className="cp-welcome safe-top-surface relative flex flex-col h-full p-6 justify-between overflow-hidden bg-[#0A0A0A] text-[#F3F4F6]">
-            <style>{`
-              @keyframes cpRise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
-              @keyframes cpPop{0%{opacity:0;transform:scale(.6) rotate(-6deg)}70%{transform:scale(1.06) rotate(1deg)}100%{opacity:1;transform:none}}
-              @keyframes cpFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
-              @keyframes cpDrift{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(18px,-22px) scale(1.12)}}
-              @keyframes cpShine{0%{transform:translateX(-120%) skewX(-20deg)}60%,100%{transform:translateX(260%) skewX(-20deg)}}
-              @keyframes cpNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
-              .cp-in{opacity:0;animation:cpRise .7s cubic-bezier(.2,.8,.2,1) forwards}
-              @media (prefers-reduced-motion:reduce){.cp-welcome *{animation:none!important;opacity:1!important}}
-            `}</style>
-
-            <div aria-hidden className="absolute -top-20 -left-16 w-60 h-60 rounded-full bg-[#2563EB]/15 blur-3xl" style={{ animation: 'cpDrift 9s ease-in-out infinite' }} />
-            <div aria-hidden className="absolute top-1/2 -right-24 w-60 h-60 rounded-full bg-[#2563EB]/10 blur-3xl" style={{ animation: 'cpDrift 11s ease-in-out infinite reverse' }} />
-
-            <div className="relative">
-              <div className="cp-in flex items-center gap-2" style={{ animationDelay: '.05s' }}>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-sm font-black text-white">CP</span>
-                <span className="text-base font-extrabold tracking-tight">Caspian</span>
-              </div>
-
-              <div className="relative mx-auto mt-8 h-44 w-44">
-                <div className="cp-in absolute inset-0 overflow-hidden rounded-[2rem] border border-white/[0.07] bg-[#121212] shadow-[0_20px_60px_-20px_rgba(37,99,235,.35)]" style={{ animation: 'cpPop .8s cubic-bezier(.2,.8,.2,1) .1s forwards, cpFloat 5s ease-in-out 1s infinite' }}>
-                  <svg viewBox="0 0 176 176" role="img" aria-label="Mountain road illustration" className="h-full w-full">
-                    <defs>
-                      <linearGradient id="cpSky" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stopColor="#1E1E1E" />
-                        <stop offset="1" stopColor="#121212" />
-                      </linearGradient>
-                    </defs>
-                    <rect width="176" height="176" fill="url(#cpSky)" />
-                    <circle cx="124" cy="52" r="18" fill="#3B82F6" />
-                    <path d="M0 122 L44 70 L72 100 L104 58 L176 128 L176 176 L0 176 Z" fill="#2E2E2E" />
-                    <path d="M92 72 L104 58 L116 70 L108 68 L100 74 Z" fill="#F3F4F6" opacity=".85" />
-                    <path d="M0 140 L36 112 L70 132 L118 98 L176 140 L176 176 L0 176 Z" fill="#262626" />
-                    <path d="M78 176 C86 150 98 140 112 128 C118 123 122 118 124 112" fill="none" stroke="#3B82F6" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 9" />
-                  </svg>
-                </div>
-                <span className="cp-in absolute -bottom-3 -right-4 flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#121212] px-3 py-1.5 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.6s' }}>
-                  <Compass size={13} className="text-[#3B82F6]" /> CP-TRIP-001
-                </span>
-              </div>
-
-              <h1 className="cp-in mt-10 text-center text-[30px] font-extrabold leading-tight tracking-tight text-[#F3F4F6]" style={{ animationDelay: '.35s' }}>
-                Welcome to Caspian
-              </h1>
-              <p className="cp-in mx-auto mt-3 max-w-[330px] text-center text-[15px] leading-relaxed text-[#9CA3AF]" style={{ animationDelay: '.5s' }}>
-                Find your travel people across India. Meet companions heading to the same destination, on the same dates, within your budget.
-              </p>
-              <ul className="cp-in mt-6 flex flex-wrap justify-center gap-2 text-[11px] font-semibold text-[#F3F4F6]" style={{ animationDelay: '.65s' }}>
-                {['Trips with CP-TRIP IDs', 'Verified travellers', 'Group chats'].map((label) => (
-                  <li key={label} className="rounded-full border border-white/[0.07] bg-[#121212] px-3 py-1.5">{label}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="relative cp-in space-y-3" style={{ animationDelay: '.85s' }}>
-              <button
-                type="button"
-                onClick={googleLogin}
-                disabled={authResolving}
-                className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#F3F4F6] text-base font-bold text-[#0A0A0A] transition-transform active:scale-[0.97] disabled:opacity-60"
-              >
-                <GoogleMark />
-                Continue with Google
-              </button>
-              <p className="text-center text-xs text-[#9CA3AF]">New here or coming back, one tap signs you in. No passwords, no OTPs.</p>
-              <p className="text-center text-[11px] text-[#8A8A8A]">
-                By continuing you agree to our{' '}
-                <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer" className="font-semibold text-[#9CA3AF] underline underline-offset-2">Terms &amp; Privacy Policy</a>.
-              </p>
-            </div>
-          </div>
+          <WelcomeFlow onGoogleLogin={googleLogin} busy={authResolving} privacyUrl={PRIVACY_POLICY_URL} />
         )}
 
         {/* DASHBOARD */}
