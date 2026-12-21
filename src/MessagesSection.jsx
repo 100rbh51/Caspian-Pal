@@ -11,6 +11,8 @@ import {
   confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
   CATCH_UP_INTERVAL_MS, DM_MESSAGE_COLUMNS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages
 } from './dmApi';
+import { userError } from './userMessages';
+import useNow from './useNow';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -164,6 +166,8 @@ export default function MessagesSection({
   const [threadStatus, setThreadStatus] = useState({ userId: '', status: 'idle', canMessage: true, reason: null, isRequest: false });
   // The exact Supabase error behind the last failed send/open, shown above the composer.
   const [sendFailure, setSendFailure] = useState(null);
+  // Set when the inbox could not load at all, so an empty list is not mistaken for "no messages".
+  const [inboxError, setInboxError] = useState('');
 
   const scrollRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -255,6 +259,7 @@ export default function MessagesSection({
       ]);
       // Only the messages query is essential; anything else that fails just shows less.
       if (messageResult.error) throw messageResult.error;
+      setInboxError('');
       [['group memberships', membershipResult], ['profiles', profileResult], ['follows', followResult], ['your settings', ownResult]]
         .forEach(([label, result]) => { if (result.error) console.error(`Messages inbox: ${label} could not load:`, formatSupabaseError(result.error)); });
 
@@ -386,7 +391,11 @@ export default function MessagesSection({
       }
     } catch (loadError) {
       console.error('Messages inbox load error:', formatSupabaseError(loadError));
-      if (!quiet) reportError(`Could not load messages. ${formatSupabaseError(loadError)}`);
+      if (!quiet) {
+        const text = userError(`Could not load messages.`, loadError);
+        setInboxError(text);
+        reportError(text);
+      }
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -446,7 +455,7 @@ export default function MessagesSection({
       void loadInbox();
     } catch (loadError) {
       console.error('Conversation load error:', formatSupabaseError(loadError));
-      reportError(`Could not load this conversation. ${formatSupabaseError(loadError)}`);
+      reportError(userError(`Could not load this conversation.`, loadError));
       // Keep anything already on screen (including just-sent messages).
     } finally {
       if (isCurrent()) setLoadingMessages(false);
@@ -645,8 +654,9 @@ export default function MessagesSection({
         if (cleanupError) console.error('Message media cleanup error:', cleanupError.message);
       }
       setSendFailure({ chatKey, ...failure });
-      if (typeof onToastRef.current === 'function') {
-        onToastRef.current(`Message not sent. ${formatSupabaseError(sendError)}`, 'err');
+      // The open chat already shows the failure (red panel + "Not sent" with Retry); toast only if it was left.
+      if (openChatRef.current !== chatKey && typeof onToastRef.current === 'function') {
+        onToastRef.current(userError(`Message not sent.`, sendError), 'err');
       }
     } finally {
       setSending(false);
@@ -669,7 +679,9 @@ export default function MessagesSection({
         item.id === message.id ? { ...item, localStatus: 'failed', localError: failure } : item
       )));
       setSendFailure({ chatKey, ...failure });
-      if (typeof onToastRef.current === 'function') onToastRef.current(`Message not sent. ${formatSupabaseError(insertError)}`, 'err');
+      if (openChatRef.current !== chatKey && typeof onToastRef.current === 'function') {
+        onToastRef.current(userError(`Message not sent.`, insertError), 'err');
+      }
       return;
     }
     setMessages((previous) => confirmMessage(previous, message.id, saved));
@@ -686,7 +698,7 @@ export default function MessagesSection({
       .update({ is_request: false }).eq('sender_id', request.sender_id)
       .eq('recipient_id', userId).eq('is_request', true);
     if (acceptError) {
-      setError(`Could not accept message request. ${acceptError.message}`);
+      setError(userError(`Could not accept message request.`, acceptError));
       return;
     }
     await loadInbox();
@@ -698,7 +710,7 @@ export default function MessagesSection({
       .delete().eq('sender_id', request.sender_id)
       .eq('recipient_id', userId).eq('is_request', true);
     if (deleteError) {
-      setError(`Could not delete message request. ${deleteError.message}`);
+      setError(userError(`Could not delete message request.`, deleteError));
       return;
     }
     await loadInbox();
@@ -708,19 +720,19 @@ export default function MessagesSection({
     const ownProfile = await supabase.from('profiles').select('blocked_users')
       .eq('id', userId).maybeSingle();
     if (ownProfile.error) {
-      setError(`Could not load block settings. ${ownProfile.error.message}`);
+      setError(userError(`Could not load block settings.`, ownProfile.error));
       return;
     }
     const blocked = [...new Set([...(ownProfile.data?.blocked_users || []), request.partnerId])];
     const { error: blockError } = await supabase.from('profiles').update({ blocked_users: blocked }).eq('id', userId);
     if (blockError) {
-      setError(`Could not block this account. ${blockError.message}`);
+      setError(userError(`Could not block this account.`, blockError));
       return;
     }
     const { error: relationError } = await supabase.from('blocked_users')
       .upsert({ user_id: userId, blocked_user_id: request.partnerId }, { onConflict: 'user_id,blocked_user_id' });
     if (relationError) {
-      setError(`Account blocked, but the block list could not be synchronized. ${relationError.message}`);
+      setError(userError(`Account blocked, but the block list could not be synchronized.`, relationError));
     }
     setBlockedIds(blocked);
     await deleteRequest(request);
@@ -749,7 +761,7 @@ export default function MessagesSection({
       openGroupChat(group.id);
     } catch (createError) {
       console.error('Group creation error:', createError.message);
-      setError(`Group chat could not be created. ${createError.message}`);
+      setError(userError(`Group chat could not be created.`, createError));
     } finally {
       setSending(false);
     }
@@ -769,7 +781,7 @@ export default function MessagesSection({
       poll_votes: {}
     }, { returnRow: true });
     if (pollError) {
-      setError(`Poll could not be created. ${pollError.message}`);
+      setError(userError(`Poll could not be created.`, pollError));
       return;
     }
     setPollQuestion('');
@@ -786,7 +798,7 @@ export default function MessagesSection({
     nextVotes[optionId] = [...(nextVotes[optionId] || []), userId];
     const { error: voteError } = await supabase.from('group_messages')
       .update({ poll_votes: nextVotes }).eq('id', message.id).eq('message_type', 'poll');
-    if (voteError) setError(`Poll vote could not be saved. ${voteError.message}`);
+    if (voteError) setError(userError(`Poll vote could not be saved.`, voteError));
     else setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: nextVotes } : item)));
   }, [supabase, userId]);
 
@@ -801,7 +813,7 @@ export default function MessagesSection({
     const table = activeGroupId ? 'group_messages' : 'direct_messages';
     const { error: reactionError } = await supabase.from(table)
       .update({ reactions }).eq('id', message.id);
-    if (reactionError) setError(`Reaction could not be saved. ${reactionError.message}`);
+    if (reactionError) setError(userError(`Reaction could not be saved.`, reactionError));
     else {
       setActionMessageId('');
       setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, reactions } : item)));
@@ -815,7 +827,7 @@ export default function MessagesSection({
     const editedAt = new Date().toISOString();
     const { error: editError } = await supabase.from(table)
       .update({ body, edited_at: editedAt }).eq('id', message.id).eq('sender_id', userId);
-    if (editError) setError(`Message could not be edited. ${editError.message}`);
+    if (editError) setError(userError(`Message could not be edited.`, editError));
     else {
       setEditingMessageId('');
       setEditDraft('');
@@ -827,7 +839,7 @@ export default function MessagesSection({
     const table = activeGroupId ? 'group_messages' : 'direct_messages';
     const { error: deleteError } = await supabase.from(table)
       .delete().eq('id', message.id).eq('sender_id', userId);
-    if (deleteError) setError(`Message could not be unsent. ${deleteError.message}`);
+    if (deleteError) setError(userError(`Message could not be unsent.`, deleteError));
     else {
       setActionMessageId('');
       setMessages((previous) => previous.filter((item) => item.id !== message.id));
@@ -840,7 +852,7 @@ export default function MessagesSection({
   const openMessageImage = useCallback(async (message) => {
     if (message.is_view_once && !message.viewed_at) {
       const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: new Date().toISOString() }).eq('id', message.id).eq('recipient_id', userId);
-      if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
+      if (viewedError) setError(userError(`View-once media could not be updated.`, viewedError));
       else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: new Date().toISOString() } : item));
     }
     window.open(message.media_url, '_blank', 'noopener,noreferrer');
@@ -850,7 +862,7 @@ export default function MessagesSection({
     if (message.is_view_once && !mine && !message.viewed_at) {
       const viewedAt = new Date().toISOString();
       const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: viewedAt }).eq('id', message.id).eq('recipient_id', userId);
-      if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
+      if (viewedError) setError(userError(`View-once media could not be updated.`, viewedError));
       else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: viewedAt } : item));
     }
   }, [supabase, userId]);
@@ -954,7 +966,7 @@ export default function MessagesSection({
     connection.onicecandidate = (event) => {
       if (event.candidate) {
         void publishSignal(partnerId, { kind: 'ice', call_id: callId, candidate: event.candidate })
-          .catch((signalError) => setCallError(`Call network signal failed. ${signalError.message}`));
+          .catch((signalError) => setCallError(userError(`Call network signal failed.`, signalError)));
       }
     };
     connection.onconnectionstatechange = () => {
@@ -983,7 +995,7 @@ export default function MessagesSection({
         .select('follower_id').eq('follower_id', activeUserId).eq('following_id', userId)
         .eq('status', 'accepted').maybeSingle();
       if (followError) {
-        setCallError(`Could not check call privacy. ${followError.message}`);
+        setCallError(userError(`Could not check call privacy.`, followError));
         return;
       }
       allowedByFollow = Boolean(targetFollowsCaller);
@@ -1001,7 +1013,7 @@ export default function MessagesSection({
         .select('created_at').eq('follower_id', userId).eq('following_id', activeUserId)
         .eq('status', 'accepted').maybeSingle();
       if (limitFollowError) {
-        setCallError(`Could not check interaction limits. ${limitFollowError.message}`);
+        setCallError(userError(`Could not check interaction limits.`, limitFollowError));
         return;
       }
       const days = Math.min(30, Math.max(1, Number(privacy.limit_interactions_days) || 7));
@@ -1037,7 +1049,7 @@ export default function MessagesSection({
       await publishSignal(activeUserId, { kind: 'offer', call_id: callId, call_type: type, log_id: callLog.id, sdp: offer });
     } catch (callStartError) {
       console.error('Call start error:', callStartError.message);
-      setCallError(`Call could not start. ${callStartError.message}`);
+      setCallError(userError(`Call could not start.`, callStartError));
       if (callLogId) {
         const { error: logUpdateError } = await supabase.from('call_logs')
           .update({ status: 'failed', ended_at: new Date().toISOString() }).eq('id', callLogId);
@@ -1074,7 +1086,7 @@ export default function MessagesSection({
       setPendingCall(null);
       await publishSignal(call.from_id, { kind: 'answer', call_id: call.call_id, sdp: answer });
     } catch (acceptError) {
-      setCallError(`Could not accept call. ${acceptError.message}`);
+      setCallError(userError(`Could not accept call.`, acceptError));
     }
   }, [createPeerConnection, pendingCall, publishSignal, supabase, userId]);
 
@@ -1185,7 +1197,7 @@ export default function MessagesSection({
       ? await supabase.from('profiles').select('id,is_private,blocked_users').in('id', owners)
       : { data: [], error: null };
     if (ownerError) {
-      setError(`Could not verify Watch Together privacy. ${ownerError.message}`);
+      setError(userError(`Could not verify Watch Together privacy.`, ownerError));
       return;
     }
     const profileMap = new Map((ownerProfiles || []).map((profile) => [profile.id, profile]));
@@ -1217,13 +1229,16 @@ export default function MessagesSection({
   }, []);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
     void loadInbox();
   }, [loadInbox]);
 
   useEffect(() => {
     if (refreshTokenRef.current === refreshToken) return;
     refreshTokenRef.current = refreshToken;
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a refresh request reloads the inbox.
     void loadInbox();
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a refresh request reloads the open chat.
     if (activeUserId || activeGroupId) void loadConversation(activeUserId, activeGroupId);
   }, [activeGroupId, activeUserId, loadConversation, loadInbox, refreshToken]);
 
@@ -1316,12 +1331,22 @@ export default function MessagesSection({
     };
   }, [loadInbox, supabase, userId]);
 
+  // Closing a chat clears its messages.
+  const conversationOpen = Boolean(activeUserId || activeGroupId);
+  const [conversationWasOpen, setConversationWasOpen] = useState(conversationOpen);
+  if (conversationWasOpen !== conversationOpen) {
+    setConversationWasOpen(conversationOpen);
+    if (!conversationOpen) setMessages([]);
+  }
+  // Edit permission depends on message age, so the open chat keeps a ticking clock.
+  const now = useNow(30_000, conversationOpen);
+
   useEffect(() => {
     if (!activeUserId && !activeGroupId) {
       loadedChatRef.current = '';
-      setMessages([]);
       return undefined;
     }
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: opening a chat loads it and shows its loading state.
     void loadConversation(activeUserId, activeGroupId);
     const conversationChannel = supabase.channel(`dm-room-${activeConversationKey}`)
       .on('postgres_changes', {
@@ -1406,11 +1431,11 @@ export default function MessagesSection({
     return () => window.clearInterval(timer);
   }, [activeGroupId, activeUserId, catchUpConversation, userId]);
 
+  // Clearing the search clears the people results.
+  if ((!userId || !search.trim()) && profileResults.length > 0) setProfileResults([]);
+
   useEffect(() => {
-    if (!userId || !search.trim()) {
-      setProfileResults([]);
-      return undefined;
-    }
+    if (!userId || !search.trim()) return undefined;
     let active = true;
     const timer = window.setTimeout(async () => {
       const term = search.trim().replace(/^@/, '').replace(/[\\%_]/g, '\\$&');
@@ -1424,7 +1449,7 @@ export default function MessagesSection({
       if (!active) return;
       const queryError = usernameResult.error || fullNameResult.error;
       if (queryError) {
-        setError(`Could not search accounts. ${queryError.message}`);
+        setError(userError(`Could not search accounts.`, queryError));
         setProfileResults([]);
         return;
       }
@@ -1724,7 +1749,16 @@ export default function MessagesSection({
               </article>
             ))}
             {loading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={6} /></SkeletonGroup>}
-            {!loading && tab === 'Primary' && visibleThreads.length === 0 && (
+            {!loading && inboxError && (tab === 'Primary' ? visibleThreads : tab === 'Groups' ? visibleGroups : visibleRequests).length === 0 && (
+              <EmptyState
+                icon={MessageCircle}
+                title="Couldn't load messages"
+                description={inboxError}
+                actionLabel="Try again"
+                onAction={() => void loadInbox()}
+              />
+            )}
+            {!loading && !inboxError && tab === 'Primary' && visibleThreads.length === 0 && (
               <EmptyState
                 icon={MessageCircle}
                 title="No messages yet"
@@ -1733,8 +1767,8 @@ export default function MessagesSection({
                 onAction={() => document.getElementById('cp-inbox-search')?.focus()}
               />
             )}
-            {!loading && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No group chats yet. Create a group to get started.</p>}
-            {!loading && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No message requests.</p>}
+            {!loading && !inboxError && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No group chats yet. Create a group to get started.</p>}
+            {!loading && !inboxError && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No message requests.</p>}
             {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create Group</button>}
           </aside>
         )}
@@ -1781,7 +1815,7 @@ export default function MessagesSection({
                     message={message}
                     mine={mine}
                     reply={message.reply_to_id ? messagesById.get(message.reply_to_id) || null : null}
-                    canEdit={mine && Date.now() - new Date(message.created_at).getTime() <= 15 * 60 * 1000}
+                    canEdit={mine && now - new Date(message.created_at).getTime() <= 15 * 60 * 1000}
                     isEditing={isEditing}
                     editDraft={isEditing ? editDraft : ''}
                     actionsOpen={actionMessageId === message.id}

@@ -14,9 +14,12 @@ import {
 import { ChipToggleGroup, EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, VerifiedBadge } from './travelUi';
 import { FEATURES } from './featureFlags';
 import { PHONE_PATTERN, cleanPhone, fetchSafetySettings, saveSafetySettings } from './safetyApi';
+import { errorReason, isNetworkError, userError } from './userMessages';
+import useNow from './useNow';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const PROFILE_TAB_TARGETS = ['reels', 'trips', 'journeys', 'posts'];
 const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 const MAX_HIGHLIGHT_COVER_BYTES = 10 * 1024 * 1024;
 const DEFAULT_PRIVACY_SETTINGS = {
@@ -195,7 +198,11 @@ const SettingSwitch = ({ title, description = '', checked, disabled = false, onC
   </button>
 );
 
-const formatError = (error, fallback) => error?.message || fallback;
+// The fallback says what failed; a reason is added only when it helps (offline, or the app's own message).
+const formatError = (error, fallback) => {
+  const reason = errorReason(error);
+  return reason === 'Please try again.' ? fallback : `${fallback} ${reason}`;
+};
 
 const toHttpUrl = (value) => {
   const candidate = /^[a-z]+:\/\//i.test(value || '') ? value : `https://${value || ''}`;
@@ -261,6 +268,8 @@ const ProfileSection = ({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [controlPanel, setControlPanel] = useState('');
+  // Screen time ("today") and the interaction limit depend on the clock, kept current while their panels are open.
+  const now = useNow(60_000, controlPanel === 'setting-detail' || controlPanel === 'activity');
   const [membersPanel, setMembersPanel] = useState('');
   const [membersBusyId, setMembersBusyId] = useState('');
   const [followBusyId, setFollowBusyId] = useState('');
@@ -358,7 +367,10 @@ const ProfileSection = ({
   }, []);
 
   const checkResult = useCallback((result, label) => {
-    if (result?.error) throw new Error(`${label}: ${result.error.message}`);
+    if (result?.error) {
+      console.error(`${label}:`, result.error.message);
+      throw result.error;
+    }
     return result?.data || [];
   }, []);
 
@@ -408,7 +420,10 @@ const ProfileSection = ({
       ]);
 
       const currentProfile = profileResult?.data;
-      if (profileResult?.error) throw new Error(`Could not load profile: ${profileResult.error.message}`);
+      if (profileResult?.error) {
+        console.error('Could not load profile:', profileResult.error.message);
+        throw profileResult.error;
+      }
       const ownPosts = checkResult(ownPostsResult, 'Could not load posts').map(postWithUrls);
       const ownReels = checkResult(ownReelsResult, 'Could not load Reels').map(reelWithUrls);
       const activeRows = checkResult(activeStoriesResult, 'Could not load active stories');
@@ -1180,10 +1195,16 @@ const ProfileSection = ({
       if (typeof onSignOut === 'function') await onSignOut();
       else {
         const { error: signOutError } = await db.auth.signOut({ scope: 'local' });
-        if (signOutError) throw new Error(`Account deleted, but this device could not be signed out. ${signOutError.message}`);
+        if (signOutError) {
+          console.error('Sign-out after account deletion failed:', signOutError.message);
+          setMessage('Your account was deleted, but this device could not sign out. Close and reopen the app.', true);
+        }
       }
     } catch (deleteError) {
-      setMessage(formatError(deleteError, 'Account deletion is unavailable. Please contact support.'), true);
+      console.error('Account deletion error:', deleteError?.message || deleteError);
+      setMessage(isNetworkError(deleteError)
+        ? userError('Could not delete your account.', deleteError)
+        : formatError(deleteError, 'Account deletion is unavailable. Please contact support.'), true);
     } finally {
       setDeleteAccountBusy(false);
     }
@@ -1846,21 +1867,17 @@ const ProfileSection = ({
   }, [controlPanel, loadSavedTrips]);
 
   // The side drawer opens a specific part of the profile: { target, key }.
-  const openRequestKey = useRef(0);
   const tabsRef = useRef(null);
-  useEffect(() => {
-    if (!openRequest?.key || openRequestKey.current === openRequest.key) return undefined;
-    openRequestKey.current = openRequest.key;
+  const [handledOpenRequestKey, setHandledOpenRequestKey] = useState(0);
+  if (openRequest?.key && openRequest.key !== handledOpenRequestKey) {
+    setHandledOpenRequestKey(openRequest.key);
     const { target } = openRequest;
     setAccountMenuOpen(false);
-    if (['reels', 'trips', 'journeys', 'posts'].includes(target)) {
+    if (PROFILE_TAB_TARGETS.includes(target)) {
       setControlPanel('');
       setMembersPanel('');
       setActiveTab(target);
-      const timer = window.setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-      return () => window.clearTimeout(timer);
-    }
-    if (target === 'settings' || target === 'saved') {
+    } else if (target === 'settings' || target === 'saved') {
       setMembersPanel('');
       setSettingsReturnPanel(false);
       setControlPanel(target);
@@ -1868,7 +1885,12 @@ const ProfileSection = ({
       setControlPanel('');
       setMembersPanel(target);
     }
-    return undefined;
+  }
+  // A request for a content tab also scrolls the tabs into view once that tab is showing.
+  useEffect(() => {
+    if (!openRequest?.key || !PROFILE_TAB_TARGETS.includes(openRequest.target)) return undefined;
+    const timer = window.setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    return () => window.clearTimeout(timer);
   }, [openRequest]);
 
   useEffect(() => {
@@ -2043,7 +2065,7 @@ const ProfileSection = ({
     : peopleManagerMode === 'favorites'
       ? new Set(favoriteIds)
       : new Set(Array.isArray(profile?.[managedField]) ? profile[managedField] : []);
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = new Date(now).toISOString().slice(0, 10);
   const screenTimePrivacy = viewerProfile?.id === userId
     ? viewerProfile.privacy_settings || privacySettings
     : privacySettings;
@@ -2156,7 +2178,7 @@ const ProfileSection = ({
   };
   const limitInteractionsActive = Boolean(privacySettings.limit_interactions)
     && (!privacySettings.limit_interactions_until
-      || new Date(privacySettings.limit_interactions_until).getTime() > Date.now());
+      || new Date(privacySettings.limit_interactions_until).getTime() > now);
   const settingsFollowerRows = followerRows.filter((member) => (
     `${member.username || ''} ${member.full_name || ''}`.toLowerCase().includes(managerSearch.toLowerCase())
   ));

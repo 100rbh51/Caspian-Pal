@@ -4,6 +4,7 @@ import {
   RotateCw, Search, Sparkles, Upload, X
 } from 'lucide-react';
 import { prepareMediaForUpload } from './mediaUploadUtils';
+import { userError } from './userMessages';
 
 const CLIP_LENGTHS = [5, 15, 30, 60, 90];
 const ASPECT_RATIOS = {
@@ -121,7 +122,7 @@ export default function MediaEditorStudio({
         source: 'iTunes'
       })));
     } catch (searchError) {
-      setError(`Could not search songs. ${searchError.message}`);
+      setError(userError(`Could not search songs.`, searchError));
       setTracks([]);
     } finally {
       setSearching(false);
@@ -349,11 +350,11 @@ export default function MediaEditorStudio({
     saturation, selectedTrack, soundEffect, speed, trimEnd, trimStart, vignette
   ]);
 
+  // Clearing the song search clears its results.
+  if (!search.trim() && tracks.length > 0) setTracks([]);
+
   useEffect(() => {
-    if (!search.trim()) {
-      setTracks([]);
-      return undefined;
-    }
+    if (!search.trim()) return undefined;
     const timer = window.setTimeout(() => { void searchSongs(search); }, 250);
     return () => window.clearTimeout(timer);
   }, [search, searchSongs]);
@@ -364,6 +365,7 @@ export default function MediaEditorStudio({
       ? URL.createObjectURL(initialMusic.file)
       : initialMusic.previewUrl;
     if (initialMusic.file && previewUrl) previewUrlsRef.current.push(previewUrl);
+    // oxlint-disable-next-line react/set-state-in-effect -- the object URL is created and revoked by this effect.
     setSelectedTrack({ ...initialMusic, previewUrl });
     return () => {
       if (initialMusic.file && previewUrl) URL.revokeObjectURL(previewUrl);
@@ -373,6 +375,7 @@ export default function MediaEditorStudio({
   useEffect(() => {
     const urls = files.map((file) => URL.createObjectURL(file));
     previewUrlsRef.current = [...previewUrlsRef.current, ...urls];
+    // oxlint-disable-next-line react/set-state-in-effect -- the object URLs are created and revoked by this effect.
     setPreviews(urls);
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, [files]);

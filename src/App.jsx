@@ -1,7 +1,7 @@
 ﻿import { MusicSegmentPlayer } from './MusicSegmentPlayer';
 import ErrorBoundary from './ErrorBoundary';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
@@ -20,6 +20,7 @@ import { dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, o
 import SideDrawer from './SideDrawer';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
+import { userError } from './userMessages';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const ProfileSection = lazy(() => import('./ProfileSection'));
@@ -46,6 +47,8 @@ const TAB_FALLBACK = (
 const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
 const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
 const EMPTY_IDS = [];
+// Stories disappear 24 hours after they are shared.
+const storyExpiresAt = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
 // Supabase keeps a signed-in session in localStorage (sb-<project>-auth-token), and Google sends
 // people back with tokens or a code in the URL. Either one at startup means someone is signing in,
@@ -61,11 +64,23 @@ const hasStoredSession = () => {
   }
   return false;
 };
+// Turns an OAuth redirect error into a sentence people can read ('' when the URL has no error).
+// The provider's description is used when there is one; "access_denied" alone means sign-in was cancelled.
+const oauthErrorMessage = (url) => {
+  const hashParams = new URLSearchParams(url.hash.slice(1));
+  const code = url.searchParams.get('error') || hashParams.get('error') || '';
+  const description = url.searchParams.get('error_description') || hashParams.get('error_description') || '';
+  if (description) return `Google sign-in failed. ${description}`;
+  if (!code) return '';
+  return code === 'access_denied'
+    ? 'Google sign-in was cancelled. Please try again.'
+    : 'Google sign-in failed. Please try again.';
+};
+
 const hasOAuthCallbackUrl = () => {
   const url = new URL(window.location.href);
   const hashParams = new URLSearchParams(url.hash.slice(1));
-  return Boolean(url.searchParams.get('code') || hashParams.get('access_token')
-    || url.searchParams.get('error') || hashParams.get('error') || hashParams.get('error_description'));
+  return Boolean(url.searchParams.get('code') || hashParams.get('access_token') || oauthErrorMessage(url));
 };
 
 const SOCIAL_MEDIA_BUCKET = 'social-media';
@@ -436,7 +451,9 @@ export default function App() {
   const screenTimeBusyRef = useRef(false);
   const screenTimeReminderDateRef = useRef('');
   const screenTimeErrorShownRef = useRef(false);
-  privacyProfileRef.current = privacyProfile;
+  useLayoutEffect(() => { privacyProfileRef.current = privacyProfile; }, [privacyProfile]);
+  // Hiding your own activity status also hides everyone else's.
+  const visibleOnlineUserIds = privacyProfile?.privacy_settings?.show_activity_status === false ? EMPTY_IDS : onlineUserIds;
 
   const showToast = useCallback((text, type = 'ok') => {
     setToast({ text, type });
@@ -501,7 +518,7 @@ export default function App() {
 
     if (postsError) {
       console.error('Social feed load error:', postsError.message);
-      setFeedError(`Could not load posts. Run the social feed migration in Supabase. ${postsError.message}`);
+      setFeedError(userError(`Could not load posts.`, postsError));
       setFeedLoading(false);
       return;
     }
@@ -557,27 +574,36 @@ export default function App() {
       ...(incomingFollowsResult.data || []).map((request) => request.follower_id)
     ])];
     const loadFeedProfiles = (columns) => supabase.from('profiles').select(columns).in('id', profileUserIds);
-    let profilesResult = profileUserIds.length
-      ? await loadFeedProfiles(`${FEED_PROFILE_COLUMNS}, is_verified, travel_interests, visited_places`)
-      : { data: [], error: null };
+    const storyIds = activeStories.map((story) => story.id);
+    // Profiles, online status and story views only need what is loaded above, so they load together
+    // (one round trip instead of three before the feed appears).
+    const [firstProfilesResult, onlineResult, viewsResult] = await Promise.all([
+      profileUserIds.length
+        ? loadFeedProfiles(`${FEED_PROFILE_COLUMNS}, is_verified, travel_interests, visited_places`)
+        : emptyResult,
+      profileUserIds.length
+        ? supabase.from('user_activity_status').select('user_id,updated_at')
+          .in('user_id', profileUserIds)
+          .eq('is_online', true)
+          .gte('updated_at', new Date(Date.now() - 3 * 60 * 1000).toISOString())
+        : emptyResult,
+      storyIds.length
+        ? supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
+        : emptyResult
+    ]);
+    let profilesResult = firstProfilesResult;
     // Verified badges and travel taste come with the trips migration.
     if (profilesResult.error && isMissingSchemaError(profilesResult.error)) {
       profilesResult = await loadFeedProfiles(FEED_PROFILE_COLUMNS);
     }
     const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
     const ownProfile = profilesById.get(userId);
-    const activityResult = ownProfile?.privacy_settings?.show_activity_status === false || !profileUserIds.length
+    // People who hide their own activity status don't see anyone else's.
+    const activityResult = ownProfile?.privacy_settings?.show_activity_status === false
       ? { data: [], error: null }
-      : await supabase.from('user_activity_status').select('user_id,updated_at')
-        .in('user_id', profileUserIds)
-        .eq('is_online', true)
-        .gte('updated_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+      : onlineResult;
     const relatedError = likesResult.error || savesResult.error || repostsResult.error || favoritesResult.error || followsResult.error || pendingFollowsResult.error || incomingFollowsResult.error || storiesResult.error || profilesResult.error || activityResult.error
       || reelLikesResult.error || reelSavesResult.error || (reelsMissing ? null : reelsResponse.error);
-    const storyIds = activeStories.map((story) => story.id);
-    const viewsResult = storyIds.length
-      ? await supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
-      : { data: [], error: null };
 
     const blockedIds = new Set(ownProfile?.blocked_users || []);
     const mutedIds = new Set(ownProfile?.muted_users || []);
@@ -732,7 +758,7 @@ export default function App() {
     if (relatedError || viewsResult.error) {
       const error = relatedError || viewsResult.error;
       console.error('Social feed related data load error:', error.message);
-      setFeedError(`Could not load all social data. Run the social feed migration in Supabase. ${error.message}`);
+      setFeedError(userError(`Could not load all social data.`, error));
     }
     setFeedLoading(false);
   }, []);
@@ -764,9 +790,8 @@ export default function App() {
     };
   }, [currentUser?.id, fetchSocialData]);
 
-  useEffect(() => {
-    setMountedTabs((previous) => (previous[tab] ? previous : { ...previous, [tab]: true }));
-  }, [tab]);
+  // A tab stays mounted once it has been opened, so switching back to it is instant.
+  if (!mountedTabs[tab]) setMountedTabs((previous) => ({ ...previous, [tab]: true }));
 
   useEffect(() => {
     if (screen !== 'dashboard' || tab !== 'home') return undefined;
@@ -797,7 +822,7 @@ export default function App() {
     setNotificationLoading(false);
     if (error) {
       console.error('Notification load error:', error.message);
-      setNotificationError(`Could not load notifications. Run the notifications migration in Supabase. ${error.message}`);
+      setNotificationError(userError(`Could not load notifications.`, error));
       setNotifications([]);
       return [];
     }
@@ -806,7 +831,8 @@ export default function App() {
   }, []);
 
   const markNotificationsRead = useCallback(async (notificationIds) => {
-    if (!currentUser?.id || notificationIds.length === 0) return;
+    const userId = currentUser?.id;
+    if (!userId || notificationIds.length === 0) return;
     const ids = [...new Set(notificationIds)].filter((id) => !pendingNotificationReadIds.current.has(id));
     if (ids.length === 0) return;
     ids.forEach((id) => pendingNotificationReadIds.current.add(id));
@@ -814,18 +840,24 @@ export default function App() {
     const { error } = await supabase
       .from('notifications')
       .update({ is_read: true })
-      .eq('recipient_id', currentUser.id)
+      .eq('recipient_id', userId)
       .in('id', ids);
     ids.forEach((id) => pendingNotificationReadIds.current.delete(id));
     if (error) {
       console.error('Notification read update error:', error.message);
-      setNotificationError(`Could not mark notifications as read. ${error.message}`);
+      setNotificationError(userError(`Could not mark notifications as read.`, error));
       return;
     }
     setNotifications((previous) => previous.map((notification) => (
       ids.includes(notification.id) ? { ...notification, is_read: true } : notification
     )));
   }, [currentUser?.id]);
+
+  // Opening the panel always refreshes the list.
+  const openNotifications = () => {
+    setNotificationOpen(true);
+    if (currentUser?.id) void fetchNotifications(currentUser.id);
+  };
 
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
@@ -861,7 +893,7 @@ export default function App() {
         console.error('Could not persist daily screen time:', timeError);
         if (!screenTimeErrorShownRef.current) {
           screenTimeErrorShownRef.current = true;
-          showToast(`Daily usage tracking is unavailable. ${timeError.message}`, 'err');
+          showToast(userError(`Daily usage tracking is unavailable.`, timeError), 'err');
         }
       } finally {
         screenTimeBusyRef.current = false;
@@ -888,7 +920,7 @@ export default function App() {
       showToast(approve ? 'Follow request approved.' : 'Follow request declined.');
       void fetchSocialData(currentUser.id, true);
     } catch (requestError) {
-      showToast(`Could not ${approve ? 'approve' : 'decline'} follow request. ${requestError.message}`, 'err');
+      showToast(userError(`Could not ${approve ? 'approve' : 'decline'} follow request.`, requestError), 'err');
     } finally {
       setFollowRequestBusyId(null);
     }
@@ -896,12 +928,23 @@ export default function App() {
 
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, tab]);
 
+  // Opening the community chat starts a fresh load: show the loading state and clear any old error.
+  const communityChatKey = screen === 'dashboard' && tab === 'message' && messageMode === 'community' && currentUser?.id
+    ? currentUser.id
+    : '';
+  const [openedCommunityChatKey, setOpenedCommunityChatKey] = useState('');
+  if (communityChatKey !== openedCommunityChatKey) {
+    setOpenedCommunityChatKey(communityChatKey);
+    if (communityChatKey) {
+      setChatLoading(true);
+      setChatError('');
+    }
+  }
+
   useEffect(() => {
     if (screen !== 'dashboard' || tab !== 'message' || messageMode !== 'community' || !currentUser?.id) return;
 
     let active = true;
-    setChatLoading(true);
-    setChatError('');
 
     const loadMessages = async () => {
       const { data, error } = await supabase
@@ -949,6 +992,8 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
     const userId = currentUser.id;
+    // Intentional: entering the dashboard shows the cached feed (or the loading state) straight away.
+    // oxlint-disable-next-line react/set-state-in-effect -- starts the feed load for this session.
     fetchSocialData(userId);
 
     const channel = supabase
@@ -994,7 +1039,6 @@ export default function App() {
     if (privacyProfile.privacy_settings?.show_activity_status === false) {
       supabase.from('user_activity_status').delete().eq('user_id', userId)
         .then(({ error }) => { if (error) console.error('Activity status removal error:', error.message); });
-      setOnlineUserIds([]);
       return undefined;
     }
     const updateVisibility = () => { void setOnline(document.visibilityState === 'visible'); };
@@ -1015,6 +1059,7 @@ export default function App() {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
     const userId = currentUser.id;
     let active = true;
+    // oxlint-disable-next-line react/set-state-in-effect -- starts the notification load for this session.
     fetchNotifications(userId);
 
     const channel = supabase
@@ -1046,8 +1091,8 @@ export default function App() {
       })
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error('Notification realtime status:', status);
-          if (active) setNotificationError('Live notifications are unavailable. Check Supabase Realtime setup.');
+          // Supabase reconnects by itself, and the list is fetched again whenever it is opened.
+          console.warn('Notification realtime status:', status);
         }
       });
 
@@ -1056,11 +1101,6 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   }, [screen, currentUser?.id, fetchNotifications, showToast]);
-
-  useEffect(() => {
-    if (!notificationOpen || !currentUser?.id) return;
-    fetchNotifications(currentUser.id);
-  }, [notificationOpen, currentUser?.id, fetchNotifications]);
 
   useEffect(() => {
     if (!notificationOpen) return;
@@ -1134,6 +1174,11 @@ export default function App() {
         full_name: existing?.full_name || metadata.name || metadata.full_name || user.email?.split('@')[0] || 'Member',
         avatar_url: existing?.avatar_url || metadata.avatar_url || metadata.picture || null
       };
+      // Returning members usually have nothing new to save, so opening the app costs one round trip, not two.
+      if (existing && existing.username === profile.username && existing.full_name === profile.full_name
+        && (existing.avatar_url || null) === profile.avatar_url) {
+        return existing;
+      }
       const { data: savedProfile, error: upsertError } = await supabase.from('profiles')
         .upsert(profile, { onConflict: 'id' })
         .select('username,full_name,avatar_url')
@@ -1158,11 +1203,9 @@ export default function App() {
     const initialCode = initialUrl.searchParams.get('code');
     const initialHashParams = new URLSearchParams(initialUrl.hash.slice(1));
     const initialAccessToken = initialHashParams.get('access_token');
-    const initialOAuthError = initialUrl.searchParams.get('error')
-      || initialHashParams.get('error')
-      || initialHashParams.get('error_description');
+    const initialOAuthError = oauthErrorMessage(initialUrl);
+    // authResolving already starts true for this URL (see hasOAuthCallbackUrl in its initial state).
     const hasInitialOAuthCallback = Boolean(initialCode || initialAccessToken || initialOAuthError);
-    if (hasInitialOAuthCallback) setAuthResolving(true);
 
     const cleanOAuthCallbackUrl = () => {
       if (Capacitor.isNativePlatform()) return;
@@ -1209,7 +1252,7 @@ export default function App() {
       } catch (profileError) {
         if (!active) return;
         console.error('Signed-in profile setup error:', profileError.message);
-        showToast(`Signed in, but profile setup failed. ${profileError.message}`, 'err');
+        showToast(userError(`Signed in, but profile setup failed.`, profileError), 'err');
         setCurrentUser(toUser(session.user));
         setTab('home');
         setScreen('dashboard');
@@ -1242,14 +1285,11 @@ export default function App() {
         const accessToken = callbackHash.get('access_token') || callbackUrl.searchParams.get('access_token');
         const refreshToken = callbackHash.get('refresh_token') || callbackUrl.searchParams.get('refresh_token') || '';
         const authCode = callbackUrl.searchParams.get('code');
-        const callbackError = callbackUrl.searchParams.get('error')
-          || callbackUrl.searchParams.get('error_description')
-          || callbackHash.get('error_description')
-          || callbackHash.get('error');
+        const callbackError = oauthErrorMessage(callbackUrl);
 
         if (callbackError) {
           if (active) {
-            showToast(`Google sign-in failed. ${callbackError}`, 'err');
+            showToast(callbackError, 'err');
             setAuthResolving(false);
           }
           return;
@@ -1279,7 +1319,7 @@ export default function App() {
       } catch (callbackError) {
         if (active) {
           console.error('OAuth callback error:', callbackError.message);
-          showToast(`Google sign-in failed. ${callbackError.message}`, 'err');
+          showToast(userError(`Google sign-in failed.`, callbackError), 'err');
           setAuthResolving(false);
         }
       } finally {
@@ -1297,7 +1337,7 @@ export default function App() {
       } else if (event === 'INITIAL_SESSION') {
         if (hasInitialOAuthCallback) {
           cleanOAuthCallbackUrl();
-          if (initialOAuthError) showToast(`Google sign-in failed. ${initialOAuthError}`, 'err');
+          if (initialOAuthError) showToast(initialOAuthError, 'err');
         }
         setAuthResolving(false);
       } else if (event === 'SIGNED_OUT') {
@@ -1319,7 +1359,7 @@ export default function App() {
       } catch (sessionError) {
         if (!active) return;
         console.error('Supabase session initialization error:', sessionError.message);
-        showToast(sessionError.message, 'err');
+        showToast(userError('Could not check your sign-in.', sessionError), 'err');
         setAuthResolving(false);
       }
     };
@@ -1375,7 +1415,7 @@ export default function App() {
       }
     } catch (oauthError) {
       console.error('Google sign-in start error:', oauthError.message);
-      showToast(`Could not start Google sign-in. ${oauthError.message}`, 'err');
+      showToast(userError(`Could not start Google sign-in.`, oauthError), 'err');
       setAuthResolving(false);
     }
   };
@@ -1460,6 +1500,7 @@ export default function App() {
 
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
+    // oxlint-disable-next-line react/set-state-in-effect -- false positive: the count is only set after its await.
     void refreshTripPendingCount();
     const channel = supabase.channel(`trip-request-badge-${currentUser.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_requests' }, () => { void refreshTripPendingCount(); })
@@ -1541,7 +1582,7 @@ export default function App() {
       case 'companions': setCompanionsOpen(true); break;
       case 'journeys': openProfileTarget('journeys'); break;
       case 'saved': openProfileTarget('saved'); break;
-      case 'notifications': setNotificationOpen(true); break;
+      case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
       case 'settings': openProfileTarget('settings'); break;
       case 'help':
@@ -1610,7 +1651,7 @@ export default function App() {
     const { data, error } = await saveSafetySettings(supabase, currentUser.id, { last_checkin_at: new Date().toISOString() });
     setCheckinBusy(false);
     if (error) {
-      showToast(`Could not save your check-in. ${error.message}`, 'err');
+      showToast(userError(`Could not save your check-in.`, error), 'err');
       return;
     }
     setSafetySettings(data);
@@ -1832,7 +1873,7 @@ export default function App() {
       setFeedPosts((previous) => previous.map((post) => post.id === postId
         ? { ...post, likes_count: Math.max(0, post.likes_count + (wasLiked ? 1 : -1)) }
         : post));
-      showToast(`Like could not be saved. ${result.error.message}`, 'err');
+      showToast(userError(`Like could not be saved.`, result.error), 'err');
       return;
     }
 
@@ -1856,7 +1897,7 @@ export default function App() {
     if (result.error) {
       console.error('Post save update error:', result.error.message);
       setSavedPostIds((previous) => wasSaved ? [...previous, postId] : previous.filter((id) => id !== postId));
-      showToast(`Save could not be updated. ${result.error.message}`, 'err');
+      showToast(userError(`Save could not be updated.`, result.error), 'err');
     }
   };
 
@@ -1877,7 +1918,7 @@ export default function App() {
       console.error('Reel like update error:', result.error.message);
       setLikedReelIds((previous) => wasLiked ? [...previous, reelId] : previous.filter((id) => id !== reelId));
       adjust(wasLiked ? 1 : -1);
-      showToast(`Like could not be saved. ${result.error.message}`, 'err');
+      showToast(userError(`Like could not be saved.`, result.error), 'err');
     }
   };
 
@@ -1893,7 +1934,7 @@ export default function App() {
     if (result.error) {
       console.error('Reel save update error:', result.error.message);
       setSavedReelIds((previous) => wasSaved ? [...previous, reelId] : previous.filter((id) => id !== reelId));
-      showToast(`Save could not be updated. ${result.error.message}`, 'err');
+      showToast(userError(`Save could not be updated.`, result.error), 'err');
       return;
     }
     showToast(wasSaved ? 'Removed from Saved.' : 'Saved.');
@@ -1943,7 +1984,7 @@ export default function App() {
       setFeedPosts((previous) => previous.map((post) => post.id === postId
         ? { ...post, repost_count: Math.max(0, (post.repost_count || 0) + (wasReposted ? 1 : -1)) }
         : post));
-      showToast(`Repost could not be updated. ${result.error.message}`, 'err');
+      showToast(userError(`Repost could not be updated.`, result.error), 'err');
       return;
     }
 
@@ -1960,7 +2001,7 @@ export default function App() {
     if (result.error) {
       console.error('Favorite update error:', result.error.message);
       setFavoriteUserIds((previous) => wasFavorite ? [...previous, userId] : previous.filter((id) => id !== userId));
-      showToast(`Favorite could not be updated. ${result.error.message}`, 'err');
+      showToast(userError(`Favorite could not be updated.`, result.error), 'err');
     }
   };
 
@@ -1973,7 +2014,7 @@ export default function App() {
         .eq('follower_id', currentUser.id).eq('following_id', userId);
       if (error) {
         console.error('Follow removal error:', error.message);
-        showToast(`Follow could not be updated. ${error.message}`, 'err');
+        showToast(userError(`Follow could not be updated.`, error), 'err');
         return;
       }
       if (wasFollowing) setFollowingUserIds((previous) => previous.filter((id) => id !== userId));
@@ -1984,7 +2025,7 @@ export default function App() {
     const { data: target, error: profileError } = await supabase.from('profiles')
       .select('is_private').eq('id', userId).maybeSingle();
     if (profileError) {
-      showToast(`Could not check account privacy. ${profileError.message}`, 'err');
+      showToast(userError(`Could not check account privacy.`, profileError), 'err');
       return;
     }
     const status = target?.is_private ? 'pending' : 'accepted';
@@ -1995,7 +2036,7 @@ export default function App() {
     });
     if (error) {
       console.error('Follow update error:', error.message);
-      showToast(`Follow could not be updated. ${error.message}`, 'err');
+      showToast(userError(`Follow could not be updated.`, error), 'err');
       return;
     }
     if (status === 'accepted') setFollowingUserIds((previous) => [...new Set([...previous, userId])]);
@@ -2023,7 +2064,7 @@ export default function App() {
     if (error) {
       pendingDeletePostIds.current.delete(post.id);
       console.error('Post delete error:', error.message);
-      showToast(`Post could not be deleted. ${error.message}`, 'err');
+      showToast(userError(`Post could not be deleted.`, error), 'err');
       return;
     }
 
@@ -2043,7 +2084,7 @@ export default function App() {
     pendingDeletePostIds.current.delete(post.id);
     if (storageError) {
       console.error('Deleted post media cleanup error:', storageError.message);
-      showToast(`Post deleted, but its media could not be fully removed. ${storageError.message}`, 'err');
+      showToast(userError(`Post deleted, but its media could not be fully removed.`, storageError), 'err');
       return;
     }
     showToast('Post deleted.');
@@ -2065,7 +2106,7 @@ export default function App() {
     if (error && error.code !== '23505') {
       console.error('Story view update error:', error.message);
       setViewedStoryIds((previous) => previous.filter((id) => id !== story.storyId));
-      showToast(`Story view could not be saved. ${error.message}`, 'err');
+      showToast(userError(`Story view could not be saved.`, error), 'err');
     }
   }, [currentUser, showToast, viewedStoryIds]);
 
@@ -2125,7 +2166,7 @@ export default function App() {
     const { profile, error: profileError } = await getCurrentProfile();
     if (profileError) {
       setStoryBusy(false);
-      setStoryError(`Could not load your profile. ${profileError.message}`);
+      setStoryError(userError(`Your story could not be shared.`, profileError));
       return;
     }
 
@@ -2145,10 +2186,8 @@ export default function App() {
     });
     if (uploadError) {
       setStoryBusy(false);
-      const detail = uploadError.message.toLowerCase().includes('bucket not found')
-        ? 'Run the social feed migration to create the storage bucket.'
-        : uploadError.message;
-      setStoryError(`Story upload failed. ${detail}`);
+      console.error('Story upload error:', uploadError.message);
+      setStoryError(userError('Story upload failed.', uploadError));
       return;
     }
 
@@ -2163,13 +2202,13 @@ export default function App() {
         const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path]);
         if (cleanupError) console.error('Failed to remove incomplete story upload:', cleanupError.message);
         setStoryBusy(false);
-        setStoryError(`Story audio upload failed. ${musicUploadError.message}`);
+        setStoryError(userError(`Story audio upload failed.`, musicUploadError));
         return;
       }
       musicPreviewUrl = supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(uploadedMusicPath).data.publicUrl;
     }
 
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const expiresAt = storyExpiresAt();
     const { data, error: insertError } = await supabase.from('stories').insert({
       user_id: currentUser.id,
       username: profile.username,
@@ -2193,7 +2232,7 @@ export default function App() {
       const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([path, uploadedMusicPath].filter(Boolean));
       if (cleanupError) console.error('Failed to remove orphaned story image:', cleanupError.message);
       setStoryBusy(false);
-      setStoryError(`Story could not be saved. ${insertError.message}`);
+      setStoryError(userError(`Story could not be saved.`, insertError));
       return;
     }
 
@@ -2226,7 +2265,7 @@ export default function App() {
       setCommentLoading(false);
       console.error('Post comments load error:', error.message);
       setComments([]);
-      setCommentError(error.message);
+      setCommentError(userError('Comments could not be loaded.', error));
       return;
     }
     const commentRows = data || [];
@@ -2249,7 +2288,7 @@ export default function App() {
     if (!text || text.length > 2000 || !commentPostId || !currentUser?.id) return;
     const { profile, error: profileError } = await getCurrentProfile();
     if (profileError) {
-      setCommentError(profileError.message);
+      setCommentError(userError('Comment could not be posted.', profileError));
       return;
     }
     const isReel = commentKind === 'reel';
@@ -2262,7 +2301,7 @@ export default function App() {
     }).select(`id, ${isReel ? 'reel_id' : 'post_id'}, user_id, username, avatar_url, body, created_at`).single();
     if (error) {
       console.error('Comment insert error:', error.message);
-      setCommentError(error.message);
+      setCommentError(userError('Comment could not be posted.', error));
       return;
     }
     setComments((previous) => [...previous, data]);
@@ -2283,7 +2322,7 @@ export default function App() {
     }, { onConflict: 'story_id,user_id' });
     if (error) {
       console.error('Story reaction save error:', error.message);
-      showToast(`Reaction could not be saved. ${error.message}`, 'err');
+      showToast(userError(`Reaction could not be saved.`, error), 'err');
       return;
     }
     showToast(`${emoji} reaction sent.`);
@@ -2296,7 +2335,7 @@ export default function App() {
     const { profile, error: profileError } = await getCurrentProfile();
     if (profileError) {
       setStoryReplyBusy(false);
-      showToast(`Could not load your profile. ${profileError.message}`, 'err');
+      showToast(userError(`Reply could not be sent.`, profileError), 'err');
       return;
     }
     const { error } = await supabase.from('story_replies').insert({
@@ -2309,7 +2348,7 @@ export default function App() {
     setStoryReplyBusy(false);
     if (error) {
       console.error('Story reply save error:', error.message);
-      showToast(`Reply could not be saved. ${error.message}`, 'err');
+      showToast(userError(`Reply could not be saved.`, error), 'err');
       return;
     }
     setStoryReply('');
@@ -2367,7 +2406,7 @@ export default function App() {
       console.error('Share contacts load error:', error.message);
       setShareProfiles([]);
       setShareRecentIds([]);
-      showToast(`Could not load people to share with. ${error.message}`, 'err');
+      showToast(userError(`Could not load people to share with.`, error), 'err');
     } finally {
       setShareLoading(false);
     }
@@ -2413,7 +2452,7 @@ export default function App() {
       showToast('Post sent in a direct message.');
     } catch (error) {
       console.error('Share post DM error:', formatSupabaseError(error), error);
-      showToast(`Post could not be sent. ${formatSupabaseError(error)}`, 'err');
+      showToast(userError(`Post could not be sent.`, error), 'err');
     } finally {
       setShareSending(false);
     }
@@ -2438,7 +2477,7 @@ export default function App() {
       showToast('Reel sent in a direct message.');
     } catch (error) {
       console.error('Share Reel DM error:', formatSupabaseError(error), error);
-      showToast(`Reel could not be sent. ${formatSupabaseError(error)}`, 'err');
+      showToast(userError(`Reel could not be sent.`, error), 'err');
     } finally {
       setShareSending(false);
     }
@@ -2495,7 +2534,7 @@ export default function App() {
       });
       return true;
     } catch (error) {
-      if (error.name !== 'AbortError') showToast(`Sharing failed. ${error.message}`, 'err');
+      if (error.name !== 'AbortError') showToast(userError('Sharing failed.', error), 'err');
       return false;
     }
   };
@@ -2560,7 +2599,7 @@ export default function App() {
           shared_source_id: content.id,
           shared_media_type: mediaType
         },
-        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+        expires_at: storyExpiresAt()
       }).select('id,user_id,username,avatar_url,media_path,is_close_friends,music_title,music_artist,music_cover,music_preview_url,music_start_sec,music_duration,media_edits,created_at,expires_at').single();
       if (insertError) {
         const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([storyPath]);
@@ -2573,7 +2612,7 @@ export default function App() {
       showToast('Added to your story.');
     } catch (error) {
       console.error('Share to story error:', error.message);
-      showToast(`Could not add this to your story. ${error.message}`, 'err');
+      showToast(userError(`Could not add this to your story.`, error), 'err');
     } finally {
       setShareActionBusy('');
     }
@@ -2612,7 +2651,7 @@ export default function App() {
       showToast('Download started.');
     } catch (error) {
       console.error('Media download error:', error.message);
-      showToast(`Could not download media. ${error.message}`, 'err');
+      showToast(userError(`Could not download media.`, error), 'err');
     } finally {
       setShareActionBusy('');
     }
@@ -2650,7 +2689,7 @@ export default function App() {
     const { profile, error: profileError } = await getCurrentProfile();
     if (profileError) {
       setPostBusy(false);
-      setPostError(`Could not load your profile. ${profileError.message}`);
+      setPostError(userError(`Your post could not be shared.`, profileError));
       return;
     }
 
@@ -2677,9 +2716,8 @@ export default function App() {
         const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
         if (cleanupError) console.error('Failed to remove incomplete post upload:', cleanupError.message);
         setPostBusy(false);
-        setPostError(error.message.toLowerCase().includes('bucket not found')
-          ? 'Social media storage is not set up. Run the social feed migration in Supabase.'
-          : `Photo upload failed. ${error.message}`);
+        console.error('Post photo upload error:', error.message);
+        setPostError(userError('Photo upload failed.', error));
         return;
       }
       mediaPaths.push(path);
@@ -2697,7 +2735,7 @@ export default function App() {
         const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
         if (cleanupError) console.error('Failed to remove incomplete post upload:', cleanupError.message);
         setPostBusy(false);
-        setPostError(`Post audio upload failed. ${musicUploadError.message}`);
+        setPostError(userError(`Post audio upload failed.`, musicUploadError));
         return;
       }
       uploadedPaths.push(uploadedMusicPath);
@@ -2729,7 +2767,7 @@ export default function App() {
       const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
       if (cleanupError) console.error('Failed to remove orphaned post images:', cleanupError.message);
       setPostBusy(false);
-      setPostError(`Post could not be saved. ${error.message}`);
+      setPostError(userError(`Post could not be saved.`, error));
       return;
     }
 
@@ -2811,6 +2849,20 @@ export default function App() {
   const onDrawerSelect = useCallback((key) => feedActionsRef.current?.handleDrawerSelect(key), []);
   const onDrawerProfileCounter = useCallback((key) => { setDrawerOpen(false); openProfileTarget(key); }, [openProfileTarget]);
   const onDrawerLogout = useCallback(() => { setDrawerOpen(false); void feedActionsRef.current?.logout(); }, []);
+  // Bottom navigation tabs.
+  const navItems = [
+    { key: 'home', label: 'Home', Icon: Home },
+    { key: 'search', label: 'Search', Icon: Search },
+    { key: 'trips', label: 'Explore', Icon: Compass, badge: visibleTripPendingCount },
+    { key: 'reels', label: 'Reels', Icon: Clapperboard },
+    { key: 'message', label: 'Messages', Icon: MessageCircle }
+  ];
+  const selectNavTab = (key) => {
+    if (key === 'home') openFeedHome();
+    else if (key === 'search' && tab === 'search') setSearchRefreshToken((token) => token + 1);
+    else setTab(key);
+  };
+  const activeNavIndex = navItems.findIndex((item) => item.key === tab);
   const feedActions = useMemo(() => {
     const call = (name) => (...args) => feedActionsRef.current?.[name]?.(...args);
     return {
@@ -2839,8 +2891,11 @@ export default function App() {
 
         {toast && (
           // Below the status bar on Android (edge-to-edge); 1rem from the top on the web, where the inset is 0.
+          // Above every sheet and overlay (the highest is the call screen at z-130), so feedback is never hidden.
           <div
-            className={`absolute left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#121212] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}
+            role={toast.type === 'ok' ? 'status' : 'alert'}
+            aria-live={toast.type === 'ok' ? 'polite' : 'assertive'}
+            className={`absolute left-4 right-4 z-[200] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#121212] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}
             style={{ top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem), calc(var(--safe-area-inset-top, 0px) + 0.5rem))' }}
           >
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
@@ -2900,7 +2955,7 @@ export default function App() {
                       aria-label={menuBadgeCount > 0 ? `Notifications, ${menuBadgeCount} new` : 'Notifications'}
                       aria-haspopup="dialog"
                       aria-expanded={notificationOpen}
-                      onClick={() => setNotificationOpen(true)}
+                      onClick={openNotifications}
                       className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
                     >
                       <Heart size={22} strokeWidth={1.9} />
@@ -2954,7 +3009,7 @@ export default function App() {
                                 </span>
                               </span>
                             </button>
-                            {!story.isOwn && onlineUserIds.includes(story.user_id) && <span aria-label="Active now" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400" />}
+                            {!story.isOwn && visibleOnlineUserIds.includes(story.user_id) && <span aria-label="Active now" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400" />}
                             {story.isOwn && (
                               <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0A0A0A] bg-[#2563EB] text-white transition-transform active:scale-90">
                                 <Plus size={13} strokeWidth={3} />
@@ -3027,7 +3082,7 @@ export default function App() {
                         isPending={pendingFollowUserIds.includes(item.user_id)}
                         isSuggested={feedMode === 'Home' && showFollowPill && !isFollowing}
                         showFollowPill={showFollowPill}
-                        isOnline={onlineUserIds.includes(item.user_id)}
+                        isOnline={visibleOnlineUserIds.includes(item.user_id)}
                         isMutedAuthor={mutedAuthors.includes(item.user_id)}
                         followBusy={feedFollowBusyIds.has(item.user_id)}
                         menuOpen={openPostMenuId === itemKey}
@@ -3242,65 +3297,43 @@ export default function App() {
             </main>
 
             <nav aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 px-1 pt-1.5 will-change-transform sm:absolute">
-              {(() => {
-                const navItems = [
-                  { key: 'home', label: 'Home', Icon: Home, onClick: openFeedHome },
-                  {
-                    key: 'search',
-                    label: 'Search',
-                    Icon: Search,
-                    onClick: () => {
-                      if (tab === 'search') setSearchRefreshToken((token) => token + 1);
-                      else setTab('search');
-                    }
-                  },
-                  { key: 'trips', label: 'Explore', Icon: Compass, onClick: () => setTab('trips'), badge: visibleTripPendingCount },
-                  { key: 'reels', label: 'Reels', Icon: Clapperboard, onClick: () => setTab('reels') },
-                  { key: 'message', label: 'Messages', Icon: MessageCircle, onClick: () => setTab('message') }
-                ];
-                const activeIndex = navItems.findIndex((item) => item.key === tab);
+              {/* Sliding blue pill behind the active icon. The track spans the nav, so a translate of
+                  n% moves the pill to the centre of slot n; transform keeps the slide off the layout path. */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-1 top-1.5 h-[30px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                style={{
+                  transform: `translateX(${((Math.max(activeNavIndex, 0) * 2) + 1) * 10}%)`,
+                  opacity: activeNavIndex < 0 ? 0 : 1
+                }}
+              >
+                <span className="absolute -left-[27px] top-0 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.14] ring-1 ring-[#2563EB]/30" />
+              </span>
+              {navItems.map(({ key, label, Icon, badge = 0 }) => {
+                const active = tab === key;
                 return (
-                  <>
-                    {/* Sliding blue pill behind the active icon. The track spans the nav, so a translate of
-                        n% moves the pill to the centre of slot n; transform keeps the slide off the layout path. */}
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-1 top-1.5 h-[30px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-                      style={{
-                        transform: `translateX(${((Math.max(activeIndex, 0) * 2) + 1) * 10}%)`,
-                        opacity: activeIndex < 0 ? 0 : 1
-                      }}
-                    >
-                      <span className="absolute -left-[27px] top-0 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.14] ring-1 ring-[#2563EB]/30" />
-                    </span>
-                    {navItems.map(({ key, label, Icon, onClick, badge = 0 }) => {
-                      const active = tab === key;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          aria-label={badge ? `${label}, ${badge} trip request${badge === 1 ? '' : 's'} waiting` : label}
-                          aria-current={active ? 'page' : undefined}
-                          onClick={onClick}
-                          className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-transform duration-150 active:scale-90 ${active ? 'text-[#3B82F6]' : 'text-[#8A8A8A] hover:text-[#9CA3AF]'}`}
-                        >
-                          <Icon
-                            size={22}
-                            strokeWidth={active ? 2.3 : 1.9}
-                            className={`transition-transform duration-200 ${active ? 'scale-[1.21] drop-shadow-[0_0_8px_rgba(37,99,235,0.55)]' : ''}`}
-                          />
-                          <span aria-hidden="true" className="max-w-full truncate">{label}</span>
-                          {badge > 0 && (
-                            <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-[#0A0A0A]">
-                              {badge > 9 ? '9+' : badge}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </>
+                  <button
+                    key={key}
+                    type="button"
+                    aria-label={badge ? `${label}, ${badge} trip request${badge === 1 ? '' : 's'} waiting` : label}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => selectNavTab(key)}
+                    className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-transform duration-150 active:scale-90 ${active ? 'text-[#3B82F6]' : 'text-[#8A8A8A] hover:text-[#9CA3AF]'}`}
+                  >
+                    <Icon
+                      size={22}
+                      strokeWidth={active ? 2.3 : 1.9}
+                      className={`transition-transform duration-200 ${active ? 'scale-[1.21] drop-shadow-[0_0_8px_rgba(37,99,235,0.55)]' : ''}`}
+                    />
+                    <span aria-hidden="true" className="max-w-full truncate">{label}</span>
+                    {badge > 0 && (
+                      <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-[#0A0A0A]">
+                        {badge > 9 ? '9+' : badge}
+                      </span>
+                    )}
+                  </button>
                 );
-              })()}
+              })}
             </nav>
           </div>
         )}
@@ -3801,7 +3834,7 @@ export default function App() {
                 avatarUrl={resolvedAvatarUrl}
                 followingUserIds={followingUserIds}
                 pendingFollowUserIds={pendingFollowUserIds}
-                onlineUserIds={onlineUserIds}
+                onlineUserIds={visibleOnlineUserIds}
                 onToggleFollow={toggleFollow}
                 onOpenProfile={setSelectedProfileId}
                 onMessage={openDirectMessage}

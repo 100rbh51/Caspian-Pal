@@ -8,6 +8,8 @@
 // Anything else is sent; the database's insert policy stays the final judge, and its exact
 // error is shown if it refuses.
 
+import { isNetworkError } from './userMessages';
+
 /** The SQL file that sets up (or repairs) direct messages in Supabase. */
 export const DM_FIX_MIGRATION = 'supabase/migrations/20261224000000_dm_one_shot_fix.sql';
 
@@ -40,6 +42,10 @@ export function dmError(code, message) {
 
 /** The exact Supabase error for the chat banner, plus what it usually means. */
 export function describeDmError(error) {
+  // A dropped connection is not a setup problem: say so plainly instead of showing technical details.
+  if (isNetworkError(error)) {
+    return { code: '', message: 'You seem to be offline. Check your connection, then tap Retry.', details: '', hint: '', help: '' };
+  }
   const code = error?.code || '';
   const message = error?.message || String(error || 'Unknown error');
   let help = '';

@@ -11,6 +11,7 @@ import { loadRecentActivity, loadViewerContext, searchTravelers } from './discov
 import { TravelerRow } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
 import { matchesTopic, tasteScore, topicText } from './travelTopics';
+import { userError } from './userMessages';
 
 const POSTS_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -20,6 +21,22 @@ const EXPLORE_CHIPS = ['For You', 'Travel', 'Mountains', 'Beach', 'Trekking', 'R
 const OWNER_COLUMNS = 'id,username,full_name,avatar_url,is_private,privacy_settings,blocked_users,muted_users';
 const EMPTY_RESULT = { data: [], error: null };
 const NO_TASTE = { interests: [], places: new Set() };
+
+// Reads this account's recent searches from the device.
+function readRecentSearches(userId) {
+  if (!userId) return { items: [], error: '' };
+  try {
+    const stored = window.localStorage.getItem(`caspian-pal:recent-searches:${userId}`);
+    const parsed = stored ? JSON.parse(stored) : [];
+    if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) {
+      throw new Error('Stored recent searches have an invalid format.');
+    }
+    return { items: parsed.slice(0, 12), error: '' };
+  } catch (storageError) {
+    console.error('Recent search load error:', storageError);
+    return { items: [], error: 'Recent searches could not be loaded from this device.' };
+  }
+}
 
 const compactCount = (value) => {
   const number = Math.max(0, Number(value) || 0);
@@ -122,7 +139,6 @@ export default function SearchSection({
 }) {
   const [explorePosts, setExplorePosts] = useState([]);
   const [exploreReels, setExploreReels] = useState([]);
-  const [matchingProfiles, setMatchingProfiles] = useState([]);
   const [recentSearches, setRecentSearches] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('For You');
@@ -133,9 +149,7 @@ export default function SearchSection({
   const [viewerSlide, setViewerSlide] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [searchLoading, setSearchLoading] = useState(false);
   const [error, setError] = useState('');
-  const [searchError, setSearchError] = useState('');
   const [recentError, setRecentError] = useState('');
   // Trip matches are stored with the query they answer, so stale results never show.
   const [tripSearch, setTripSearch] = useState({ query: '', rows: [] });
@@ -245,7 +259,7 @@ export default function SearchSection({
       }));
     } catch (loadError) {
       console.error('Explore load error:', loadError.message);
-      setError(`Could not load Explore. ${loadError.message}`);
+      setError(userError(`Could not load Explore.`, loadError));
     } finally {
       setLoading(false);
     }
@@ -356,65 +370,55 @@ export default function SearchSection({
   const selectedItemIsVideo = selectedItem?.type === 'reel' && selectedItem.media_type !== 'slideshow';
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
     void loadExplore();
   }, [autoRefreshToken, loadExplore, refreshToken]);
 
-  useEffect(() => {
-    if (!refreshToken) return;
-    setSearchQuery('');
-    setSearchFocused(false);
-    setActiveTab('For You');
-    setSelectedTag('');
-    setSelectedAudio('');
-    setSelectedPlace('');
-  }, [refreshToken]);
+  // Tapping the Search tab again resets the screen.
+  const [handledRefreshToken, setHandledRefreshToken] = useState(refreshToken);
+  if (refreshToken !== handledRefreshToken) {
+    setHandledRefreshToken(refreshToken);
+    if (refreshToken) {
+      setSearchQuery('');
+      setSearchFocused(false);
+      setActiveTab('For You');
+      setSelectedTag('');
+      setSelectedAudio('');
+      setSelectedPlace('');
+    }
+  }
+
+  // Recent searches are kept on this device, per account.
+  const [recentSearchesUserId, setRecentSearchesUserId] = useState(null);
+  if (recentSearchesUserId !== userId) {
+    setRecentSearchesUserId(userId);
+    const stored = readRecentSearches(userId);
+    setRecentSearches(stored.items);
+    setRecentError(stored.error);
+  }
+
+  // People search: results are stored with the term they belong to, so a new term
+  // shows the loading state until its own results arrive.
+  const profileTerm = userId ? searchQuery.trim().replace(/^[@#]/, '') : '';
+  const [profileSearch, setProfileSearch] = useState({ term: '', profiles: [], error: '' });
+  const profileSearchDone = Boolean(profileTerm) && profileSearch.term === profileTerm;
+  const matchingProfiles = profileSearchDone ? profileSearch.profiles : EMPTY_RESULT.data;
+  const searchLoading = Boolean(profileTerm) && !profileSearchDone;
+  const searchError = profileSearchDone ? profileSearch.error : '';
 
   useEffect(() => {
-    if (!userId) {
-      setRecentSearches([]);
-      return;
-    }
-    try {
-      const stored = window.localStorage.getItem(`caspian-pal:recent-searches:${userId}`);
-      const parsed = stored ? JSON.parse(stored) : [];
-      if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) {
-        throw new Error('Stored recent searches have an invalid format.');
-      }
-      setRecentSearches(parsed.slice(0, 12));
-      setRecentError('');
-    } catch (storageError) {
-      console.error('Recent search load error:', storageError);
-      setRecentSearches([]);
-      setRecentError('Recent searches could not be loaded from this device.');
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    const term = searchQuery.trim().replace(/^[@#]/, '');
-    if (!term || !userId) {
-      setMatchingProfiles([]);
-      setSearchLoading(false);
-      setSearchError('');
-      return undefined;
-    }
-
+    if (!profileTerm) return undefined;
     let active = true;
-    setSearchLoading(true);
-    setSearchError('');
-    setMatchingProfiles([]);
     const timer = window.setTimeout(async () => {
       try {
         const context = await getDiscoverContext();
-        const travelers = await searchTravelers(supabase, { userId, ...context, term });
+        const travelers = await searchTravelers(supabase, { userId, ...context, term: profileTerm });
         if (!active) return;
-        setMatchingProfiles(travelers);
+        setProfileSearch({ term: profileTerm, profiles: travelers, error: '' });
       } catch (queryError) {
         if (!active) return;
         console.error('Explore profile search error:', queryError.message);
-        setSearchError(`Could not search travelers. ${queryError.message}`);
-        setMatchingProfiles([]);
-      } finally {
-        if (active) setSearchLoading(false);
+        setProfileSearch({ term: profileTerm, profiles: [], error: userError(`Could not search travelers.`, queryError) });
       }
     }, 140);
 
@@ -422,7 +426,7 @@ export default function SearchSection({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [getDiscoverContext, searchQuery, supabase, userId]);
+  }, [getDiscoverContext, profileTerm, supabase, userId]);
 
   // Trips by CP-TRIP code, destination, title or starting city ("@name" searches people only).
   const tripQuery = searchQuery.trim();

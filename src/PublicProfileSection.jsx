@@ -12,6 +12,7 @@ import {
 import { ui } from './travelTheme';
 import { messageAllowed } from './discoverApi';
 import ReportSheet from './ReportSheet';
+import { userError } from './userMessages';
 
 const MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -197,9 +198,10 @@ const PublicProfileSection = ({
     ]);
     if (requestId !== contentRequest.current) return;
     const errors = {};
-    if (postsResult.error) errors.posts = `Could not load posts. ${postsResult.error.message}`;
-    if (reelsResult.error && !isMissingSchemaError(reelsResult.error)) errors.reels = `Could not load Reels. ${reelsResult.error.message}`;
-    if (tripsResult.error && !isMissingSchemaError(tripsResult.error)) errors.trips = `Could not load trips. ${tripsResult.error.message}`;
+    if (postsResult.error) errors.posts = userError('Could not load posts.', postsResult.error);
+    if (reelsResult.error && !isMissingSchemaError(reelsResult.error)) errors.reels = userError('Could not load Reels.', reelsResult.error);
+    if (tripsResult.error && !isMissingSchemaError(tripsResult.error)) errors.trips = userError('Could not load trips.', tripsResult.error);
+    if (Object.keys(errors).length) console.error('Profile content load error:', postsResult.error || reelsResult.error || tripsResult.error);
 
     setPosts((postsResult.data || []).map((post) => {
       const media = (post.media_paths || []).map((path) => publicUrl(supabase, MEDIA_BUCKET, path));
@@ -254,7 +256,7 @@ const PublicProfileSection = ({
         setFollowStatus(status);
       }
     } catch (followError) {
-      setError(`Could not update follow. ${followError.message}`);
+      setError(userError(`Could not update follow.`, followError));
     } finally {
       setBusy(false);
     }
@@ -289,7 +291,7 @@ const PublicProfileSection = ({
       setConfirmBlock(false);
       setMenuOpen(false);
     } catch (blockError) {
-      setError(`Could not ${blocking ? 'block' : 'unblock'} ${handle}. ${blockError.message}`);
+      setError(userError(`Could not ${blocking ? 'block' : 'unblock'} ${handle}.`, blockError));
       setMenuOpen(false);
     } finally {
       setBlockBusy(false);
@@ -337,10 +339,12 @@ const PublicProfileSection = ({
   }, [openPeople]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- false positive: state is only set after the first await.
     void loadProfile();
   }, [loadProfile]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
     void loadContent();
   }, [loadContent]);
 

@@ -3,6 +3,7 @@ import { CheckCircle2, Flag } from 'lucide-react';
 import { Sheet } from './travelUi';
 import { ui } from './travelTheme';
 import { isMissingSchemaError } from './tripUtils';
+import { userError } from './userMessages';
 
 const REPORT_REASONS = [
   'Fake profile', 'Harassment or abuse', 'Unsafe behaviour', 'Scam or fraud',
@@ -34,7 +35,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
     if (insertError) {
       setError(isMissingSchemaError(insertError)
         ? 'Reporting is not set up on the server yet. Please contact us instead.'
-        : insertError.message || 'Could not send your report. Please try again.');
+        : userError('Could not send your report.', insertError));
       return;
     }
     setSent(true);

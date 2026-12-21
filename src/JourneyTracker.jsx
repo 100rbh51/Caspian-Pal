@@ -66,6 +66,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
   }, [supabase, tripId, userId]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
     void load();
   }, [load]);
 

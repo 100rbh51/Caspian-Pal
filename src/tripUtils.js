@@ -2,6 +2,8 @@
 // Dates are plain 'YYYY-MM-DD' strings (Postgres `date`) and are compared in IST,
 // matching public.caspian_today() in the database.
 
+import { OFFLINE_MESSAGE, errorReason, isNetworkError } from './userMessages';
+
 export const TRIP_STAGES = ['Planning', 'Companions Locked', 'Trip Started', 'Reached Destination', 'Trip Completed'];
 
 export const STAGE_HINTS = {
@@ -167,13 +169,13 @@ export const isPolicyError = (error) => Boolean(error) && (
 
 export const friendlyTripError = (error, fallback = 'Something went wrong. Please try again.') => {
   if (!error) return fallback;
-  if (isMissingSchemaError(error)) {
-    return 'Trips are not set up on the server yet. Run the 20261220000000_trips_and_tracker.sql migration in Supabase.';
-  }
+  if (isNetworkError(error)) return OFFLINE_MESSAGE;
+  if (isMissingSchemaError(error)) return 'Trips are not available right now. Please try again later.';
   if (error.code === '23505') return 'You have already sent a request for this trip.';
   if (isPolicyError(error)) return fallback;
-  if (/failed to fetch|network/i.test(error.message || '')) return 'You seem to be offline. Check your connection and try again.';
-  return error.message || fallback;
+  // Keeps messages written for people (the database's own trip rules, app checks); hides technical ones.
+  const reason = errorReason(error);
+  return reason === 'Please try again.' ? fallback : reason;
 };
 
 export const statsById = (rows) => new Map((rows || []).map((row) => [row.user_id, row]));

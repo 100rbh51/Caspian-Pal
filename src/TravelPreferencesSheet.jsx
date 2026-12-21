@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { TRAVEL_INTERESTS, isMissingSchemaError } from './tripUtils';
 import { ChipToggleGroup, PlacesInput, Sheet, Skeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
+import { userError } from './userMessages';
 
 const PREFERENCE_COLUMNS = 'id,travel_interests,visited_places,privacy_settings';
 const sameList = (first = [], second = []) => first.length === second.length && first.every((item) => second.includes(item));
@@ -26,7 +27,10 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
       if (!active) return;
       setLoading(false);
       if (loadError || !data) {
-        setError(isMissingSchemaError(loadError) ? 'Travel preferences need the latest database migration.' : loadError?.message || 'Could not load your preferences.');
+        if (loadError) console.error('Travel preferences load error:', loadError);
+        setError(isMissingSchemaError(loadError)
+          ? 'Travel preferences are not available right now. Please try again later.'
+          : userError('Could not load your preferences.', loadError));
         return;
       }
       const savedInterests = data.travel_interests || [];
@@ -52,7 +56,7 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
       .single();
     setBusy(false);
     if (saveError) {
-      setError(saveError.message || 'Could not save your preferences.');
+      setError(userError('Could not save your preferences.', saveError));
       return;
     }
     onSaved?.(data);

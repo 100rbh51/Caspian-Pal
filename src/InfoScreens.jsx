@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { mergeClasses, ui } from './travelTheme';
 import { isMissingSchemaError } from './tripUtils';
+import { userError } from './userMessages';
 
 export const SUPPORT_PHONE_DISPLAY = '+91 6391801434';
 export const SUPPORT_PHONE_TEL = 'tel:+916391801434';
@@ -66,7 +67,7 @@ function ContactPage({ supabase, currentUser, initialTopic = '' }) {
     if (insertError) {
       setError(isMissingSchemaError(insertError)
         ? 'In-app messages are not set up on the server yet. Please call or WhatsApp us.'
-        : insertError.message || 'Could not send your message. Please try again.');
+        : userError('Could not send your message.', insertError));
       return;
     }
     setMessage('');

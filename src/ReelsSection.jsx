@@ -6,6 +6,7 @@ import {
 import { supabase } from './supabase';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
+import { userError } from './userMessages';
 
 const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
 
@@ -542,7 +543,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       .range(page * 10, page * 10 + 9);
     if (loadError) {
       console.error('Reels load error:', loadError.message);
-      setError(`Could not load Reels. Run the full Reels Studio migration in Supabase. ${loadError.message}`);
+      setError(userError(`Could not load Reels.`, loadError));
       setLoading(false);
       return;
     }
@@ -575,7 +576,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     const relatedError = likesResult.error || savesResult.error || repostsResult.error || followsResult.error || profilesResult.error || votesResult.error;
     if (relatedError) {
       console.error('Reels related data load error:', relatedError.message);
-      setError(`Could not load all Reel activity. Check the Reels Studio migration and RLS policies. ${relatedError.message}`);
+      setError(userError(`Could not load all Reel activity.`, relatedError));
     }
     const profiles = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
     const voteResults = new Map((votesResult.data || []).map((result) => [result.reel_id, result]));
@@ -692,7 +693,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       setReels((previous) => previous.map((reel) => reel.id === reelId
         ? { ...reel, liked_by_me: wasLiked, likes_count: Math.max(0, reel.likes_count + (wasLiked ? 1 : -1)) }
         : reel));
-      notify(`Reel like could not be saved. ${result.error.message}`);
+      notify(userError(`Reel like could not be saved.`, result.error));
     }
   };
 
@@ -716,7 +717,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
         ? [...previous.filter((id) => id !== reelId), reelId]
         : previous.filter((id) => id !== reelId));
       setReels((previous) => previous.map((reel) => reel.id === reelId ? { ...reel, saved_by_me: wasSaved } : reel));
-      notify(`Reel save could not be updated. ${result.error.message}`);
+      notify(userError(`Reel save could not be updated.`, result.error));
     }
   };
 
@@ -749,7 +750,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
           repost_count: Math.max(0, (item.repost_count || 0) + (wasReposted ? 1 : -1))
         }
         : item));
-      notify(`Reel repost could not be updated. ${result.error.message}`);
+      notify(userError(`Reel repost could not be updated.`, result.error));
       return;
     }
     loadReels(true);
@@ -763,7 +764,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       const { error: deleteError } = await supabase.from('follows').delete()
         .eq('follower_id', userId).eq('following_id', creatorId);
       if (deleteError) {
-        notify(`Follow could not be updated. ${deleteError.message}`);
+        notify(userError(`Follow could not be updated.`, deleteError));
         return;
       }
       if (wasFollowing) setFollowingIds((previous) => previous.filter((id) => id !== creatorId));
@@ -774,7 +775,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     const status = target?.author_is_private ? 'pending' : 'accepted';
     const { error: insertError } = await supabase.from('follows').insert({ follower_id: userId, following_id: creatorId, status });
     if (insertError) {
-      notify(`Follow could not be updated. ${insertError.message}`);
+      notify(userError(`Follow could not be updated.`, insertError));
       return;
     }
     if (status === 'pending') setPendingFollowIds((previous) => [...new Set([...previous, creatorId])]);
@@ -809,7 +810,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     }, { onConflict: 'reel_id,user_id' });
     if (voteError) {
       console.error('Reel vote error:', voteError.message);
-      notify(`Vote could not be saved. ${voteError.message}`);
+      notify(userError(`Vote could not be saved.`, voteError));
       return;
     }
     await loadReels(true);
@@ -829,7 +830,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     if (commentsError) {
       console.error('Reel comments load error:', commentsError.message);
       setComments([]);
-      setCommentError(commentsError.message);
+      setCommentError(userError('Comments could not be loaded.', commentsError));
       setCommentsLoading(false);
       return;
     }
@@ -844,7 +845,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       username: profileName(profileMap.get(comment.user_id), comment.username),
       avatar_url: profileMap.get(comment.user_id)?.avatar_url || comment.avatar_url
     })));
-    if (profilesResult.error) setCommentError(`Some commenter profiles could not be loaded. ${profilesResult.error.message}`);
+    if (profilesResult.error) setCommentError(userError(`Some commenter profiles could not be loaded.`, profilesResult.error));
     setCommentsLoading(false);
   };
 
@@ -858,7 +859,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       .eq('id', userId)
       .maybeSingle();
     if (profileError) {
-      setCommentError(profileError.message);
+      setCommentError(userError('Comment could not be posted.', profileError));
       commentSending.current = false;
       return;
     }
@@ -873,7 +874,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     commentSending.current = false;
     if (insertError) {
       console.error('Reel comment insert error:', insertError.message);
-      setCommentError(insertError.message);
+      setCommentError(userError('Comment could not be posted.', insertError));
       return;
     }
     setComments((previous) => [...previous, data]);
@@ -907,7 +908,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     const { error: deleteError } = await supabase.from('reels').delete().eq('id', reel.id).eq('user_id', userId);
     if (deleteError) {
       console.error('Reel delete error:', deleteError.message);
-      notify(`Reel could not be deleted. ${deleteError.message}`);
+      notify(userError(`Reel could not be deleted.`, deleteError));
       return;
     }
     setReels((previous) => previous.filter((item) => item.id !== reel.id));
@@ -916,7 +917,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       const { error: removeError } = await supabase.storage.from(REELS_BUCKET).remove(paths);
       if (removeError) {
         console.error('Reel media cleanup error:', removeError.message);
-        notify(`Reel deleted, but some media could not be removed. ${removeError.message}`);
+        notify(userError(`Reel deleted, but some media could not be removed.`, removeError));
         return;
       }
     }
@@ -1000,7 +1001,8 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
       })
       .subscribe((status) => {
         if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
-          setError('Live Reels updates are unavailable. Check Supabase Realtime setup.');
+          // Supabase reconnects by itself; the Reels already on screen keep working.
+          console.warn('Reels realtime status:', status);
         }
       });
     return () => {
@@ -1648,7 +1650,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
         views_count: 0
       }).select('id').single();
       if (insertError) throw insertError;
-      if (!createdReel?.id) throw new Error('Supabase did not return the newly created Reel.');
+      if (!createdReel?.id) throw new Error('The new Reel could not be confirmed. Please try again.');
       setUploading(false);
       await onPublished();
     } catch (publishError) {
@@ -1657,7 +1659,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
         const { error: cleanupError } = await supabase.storage.from(REELS_BUCKET).remove(uploadedPaths);
         if (cleanupError) console.error('Reel upload cleanup error:', cleanupError.message);
       }
-      setStudioError(`Could not publish the Reel. Confirm the full Reels Studio migration and Storage bucket are set up. ${publishError.message}`);
+      setStudioError(userError(`Could not publish the Reel.`, publishError));
       setUploading(false);
     }
   };

@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Loader2, LogOut, XCircle } from 'lucide-reac
 import { GENDER_OPTIONS, TRAVEL_INTERESTS, TRAVEL_PROFILE_COLUMNS } from './tripUtils';
 import { ChipToggleGroup, PlacesInput } from './travelUi';
 import { ui } from './travelTheme';
+import { userError } from './userMessages';
 
 const USERNAME_RE = /^[a-z0-9._]{3,30}$/;
 const AUTO_USERNAME_RE = /^member_[0-9a-f]{12}$/;
@@ -125,7 +126,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
       if (error) throw error;
       onComplete(data);
     } catch (saveError) {
-      setServerError(saveError.message || 'Could not save your profile. Please try again.');
+      setServerError(userError('Could not save your profile.', saveError));
     } finally {
       setSaving(false);
     }

@@ -205,15 +205,14 @@ export default function TripsSection({
   const [reportTripId, setReportTripId] = useState('');
   const loadSeq = useRef(0);
   const refreshTokenRef = useRef(refreshToken);
-  const viewRequestKey = useRef(0);
   const focusRequestKey = useRef(0);
 
   // Another screen (header Trips icon, side drawer) asked for a specific view.
-  useEffect(() => {
-    if (!viewRequest?.key || viewRequestKey.current === viewRequest.key) return;
-    viewRequestKey.current = viewRequest.key;
+  const [handledViewRequestKey, setHandledViewRequestKey] = useState(0);
+  if (viewRequest?.key && viewRequest.key !== handledViewRequestKey) {
+    setHandledViewRequestKey(viewRequest.key);
     if (VIEWS.some(([key]) => key === viewRequest.view)) setView(viewRequest.view);
-  }, [viewRequest]);
+  }
 
   // Saved trips (bookmarks) for the signed-in member.
   useEffect(() => {
@@ -385,12 +384,14 @@ export default function TripsSection({
   }, [loadExplore, loadIncoming, loadMine, userId, view]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
     if (isActive) void load();
   }, [isActive, load, reloadKey]);
 
   useEffect(() => {
     if (refreshTokenRef.current === refreshToken) return;
     refreshTokenRef.current = refreshToken;
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a refresh request reloads the list.
     if (isActive) void load(true);
   }, [isActive, load, refreshToken]);
 
@@ -483,7 +484,10 @@ export default function TripsSection({
         else next.delete(tripId);
         return next;
       });
-      setActionError(isMissingSchemaError(saveError) ? 'Saving trips needs the latest database migration.' : friendlyTripError(saveError, 'Could not update saved trips.'));
+      console.error('Saved trip update error:', saveError);
+      setActionError(isMissingSchemaError(saveError)
+        ? 'Saving trips is not available right now. Please try again later.'
+        : friendlyTripError(saveError, 'Could not update saved trips.'));
     }
   };
 

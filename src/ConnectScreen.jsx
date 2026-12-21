@@ -8,6 +8,7 @@ import {
 } from './discoverApi';
 import { FollowButton, TravelerMiniCard, TravelerTags } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
+import { errorReason, userError } from './userMessages';
 
 // Every person on this screen is a real row from public.profiles (see discoverApi.js for the
 // visibility rules: no self, no blocked accounts either way, opted-out accounts hidden).
@@ -198,7 +199,7 @@ export default function ConnectScreen({
         setMoreState('idle');
       } catch (error) {
         console.error('Connect load error:', error?.message || error);
-        if (active) setData({ key: loadKey, status: 'error', ctx: null, activity: null, suggested: [], members: [], page: 0, hasMore: false, error: error?.message || 'Unknown error' });
+        if (active) setData({ key: loadKey, status: 'error', ctx: null, activity: null, suggested: [], members: [], page: 0, hasMore: false, error: errorReason(error) });
       }
     })();
     return () => { active = false; };
@@ -313,7 +314,7 @@ export default function ConnectScreen({
       .single();
     setNoteSaving(false);
     if (error) {
-      setNoteError(isMissingSchemaError(error) ? 'Notes are not set up on this server yet.' : `Could not update your note. ${error.message}`);
+      setNoteError(isMissingSchemaError(error) ? 'Notes are not set up on this server yet.' : userError(`Could not update your note.`, error));
       return;
     }
     setCircle((previous) => ({ ...previous, own: { ...previous.own, ...saved } }));

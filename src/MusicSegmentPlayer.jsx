@@ -12,11 +12,14 @@ export function MusicSegmentPlayer({
   className = ''
 }) {
   const [playing, setPlaying] = useState(autoPlay);
+  const [playbackSource, setPlaybackSource] = useState({ src, autoPlay });
   const audioRef = useRef(null);
 
-  useEffect(() => {
+  // A new track (or a new autoPlay choice) resets the play state.
+  if (playbackSource.src !== src || playbackSource.autoPlay !== autoPlay) {
+    setPlaybackSource({ src, autoPlay });
     setPlaying(autoPlay);
-  }, [autoPlay, src]);
+  }
 
   useEffect(() => {
     const audio = audioRef.current;
