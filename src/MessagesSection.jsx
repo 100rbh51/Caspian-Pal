@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Camera, Check, CheckCheck, ChevronDown, ImagePlus,
-  MessageCircle, Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, X
+  MessageCircle, Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
@@ -11,7 +11,8 @@ import {
   confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
   CATCH_UP_INTERVAL_MS, DM_MESSAGE_COLUMNS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages
 } from './dmApi';
-import { userError } from './userMessages';
+import { OFFLINE_REASON, userError } from './userMessages';
+import { createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
 import useNow from './useNow';
 
 const MEDIA_BUCKET = 'social-media';
@@ -168,6 +169,8 @@ export default function MessagesSection({
   const [sendFailure, setSendFailure] = useState(null);
   // Set when the inbox could not load at all, so an empty list is not mistaken for "no messages".
   const [inboxError, setInboxError] = useState('');
+  // Set while nothing has loaded yet and quiet retries are still waiting for the connection.
+  const [inboxWaiting, setInboxWaiting] = useState(false);
 
   const scrollRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -203,6 +206,12 @@ export default function MessagesSection({
   const messagesRef = useRef([]);
   const blockedIdsRef = useRef([]);
   const readReceiptsRef = useRef(true);
+  // Quiet retries for a failed inbox load (see loadInbox), and whether it has loaded at least once.
+  const loadInboxRef = useRef(null);
+  const [inboxRetry] = useState(createRetryPacer);
+  const inboxLoadedRef = useRef(false);
+  // The "could not load this conversation" text, cleared once a quiet catch-up gets through.
+  const conversationLoadErrorRef = useRef('');
   const userId = currentUser?.id || '';
 
   useEffect(() => { onToastRef.current = onToast; });
@@ -227,9 +236,13 @@ export default function MessagesSection({
   const activeChatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
   const chatFailure = sendFailure?.chatKey === activeChatKey ? sendFailure : null;
 
-  // quiet: a background refresh (back in the foreground, reconnected) -- no loading rows and,
-  // if it fails, no error toast; the next refresh tries again.
-  const loadInbox = useCallback(async ({ quiet = false } = {}) => {
+  // Loads the inbox. mode:
+  // - 'initial': the first load when Messages opens; shows loading rows.
+  // - 'explicit': the person tapped Try again; if it fails, they are told (inline and as a toast).
+  // - 'background' (everything else: waking up, reconnecting, live updates, after sending): no
+  //   loading rows and no error. A failure is retried quietly once the network or the sign-in
+  //   settles, and whatever is already on screen stays.
+  const loadInbox = useCallback(async ({ mode = 'background' } = {}) => {
     if (!userId) {
       setThreads([]);
       setRequests([]);
@@ -239,11 +252,14 @@ export default function MessagesSection({
       return;
     }
 
-    if (!quiet) {
-      setLoading(true);
+    if (mode !== 'background') setLoading(true);
+    if (mode === 'explicit') {
       setError('');
+      setInboxError('');
     }
+    const startedAt = Date.now();
     try {
+      if (!(await readyToLoad(supabase))) throw notReadyError();
       const [messageResult, membershipResult, profileResult, followResult, ownResult] = await Promise.all([
         supabase.from('direct_messages')
           .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
@@ -259,7 +275,10 @@ export default function MessagesSection({
       ]);
       // Only the messages query is essential; anything else that fails just shows less.
       if (messageResult.error) throw messageResult.error;
+      inboxRetry.succeeded();
+      inboxLoadedRef.current = true;
       setInboxError('');
+      setInboxWaiting(false);
       [['group memberships', membershipResult], ['profiles', profileResult], ['follows', followResult], ['your settings', ownResult]]
         .forEach(([label, result]) => { if (result.error) console.error(`Messages inbox: ${label} could not load:`, formatSupabaseError(result.error)); });
 
@@ -390,16 +409,32 @@ export default function MessagesSection({
         console.error('Messages inbox: activity status could not load:', formatSupabaseError(presenceError));
       }
     } catch (loadError) {
-      console.error('Messages inbox load error:', formatSupabaseError(loadError));
-      if (!quiet) {
-        const text = userError(`Could not load messages.`, loadError);
+      if (mode === 'explicit') {
+        console.error('Messages inbox load error:', formatSupabaseError(loadError));
+        const text = userError('Could not load messages.', loadError.notReady ? OFFLINE_REASON : loadError);
         setInboxError(text);
+        setInboxWaiting(false);
+        setLoading(false);
         reportError(text);
+      } else {
+        console.warn('Messages inbox load failed, retrying quietly:', formatSupabaseError(loadError));
+        // Nothing on screen yet: once it's clearly taking a while, say it is still connecting
+        // instead of showing loading rows.
+        if (!inboxLoadedRef.current && showWaiting(inboxRetry, startedAt)) {
+          setInboxWaiting(true);
+          setLoading(false);
+        }
       }
-    } finally {
-      if (!quiet) setLoading(false);
+      inboxRetry.failed(() => { void loadInboxRef.current?.(); });
+      return;
     }
-  }, [reportError, supabase, userId]);
+    setLoading(false);
+  }, [inboxRetry, reportError, supabase, userId]);
+
+  useEffect(() => {
+    loadInboxRef.current = loadInbox;
+  }, [loadInbox]);
+  useEffect(() => () => inboxRetry.cancel(), [inboxRetry]);
 
   // Marks messages sent to you as read (best-effort) and shows it on screen.
   const markConversationRead = useCallback(async (ids) => {
@@ -423,13 +458,17 @@ export default function MessagesSection({
     const requestId = conversationRequestRef.current + 1;
     conversationRequestRef.current = requestId;
     const chatKey = groupId ? `group:${groupId}` : `user:${partnerId}`;
-    if (loadedChatRef.current !== chatKey) {
+    // Opening a chat is something the person did, so a failure is shown. Reloading the chat that is
+    // already open stays quiet: the regular catch-up keeps trying.
+    const opening = loadedChatRef.current !== chatKey;
+    if (opening) {
       loadedChatRef.current = chatKey;
       setMessages([]);
       setLoadingMessages(true);
     }
     const isCurrent = () => conversationRequestRef.current === requestId;
     setError('');
+    conversationLoadErrorRef.current = '';
     try {
       if (groupId) {
         const { data, error: queryError } = await supabase.from('group_messages')
@@ -454,9 +493,15 @@ export default function MessagesSection({
       }
       void loadInbox();
     } catch (loadError) {
-      console.error('Conversation load error:', formatSupabaseError(loadError));
-      reportError(userError(`Could not load this conversation.`, loadError));
       // Keep anything already on screen (including just-sent messages).
+      if (opening && isCurrent()) {
+        console.error('Conversation load error:', formatSupabaseError(loadError));
+        const text = userError('Could not load this conversation.', loadError);
+        conversationLoadErrorRef.current = text;
+        reportError(text);
+      } else {
+        console.warn('Conversation reload failed, catch-up will retry:', formatSupabaseError(loadError));
+      }
     } finally {
       if (isCurrent()) setLoadingMessages(false);
     }
@@ -486,6 +531,12 @@ export default function MessagesSection({
       return;
     }
     if (openChatRef.current !== chatKey) return;
+    // Got through: an earlier "could not load this conversation" no longer applies.
+    if (conversationLoadErrorRef.current) {
+      const stale = conversationLoadErrorRef.current;
+      conversationLoadErrorRef.current = '';
+      setError((current) => (current === stale ? '' : current));
+    }
     const rows = (result.data || []).filter((row) => !groupId || !blockedIdsRef.current.includes(row.sender_id));
     const changed = changedMessages(messagesRef.current, rows);
     if (!changed.length) return;
@@ -496,7 +547,7 @@ export default function MessagesSection({
       if (unread.length) void markConversationRead(unread);
     }
     // Something new arrived that was never pushed live: refresh the inbox previews too.
-    if (changed.some((row) => !onScreen.has(row.id))) void loadInbox({ quiet: true });
+    if (changed.some((row) => !onScreen.has(row.id))) void loadInbox();
   }, [loadInbox, markConversationRead, supabase, userId]);
 
   const openDirectChat = useCallback((profileId) => {
@@ -1230,17 +1281,19 @@ export default function MessagesSection({
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
-    void loadInbox();
+    void loadInbox({ mode: 'initial' });
   }, [loadInbox]);
 
+  // Back online (App bumps refreshToken once the connection has settled): quietly refresh the
+  // inbox and fetch whatever the open chat missed. Neither shows loading or an error.
   useEffect(() => {
     if (refreshTokenRef.current === refreshToken) return;
     refreshTokenRef.current = refreshToken;
-    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a refresh request reloads the inbox.
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a quiet refresh; state only changes after the fetch.
     void loadInbox();
-    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a refresh request reloads the open chat.
-    if (activeUserId || activeGroupId) void loadConversation(activeUserId, activeGroupId);
-  }, [activeGroupId, activeUserId, loadConversation, loadInbox, refreshToken]);
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a quiet catch-up; state only changes after the fetch.
+    if (activeUserId || activeGroupId) void catchUpConversation(activeUserId, activeGroupId);
+  }, [activeGroupId, activeUserId, catchUpConversation, loadInbox, refreshToken]);
 
   useEffect(() => {
     openChatRef.current = activeGroupId ? `group:${activeGroupId}` : activeUserId ? `user:${activeUserId}` : '';
@@ -1320,7 +1373,7 @@ export default function MessagesSection({
       .subscribe((status, subscribeError) => {
         if (status === 'SUBSCRIBED') {
           // Rejoined after a dropped connection: messages sent meanwhile were never pushed.
-          if (joinedBefore) void loadInbox({ quiet: true });
+          if (joinedBefore) void loadInbox();
           joinedBefore = true;
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.warn(`Messages inbox: live updates interrupted (${status}), reconnecting.`, subscribeError?.message || '');
@@ -1408,7 +1461,7 @@ export default function MessagesSection({
     const refresh = () => {
       if (document.visibilityState !== 'visible' || Date.now() - lastRun < 2000) return;
       lastRun = Date.now();
-      void loadInbox({ quiet: true });
+      void loadInbox();
       const openChat = openChatRef.current;
       if (openChat.startsWith('user:')) void catchUpConversation(openChat.slice(5));
       else if (openChat.startsWith('group:')) void catchUpConversation('', openChat.slice(6));
@@ -1420,6 +1473,18 @@ export default function MessagesSection({
       window.removeEventListener('focus', refresh);
     };
   }, [catchUpConversation, loadInbox]);
+
+  // A failed load is retried the moment the sign-in is usable again: Supabase announces it when
+  // the app wakes up and whenever it renews the token.
+  useEffect(() => {
+    if (!userId) return undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if ((event !== 'SIGNED_IN' && event !== 'TOKEN_REFRESHED') || !inboxRetry.pending) return;
+      // Supabase calls this inside its auth lock, which a query started here would wait on.
+      window.setTimeout(() => { void loadInboxRef.current?.(); }, 0);
+    });
+    return () => subscription.unsubscribe();
+  }, [inboxRetry, supabase, userId]);
 
   // Safety net while a chat is open and on screen: if live updates are blocked or silently
   // stop, new messages still appear within a few seconds.
@@ -1755,10 +1820,19 @@ export default function MessagesSection({
                 title="Couldn't load messages"
                 description={inboxError}
                 actionLabel="Try again"
-                onAction={() => void loadInbox()}
+                onAction={() => void loadInbox({ mode: 'explicit' })}
               />
             )}
-            {!loading && !inboxError && tab === 'Primary' && visibleThreads.length === 0 && (
+            {!loading && !inboxError && inboxWaiting && (
+              <EmptyState
+                icon={WifiOff}
+                title="Still connecting…"
+                description="Your messages will show up here as soon as the connection settles."
+                actionLabel="Try again"
+                onAction={() => void loadInbox({ mode: 'explicit' })}
+              />
+            )}
+            {!loading && !inboxError && !inboxWaiting && tab === 'Primary' && visibleThreads.length === 0 && (
               <EmptyState
                 icon={MessageCircle}
                 title="No messages yet"
@@ -1767,8 +1841,8 @@ export default function MessagesSection({
                 onAction={() => document.getElementById('cp-inbox-search')?.focus()}
               />
             )}
-            {!loading && !inboxError && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No group chats yet. Create a group to get started.</p>}
-            {!loading && !inboxError && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No message requests.</p>}
+            {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No group chats yet. Create a group to get started.</p>}
+            {!loading && !inboxError && !inboxWaiting && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No message requests.</p>}
             {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create group</button>}
           </aside>
         )}

@@ -20,7 +20,8 @@ import { dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, o
 import SideDrawer from './SideDrawer';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
-import { userError } from './userMessages';
+import { OFFLINE_REASON, userError } from './userMessages';
+import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const ProfileSection = lazy(() => import('./ProfileSection'));
@@ -49,6 +50,17 @@ const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
 const EMPTY_IDS = [];
 // Stories disappear 24 hours after they are shared.
 const storyExpiresAt = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+// Adds fetched community messages to the ones on screen, by id and in time order. Returns the same
+// array when nothing is new, so a quiet catch-up doesn't re-render or scroll the chat.
+const mergeCommunityMessages = (previous, fetched) => {
+  const known = new Set(previous.map((message) => message.id));
+  const added = fetched.filter((message) => !known.has(message.id));
+  if (!added.length) return previous;
+  return [...previous, ...added]
+    .sort((first, second) => new Date(first.created_at) - new Date(second.created_at))
+    .slice(-200);
+};
 
 // Supabase keeps a signed-in session in localStorage (sb-<project>-auth-token). Reading it before the
 // first render lets the app pick the right first screen instead of flashing a spinner.
@@ -519,6 +531,10 @@ export default function App() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
+  // Community chat: nothing has loaded yet and quiet retries are waiting for the connection.
+  const [chatWaiting, setChatWaiting] = useState(false);
+  // Set while the community chat is open: Try again (a load that shows its error if it fails).
+  const communityRetryRef = useRef(null);
   const [inputMessage, setInputMessage] = useState('');
   const chatEnd = useRef(null);
   const feedScrollRef = useRef(null);
@@ -866,15 +882,25 @@ export default function App() {
   }, [currentUser?.id, feedError, feedHasMore, feedLoading, fetchSocialData]);
 
   useEffect(() => {
-    const handleOffline = () => setIsOffline(true);
+    let settleTimer = 0;
+    const handleOffline = () => {
+      window.clearTimeout(settleTimer);
+      setIsOffline(true);
+    };
     const handleOnline = () => {
       setIsOffline(false);
-      setNetworkRefreshKey((key) => key + 1);
-      if (currentUser?.id) void fetchSocialData(currentUser.id, true);
+      // Screens refresh once the connection has settled, not the instant a network is picked,
+      // so waking up or a Wi-Fi hand-off doesn't produce a round of failed loads.
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        setNetworkRefreshKey((key) => key + 1);
+        if (currentUser?.id) void fetchSocialData(currentUser.id, true);
+      }, NETWORK_SETTLE_MS);
     };
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
     return () => {
+      window.clearTimeout(settleTimer);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
@@ -1028,6 +1054,7 @@ export default function App() {
     if (communityChatKey) {
       setChatLoading(true);
       setChatError('');
+      setChatWaiting(false);
     }
   }
 
@@ -1035,24 +1062,60 @@ export default function App() {
     if (screen !== 'dashboard' || tab !== 'message' || messageMode !== 'community' || !currentUser?.id) return;
 
     let active = true;
+    let loaded = false;
+    let joinedBefore = false;
+    const retry = createRetryPacer();
 
-    const loadMessages = async () => {
-      const { data, error } = await supabase
-        .from('community_messages')
-        .select('id, user_id, sender_name, body, created_at')
-        .order('created_at', { ascending: false })
-        .limit(100);
-
+    // explicit: the person tapped Try again, so a failure is shown. Every other load (opening the
+    // chat, reconnecting, coming back to the app, quiet retries) shows no error: it is retried
+    // once the network or the sign-in settles, and the messages on screen stay.
+    async function loadMessages({ explicit = false } = {}) {
+      if (explicit) {
+        setChatLoading(true);
+        setChatError('');
+      }
+      const startedAt = Date.now();
+      let failure = null;
+      let rows = [];
+      if (!(await readyToLoad(supabase))) {
+        failure = notReadyError();
+      } else {
+        const { data, error } = await supabase
+          .from('community_messages')
+          .select('id, user_id, sender_name, body, created_at')
+          .order('created_at', { ascending: false })
+          .limit(100);
+        failure = error;
+        rows = (data || []).reverse();
+      }
       if (!active) return;
-      setChatLoading(false);
-      if (error) {
-        console.error('Community chat load error:', error.message);
-        setChatError('Could not load messages. Please try again in a moment.');
+
+      if (failure) {
+        if (explicit) {
+          console.error('Community chat load error:', failure.message);
+          setChatWaiting(false);
+          setChatLoading(false);
+          setChatError(userError('Could not load messages.', failure.notReady ? OFFLINE_REASON : failure));
+        } else {
+          console.warn('Community chat load failed, retrying quietly:', failure.message);
+          if (!loaded && showWaiting(retry, startedAt)) {
+            setChatLoading(false);
+            setChatWaiting(true);
+          }
+        }
+        retry.failed(() => { void loadMessages(); });
         return;
       }
-      setMessages((data || []).reverse());
-    };
+      retry.succeeded();
+      setChatLoading(false);
+      setChatWaiting(false);
+      setChatError((current) => (current.startsWith('Could not load messages.') ? '' : current));
+      // The first load of this visit shows the latest messages; later ones only add what's new.
+      setMessages((previous) => (loaded ? mergeCommunityMessages(previous, rows) : rows));
+      loaded = true;
+    }
 
+    communityRetryRef.current = () => { void loadMessages({ explicit: true }); };
     loadMessages();
 
     const channel = supabase
@@ -1067,14 +1130,36 @@ export default function App() {
         });
       })
       .subscribe((status) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error('Community chat realtime status:', status);
-          if (active) setChatError('Live updates are paused. Reopen the chat to see new messages.');
+        if (status === 'SUBSCRIBED') {
+          // Rejoined after a dropped connection: fetch what was sent in the meantime.
+          if (joinedBefore) void loadMessages();
+          joinedBefore = true;
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          // Supabase rejoins by itself (and the catch-up above runs then), so nothing to show.
+          console.warn('Community chat live updates interrupted, reconnecting:', status);
         }
       });
 
+    // Back on screen: live updates may have paused while the app was in the background.
+    const catchUpWhenVisible = () => {
+      if (document.visibilityState === 'visible') void loadMessages();
+    };
+    document.addEventListener('visibilitychange', catchUpWhenVisible);
+    // Back online: quiet retries pause while offline, so load once the connection has settled.
+    let settleTimer = 0;
+    const catchUpWhenOnline = () => {
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => { void loadMessages(); }, NETWORK_SETTLE_MS);
+    };
+    window.addEventListener('online', catchUpWhenOnline);
+
     return () => {
       active = false;
+      retry.cancel();
+      window.clearTimeout(settleTimer);
+      communityRetryRef.current = null;
+      document.removeEventListener('visibilitychange', catchUpWhenVisible);
+      window.removeEventListener('online', catchUpWhenOnline);
       supabase.removeChannel(channel);
     };
   }, [screen, tab, messageMode, currentUser?.id]);
@@ -3050,7 +3135,7 @@ export default function App() {
             className="absolute left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#2563EB]/40 bg-[#171D2B]/95 px-3 py-1.5 text-[11px] font-medium text-[#DBEAFE] shadow-lg"
             style={{ top: 'calc(var(--cp-safe-top) + 0.75rem)' }}
           >
-            You're offline — reconnecting...
+            You're offline. Reconnecting…
           </div>
         )}
 
@@ -3315,7 +3400,13 @@ export default function App() {
                   </div>
                   <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
                     {chatLoading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={4} /></SkeletonGroup>}
-                    {!chatLoading && messages.length === 0 && !chatError && (
+                    {!chatLoading && chatWaiting && messages.length === 0 && !chatError && (
+                      <div role="status" className="py-8 text-center">
+                        <p className="text-sm text-slate-400">Still connecting… Messages will show up as soon as the connection settles.</p>
+                        <button type="button" onClick={() => communityRetryRef.current?.()} className="mt-2 text-xs font-semibold text-[#60A5FA]">Try again</button>
+                      </div>
+                    )}
+                    {!chatLoading && !chatWaiting && messages.length === 0 && !chatError && (
                       <p className="text-center text-sm text-slate-400 py-8">No messages yet. Say hi to everyone here.</p>
                     )}
                     {messages.map((m) => {
