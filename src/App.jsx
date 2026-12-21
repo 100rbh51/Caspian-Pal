@@ -144,6 +144,151 @@ const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full 
 };
 
 /* ---------- app ---------- */
+// One Home feed card. Memoized so typing a comment, opening the drawer or any other App state change
+// does not re-render every card; a card re-renders only when its own item or flags change.
+// `actions` is a stable object whose functions always call App's latest handlers.
+const FeedCard = React.memo(function FeedCard({
+  item,
+  isOwn,
+  isLiked,
+  isSaved,
+  isReposted,
+  isFavorite,
+  isFollowing,
+  isPending,
+  isSuggested,
+  showFollowPill,
+  isOnline,
+  isMutedAuthor,
+  followBusy,
+  menuOpen,
+  feedMuted,
+  feedVideoPaused,
+  actions
+}) {
+  const isReel = item.kind === 'reel';
+  const itemKey = `${item.kind}-${item.id}`;
+  const isVideo = isReel && item.media_type !== 'slideshow';
+  const likesCount = Number(item.likes_count) || 0;
+  const commentsCount = Number(item.comments_count) || 0;
+  const likeItem = () => (isReel ? actions.toggleReelLike(item.id) : actions.toggleLike(item.id));
+  const saveItem = () => (isReel ? actions.toggleReelSave(item.id) : actions.toggleSaved(item.id));
+  const openAuthor = () => actions.setSelectedProfileId(item.user_id);
+  const subtitle = item.location || (isSuggested ? 'Suggested for you' : '');
+  return (
+    <article aria-label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`} className="relative pb-4">
+      <div className="flex items-center gap-2.5 px-3 py-2">
+        <button type="button" onClick={openAuthor} aria-label={`Open @${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-white ring-1 ring-white/10">
+            <AvatarImage src={item.avatar_url} initial={(item.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
+          </span>
+          {isOnline && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1">
+            <button type="button" onClick={openAuthor} className="min-w-0 truncate text-[13px] font-bold text-white">@{item.username}</button>
+            <VerifiedBadge verified={item.is_verified} size={13} />
+            {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-[#60A5FA]" />}
+            {showFollowPill && (
+              <button
+                type="button"
+                disabled={followBusy}
+                aria-label={isFollowing ? `Unfollow @${item.username}` : isPending ? `Cancel follow request to @${item.username}` : `Follow @${item.username}`}
+                onClick={() => void actions.toggleFeedFollow(item.user_id)}
+                className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-[#D1D5DB]' : 'bg-[#2563EB] text-white'}`}
+              >
+                {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
+              </button>
+            )}
+          </div>
+          {subtitle && <p className="truncate text-[11px] leading-tight text-zinc-400">{subtitle}</p>}
+          {!isReel && item.music_title && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{item.music_title}{item.music_artist ? ` · ${item.music_artist}` : ''}</span></div>}
+          {isReel && item.audio_track && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="truncate">{item.audio_track}</span></div>}
+        </div>
+        <div className="relative" data-post-menu-open={menuOpen ? 'true' : undefined}>
+          <button type="button" aria-label={`More options for @${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="p-2 text-white">
+            <MoreHorizontal size={22} />
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#171717] py-1 shadow-2xl">
+              <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
+              <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : isPending ? 'Cancel follow request' : 'Follow'}</button>}
+              {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
+              {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
+              <button onClick={() => { actions.hidePost(item.id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
+            </div>
+          )}
+        </div>
+      </div>
+      {!isReel && item.repost_count > 0 && item.reposted_by_username && (
+        <p className="flex items-center gap-1.5 px-4 pb-2 text-[11px] text-zinc-400">
+          <Repeat2 size={13} className="text-emerald-400" />
+          Reposted by @{item.reposted_by_username.replace(/^@/, '')}
+        </p>
+      )}
+
+      <div className="px-2">
+        <FeedMedia
+          kind={item.kind}
+          urls={isReel ? item.media_urls : item.media}
+          isVideo={isVideo}
+          poster={isReel ? item.cover_url : ''}
+          label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`}
+          muted={feedMuted}
+          onToggleMute={() => actions.setFeedMuted((value) => !value)}
+          onMuteRequired={() => actions.setFeedMuted(true)}
+          paused={feedVideoPaused}
+          onDoubleTap={() => { if (!isLiked) void likeItem(); }}
+          onView={isReel ? () => void actions.recordFeedReelView(item.id) : null}
+        >
+          {!isReel && item.music_preview_url && <MusicSegmentPlayer
+            src={item.music_preview_url}
+            title={item.music_title}
+            artist={item.music_artist}
+            startSec={item.music_start_sec}
+            duration={item.music_duration}
+            volume={item.media_edits?.musicVolume ?? 100}
+            className="absolute bottom-3 right-3 z-10"
+          />}
+        </FeedMedia>
+      </div>
+
+      <div className="flex items-center gap-4 px-3 pt-2.5">
+        <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`transition-transform active:scale-90 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
+          <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
+        </button>
+        <button type="button" aria-label="Comments" onClick={() => void actions.openComments(item.id, item.kind)} className="text-white"><MessageCircle size={24} /></button>
+        <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className="text-white"><Send size={23} /></button>
+        {!isReel && (
+          <button
+            type="button"
+            aria-label={isReposted ? 'Undo repost' : 'Repost'}
+            aria-pressed={isReposted}
+            onClick={() => actions.togglePostRepost(item.id)}
+            className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-emerald-400' : 'text-white'}`}
+          >
+            <Repeat2 size={22} />
+            <span>{item.repost_count || 0}</span>
+          </button>
+        )}
+        <button type="button" aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="ml-auto text-white">
+          <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+      <div className="px-3 pt-2">
+        <p className="text-left text-[13px] font-bold text-white">
+          {item.hide_like_counts && !isOwn ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}
+          {isReel && <span className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} views</span>}
+        </p>
+        <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} />
+        {commentsCount > 0 && <button type="button" onClick={() => void actions.openComments(item.id, item.kind)} className="mt-1 block text-left text-[13px] text-[#8A8A8A]">{commentsCount === 1 ? 'View 1 comment' : `View all ${commentsCount} comments`}</button>}
+        <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-[#8A8A8A]">{formatRelativeTimestamp(item.created_at)}</p>
+      </div>
+    </article>
+  );
+});
+
 export default function App() {
   const [screen, setScreen] = useState('welcome');
   const [toast, setToast] = useState(null);
@@ -1223,7 +1368,18 @@ export default function App() {
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        // The server could not be reached (e.g. offline). Supabase then keeps the saved session,
+        // which would sign the user straight back in next time, so end it on this device.
+        console.warn('Sign-out request failed; signing out on this device:', signOutError.message);
+        const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
+        if (localError) console.error('Local sign-out error:', localError.message);
+      }
+    } catch (signOutError) {
+      console.error('Sign-out error:', signOutError?.message || signOutError);
+    }
     socialFeedCache.clear();
     setMountedTabs({ home: true });
     onboardingCheckedFor.current = '';
@@ -1549,12 +1705,15 @@ export default function App() {
     safetySettings?.safety_checkin && activeSafetyTrip
     && (!safetySettings.last_checkin_at || istDayKey(safetySettings.last_checkin_at) !== istDayKey())
   );
-  const drawerProfile = {
-    username: privacyProfile?.username || travellerProfile?.username || currentUser?.username || '',
-    full_name: privacyProfile?.full_name || travellerProfile?.full_name || currentUser?.name || '',
+  const drawerUsername = privacyProfile?.username || travellerProfile?.username || currentUser?.username || '';
+  const drawerFullName = privacyProfile?.full_name || travellerProfile?.full_name || currentUser?.name || '';
+  const drawerVerified = Boolean(privacyProfile?.is_verified ?? travellerProfile?.is_verified);
+  const drawerProfile = useMemo(() => ({
+    username: drawerUsername,
+    full_name: drawerFullName,
     avatar_url: resolvedAvatarUrl,
-    is_verified: Boolean(privacyProfile?.is_verified ?? travellerProfile?.is_verified)
-  };
+    is_verified: drawerVerified
+  }), [drawerFullName, drawerUsername, drawerVerified, resolvedAvatarUrl]);
   // Home feed: posts and Reels together.
   //   For You  - ranked (see forYouScore); pages stay in load order so "load more" only appends.
   //   Following / Favorites - newest first, only from those people.
@@ -2625,6 +2784,42 @@ export default function App() {
     storyPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
+  // Feed cards get these stable wrappers, which always run the latest handler, so the memoized
+  // cards keep working without re-rendering every time App renders.
+  const feedActionsRef = useRef(null);
+  useEffect(() => {
+    feedActionsRef.current = {
+      toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
+      deletePost, hidePost, recordFeedReelView, openComments, openReelShare, openShare, togglePostRepost,
+      handleDrawerSelect, logout
+    };
+  });
+  // Same idea for the side drawer, which stays mounted (hidden) and is memoized.
+  const onDrawerSelect = useCallback((key) => feedActionsRef.current?.handleDrawerSelect(key), []);
+  const onDrawerProfileCounter = useCallback((key) => { setDrawerOpen(false); openProfileTarget(key); }, [openProfileTarget]);
+  const onDrawerLogout = useCallback(() => { setDrawerOpen(false); void feedActionsRef.current?.logout(); }, []);
+  const feedActions = useMemo(() => {
+    const call = (name) => (...args) => feedActionsRef.current?.[name]?.(...args);
+    return {
+      toggleLike: call('toggleLike'),
+      toggleReelLike: call('toggleReelLike'),
+      toggleSaved: call('toggleSaved'),
+      toggleReelSave: call('toggleReelSave'),
+      toggleFeedFollow: call('toggleFeedFollow'),
+      toggleFavorite: call('toggleFavorite'),
+      toggleMute: call('toggleMute'),
+      deletePost: call('deletePost'),
+      hidePost: call('hidePost'),
+      recordFeedReelView: call('recordFeedReelView'),
+      openComments: call('openComments'),
+      openReelShare: call('openReelShare'),
+      openShare: call('openShare'),
+      togglePostRepost: call('togglePostRepost'),
+      setSelectedProfileId,
+      setOpenPostMenuId,
+      setFeedMuted
+    };
+  }, []);
   return (
     <div className="min-h-[100dvh] bg-[#0A0A0A] flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
       <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[860px] bg-[#0A0A0A] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
@@ -2853,134 +3048,31 @@ export default function App() {
                     const isReel = item.kind === 'reel';
                     const itemKey = `${item.kind}-${item.id}`;
                     const isOwn = item.user_id === currentUser?.id;
-                    const isLiked = isReel ? likedReelIds.includes(item.id) : likedPostIds.includes(item.id);
-                    const isSaved = isReel ? savedReelIds.includes(item.id) : savedPostIds.includes(item.id);
-                    const isReposted = !isReel && repostedPostIds.includes(item.id);
-                    const isFavorite = favoriteUserIds.includes(item.user_id);
                     const isFollowing = followingUserIds.includes(item.user_id);
-                    const isPending = pendingFollowUserIds.includes(item.user_id);
                     // Shown on cards from people you didn't follow when the page loaded, so it can
                     // turn into "Following"/"Requested" in place instead of vanishing mid-tap.
                     const showFollowPill = !isOwn && item.rank_followed === false;
-                    const isSuggested = feedMode === 'Home' && showFollowPill && !isFollowing;
-                    const isVideo = isReel && item.media_type !== 'slideshow';
-                    const likesCount = Number(item.likes_count) || 0;
-                    const commentsCount = Number(item.comments_count) || 0;
-                    const likeItem = () => (isReel ? toggleReelLike(item.id) : toggleLike(item.id));
-                    const saveItem = () => (isReel ? toggleReelSave(item.id) : toggleSaved(item.id));
-                    const openAuthor = () => setSelectedProfileId(item.user_id);
-                    const subtitle = item.location || (isSuggested ? 'Suggested for you' : '');
                     return (
-                      <article key={itemKey} aria-label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`} className="relative pb-4">
-                        <div className="flex items-center gap-2.5 px-3 py-2">
-                          <button type="button" onClick={openAuthor} aria-label={`Open @${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
-                            <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-white ring-1 ring-white/10">
-                              <AvatarImage src={item.avatar_url} initial={(item.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
-                            </span>
-                            {onlineUserIds.includes(item.user_id) && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex min-w-0 items-center gap-1">
-                              <button type="button" onClick={openAuthor} className="min-w-0 truncate text-[13px] font-bold text-white">@{item.username}</button>
-                              <VerifiedBadge verified={item.is_verified} size={13} />
-                              {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-[#60A5FA]" />}
-                              {showFollowPill && (
-                                <button
-                                  type="button"
-                                  disabled={feedFollowBusyIds.has(item.user_id)}
-                                  aria-label={isFollowing ? `Unfollow @${item.username}` : isPending ? `Cancel follow request to @${item.username}` : `Follow @${item.username}`}
-                                  onClick={() => void toggleFeedFollow(item.user_id)}
-                                  className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-[#D1D5DB]' : 'bg-[#2563EB] text-white'}`}
-                                >
-                                  {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
-                                </button>
-                              )}
-                            </div>
-                            {subtitle && <p className="truncate text-[11px] leading-tight text-zinc-400">{subtitle}</p>}
-                            {!isReel && item.music_title && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{item.music_title}{item.music_artist ? ` · ${item.music_artist}` : ''}</span></div>}
-                            {isReel && item.audio_track && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="truncate">{item.audio_track}</span></div>}
-                          </div>
-                          <div className="relative" data-post-menu-open={openPostMenuId === itemKey ? 'true' : undefined}>
-                            <button type="button" aria-label={`More options for @${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="p-2 text-white">
-                              <MoreHorizontal size={22} />
-                            </button>
-                            {openPostMenuId === itemKey && (
-                              <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-[#171717] py-1 shadow-2xl">
-                                <button onClick={() => { saveItem(); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
-                                <button onClick={() => { toggleFavorite(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-                                {!isOwn && <button onClick={() => { void toggleFeedFollow(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : isPending ? 'Cancel follow request' : 'Follow'}</button>}
-                                {!isOwn && <button onClick={() => { toggleMute(item.user_id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{mutedAuthors.includes(item.user_id) ? 'Unmute' : 'Mute'}</button>}
-                                {isOwn && !isReel && <button onClick={() => { void deletePost(item); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
-                                <button onClick={() => { hidePost(item.id); setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        {!isReel && item.repost_count > 0 && item.reposted_by_username && (
-                          <p className="flex items-center gap-1.5 px-4 pb-2 text-[11px] text-zinc-400">
-                            <Repeat2 size={13} className="text-emerald-400" />
-                            Reposted by @{item.reposted_by_username.replace(/^@/, '')}
-                          </p>
-                        )}
-
-                        <div className="px-2">
-                          <FeedMedia
-                            kind={item.kind}
-                            urls={isReel ? item.media_urls : item.media}
-                            isVideo={isVideo}
-                            poster={isReel ? item.cover_url : ''}
-                            label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`}
-                            muted={feedMuted}
-                            onToggleMute={() => setFeedMuted((value) => !value)}
-                            onMuteRequired={() => setFeedMuted(true)}
-                            paused={feedVideoPaused}
-                            onDoubleTap={() => { if (!isLiked) void likeItem(); }}
-                            onView={isReel ? () => void recordFeedReelView(item.id) : null}
-                          >
-                            {!isReel && item.music_preview_url && <MusicSegmentPlayer
-                              src={item.music_preview_url}
-                              title={item.music_title}
-                              artist={item.music_artist}
-                              startSec={item.music_start_sec}
-                              duration={item.music_duration}
-                              volume={item.media_edits?.musicVolume ?? 100}
-                              className="absolute bottom-3 right-3 z-10"
-                            />}
-                          </FeedMedia>
-                        </div>
-
-                        <div className="flex items-center gap-4 px-3 pt-2.5">
-                          <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`transition-transform active:scale-90 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
-                            <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
-                          </button>
-                          <button type="button" aria-label="Comments" onClick={() => void openComments(item.id, item.kind)} className="text-white"><MessageCircle size={24} /></button>
-                          <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? openReelShare(item) : openShare(item.id))} className="text-white"><Send size={23} /></button>
-                          {!isReel && (
-                            <button
-                              type="button"
-                              aria-label={isReposted ? 'Undo repost' : 'Repost'}
-                              aria-pressed={isReposted}
-                              onClick={() => togglePostRepost(item.id)}
-                              className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-emerald-400' : 'text-white'}`}
-                            >
-                              <Repeat2 size={22} />
-                              <span>{item.repost_count || 0}</span>
-                            </button>
-                          )}
-                          <button type="button" aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="ml-auto text-white">
-                            <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
-                          </button>
-                        </div>
-                        <div className="px-3 pt-2">
-                          <p className="text-left text-[13px] font-bold text-white">
-                            {item.hide_like_counts && !isOwn ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}
-                            {isReel && <span className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} views</span>}
-                          </p>
-                          <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} />
-                          {commentsCount > 0 && <button type="button" onClick={() => void openComments(item.id, item.kind)} className="mt-1 block text-left text-[13px] text-[#8A8A8A]">{commentsCount === 1 ? 'View 1 comment' : `View all ${commentsCount} comments`}</button>}
-                          <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-[#8A8A8A]">{formatRelativeTimestamp(item.created_at)}</p>
-                        </div>
-                      </article>
+                      <FeedCard
+                        key={itemKey}
+                        item={item}
+                        isOwn={isOwn}
+                        isLiked={isReel ? likedReelIds.includes(item.id) : likedPostIds.includes(item.id)}
+                        isSaved={isReel ? savedReelIds.includes(item.id) : savedPostIds.includes(item.id)}
+                        isReposted={!isReel && repostedPostIds.includes(item.id)}
+                        isFavorite={favoriteUserIds.includes(item.user_id)}
+                        isFollowing={isFollowing}
+                        isPending={pendingFollowUserIds.includes(item.user_id)}
+                        isSuggested={feedMode === 'Home' && showFollowPill && !isFollowing}
+                        showFollowPill={showFollowPill}
+                        isOnline={onlineUserIds.includes(item.user_id)}
+                        isMutedAuthor={mutedAuthors.includes(item.user_id)}
+                        followBusy={feedFollowBusyIds.has(item.user_id)}
+                        menuOpen={openPostMenuId === itemKey}
+                        feedMuted={feedMuted}
+                        feedVideoPaused={isReel ? feedVideoPaused : false}
+                        actions={feedActions}
+                      />
                     );
                   })}
                   {!feedLoading && !feedError && feedPosts.length === 0 && feedReels.length === 0 && (
@@ -3207,15 +3299,18 @@ export default function App() {
                 const activeIndex = navItems.findIndex((item) => item.key === tab);
                 return (
                   <>
-                    {/* Sliding blue pill behind the active icon. */}
+                    {/* Sliding blue pill behind the active icon. The track spans the nav, so a translate of
+                        n% moves the pill to the centre of slot n; transform keeps the slide off the layout path. */}
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-1.5 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.14] ring-1 ring-[#2563EB]/30 transition-[left,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                      className="pointer-events-none absolute inset-x-1 top-1.5 h-[30px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
                       style={{
-                        left: `calc(0.25rem + (100% - 0.5rem) * ${((Math.max(activeIndex, 0) * 2) + 1) / 10} - 27px)`,
+                        transform: `translateX(${((Math.max(activeIndex, 0) * 2) + 1) * 10}%)`,
                         opacity: activeIndex < 0 ? 0 : 1
                       }}
-                    />
+                    >
+                      <span className="absolute -left-[27px] top-0 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.14] ring-1 ring-[#2563EB]/30" />
+                    </span>
                     {navItems.map(({ key, label, Icon, onClick, badge = 0 }) => {
                       const active = tab === key;
                       return (
@@ -3230,7 +3325,7 @@ export default function App() {
                           <Icon
                             size={22}
                             strokeWidth={active ? 2.3 : 1.9}
-                            className={`transition-transform duration-200 ${active ? 'scale-110 drop-shadow-[0_0_8px_rgba(37,99,235,0.55)]' : ''}`}
+                            className={`transition-transform duration-200 ${active ? 'scale-[1.21] drop-shadow-[0_0_8px_rgba(37,99,235,0.55)]' : ''}`}
                           />
                           <span aria-hidden="true" className="max-w-full truncate">{label}</span>
                           {badge > 0 && (
@@ -3727,9 +3822,9 @@ export default function App() {
             profile={drawerProfile}
             unreadCount={menuBadgeCount}
             onClose={closeDrawer}
-            onOpenProfileCounter={(key) => { setDrawerOpen(false); openProfileTarget(key); }}
-            onSelect={handleDrawerSelect}
-            onLogout={() => { setDrawerOpen(false); void logout(); }}
+            onOpenProfileCounter={onDrawerProfileCounter}
+            onSelect={onDrawerSelect}
+            onLogout={onDrawerLogout}
           />
         )}
 

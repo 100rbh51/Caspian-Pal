@@ -18,8 +18,7 @@ const serverVisibleSnapshot = () => true;
  * Media for one Home feed card.
  * Posts: 4:5 photos (swipe between several). Reels: 9:16 video or slideshow.
  * Videos autoplay muted while on screen; tap plays/pauses, double-tap likes.
- * Every position here uses insets and flexbox, never translate utilities (the Tailwind v3
- * CDN and v4 would both apply them).
+ * Every position here uses insets and flexbox.
  */
 export function FeedMedia({
   kind = 'post',
@@ -44,6 +43,8 @@ export function FeedMedia({
   const onViewRef = useRef(onView);
   const onMuteRequiredRef = useRef(onMuteRequired);
   const [inView, setInView] = useState(false);
+  // Within about one screen of the viewport: only then does a video hold its source.
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
   const [userPaused, setUserPaused] = useState(false);
   const [manualPlay, setManualPlay] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -72,9 +73,31 @@ export function FeedMedia({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node || !isVideo || typeof IntersectionObserver === 'undefined') return undefined;
+    // The feed scrolls inside its own container, and a margin only widens the observer's root,
+    // so the root has to be that container rather than the viewport.
+    let root = node.parentElement;
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
+      root: root || null,
+      rootMargin: '100% 0px'
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isVideo]);
+
   useEffect(() => () => window.clearTimeout(tapTimerRef.current), []);
 
+  const loadMedia = near || inView || manualPlay;
   const shouldPlay = isVideo && (inView || manualPlay) && !paused && pageVisible && !userPaused;
+
+  // Far-away videos drop their source; load() with no source frees the buffered video and its decoder.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!loadMedia && video && video.currentSrc) video.load();
+  }, [loadMedia]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -172,12 +195,12 @@ export function FeedMedia({
         urls[0] ? (
           <video
             ref={videoRef}
-            src={urls[0]}
+            src={loadMedia ? urls[0] : undefined}
             poster={poster || undefined}
             muted
             loop
             playsInline
-            preload="metadata"
+            preload={loadMedia ? 'metadata' : 'none'}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             className="h-full w-full object-cover"

@@ -1,4 +1,6 @@
 const MAX_IMAGE_DIMENSION = 1080;
+// WebP (JPEG where WebP isn't supported) at ~75% looks the same on a phone screen at a fraction of the size.
+const IMAGE_QUALITY = 0.75;
 const MAX_COMPRESSED_IMAGE_BYTES = 300 * 1024;
 const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_VIDEO_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -57,7 +59,7 @@ export const compressImageFile = async (file) => {
       && Math.max(sourceWidth, sourceHeight) <= MAX_IMAGE_DIMENSION) return file;
 
     let dimension = Math.min(MAX_IMAGE_DIMENSION, Math.max(sourceWidth, sourceHeight));
-    let quality = 0.82;
+    let quality = IMAGE_QUALITY;
     let blob = null;
     let attempts = 0;
     const canvas = document.createElement('canvas');
@@ -80,7 +82,7 @@ export const compressImageFile = async (file) => {
         quality = Math.max(0.55, quality - 0.07);
       } else {
         dimension = Math.max(256, Math.floor(dimension * 0.82));
-        quality = 0.82;
+        quality = IMAGE_QUALITY;
       }
     }
 

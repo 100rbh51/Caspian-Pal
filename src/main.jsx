@@ -11,3 +11,13 @@ createRoot(document.getElementById('root')).render(
     </ErrorBoundary>
   </StrictMode>,
 )
+
+// Offline support for the installed web app. The Android app already ships its files, and the
+// dev server must never be cached, so the service worker is registered for production web only.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((error) => {
+      console.warn('Offline support is unavailable:', error?.message || error)
+    })
+  })
+}

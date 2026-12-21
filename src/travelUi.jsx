@@ -2,14 +2,14 @@
 // Colours follow the Caspian dark theme tokens defined in index.css.
 import React, { useState } from 'react';
 import { BadgeCheck, Plus, Star, X } from 'lucide-react';
-import { ui } from './travelTheme';
+import { mergeClasses, ui } from './travelTheme';
 
 export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verified ? (
   <BadgeCheck size={size} className={`shrink-0 text-[#3B82F6] ${className}`} aria-label="Verified" role="img" />
 ) : null);
 
 export const TripCodeBadge = ({ code, className = '' }) => (
-  <span className={`inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-[#3B82F6] ${className}`}>
+  <span className={mergeClasses('inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-[#3B82F6]', className)}>
     {code}
   </span>
 );
@@ -19,7 +19,7 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
   const src = profile?.avatar_url;
   const initial = (profile?.username || profile?.full_name || 'C').slice(0, 1).toUpperCase();
   return (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-[#F3F4F6] ${size} ${className}`}>
+    <span className={mergeClasses('flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-[#F3F4F6]', `${size} ${className}`)}>
       {src && failed !== src
         ? <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(src)} />
         : initial}
@@ -182,7 +182,7 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
 
 // ---------- Loading skeletons (replace "Loading…" text) ----------
 
-export const Skeleton = ({ className = '', style }) => <span aria-hidden className={`cp-skeleton block rounded-lg ${className}`} style={style} />;
+export const Skeleton = ({ className = '', style }) => <span aria-hidden className={mergeClasses('cp-skeleton block rounded-lg', className)} style={style} />;
 
 /** Announces loading once to screen readers; the shimmer shapes stay hidden from them. */
 export const SkeletonGroup = ({ label = 'Loading', className = '', children }) => (
@@ -280,7 +280,7 @@ export const ProfileSkeleton = () => (
 
 /** Circular blue icon badge, one sentence, and at most one primary action. */
 export const EmptyState = ({ icon: Icon, title, description = '', actionLabel = '', onAction = null, className = '' }) => (
-  <div className={`flex flex-col items-center px-6 py-12 text-center ${className}`}>
+  <div className={mergeClasses('flex flex-col items-center px-6 py-12 text-center', className)}>
     {Icon && (
       <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#3B82F6] shadow-[0_0_40px_-8px_rgba(37,99,235,0.45)]">
         <Icon size={26} strokeWidth={1.9} />

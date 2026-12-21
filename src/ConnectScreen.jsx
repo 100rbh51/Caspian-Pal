@@ -57,7 +57,7 @@ const searchRank = (traveler, lower) => {
   return 4;
 };
 
-// Centered with flexbox, not translate utilities (the v3 CDN and v4 would both apply a translate).
+// Centered with flexbox.
 function NoteBubble({ text, placeholder = false }) {
   return (
     <span aria-hidden className="pointer-events-none absolute inset-x-0 -top-[18px] z-10 flex justify-center">

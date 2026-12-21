@@ -22,6 +22,87 @@ const getMediaType = (file) => (
   file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
 );
 
+// One chat bubble. Memoized so typing in the composer (or any other chat state change) does not
+// re-render every message: a row only re-renders when its own message or row state changes.
+const ChatMessage = React.memo(function ChatMessage({
+  message,
+  mine,
+  reply,
+  canEdit,
+  isEditing,
+  editDraft,
+  actionsOpen,
+  readReceiptsEnabled,
+  onVotePoll,
+  onOpenImage,
+  onVideoPlay,
+  onSubmitEdit,
+  onRetry,
+  onDiscard,
+  onReact,
+  onUnsend,
+  setActionMessageId,
+  setReplyMessage,
+  setEditingMessageId,
+  setEditDraft
+}) {
+  const viewedOnce = message.is_view_once && message.viewed_at && !mine;
+  return (
+    <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+      <div className="max-w-[84%]">
+        {reply && <div className="mb-1 rounded-lg border-l-2 border-zinc-600 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400">{reply.body}</div>}
+        <div onContextMenu={(event) => { event.preventDefault(); setActionMessageId(message.id); }} className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}`}>
+          {message.message_type === 'poll' ? (
+            <div className="min-w-48"><p className="mb-2 font-semibold">{message.body}</p>{(message.poll_options || []).map((option) => {
+              const voters = message.poll_votes?.[option.id] || [];
+              return <button key={option.id} onClick={() => void onVotePoll(message, option.id)} className="mb-1 flex w-full items-center justify-between rounded-md bg-black/20 px-2 py-1.5 text-left text-xs"><span>{option.label}</span><span>{voters.length}</span></button>;
+            })}</div>
+          ) : viewedOnce ? <p className="text-xs italic">Photo or video opened</p> : (
+            <>
+              {message.media_url && message.media_type === 'audio' && (
+                <div>
+                  {message.waveform?.length > 0 && <div aria-label="Voice note waveform" className="mb-1 flex h-6 items-center gap-[2px]">{message.waveform.map((height, index) => <span key={index} className="w-1 rounded-full bg-current/70" style={{ height: `${Math.max(3, Math.round(height * 24))}px` }} />)}</div>}
+                  <audio src={message.media_url} controls className="max-w-full" />
+                </div>
+              )}
+              {message.media_url && message.media_type === 'image' && <button onClick={() => void onOpenImage(message)}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
+              {message.media_url && message.media_type === 'video' && <video src={message.media_url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" onPlay={() => void onVideoPlay(message, mine)} />}
+              {!isEditing
+                ? message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                : <form onSubmit={(event) => { event.preventDefault(); void onSubmitEdit?.(message); }} className="flex gap-2"><input value={editDraft} onChange={(event) => setEditDraft(event.target.value)} className="min-w-0 rounded bg-black/20 px-2" /><button type="submit"><Check size={15} /></button></form>}
+            </>
+          )}
+          {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
+          <div className={`mt-1 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-[#8A8A8A]'}`}>
+            {message.edited_at && <span>(edited)</span>}{message.is_vanish && <span>Vanish</span>}
+            {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            {mine && message.localStatus === 'sending' && <span>Sending…</span>}
+            {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={11} />Seen</>}
+          </div>
+          {Object.entries(message.reactions || {}).map(([emoji, voters]) => voters?.length > 0 && <span key={emoji} className="mr-1 rounded-full bg-black/20 px-1.5 py-0.5 text-[10px]">{emoji} {voters.length}</span>)}
+        </div>
+        {mine && message.localStatus === 'failed' && (
+          <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
+            <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
+            <button type="button" onClick={() => void onRetry(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white">Retry</button>
+            <button type="button" onClick={() => onDiscard(message.id)} className="px-1 text-zinc-400">Delete</button>
+          </div>
+        )}
+        {!message.localStatus && <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-[#8A8A8A] ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>}
+        {actionsOpen && (
+          <div className="mt-1 flex flex-wrap gap-1 rounded-lg bg-zinc-900 p-1">
+            <button onClick={() => setReplyMessage(message)} className="rounded px-2 py-1 text-[10px]">Reply</button>
+            {REACTIONS.map((emoji) => <button key={emoji} aria-label={`React ${emoji}`} onClick={() => void onReact(message, emoji)} className="rounded px-1.5 py-1 text-xs">{emoji}</button>)}
+            {canEdit && <button onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body); setActionMessageId(''); }} className="rounded px-2 py-1 text-[10px]">Edit</button>}
+            {mine && <button onClick={() => void onUnsend(message)} className="rounded px-2 py-1 text-[10px] text-rose-300">Unsend</button>}
+            <button onClick={() => setActionMessageId('')} aria-label="Close message actions" className="rounded px-2 py-1 text-[10px]"><X size={12} /></button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
 export default function MessagesSection({
   currentUser,
   supabase,
@@ -98,7 +179,10 @@ export default function MessagesSection({
   const rtcInboxRef = useRef(null);
   const pendingIceRef = useRef([]);
   const typingChannelRef = useRef(null);
+  // Our own "stopped typing" timer, and the timer that hides the other person's indicator.
   const typingTimeoutRef = useRef(null);
+  const remoteTypingTimeoutRef = useRef(null);
+  const typingSentAtRef = useRef(0);
   // Only the newest conversation load may update the screen (switching chats discards older ones).
   const conversationRequestRef = useRef(0);
   const loadedChatRef = useRef('');
@@ -426,6 +510,11 @@ export default function MessagesSection({
   const sendTyping = useCallback((isTyping) => {
     const channel = typingChannelRef.current;
     if (!channel || !activeConversationKey) return;
+    // One "typing" ping every 1.5 s is enough (the other side shows it for 2.4 s) and keeps
+    // fast typing well inside Realtime's per-client message limit. "Stopped" always goes out.
+    const now = Date.now();
+    if (isTyping && now - typingSentAtRef.current < 1500) return;
+    typingSentAtRef.current = isTyping ? now : 0;
     void channel.send({
       type: 'broadcast',
       event: 'typing',
@@ -744,6 +833,27 @@ export default function MessagesSection({
       setMessages((previous) => previous.filter((item) => item.id !== message.id));
     }
   }, [activeGroupId, supabase, userId]);
+
+  // Replies look up their parent by id instead of scanning the whole chat for every message.
+  const messagesById = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
+
+  const openMessageImage = useCallback(async (message) => {
+    if (message.is_view_once && !message.viewed_at) {
+      const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: new Date().toISOString() }).eq('id', message.id).eq('recipient_id', userId);
+      if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
+      else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: new Date().toISOString() } : item));
+    }
+    window.open(message.media_url, '_blank', 'noopener,noreferrer');
+  }, [supabase, userId]);
+
+  const markVideoViewed = useCallback(async (message, mine) => {
+    if (message.is_view_once && !mine && !message.viewed_at) {
+      const viewedAt = new Date().toISOString();
+      const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: viewedAt }).eq('id', message.id).eq('recipient_id', userId);
+      if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
+      else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: viewedAt } : item));
+    }
+  }, [supabase, userId]);
 
   const uploadMedia = useCallback(async (file, asVoiceNote = false, waveform = []) => {
     if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
@@ -1244,8 +1354,8 @@ export default function MessagesSection({
         if (payload?.user_id !== userId) {
           setTypingUserId(payload?.is_typing ? payload.user_id : '');
           if (payload?.is_typing) {
-            window.clearTimeout(typingTimeoutRef.current);
-            typingTimeoutRef.current = window.setTimeout(() => setTypingUserId(''), 2400);
+            window.clearTimeout(remoteTypingTimeoutRef.current);
+            remoteTypingTimeoutRef.current = window.setTimeout(() => setTypingUserId(''), 2400);
           }
         }
       })
@@ -1261,6 +1371,7 @@ export default function MessagesSection({
       sendTyping(false);
       typingChannelRef.current = null;
       window.clearTimeout(typingTimeoutRef.current);
+      window.clearTimeout(remoteTypingTimeoutRef.current);
       void supabase.removeChannel(conversationChannel);
     };
   }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, catchUpConversation, loadConversation, markConversationRead, readReceiptsEnabled, sendTyping, supabase, userId]);
@@ -1663,76 +1774,31 @@ export default function MessagesSection({
               {!loadingMessages && messages.length === 0 && <EmptyState icon={MessageCircle} title="No messages here yet" description="Say hello and plan your next trip together." className="py-10" />}
               {messages.map((message) => {
                 const mine = message.sender_id === userId;
-                const viewedOnce = message.is_view_once && message.viewed_at && !mine;
-                const reply = messages.find((candidate) => candidate.id === message.reply_to_id);
-                const canEdit = mine && Date.now() - new Date(message.created_at).getTime() <= 15 * 60 * 1000;
+                const isEditing = editingMessageId === message.id;
                 return (
-                  <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                    <div className="max-w-[84%]">
-                      {reply && <div className="mb-1 rounded-lg border-l-2 border-zinc-600 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400">{reply.body}</div>}
-                      <div onContextMenu={(event) => { event.preventDefault(); setActionMessageId(message.id); }} className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}`}>
-                        {message.message_type === 'poll' ? (
-                          <div className="min-w-48"><p className="mb-2 font-semibold">{message.body}</p>{(message.poll_options || []).map((option) => {
-                            const voters = message.poll_votes?.[option.id] || [];
-                            return <button key={option.id} onClick={() => void votePoll(message, option.id)} className="mb-1 flex w-full items-center justify-between rounded-md bg-black/20 px-2 py-1.5 text-left text-xs"><span>{option.label}</span><span>{voters.length}</span></button>;
-                          })}</div>
-                        ) : viewedOnce ? <p className="text-xs italic">Photo or video opened</p> : (
-                          <>
-                            {message.media_url && message.media_type === 'audio' && (
-                              <div>
-                                {message.waveform?.length > 0 && <div aria-label="Voice note waveform" className="mb-1 flex h-6 items-center gap-[2px]">{message.waveform.map((height, index) => <span key={index} className="w-1 rounded-full bg-current/70" style={{ height: `${Math.max(3, Math.round(height * 24))}px` }} />)}</div>}
-                                <audio src={message.media_url} controls className="max-w-full" />
-                              </div>
-                            )}
-                            {message.media_url && message.media_type === 'image' && <button onClick={async () => {
-                              if (message.is_view_once && !message.viewed_at) {
-                                const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: new Date().toISOString() }).eq('id', message.id).eq('recipient_id', userId);
-                                if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
-                                else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: new Date().toISOString() } : item));
-                              }
-                              window.open(message.media_url, '_blank', 'noopener,noreferrer');
-                            }}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
-                            {message.media_url && message.media_type === 'video' && <video src={message.media_url} controls playsInline className="max-h-64 max-w-full rounded-lg" onPlay={async () => {
-                              if (message.is_view_once && !mine && !message.viewed_at) {
-                                const viewedAt = new Date().toISOString();
-                                const { error: viewedError } = await supabase.from('direct_messages').update({ viewed_at: viewedAt }).eq('id', message.id).eq('recipient_id', userId);
-                                if (viewedError) setError(`View-once media could not be updated. ${viewedError.message}`);
-                                else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: viewedAt } : item));
-                              }
-                            }} />}
-                            {!editingMessageId || editingMessageId !== message.id
-                              ? message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                              : <form onSubmit={(event) => { event.preventDefault(); void editMessage(message); }} className="flex gap-2"><input value={editDraft} onChange={(event) => setEditDraft(event.target.value)} className="min-w-0 rounded bg-black/20 px-2" /><button type="submit"><Check size={15} /></button></form>}
-                          </>
-                        )}
-                        {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
-                        <div className={`mt-1 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-[#8A8A8A]'}`}>
-                          {message.edited_at && <span>(edited)</span>}{message.is_vanish && <span>Vanish</span>}
-                          {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                          {mine && message.localStatus === 'sending' && <span>Sending…</span>}
-                          {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={11} />Seen</>}
-                        </div>
-                        {Object.entries(message.reactions || {}).map(([emoji, voters]) => voters?.length > 0 && <span key={emoji} className="mr-1 rounded-full bg-black/20 px-1.5 py-0.5 text-[10px]">{emoji} {voters.length}</span>)}
-                      </div>
-                      {mine && message.localStatus === 'failed' && (
-                        <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
-                          <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
-                          <button type="button" onClick={() => void retryMessage(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white">Retry</button>
-                          <button type="button" onClick={() => discardMessage(message.id)} className="px-1 text-zinc-400">Delete</button>
-                        </div>
-                      )}
-                      {!message.localStatus && <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-[#8A8A8A] ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>}
-                      {actionMessageId === message.id && (
-                        <div className="mt-1 flex flex-wrap gap-1 rounded-lg bg-zinc-900 p-1">
-                          <button onClick={() => setReplyMessage(message)} className="rounded px-2 py-1 text-[10px]">Reply</button>
-                          {REACTIONS.map((emoji) => <button key={emoji} aria-label={`React ${emoji}`} onClick={() => void updateReaction(message, emoji)} className="rounded px-1.5 py-1 text-xs">{emoji}</button>)}
-                          {canEdit && <button onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body); setActionMessageId(''); }} className="rounded px-2 py-1 text-[10px]">Edit</button>}
-                          {mine && <button onClick={() => void unsendMessage(message)} className="rounded px-2 py-1 text-[10px] text-rose-300">Unsend</button>}
-                          <button onClick={() => setActionMessageId('')} aria-label="Close message actions" className="rounded px-2 py-1 text-[10px]"><X size={12} /></button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  <ChatMessage
+                    key={message.id}
+                    message={message}
+                    mine={mine}
+                    reply={message.reply_to_id ? messagesById.get(message.reply_to_id) || null : null}
+                    canEdit={mine && Date.now() - new Date(message.created_at).getTime() <= 15 * 60 * 1000}
+                    isEditing={isEditing}
+                    editDraft={isEditing ? editDraft : ''}
+                    actionsOpen={actionMessageId === message.id}
+                    readReceiptsEnabled={readReceiptsEnabled}
+                    onVotePoll={votePoll}
+                    onOpenImage={openMessageImage}
+                    onVideoPlay={markVideoViewed}
+                    onSubmitEdit={isEditing ? editMessage : null}
+                    onRetry={retryMessage}
+                    onDiscard={discardMessage}
+                    onReact={updateReaction}
+                    onUnsend={unsendMessage}
+                    setActionMessageId={setActionMessageId}
+                    setReplyMessage={setReplyMessage}
+                    setEditingMessageId={setEditingMessageId}
+                    setEditDraft={setEditDraft}
+                  />
                 );
               })}
               <div ref={scrollRef} />

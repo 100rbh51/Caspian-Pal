@@ -32,7 +32,7 @@ const DRAWER_BY_KEY = Object.fromEntries(DRAWER_ITEMS.map((item) => [item[0], it
 const countLabel = (value) => (value === null ? '–' : value > 999 ? `${(value / 1000).toFixed(1)}k` : value);
 
 // Slide-over menu opened from the profile photo in the top-left of the header.
-export default function SideDrawer({
+function SideDrawer({
   open, supabase, currentUser, profile, unreadCount = 0, onClose, onOpenProfileCounter, onSelect, onLogout
 }) {
   const userId = currentUser?.id || '';
@@ -74,13 +74,13 @@ export default function SideDrawer({
         tabIndex={open ? 0 : -1}
         aria-label="Close menu"
         onClick={onClose}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-md transition-opacity duration-300 ${open ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute inset-0 bg-black/60 backdrop-blur-md transition-[opacity,visibility] duration-300 ${open ? 'visible opacity-100' : 'invisible opacity-0'}`}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
-        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[330px] flex-col overflow-hidden rounded-r-[28px] border-r border-white/[0.08] bg-[#111111] text-[#F3F4F6] shadow-[24px_0_80px_-12px_rgba(0,0,0,0.85),inset_-1px_0_0_rgba(255,255,255,0.04)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[330px] flex-col overflow-hidden rounded-r-[28px] border-r border-white/[0.08] bg-[#111111] text-[#F3F4F6] shadow-[24px_0_80px_-12px_rgba(0,0,0,0.85),inset_-1px_0_0_rgba(255,255,255,0.04)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
       >
         <span aria-hidden className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-[#2563EB]/[0.1] blur-3xl" />
         <div className="relative shrink-0 px-4 pb-4" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
@@ -149,3 +149,6 @@ export default function SideDrawer({
     </div>
   );
 }
+
+// Memoized: App re-renders often (typing, overlays) while the drawer stays mounted and hidden.
+export default React.memo(SideDrawer);

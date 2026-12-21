@@ -1,23 +1,109 @@
 @import "tailwindcss";
 
-html, body, #root {
-  height: 100%;
-  min-height: 100dvh;
-  width: 100%;
-  margin: 0;
-  background: var(--cp-bg);
-  color: var(--cp-text);
-  font-family: var(--cp-font);
-  font-feature-settings: "cv11", "ss01";
-  /* Prices, dates, counts and CP-TRIP IDs line up everywhere. */
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  overscroll-behavior-y: none;
-  -webkit-overflow-scrolling: touch;
+/* Every utility is compiled at build time. These pins keep the app's established look:
+   the exact palette values for the colours the app uses, fixed line heights per text size
+   (so smaller text inside a text-* parent inherits the same leading), and the blur and
+   drop-shadow sizes the app was designed with. */
+@theme {
+  --color-slate-100: #f1f5f9;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-950: #022c22;
+  --color-sky-200: #bae6fd;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --color-sky-600: #0284c7;
+  --color-sky-950: #082f49;
+  --color-violet-200: #ddd6fe;
+  --color-violet-600: #7c3aed;
+  --color-violet-950: #2e1065;
+  --color-pink-500: #ec4899;
+  --color-rose-50: #fff1f2;
+  --color-rose-100: #ffe4e6;
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-rose-600: #e11d48;
+  --color-rose-700: #be123c;
+  --color-rose-900: #881337;
+  --color-rose-950: #4c0519;
+  --text-xs--line-height: 1rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+  --blur-sm: 4px;
+  --drop-shadow-lg: 0 10px 8px rgb(0 0 0 / 0.04), 0 4px 3px rgb(0 0 0 / 0.1);
+}
+
+/* Element defaults sit in the base layer, so utilities (tracking-*, truncate, text-*) override them. */
+@layer base {
+  /* Borders without a colour class, placeholders, pointer cursor and search fields keep the
+     app's established defaults. */
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: #e5e7eb; }
+  input::placeholder, textarea::placeholder { opacity: 1; color: #9ca3af; }
+  button, [role="button"] { cursor: pointer; }
+  :disabled { cursor: default; }
+  [type="search"] { -webkit-appearance: textfield; outline-offset: -2px; }
+
+  html, body, #root {
+    height: 100%;
+    min-height: 100dvh;
+    width: 100%;
+    margin: 0;
+    background: var(--cp-bg);
+    color: var(--cp-text);
+    font-family: var(--cp-font);
+    font-feature-settings: "cv11", "ss01";
+    /* Prices, dates, counts and CP-TRIP IDs line up everywhere. */
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Headings: tight tracking and balanced wrapping; body copy avoids orphans. */
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+
+  body {
+    overscroll-behavior: none;
+    overflow-x: clip;
+  }
+
+  button, a, [role="button"], input, select, textarea {
+    touch-action: manipulation;
+  }
 }
 
 /* Caspian dark theme tokens: deep black and charcoal surfaces, royal blue as the single accent.
@@ -45,257 +131,257 @@ html, body, #root {
   --cp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 
-.safe-top {
-  padding-top: var(--safe-top);
-}
+/* App classes sit in the components layer, so a Tailwind utility on the same element wins. */
+@layer components {
+  .safe-top {
+    padding-top: var(--safe-top);
+  }
 
-.safe-top-header {
-  padding-top: calc(0.625rem + var(--cp-safe-top));
-  background-color: var(--cp-bg);
-}
+  .safe-top-header {
+    padding-top: calc(0.625rem + var(--cp-safe-top));
+    background-color: var(--cp-bg);
+  }
 
-.safe-top-surface {
-  padding-top: calc(1.5rem + var(--cp-safe-top));
-}
+  .safe-top-surface {
+    padding-top: calc(1.5rem + var(--cp-safe-top));
+  }
 
-/* Headings: tight tracking and balanced wrapping; body copy avoids orphans. */
-h1, h2, h3 {
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-p {
-  text-wrap: pretty;
-}
+  /* ---------- Surfaces & lighting ---------- */
 
-/* ---------- Surfaces & lighting ---------- */
+  /* Canvas with a soft blue glow from the top edge. */
+  .cp-ambient {
+    background-color: var(--cp-bg);
+    background-image: var(--cp-ambient);
+    background-repeat: no-repeat;
+    background-size: 100% 640px;
+  }
 
-/* Canvas with a soft blue glow from the top edge. */
-.cp-ambient {
-  background-color: var(--cp-bg);
-  background-image: var(--cp-ambient);
-  background-repeat: no-repeat;
-  background-size: 100% 640px;
-}
+  /* Elevated card: hairline border, top specular highlight, deep shadow. */
+  .cp-surface {
+    background-color: var(--cp-card);
+    border: 1px solid var(--cp-border);
+    box-shadow: var(--cp-elevation);
+  }
+  /* Tappable card: border brightens on hover. */
+  .cp-lift { transition: border-color 200ms ease, transform 150ms ease; }
+  .cp-lift:hover { border-color: var(--cp-border-strong); }
 
-/* Elevated card: hairline border, top specular highlight, deep shadow. */
-.cp-surface {
-  background-color: var(--cp-card);
-  border: 1px solid var(--cp-border);
-  box-shadow: var(--cp-elevation);
-}
-/* Tappable card: border brightens on hover. (These cp-* classes are unlayered so the
-   Tailwind CDN preflight cannot strip their borders, which also means utilities can't
-   override them; state variants live here instead.) */
-.cp-lift { transition: border-color 200ms ease, transform 150ms ease; }
-.cp-lift:hover { border-color: var(--cp-border-strong); }
+  /* Same surface without the drop shadow, for dense lists inside cards and sheets. */
+  .cp-surface-flat {
+    background-color: var(--cp-card);
+    border: 1px solid var(--cp-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
 
-/* Same surface without the drop shadow, for dense lists inside cards and sheets. */
-.cp-surface-flat {
-  background-color: var(--cp-card);
-  border: 1px solid var(--cp-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
+  /* Frosted glass header and dock. Padding uses the Android-safe inset variables. */
+  .cp-glass-header {
+    padding-top: max(calc(0.5rem + var(--cp-safe-top)), 12px);
+    background-color: rgb(10 10 10 / 0.8);
+    -webkit-backdrop-filter: blur(40px) saturate(1.6);
+    backdrop-filter: blur(40px) saturate(1.6);
+  }
+  .cp-glass-dock {
+    padding-bottom: max(var(--cp-safe-bottom), 10px);
+    background-color: rgb(10 10 10 / 0.85);
+    -webkit-backdrop-filter: blur(40px) saturate(1.6);
+    backdrop-filter: blur(40px) saturate(1.6);
+    box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.05), 0 -18px 40px -24px rgba(0, 0, 0, 0.9);
+  }
 
-/* Frosted glass header and dock. Padding uses the Android-safe inset variables. */
-.cp-glass-header {
-  padding-top: max(calc(0.5rem + var(--cp-safe-top)), 12px);
-  background-color: rgb(10 10 10 / 0.8);
-  -webkit-backdrop-filter: blur(40px) saturate(1.6);
-  backdrop-filter: blur(40px) saturate(1.6);
-}
-.cp-glass-dock {
-  padding-bottom: max(var(--cp-safe-bottom), 10px);
-  background-color: rgb(10 10 10 / 0.85);
-  -webkit-backdrop-filter: blur(40px) saturate(1.6);
-  backdrop-filter: blur(40px) saturate(1.6);
-  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.05), 0 -18px 40px -24px rgba(0, 0, 0, 0.9);
-}
+  /* Inputs: interactive surface with a crisp blue focus ring. */
+  .cp-input {
+    background-color: var(--cp-input);
+    border: 1px solid var(--cp-border);
+    color: var(--cp-text);
+    outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .cp-input::placeholder { color: #737373; }
+  .cp-input:focus,
+  .cp-input:focus-visible {
+    border-color: var(--cp-accent);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.45);
+  }
+  /* Validation states, driven by aria-invalid / data-valid on the field. */
+  .cp-input[data-valid="true"] { border-color: rgb(16 185 129 / 0.6); }
+  .cp-input[aria-invalid="true"] { border-color: rgb(244 63 94 / 0.6); }
+  .cp-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px rgb(244 63 94 / 0.3); }
 
-/* Inputs: interactive surface with a crisp blue focus ring. */
-.cp-input {
-  background-color: var(--cp-input);
-  border: 1px solid var(--cp-border);
-  color: var(--cp-text);
-  outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
-.cp-input::placeholder { color: #737373; }
-.cp-input:focus,
-.cp-input:focus-visible {
-  border-color: var(--cp-accent);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.45);
-}
-/* Validation states, driven by aria-invalid / data-valid on the field. */
-.cp-input[data-valid="true"] { border-color: rgb(16 185 129 / 0.6); }
-.cp-input[aria-invalid="true"] { border-color: rgb(244 63 94 / 0.6); }
-.cp-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px rgb(244 63 94 / 0.3); }
+  /* Primary blue call to action with a cool glow. */
+  .cp-cta-glow {
+    box-shadow: 0 4px 20px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+  .cp-cta-glow:disabled { box-shadow: none; }
 
-/* Primary blue call to action with a cool glow. */
-.cp-cta-glow {
-  box-shadow: 0 4px 20px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-.cp-cta-glow:disabled { box-shadow: none; }
+  /* Gradients live in plain CSS (or arbitrary bg-[linear-gradient(...)] values), never in
+     Tailwind's from-/via-/to- utilities. */
+  .cp-grad-accent { background-image: linear-gradient(to bottom right, #3B82F6, #1D4ED8); }
+  .cp-grad-blue { background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #93C5FD); }
 
-/* Gradients live in plain CSS (or arbitrary bg-[linear-gradient(...)] values), never in
-   Tailwind's from-/via-/to- utilities: the Tailwind v3 Play CDN in index.html writes
-   "color position" into --tw-gradient-from/to, which Tailwind v4 registers as <color>,
-   so those gradients compute to transparent. */
-.cp-grad-accent { background-image: linear-gradient(to bottom right, #3B82F6, #1D4ED8); }
-.cp-grad-blue { background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #93C5FD); }
+  /* Home floating Create button: compact (40px) solid blue with a white, high-contrast plus. */
+  .cp-fab {
+    background-color: #2563EB;
+    color: #FFFFFF;
+    box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.5), 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  /* Invisible ring keeps a 48px tap target around the smaller button. */
+  .cp-fab::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: inherit;
+  }
+  .cp-fab:hover { background-color: #3B82F6; }
+  .cp-fab:focus-visible { outline: 2px solid #60A5FA; outline-offset: 3px; }
 
-/* Home floating Create button: compact (40px) solid blue with a white, high-contrast plus. */
-.cp-fab {
-  background-color: #2563EB;
-  color: #FFFFFF;
-  box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.5), 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-/* Invisible ring keeps a 48px tap target around the smaller button. */
-.cp-fab::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: inherit;
-}
-.cp-fab:hover { background-color: #3B82F6; }
-.cp-fab:focus-visible { outline: 2px solid #60A5FA; outline-offset: 3px; }
+  /* Electric blue story ring for unseen stories. */
+  .cp-story-ring {
+    background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #60A5FA);
+  }
 
-/* Electric blue story ring for unseen stories. */
-.cp-story-ring {
-  background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #60A5FA);
-}
+  /* ---------- Motion ---------- */
 
-/* ---------- Motion ---------- */
+  /* Shimmer skeletons replace "Loading…" text. */
+  @keyframes shimmer {
+    0% { background-position: 150% 0; }
+    100% { background-position: -150% 0; }
+  }
+  .cp-skeleton {
+    background-color: #161616;
+    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.07) 50%, rgba(255, 255, 255, 0) 100%);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
 
-/* Shimmer skeletons replace "Loading…" text. */
-@keyframes shimmer {
-  0% { background-position: 150% 0; }
-  100% { background-position: -150% 0; }
-}
-.cp-skeleton {
-  background-color: #161616;
-  background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.07) 50%, rgba(255, 255, 255, 0) 100%);
-  background-size: 200% 100%;
-  background-repeat: no-repeat;
-  animation: shimmer 1.5s ease-in-out infinite;
-}
-
-/* Pulsing beacon for the current journey stage and live pills. */
-@keyframes cpBeacon {
-  0% { transform: scale(1); opacity: 0.55; }
-  100% { transform: scale(2.3); opacity: 0; }
-}
-.cp-beacon {
-  position: relative;
-  isolation: isolate;
-}
-.cp-beacon::before,
-.cp-beacon::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 9999px;
-  background: rgba(59, 130, 246, 0.5);
-  animation: cpBeacon 2s ease-out infinite;
-}
-.cp-beacon::after { animation-delay: 1s; }
-
-@keyframes cpLiveDot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-.cp-live-dot { animation: cpLiveDot 1.6s ease-in-out infinite; }
-
-/* Capacity and budget bars animate to their value. */
-.cp-bar { transition: width 700ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 300ms ease; }
-@keyframes cpBarGrow {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-.cp-bar-grow {
-  transform-origin: left center;
-  animation: cpBarGrow 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-skeleton,
-  .cp-live-dot,
+  /* Pulsing beacon for the current journey stage and live pills. */
+  @keyframes cpBeacon {
+    0% { transform: scale(1); opacity: 0.55; }
+    100% { transform: scale(2.3); opacity: 0; }
+  }
+  .cp-beacon {
+    position: relative;
+    isolation: isolate;
+  }
   .cp-beacon::before,
-  .cp-beacon::after { animation: none; }
-  .cp-bar { transition: none; }
-  .cp-bar-grow { animation: none; }
+  .cp-beacon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 9999px;
+    background: rgba(59, 130, 246, 0.5);
+    animation: cpBeacon 2s ease-out infinite;
+  }
+  .cp-beacon::after { animation-delay: 1s; }
+
+  @keyframes cpLiveDot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  .cp-live-dot { animation: cpLiveDot 1.6s ease-in-out infinite; }
+
+  /* Capacity and budget bars animate to their value. */
+  .cp-bar { transition: width 700ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 300ms ease; }
+  @keyframes cpBarGrow {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  .cp-bar-grow {
+    transform-origin: left center;
+    animation: cpBarGrow 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cp-skeleton,
+    .cp-live-dot,
+    .cp-beacon::before,
+    .cp-beacon::after { animation: none; }
+    .cp-bar { transition: none; }
+    .cp-bar-grow { animation: none; }
+  }
+
+  .no-scrollbar,
+  .native-scrollbar-hidden {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+  }
+
+  .no-scrollbar::-webkit-scrollbar,
+  .native-scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Grows with a transform rather than width, so the 5 s fill never triggers layout. */
+  @keyframes storyProgress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+
+  .story-progress-current {
+    width: 100%;
+    transform-origin: left;
+    animation: storyProgress 5s linear forwards;
+  }
+
+  @keyframes postHeartPop {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
+    25% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+    65% { opacity: 1; transform: translate(-50%, -50%) scale(0.95); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); }
+  }
+
+  .post-heart-pop {
+    animation: postHeartPop 850ms ease-out forwards;
+    pointer-events: none;
+  }
+
+  /* Feed double-tap heart: scale only, centred by its flex parent (no translate). */
+  @keyframes cpHeartPop {
+    0% { opacity: 0; transform: scale(0.25); }
+    25% { opacity: 1; transform: scale(1.15); }
+    65% { opacity: 1; transform: scale(0.95); }
+    100% { opacity: 0; transform: scale(1.3); }
+  }
+
+  .cp-heart-pop {
+    animation: cpHeartPop 850ms ease-out forwards;
+    pointer-events: none;
+  }
+
+  @keyframes reelMarquee {
+    0%, 15% { transform: translateX(0); }
+    85%, 100% { transform: translateX(-35%); }
+  }
+
+  .reel-marquee {
+    animation: reelMarquee 12s linear infinite alternate;
+  }
 }
 
-body {
-  overscroll-behavior: none;
-  overflow-x: clip;
-}
-
-button, a, [role="button"], input, select, textarea {
-  touch-action: manipulation;
-}
-
-.no-scrollbar,
-.native-scrollbar-hidden {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  -webkit-overflow-scrolling: touch;
-  scroll-behavior: smooth;
-}
-
-.no-scrollbar::-webkit-scrollbar,
-.native-scrollbar-hidden::-webkit-scrollbar {
-  display: none;
-}
-
-@keyframes storyProgress {
-  to { width: 100%; }
-}
-
-.story-progress-current {
-  width: 0;
-  animation: storyProgress 5s linear forwards;
-}
-
-@keyframes postHeartPop {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
-  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
-  65% { opacity: 1; transform: translate(-50%, -50%) scale(0.95); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); }
-}
-
-.post-heart-pop {
-  animation: postHeartPop 850ms ease-out forwards;
-  pointer-events: none;
-}
-
-/* Feed double-tap heart: scale only, centred by its flex parent (no translate). */
-@keyframes cpHeartPop {
-  0% { opacity: 0; transform: scale(0.25); }
-  25% { opacity: 1; transform: scale(1.15); }
-  65% { opacity: 1; transform: scale(0.95); }
-  100% { opacity: 0; transform: scale(1.3); }
-}
-
-.cp-heart-pop {
-  animation: cpHeartPop 850ms ease-out forwards;
-  pointer-events: none;
-}
-
-@keyframes reelMarquee {
-  0%, 15% { transform: translateX(0); }
-  85%, 100% { transform: translateX(-35%); }
-}
-
-.reel-marquee {
-  animation: reelMarquee 12s linear infinite alternate;
+/* Vertical stacks (space-y-*): the gap sits on top of each later item and takes precedence over
+   that item's own margin classes, which is how every stack in the app is laid out. Text, list and
+   form elements opening a stack keep no bottom margin. */
+@layer utilities {
+  :where(:is(.space-y-0\.5, .space-y-1, .space-y-1\.5, .space-y-2, .space-y-2\.5, .space-y-3, .space-y-4, .space-y-5, .space-y-6) > :is(blockquote, dl, dd, h1, h2, h3, h4, h5, h6, hr, figure, p, pre, ol, ul, menu, fieldset, button, input, optgroup, select, textarea):not(:last-child)) { margin-top: 0; margin-bottom: 0; }
+  .space-y-0\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.125rem; margin-bottom: 0; }
+  .space-y-1 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.25rem; margin-bottom: 0; }
+  .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.375rem; margin-bottom: 0; }
+  .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; margin-bottom: 0; }
+  .space-y-2\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.625rem; margin-bottom: 0; }
+  .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; margin-bottom: 0; }
+  .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; margin-bottom: 0; }
+  .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; margin-bottom: 0; }
+  .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.5rem; margin-bottom: 0; }
 }
 
 /*
  * Theme remap for screens built before the travel redesign.
  * Older components use Tailwind's sky accent and a mix of near-black surfaces.
  * These unlayered, :root-prefixed rules map them onto the Caspian Pal tokens and
- * win over both the Tailwind v4 build and the Tailwind CDN script in index.html.
+ * win over Tailwind's utilities.
  * New code should use the tokens (or the #0A0A0A / #121212 / #1E1E1E / #2563EB values) directly.
  */
 

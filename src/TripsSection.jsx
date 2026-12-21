@@ -26,7 +26,7 @@ const unique = (values) => [...new Set(values.filter(Boolean))];
 const preferenceTone = (preference) => (preference === 'Anyone' ? 'neutral' : 'accent');
 
 // Region-tinted banners give each card a sense of place without photos.
-// Full gradient classes (not from-/via-/to- utilities, which the Tailwind CDN breaks; see index.css).
+// Full gradient classes (not from-/via-/to- utilities; see index.css).
 const REGION_THEMES = {
   Himachal: 'bg-[linear-gradient(to_bottom_right,rgba(14,165,233,0.25),rgba(99,102,241,0.1),transparent)]',
   Uttarakhand: 'bg-[linear-gradient(to_bottom_right,rgba(16,185,129,0.25),rgba(20,184,166,0.1),transparent)]',

@@ -143,6 +143,8 @@ function ReelCard({
   repostBusy
 }) {
   const [visible, setVisible] = useState(false);
+  // Within about one screen of the viewport: only then does the card hold its video source.
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
   const [muted, setMuted] = useState(true);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
@@ -207,7 +209,24 @@ function ReelCard({
     return () => observer.disconnect();
   }, [onVisibilityChange, reel.id, scrollerRef]);
 
+  useEffect(() => {
+    if (!cardRef.current || reel.media_type !== 'video' || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
+      root: scrollerRef?.current || null,
+      rootMargin: '100% 0px'
+    });
+    observer.observe(cardRef.current);
+    return () => observer.disconnect();
+  }, [reel.media_type, scrollerRef]);
+
   const isActiveReel = visible && isTabActive && activeReelId === reel.id;
+  const loadMedia = near || visible;
+
+  // Far-away reels drop their source; load() with no source frees the buffered video and its decoder.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!loadMedia && video && video.currentSrc) video.load();
+  }, [loadMedia]);
 
   useEffect(() => {
     if (!isActiveReel) {
@@ -231,7 +250,7 @@ function ReelCard({
     }
     const timer = setTimeout(() => onView(reel.id), 2000);
     return () => clearTimeout(timer);
-  }, [isActiveReel, muted, reel.id, reel.media_type, onView, mediaEdits.speed, originalVolume, trimEnd, trimStart]);
+  }, [isActiveReel, loadMedia, muted, reel.id, reel.media_type, onView, mediaEdits.speed, originalVolume, trimEnd, trimStart]);
 
   useEffect(() => {
     if (!isActiveReel || reel.media_type !== 'slideshow' || reel.media_urls.length < 2) return undefined;
@@ -279,12 +298,12 @@ function ReelCard({
         {reel.media_type === 'video'
           ?           <video
               ref={videoRef}
-              src={reel.media_urls[0]}
+              src={loadMedia ? reel.media_urls[0] : undefined}
               poster={reel.cover_url || undefined}
               autoPlay={isActiveReel}
               muted={!isActiveReel || muted}
               playsInline
-              preload={isActiveReel ? 'auto' : 'metadata'}
+              preload={isActiveReel ? 'auto' : loadMedia ? 'metadata' : 'none'}
               onLoadedMetadata={(event) => {
                 if (trimStart > 0) event.currentTarget.currentTime = Math.min(trimStart, event.currentTarget.duration || trimStart);
                 event.currentTarget.playbackRate = Number(mediaEdits.speed) || 1;
@@ -1046,7 +1065,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
           />
         ))}
         {feedLoading && (
-          <SkeletonGroup label="Loading Reels" className="relative h-full min-h-full overflow-hidden">
+          <SkeletonGroup label="Loading Reels" className="relative h-full min-h-full snap-start overflow-hidden">
             <Skeleton className="absolute inset-0 rounded-none" />
             <div className="absolute bottom-24 left-4 right-20 space-y-2.5">
               <div className="flex items-center gap-2.5"><Skeleton className="h-9 w-9 rounded-full bg-white/10" /><Skeleton className="h-3.5 w-28 bg-white/10" /></div>
@@ -1059,23 +1078,24 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
           </SkeletonGroup>
         )}
         {!feedLoading && error && (
-          <div role="alert" className="flex h-full min-h-full flex-col items-center justify-center gap-3 px-6 text-center">
+          <div role="alert" className="flex h-full min-h-full snap-start flex-col items-center justify-center gap-3 px-6 text-center">
             <p className="text-sm text-rose-300">{error}</p>
             <button onClick={() => loadReels()} className="rounded-full bg-white px-4 py-2 text-xs font-bold text-black">Retry</button>
           </div>
         )}
         {!feedLoading && !error && reels.length === 0 && (
-          <div className="flex h-full min-h-full items-center justify-center">
+          <div className="flex h-full min-h-full snap-start items-center justify-center">
             <EmptyState icon={Play} title="No Reels yet" description="Share a short video from your last trip to get things started." actionLabel="Create a Reel" onAction={openStudio} />
           </div>
         )}
         {!feedLoading && !error && reels.length > 0 && filteredReels.length === 0 && (
-          <div className="flex h-full min-h-full items-center justify-center">
+          <div className="flex h-full min-h-full snap-start items-center justify-center">
             <EmptyState icon={Sparkles} title={`No Reels in ${topic} yet`} description="Try another topic, or be the first to post one here." actionLabel="Create a Reel" onAction={openStudio} />
           </div>
         )}
         {loadingMoreReels && <SkeletonGroup label="Loading more Reels" className="flex h-24 items-center justify-center gap-2">{[0, 1, 2].map((dot) => <Skeleton key={dot} className="h-2 w-2 rounded-full" />)}</SkeletonGroup>}
-        {!loadingMoreReels && hasMoreReels && !error && (
+        {/* Every full-height block above is a snap point, so mandatory snapping never jumps to this short row. */}
+        {!feedLoading && !loadingMoreReels && hasMoreReels && !error && (
           <div className="flex h-24 snap-start items-center justify-center">
             <button onClick={() => void loadMoreReels()} className="rounded-full border border-white/[0.16] bg-white/[0.06] px-5 py-2 text-xs font-semibold text-white backdrop-blur transition active:scale-95">Load more</button>
           </div>

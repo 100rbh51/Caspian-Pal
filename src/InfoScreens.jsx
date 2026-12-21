@@ -3,7 +3,7 @@ import {
   AlertTriangle, ArrowLeft, BadgeCheck, CheckCircle2, Compass, Flag, Headset, HeartHandshake,
   MessageCircle, Phone, ShieldCheck, Users
 } from 'lucide-react';
-import { ui } from './travelTheme';
+import { mergeClasses, ui } from './travelTheme';
 import { isMissingSchemaError } from './tripUtils';
 
 export const SUPPORT_PHONE_DISPLAY = '+91 6391801434';
@@ -14,7 +14,7 @@ const SUPPORT_CATEGORIES = ['Trip guidance', 'Safety concern', 'Bug or problem',
 const TITLES = { help: 'Help & Safety Center', about: 'About Us', contact: 'Contact Us' };
 
 const Card = ({ children, className = '' }) => (
-  <section className={`rounded-2xl border border-white/[0.07] bg-[#121212] p-4 ${className}`}>{children}</section>
+  <section className={mergeClasses('rounded-2xl border border-white/[0.07] bg-[#121212] p-4', className)}>{children}</section>
 );
 
 function SupportActions() {
