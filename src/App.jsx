@@ -453,6 +453,9 @@ export default function App() {
   const [feedError, setFeedError] = useState('');
   const [feedHasMore, setFeedHasMore] = useState(true);
   const [feedLoadingMore, setFeedLoadingMore] = useState(false);
+  // Quiet retries for a background feed refresh that failed (see fetchSocialData).
+  const [feedRetry] = useState(createRetryPacer);
+  const fetchSocialDataRef = useRef(null);
   const [feedReels, setFeedReels] = useState([]);
   const [likedReelIds, setLikedReelIds] = useState([]);
   const [savedReelIds, setSavedReelIds] = useState([]);
@@ -582,8 +585,19 @@ export default function App() {
     setStoryPreviewUrls(urls);
   };
 
+  // silent: no loading state. append: "Load more". A silent reload of the first page is a background
+  // refresh (reconnecting, live updates, after an action): if it fails, the feed on screen stays as
+  // it is, no error is shown, and it is retried quietly. The first load, Retry and Load more still
+  // say when they fail.
   const fetchSocialData = useCallback(async (userId, silent = false, append = false) => {
     if (!userId) return;
+    const background = silent && !append;
+    const retryQuietly = (failure) => {
+      console.warn('Feed refresh failed, retrying quietly:', failure?.message || failure);
+      feedRetry.failed(() => {
+        if (signedInUserIdRef.current === userId) void fetchSocialDataRef.current?.(userId, true);
+      });
+    };
     const cached = !append ? socialFeedCache.get(userId) : null;
     if (cached && !silent) {
       setFeedPosts(cached.feedPosts);
@@ -603,9 +617,18 @@ export default function App() {
     } else if (!silent) {
       setFeedLoading(true);
     }
-    setFeedError('');
+    if (background) {
+      // Offline, or the sign-in is still refreshing after waking up: a query now would fail, or come
+      // back without the member's likes and follows.
+      if (!(await readyToLoad(supabase))) {
+        retryQuietly(notReadyError());
+        return;
+      }
+    } else {
+      setFeedError('');
+    }
     const page = append ? feedPageRef.current + 1 : 0;
-    if (page === 0) feedPageRef.current = 0;
+    if (page === 0 && !background) feedPageRef.current = 0;
 
     // Each page holds the next 10 posts and the next 10 Reels.
     const from = page * FEED_PAGE_SIZE;
@@ -623,6 +646,10 @@ export default function App() {
     ]);
 
     if (postsError) {
+      if (background) {
+        retryQuietly(postsError);
+        return;
+      }
       console.error('Social feed load error:', postsError.message);
       setFeedError(userError(`Could not load posts.`, postsError));
       setFeedLoading(false);
@@ -631,8 +658,11 @@ export default function App() {
     // Without the Reels migration the feed simply shows posts.
     const reelsMissing = Boolean(reelsResponse.error) && isMissingSchemaError(reelsResponse.error);
     const reelRows = reelsResponse.error ? [] : reelsResponse.data || [];
-    feedPageRef.current = page;
-    setFeedHasMore((posts || []).length === FEED_PAGE_SIZE || reelRows.length === FEED_PAGE_SIZE);
+    const hasMore = (posts || []).length === FEED_PAGE_SIZE || reelRows.length === FEED_PAGE_SIZE;
+    if (!background) {
+      feedPageRef.current = page;
+      setFeedHasMore(hasMore);
+    }
 
     const postIds = (posts || []).map((post) => post.id);
     const reelIds = reelRows.map((reel) => reel.id);
@@ -710,6 +740,16 @@ export default function App() {
       : onlineResult;
     const relatedError = likesResult.error || savesResult.error || repostsResult.error || favoritesResult.error || followsResult.error || pendingFollowsResult.error || incomingFollowsResult.error || storiesResult.error || profilesResult.error || activityResult.error
       || reelLikesResult.error || reelSavesResult.error || (reelsMissing ? null : reelsResponse.error);
+    if (background) {
+      // Half-loaded likes, follows or profiles would wipe what's on screen, so a background refresh
+      // only applies a complete result.
+      if (relatedError || viewsResult.error) {
+        retryQuietly(relatedError || viewsResult.error);
+        return;
+      }
+      feedPageRef.current = page;
+      setFeedHasMore(hasMore);
+    }
 
     const blockedIds = new Set(ownProfile?.blocked_users || []);
     const mutedIds = new Set(ownProfile?.muted_users || []);
@@ -845,6 +885,7 @@ export default function App() {
     }
     setViewedStoryIds(nextViewedStoryIds);
     if (!page && !relatedError && !viewsResult.error) {
+      feedRetry.succeeded();
       socialFeedCache.set(userId, {
         feedPosts: loadedPosts,
         feedReels: loadedReels,
@@ -865,9 +906,16 @@ export default function App() {
       const error = relatedError || viewsResult.error;
       console.error('Social feed related data load error:', error.message);
       setFeedError(userError(`Could not load all social data.`, error));
+    } else if (background) {
+      // The feed is up to date again, so an earlier "could not load" note no longer applies.
+      setFeedError('');
     }
     setFeedLoading(false);
-  }, []);
+  }, [feedRetry]);
+
+  useEffect(() => {
+    fetchSocialDataRef.current = fetchSocialData;
+  }, [fetchSocialData]);
 
   const loadMoreFeed = useCallback(async () => {
     if (!currentUser?.id || !feedHasMore || feedLoading || feedError || feedMorePendingRef.current) return;
@@ -1194,10 +1242,19 @@ export default function App() {
       })
       .subscribe();
 
+    // Quiet retries pause while the app is in the background, so a refresh that failed meanwhile
+    // is retried when it's back on screen.
+    const retryWhenVisible = () => {
+      if (document.visibilityState === 'visible' && feedRetry.pending) void fetchSocialData(userId, true);
+    };
+    document.addEventListener('visibilitychange', retryWhenVisible);
+
     return () => {
       supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange', retryWhenVisible);
+      feedRetry.cancel();
     };
-  }, [screen, currentUser?.id, fetchSocialData]);
+  }, [screen, currentUser?.id, feedRetry, fetchSocialData]);
 
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id || !privacyProfile) return undefined;
