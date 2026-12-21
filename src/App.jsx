@@ -2875,7 +2875,8 @@ export default function App() {
             {tab !== 'profile' && (
               // On Home the frosted header floats over the feed so posts scroll beneath the glass.
               <header className={`cp-glass-header z-30 shrink-0 px-4 pb-1.5 ${tab === 'home' ? 'absolute inset-x-0 top-0' : 'relative'}`}>
-                <div className="grid h-11 grid-cols-[44px_1fr_44px] items-center">
+                {/* Equal side columns keep the title centred; the right one holds two 40px icon buttons. */}
+                <div className="grid h-11 grid-cols-[84px_1fr_84px] items-center">
                   <button
                     type="button"
                     aria-label={menuBadgeCount > 0 ? `Open menu, ${menuBadgeCount} new` : 'Open menu'}
@@ -2893,16 +2894,32 @@ export default function App() {
                   <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="flex min-w-0 items-center justify-center text-[#F3F4F6] transition-transform duration-150 active:scale-95">
                     <span className="truncate text-[19px] font-extrabold tracking-[-0.02em]">Caspian</span>
                   </button>
-                  <button
-                    type="button"
-                    aria-label="Connect: find friends to follow and message"
-                    aria-haspopup="dialog"
-                    aria-expanded={connectOpen}
-                    onClick={() => setConnectOpen(true)}
-                    className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
-                  >
-                    <Users size={22} strokeWidth={1.9} />
-                  </button>
+                  <div className="flex items-center gap-1 justify-self-end">
+                    <button
+                      type="button"
+                      aria-label={menuBadgeCount > 0 ? `Notifications, ${menuBadgeCount} new` : 'Notifications'}
+                      aria-haspopup="dialog"
+                      aria-expanded={notificationOpen}
+                      onClick={() => setNotificationOpen(true)}
+                      className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
+                    >
+                      <Heart size={22} strokeWidth={1.9} />
+                      {/* Same count as the avatar ring: unread notifications, follow requests and trip requests. */}
+                      {menuBadgeCount > 0 && (
+                        <span aria-hidden="true" className="absolute right-[7px] top-[8px] h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-[#0A0A0A]" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Connect: find friends to follow and message"
+                      aria-haspopup="dialog"
+                      aria-expanded={connectOpen}
+                      onClick={() => setConnectOpen(true)}
+                      className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
+                    >
+                      <Users size={22} strokeWidth={1.9} />
+                    </button>
+                  </div>
                 </div>
               </header>
             )}
