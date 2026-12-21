@@ -12,16 +12,16 @@ export const SUPPORT_PHONE_TEL = 'tel:+916391801434';
 export const SUPPORT_WHATSAPP_URL = 'https://wa.me/916391801434?text=Hi%20Caspian%20team%2C%20I%20need%20guidance%20regarding...';
 
 const SUPPORT_CATEGORIES = ['Trip guidance', 'Safety concern', 'Bug or problem', 'Feedback', 'Other'];
-const TITLES = { help: 'Help & Safety Center', about: 'About Us', contact: 'Contact Us' };
+const TITLES = { help: 'Help and safety', about: 'About Us', contact: 'Contact Us' };
 
 const Card = ({ children, className = '' }) => (
-  <section className={mergeClasses('rounded-2xl border border-white/[0.07] bg-[#121212] p-4', className)}>{children}</section>
+  <section className={mergeClasses('rounded-2xl border border-white/[0.08] bg-[#111622] p-4', className)}>{children}</section>
 );
 
 function SupportActions() {
   return (
     <div className="grid grid-cols-2 gap-2">
-      <a href={SUPPORT_PHONE_TEL} className={`${ui.primary} h-12 text-sm`}><Phone size={17} />Call for Guidance</a>
+      <a href={SUPPORT_PHONE_TEL} className={`${ui.primary} h-12 text-sm`}><Phone size={17} />Call us</a>
       <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer" className={`${ui.secondary} h-12 text-sm`}><MessageCircle size={17} className="text-emerald-400" />Chat on WhatsApp</a>
     </div>
   );
@@ -81,11 +81,11 @@ function ContactPage({ supabase, currentUser, initialTopic = '' }) {
         <div className="flex items-start gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white"><Headset size={21} /></span>
           <div className="min-w-0">
-            <h2 className="text-base font-bold leading-snug text-[#F3F4F6]">Need Trip Guidance or Support?</h2>
-            <p className="mt-0.5 text-sm text-[#9CA3AF]">Talk directly with our founder/team.</p>
+            <h2 className="text-base font-bold leading-snug text-[#F3F4F6]">Need help with a trip?</h2>
+            <p className="mt-0.5 text-sm text-[#9CA3AF]">Talk directly to the founder or the team.</p>
           </div>
         </div>
-        <a href={SUPPORT_PHONE_TEL} className="mt-4 block rounded-xl border border-white/[0.07] bg-[#0A0A0A] px-4 py-3 text-center text-lg font-extrabold tracking-wide text-[#3B82F6]">
+        <a href={SUPPORT_PHONE_TEL} className="mt-4 block rounded-xl border border-white/[0.08] bg-[#0A0E17] px-4 py-3 text-center text-lg font-extrabold tracking-wide text-[#3B82F6]">
           {SUPPORT_PHONE_DISPLAY}
         </a>
         <div className="mt-3"><SupportActions /></div>
@@ -117,7 +117,7 @@ function ContactPage({ supabase, currentUser, initialTopic = '' }) {
           </form>
         )}
         {history.length > 0 && (
-          <div className="mt-4 border-t border-white/[0.07] pt-3">
+          <div className="mt-4 border-t border-white/[0.08] pt-3">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF]">Your recent messages</h3>
             <ul className="mt-2 space-y-2">
               {history.map((item) => (
@@ -142,7 +142,7 @@ function HelpPage({ onOpenPage }) {
     [Users, 'Meet in public first', 'Meet companions at a café, bus stand or hostel lobby before the trip. Never share your home address in chat.'],
     [BadgeCheck, 'Prefer verified travellers', 'Look for the blue verified badge. Hosts can accept join requests from verified members only.'],
     [MessageCircle, 'Keep plans in the trip chat', 'Payments, pickup points and changes should stay in the trip group chat so everyone sees them.'],
-    [ShieldCheck, 'Share your plan with family', 'Add an emergency contact and turn on Safety check-in in Settings → Safety & Trust.'],
+    [ShieldCheck, 'Share your plan with family', 'Add an emergency contact and turn on Safety check-in in Settings → Safety and trust.'],
     [AlertTriangle, 'Trust your instincts', 'If something feels wrong, leave the trip, block the person and report them. In danger, call 112.']
   ];
   const faqs = [
@@ -158,7 +158,7 @@ function HelpPage({ onOpenPage }) {
         <ul className="mt-3 space-y-3">
           {tips.map(([Icon, title, text]) => (
             <li key={title} className="flex gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1E1E1E] text-[#3B82F6]"><Icon size={16} /></span>
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1C2333] text-[#3B82F6]"><Icon size={16} /></span>
               <span><span className="block text-sm font-semibold">{title}</span><span className="block text-xs leading-relaxed text-[#9CA3AF]">{text}</span></span>
             </li>
           ))}
@@ -166,7 +166,7 @@ function HelpPage({ onOpenPage }) {
       </Card>
       <Card>
         <h2 className="flex items-center gap-2 text-sm font-bold"><Flag size={16} className="text-[#3B82F6]" />Report a problem</h2>
-        <p className="mt-1 text-xs leading-relaxed text-[#9CA3AF]">Open the traveller’s profile or the trip and tap Report. Your reports are private and listed in Settings → Safety & Trust → Report history.</p>
+        <p className="mt-1 text-xs leading-relaxed text-[#9CA3AF]">Open the traveller’s profile or the trip and tap Report. Your reports are private and listed in Settings → Safety and trust → Report history.</p>
       </Card>
       <Card>
         <h2 className="text-sm font-bold">Common questions</h2>
@@ -220,7 +220,7 @@ function AboutPage({ onOpenPage }) {
 // `initialTopic` preselects a Contact topic, e.g. 'Bug or problem'.
 export default function InfoScreen({ page, supabase, currentUser, onClose, onOpenPage, initialTopic = '' }) {
   return (
-    <div role="dialog" aria-modal="true" aria-label={TITLES[page]} className="absolute inset-0 z-[87] flex flex-col bg-[#0A0A0A] text-[#F3F4F6]">
+    <div role="dialog" aria-modal="true" aria-label={TITLES[page]} className="absolute inset-0 z-[87] flex flex-col bg-[#0A0E17] text-[#F3F4F6]">
       <header className="safe-top-header flex shrink-0 items-center gap-3 px-4 pb-3">
         <button type="button" aria-label="Back" onClick={onClose} className="rounded-full p-1 text-[#F3F4F6]"><ArrowLeft size={21} /></button>
         <h1 className="m-0 text-lg font-bold">{TITLES[page]}</h1>

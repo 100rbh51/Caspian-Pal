@@ -65,7 +65,7 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
 
   return (
     <Sheet
-      title="Travel Preferences"
+      title="Travel preferences"
       onClose={onClose}
       busy={busy}
       footer={!loading && (
@@ -92,7 +92,7 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
             <h3 className={ui.label}>Places you have visited</h3>
             <div className="mt-2"><PlacesInput value={places} onChange={setPlaces} /></div>
           </section>
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#171717] p-3.5 transition hover:border-white/[0.14]">
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.08] bg-[#171D2B] p-3.5 transition hover:border-white/[0.14]">
             <input type="checkbox" checked={personalise} onChange={(event) => setPersonalise(event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" />
             <span>
               <span className="block text-sm font-semibold">Personalise my Home feed</span>

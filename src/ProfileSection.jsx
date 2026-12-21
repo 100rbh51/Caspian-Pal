@@ -82,7 +82,7 @@ const SETTINGS_GROUPS = [
     ]
   },
   {
-    title: 'Safety & Trust',
+    title: 'Safety and trust',
     rows: [
       { page: 'blocked', title: 'Blocked users', description: 'Review and unblock accounts', icon: Shield },
       { page: 'report-history', title: 'Report history', description: 'Reports you have sent and their status', icon: Flag },
@@ -103,7 +103,7 @@ const SETTINGS_GROUPS = [
     ]
   },
   {
-    title: 'Content & Data',
+    title: 'Content and data',
     rows: [
       { page: 'saved', title: 'Saved Reels & Trips', description: 'Everything you bookmarked', icon: Bookmark },
       { page: 'export-data', title: 'Download data', description: 'Export a JSON copy of your account data', icon: Download },
@@ -117,7 +117,7 @@ const SETTINGS_GROUPS = [
     rows: [
       { info: 'contact', topic: 'Bug or problem', title: 'Bugs and suggestions', description: 'Report a problem or share an idea', icon: Bug },
       { info: 'contact', topic: 'Safety concern', title: 'Safety and privacy', description: 'Tell our team about a safety or privacy concern', icon: ShieldAlert },
-      { info: 'help', title: 'Help Centre', description: 'Answers to common questions', icon: LifeBuoy }
+      { info: 'help', title: 'Help centre', description: 'Answers to common questions', icon: LifeBuoy }
     ]
   },
   {
@@ -126,7 +126,7 @@ const SETTINGS_GROUPS = [
       { href: PRIVACY_POLICY_URL, title: 'Privacy Policy', description: 'How Caspian collects and protects your data', icon: Lock },
       { href: TERMS_OF_SERVICE_URL, title: 'Terms of Service', description: 'The rules for using Caspian', icon: FileText },
       { page: 'privacy-center', title: 'Other legal', description: 'Child safety and community guidelines', icon: Scale },
-      { info: 'help', title: 'Safety Centre', description: 'Travel safety tips and how to report', icon: ShieldCheck }
+      { info: 'help', title: 'Safety centre', description: 'Travel safety tips and how to report', icon: ShieldCheck }
     ]
   }
 ];
@@ -150,7 +150,7 @@ const MORE_SETTINGS_ROWS = [
   { page: 'muted', title: 'Muted accounts', description: 'Hide posts without unfollowing', icon: EyeOff },
   { page: 'content-preferences', title: 'Content preferences', description: 'Topics used for Home recommendations', icon: Settings },
   { page: 'count-privacy', title: 'Like and view counts', description: 'Hide engagement totals', icon: Eye },
-  { page: 'privacy-center', title: 'Privacy Center', description: 'Policies and account status', icon: BadgeCheck }
+  { page: 'privacy-center', title: 'Privacy centre', description: 'Policies and account status', icon: BadgeCheck }
 ];
 
 const SETTINGS_PAGE_TITLES = Object.fromEntries(
@@ -178,7 +178,7 @@ const relativeTime = (value) => {
 const Avatar = ({ profile, size = 'h-10 w-10', ring = false, className = '' }) => {
   const username = profile?.username || profile?.full_name || '';
   return (
-    <span className={`${size} ${ring ? 'cp-grad-blue p-[2px]' : 'bg-zinc-800'} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
+    <span className={`${size} ${ring ? 'bg-[#2563EB] p-[2px]' : 'bg-zinc-800'} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold text-white">
         {profile?.avatar_url
           ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
@@ -1942,7 +1942,7 @@ const ProfileSection = ({
         errorCorrectionLevel: 'M',
         margin: 2,
         width: 240,
-        color: { dark: '#121212', light: '#ffffff' }
+        color: { dark: '#111622', light: '#ffffff' }
       }).then((dataUrl) => {
         if (active) setQrDataUrl(dataUrl);
       }).catch((qrError) => {
@@ -2052,7 +2052,7 @@ const ProfileSection = ({
   const storyRing = activeStories.some((story) => story.is_close_friends)
     ? 'border-2 border-emerald-500 p-[3px]'
     : activeOwnStory
-      ? 'cp-grad-blue p-[3px]'
+      ? 'bg-[#2563EB] p-[3px]'
       : 'border border-zinc-700 p-[3px]';
   const followersForPanel = membersPanel === 'followers'
     ? followerRows
@@ -2139,7 +2139,7 @@ const ProfileSection = ({
             value={privacySettings[row.key] || row.options[0][0]}
             disabled={privacyBusy}
             onChange={(event) => void updatePrivacySetting(row.key, event.target.value)}
-            className="h-9 max-w-[46%] rounded-lg border border-white/[0.07] bg-[#171717] px-2 text-xs text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40 disabled:opacity-50"
+            className="h-9 max-w-[46%] rounded-lg border border-white/[0.08] bg-[#171D2B] px-2 text-xs text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40 disabled:opacity-50"
           >
             {row.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
@@ -2154,7 +2154,7 @@ const ProfileSection = ({
             <span className="block text-sm font-semibold">Google email</span>
             <span className="mt-0.5 block truncate text-xs text-zinc-400">{currentUser?.email || 'Signed in with Google'}</span>
           </span>
-          <span className="rounded-full border border-white/[0.07] px-2 py-0.5 text-[10px] font-semibold text-zinc-400">Google sign-in</span>
+          <span className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-zinc-400">Google sign-in</span>
         </div>
       );
     }
@@ -2193,7 +2193,7 @@ const ProfileSection = ({
             <ChevronDown size={17} className={`transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
           </button>
           {accountMenuOpen && (
-            <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-zinc-800 bg-[#171717] p-3 text-left shadow-2xl">
+            <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-zinc-800 bg-[#171D2B] p-3 text-left shadow-2xl">
               <p className="text-left text-sm font-semibold">{displayProfile?.full_name || 'Your account'}</p>
               <p className="mt-1 text-left text-xs text-zinc-400">{currentUser?.email || currentUser?.phone || ''}</p>
               <button onClick={() => { setAccountMenuOpen(false); openEditor(); }} className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><Settings size={16} />Edit profile</button>
@@ -2303,9 +2303,9 @@ const ProfileSection = ({
           <section ref={tabsRef} aria-label="Profile sections" className="scroll-mt-14 px-4 pb-1 pt-3">
             <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
               {[
-                ['reels', Film, 'My Reels', reelsCount],
-                ['trips', Luggage, 'My Trips', 0],
-                ['journeys', Route, 'My Journeys', 0],
+                ['reels', Film, 'Reels', reelsCount],
+                ['trips', Luggage, 'Trips', 0],
+                ['journeys', Route, 'Journeys', 0],
                 ['posts', Grid3X3, 'Posts', postsCount]
               ].map(([tab, Icon, label, count]) => {
                 const selected = activeTab === tab;
@@ -2329,7 +2329,7 @@ const ProfileSection = ({
             </div>
           </section>
           {activeTab === 'trips' && (
-            <section aria-label="My Trips" className="space-y-3 px-4 py-4">
+            <section aria-label="Trips" className="space-y-3 px-4 py-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold">Upcoming &amp; active trips</h2>
                 <div className="flex items-center gap-3">
@@ -2383,11 +2383,11 @@ const ProfileSection = ({
               })}
             </section>
           )}
-          {activeTab === 'posts' && renderGrid(orderedPosts, 'post', { title: 'No posts yet', description: 'Share a moment from your travels to get started.', actionLabel: 'Create a post', onAction: () => openCreate('post') })}
+          {activeTab === 'posts' && renderGrid(orderedPosts, 'post', { title: 'No posts yet', description: 'Share a photo from your last trip.', actionLabel: 'Create a post', onAction: () => openCreate('post') })}
           {activeTab === 'journeys' && (
-            <section aria-label="My Journeys" className="space-y-3 px-4 py-4">
+            <section aria-label="Journeys" className="space-y-3 px-4 py-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold">My Journeys</h2>
+                <h2 className="text-sm font-bold">Journeys</h2>
                 {typeof onCreateTrip === 'function' && (
                   <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-[#3B82F6]"><Plus size={14} />Create a trip</button>
                 )}
@@ -2440,11 +2440,11 @@ const ProfileSection = ({
               })}
             </section>
           )}
-          {activeTab === 'reels' && renderGrid(reels, 'reel', { title: 'No travel Reels yet', description: 'Share your first trip moment as a short video.', actionLabel: 'Create a Reel', onAction: () => openCreate('reel') })}
+          {activeTab === 'reels' && renderGrid(reels, 'reel', { title: 'No Reels yet', description: 'Post a short clip from your last trip.', actionLabel: 'Create a Reel', onAction: () => openCreate('reel') })}
 
           <section className="border-t border-zinc-900 px-4 py-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">Discover people</h2>
+              <h2 className="text-sm font-bold">Suggested travellers</h2>
               <button onClick={() => setDiscoverOpen((open) => !open)} className="text-xs font-semibold text-sky-400">{discoverOpen ? 'Hide' : 'See all'}</button>
             </div>
             {discoverOpen && (
@@ -2460,7 +2460,7 @@ const ProfileSection = ({
 
       {createMenuOpen && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 p-3" onClick={() => setCreateMenuOpen(false)}>
-          <section className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#171717] p-4" onClick={(event) => event.stopPropagation()}>
+          <section className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#171D2B] p-4" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-zinc-600" />
             <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Create</h2><button onClick={() => setCreateMenuOpen(false)} aria-label="Close"><X size={20} /></button></div>
             {typeof onCreateTrip === 'function' && (
@@ -2475,7 +2475,7 @@ const ProfileSection = ({
 
       {!!controlPanel && (
         <div className="fixed inset-0 z-[75] flex justify-end bg-black/70" onClick={() => setControlPanel('')}>
-          <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-[#121212] p-4" onClick={(event) => event.stopPropagation()}>
+          <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-[#111622] p-4" onClick={(event) => event.stopPropagation()}>
             <header className="safe-top-header mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
               <button onClick={() => {
                 if (settingsReturnPanel) {
@@ -2483,7 +2483,7 @@ const ProfileSection = ({
                   setSettingsReturnPanel(false);
                 } else setControlPanel('');
               }} aria-label={settingsReturnPanel ? 'Back to settings' : 'Close control center'}><ArrowLeft size={20} /></button>
-              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control center' : controlPanel === 'settings' ? 'Settings & Privacy' : controlPanel === 'setting-detail' ? (SETTINGS_PAGE_TITLES[settingsPage] || 'Settings') : controlPanel === 'saved' ? 'Saved Trips & Reels' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : controlPanel === 'qr' ? 'Profile QR code' : controlPanel === 'people' ? `${peopleManagerMode[0]?.toUpperCase()}${peopleManagerMode.slice(1)} accounts` : 'Blocked users'}</h2>
+              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control centre' : controlPanel === 'settings' ? 'Settings and privacy' : controlPanel === 'setting-detail' ? (SETTINGS_PAGE_TITLES[settingsPage] || 'Settings') : controlPanel === 'saved' ? 'Saved Trips & Reels' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : controlPanel === 'qr' ? 'Profile QR code' : controlPanel === 'people' ? `${peopleManagerMode[0]?.toUpperCase()}${peopleManagerMode.slice(1)} accounts` : 'Blocked users'}</h2>
             </header>
             {controlPanel === 'control' && (
               <div className="space-y-1">
@@ -2500,7 +2500,7 @@ const ProfileSection = ({
                 {SETTINGS_GROUPS.map((group) => (
                   <section key={group.title}>
                     <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-[#3B82F6]">{group.title}</h3>
-                    <div className="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.07] bg-[#121212] px-3">
+                    <div className="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.08] bg-[#111622] px-3">
                       {group.title === 'Notifications' && notificationSettings.paused && (
                         <SettingSwitch title="Pause all notifications" description="Turn this off to receive notifications again." checked disabled={privacyBusy} onChange={() => void updatePrivacySetting('notifications', { ...notificationSettings, paused: false })} />
                       )}
@@ -2508,12 +2508,12 @@ const ProfileSection = ({
                     </div>
                   </section>
                 ))}
-                <details className="group rounded-2xl border border-white/[0.07] bg-[#121212] px-3">
+                <details className="group rounded-2xl border border-white/[0.08] bg-[#111622] px-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between py-3 text-sm font-semibold text-zinc-300">
                     More settings
                     <ChevronDown size={17} className="text-[#8A8A8A] transition-transform group-open:rotate-180" />
                   </summary>
-                  <div className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
+                  <div className="divide-y divide-white/[0.07] border-t border-white/[0.08]">
                     {MORE_SETTINGS_ROWS.map((row) => renderSettingsRow(row))}
                   </div>
                 </details>
@@ -2524,18 +2524,18 @@ const ProfileSection = ({
               <div className="space-y-5">
                 {settingsPage === 'personal-details' && (
                   <form onSubmit={saveAccountDetails} className="space-y-4">
-                    <div className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#121212] p-3">
+                    <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111622] p-3">
                       <Avatar profile={displayProfile} size="h-14 w-14" />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">Profile photo</span>
                         <span className="block text-xs text-[#8A8A8A]">Shown on your profile, trips and messages</span>
                       </span>
-                      <button type="button" onClick={openEditor} className="flex items-center gap-1 rounded-lg border border-white/[0.07] px-3 py-1.5 text-xs font-semibold"><Camera size={14} />Change</button>
+                      <button type="button" onClick={openEditor} className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs font-semibold"><Camera size={14} />Change</button>
                     </div>
-                    <label className="block text-xs font-semibold text-zinc-400">Name<input maxLength={100} value={accountDisplayNameDraft} onChange={(event) => setAccountDisplayNameDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#171717] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Username<input maxLength={30} autoCapitalize="none" spellCheck={false} value={accountUsernameDraft} onChange={(event) => setAccountUsernameDraft(event.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))} className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#171717] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Bio<textarea maxLength={150} rows={3} value={accountBioDraft} onChange={(event) => setAccountBioDraft(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className="mt-1 w-full resize-none rounded-lg border border-white/[0.07] bg-[#171717] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /><span className="mt-1 block text-right text-[10px] text-[#8A8A8A]">{accountBioDraft.length}/150</span></label>
-                    <div className="rounded-lg border border-white/[0.07] bg-[#0A0A0A] px-3 py-2.5">
+                    <label className="block text-xs font-semibold text-zinc-400">Name<input maxLength={100} value={accountDisplayNameDraft} onChange={(event) => setAccountDisplayNameDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Username<input maxLength={30} autoCapitalize="none" spellCheck={false} value={accountUsernameDraft} onChange={(event) => setAccountUsernameDraft(event.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))} className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Bio<textarea maxLength={150} rows={3} value={accountBioDraft} onChange={(event) => setAccountBioDraft(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className="mt-1 w-full resize-none rounded-lg border border-white/[0.08] bg-[#171D2B] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /><span className="mt-1 block text-right text-[10px] text-[#8A8A8A]">{accountBioDraft.length}/150</span></label>
+                    <div className="rounded-lg border border-white/[0.08] bg-[#0A0E17] px-3 py-2.5">
                       <p className="text-xs font-semibold text-zinc-400">Google email</p>
                       <p className="mt-0.5 truncate text-sm text-zinc-200">{currentUser?.email || 'Signed in with Google'}</p>
                       <p className="mt-1 text-[11px] text-[#8A8A8A]">You sign in with Google, so there is no password to manage here.</p>
@@ -2567,7 +2567,7 @@ const ProfileSection = ({
                 {settingsPage === 'delete-account' && (
                   <section className="space-y-4">
                     <p className="text-sm leading-6 text-zinc-300">Deleting your account permanently removes your profile, posts, Reels, messages, trips you host and your trip memberships. This cannot be undone.</p>
-                    <button type="button" onClick={() => openSettingsPage('export-data')} className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.07] px-4 py-3 text-sm font-semibold"><Download size={17} />Download my data first</button>
+                    <button type="button" onClick={() => openSettingsPage('export-data')} className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.08] px-4 py-3 text-sm font-semibold"><Download size={17} />Download my data first</button>
                     <button type="button" onClick={() => { setDeleteAccountText(''); setDeleteConfirmOpen(true); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-3 text-sm font-semibold"><Trash2 size={17} />Delete my account</button>
                   </section>
                 )}
@@ -2580,7 +2580,7 @@ const ProfileSection = ({
                     {reportHistoryState === 'error' && <p className="py-8 text-center text-sm text-[#8A8A8A]">Could not load your reports. <button type="button" onClick={() => void loadReportHistory()} className="font-semibold text-[#3B82F6]">Try again</button></p>}
                     {reportHistoryState === 'ready' && !reportHistory.length && <p className="py-8 text-center text-sm text-[#8A8A8A]">You haven’t reported anyone. Use the flag on a profile or trip if something feels wrong.</p>}
                     {reportHistoryState === 'ready' && reportHistory.map((report) => (
-                      <article key={report.id} className="rounded-xl border border-white/[0.07] bg-[#121212] p-3">
+                      <article key={report.id} className="rounded-xl border border-white/[0.08] bg-[#111622] p-3">
                         <div className="flex items-center justify-between gap-2">
                           <p className="truncate text-sm font-semibold">{report.reason}</p>
                           <StatusPill tone={report.status === 'resolved' || report.status === 'actioned' ? 'good' : report.status === 'dismissed' ? 'neutral' : 'accent'}>{report.status.replace(/_/g, ' ')}</StatusPill>
@@ -2598,7 +2598,7 @@ const ProfileSection = ({
 
                 {settingsPage === 'verification' && (
                   <section className="space-y-4">
-                    <div className={`flex items-start gap-3 rounded-2xl border p-4 ${verified ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-white/[0.07] bg-[#121212]'}`}>
+                    <div className={`flex items-start gap-3 rounded-2xl border p-4 ${verified ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-white/[0.08] bg-[#111622]'}`}>
                       <BadgeCheck size={22} className={verified ? 'text-emerald-300' : 'text-[#3B82F6]'} />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">{verified ? 'Your profile is verified' : pendingVerification ? 'Verification under review' : 'Get the free verified badge'}</p>
@@ -2619,7 +2619,7 @@ const ProfileSection = ({
                         {verificationRequests[0]?.status === 'rejected' && (
                           <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">Your last request was not approved. Add a clear profile photo and your real name, then try again.</p>
                         )}
-                        <label className="block text-xs font-semibold text-zinc-400">Anything we should know? (optional)<textarea maxLength={300} rows={3} value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} placeholder="e.g. I host weekend treks from Pune." className="mt-1 w-full resize-none rounded-lg border border-white/[0.07] bg-[#171717] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
+                        <label className="block text-xs font-semibold text-zinc-400">Anything we should know? (optional)<textarea maxLength={300} rows={3} value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} placeholder="e.g. I host weekend treks from Pune." className="mt-1 w-full resize-none rounded-lg border border-white/[0.08] bg-[#171D2B] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
                         <p className="text-[11px] leading-5 text-[#8A8A8A]">Tip: a clear face photo, your real name and a short bio speed up approval. We never ask for passwords or OTPs.</p>
                         <button disabled={verificationBusy} className="h-11 w-full rounded-lg bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50">{verificationBusy ? 'Sending…' : 'Request free verification'}</button>
                       </form>
@@ -2633,12 +2633,12 @@ const ProfileSection = ({
                     {safetyState === 'loading' && <SkeletonGroup label="Loading safety settings" className="space-y-3"><Skeleton className="h-11 rounded-lg" /><Skeleton className="h-11 rounded-lg" /></SkeletonGroup>}
                     {safetyState === 'missing' && <p className="text-center text-sm text-[#8A8A8A]">Emergency contacts need the latest database update.</p>}
                     {safetyState === 'error' && <p className="text-center text-sm text-[#8A8A8A]">Could not load your safety settings. <button type="button" onClick={() => void loadSafetySettings()} className="font-semibold text-[#3B82F6]">Try again</button></p>}
-                    <label className="block text-xs font-semibold text-zinc-400">Contact name<input maxLength={60} value={emergencyNameDraft} onChange={(event) => setEmergencyNameDraft(event.target.value)} placeholder="e.g. Mom, Rahul (brother)" className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#171717] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Phone number<input type="tel" inputMode="tel" maxLength={20} value={emergencyPhoneDraft} onChange={(event) => setEmergencyPhoneDraft(event.target.value)} placeholder="+91 98765 43210" className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#171717] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Contact name<input maxLength={60} value={emergencyNameDraft} onChange={(event) => setEmergencyNameDraft(event.target.value)} placeholder="e.g. Mom, Rahul (brother)" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
+                    <label className="block text-xs font-semibold text-zinc-400">Phone number<input type="tel" inputMode="tel" maxLength={20} value={emergencyPhoneDraft} onChange={(event) => setEmergencyPhoneDraft(event.target.value)} placeholder="+91 98765 43210" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
                     <div className="flex gap-2">
                       <button disabled={safetyBusy || safetyState !== 'ready'} className="h-11 flex-1 rounded-lg bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50">{safetyBusy ? 'Saving…' : 'Save contact'}</button>
                       {safetySettings?.emergency_contact_phone && (
-                        <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-11 items-center gap-1.5 rounded-lg border border-white/[0.07] px-4 text-sm font-semibold"><Phone size={15} />Call</a>
+                        <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-11 items-center gap-1.5 rounded-lg border border-white/[0.08] px-4 text-sm font-semibold"><Phone size={15} />Call</a>
                       )}
                     </div>
                     {safetySettings?.emergency_contact_phone && (
@@ -2801,7 +2801,7 @@ const ProfileSection = ({
                   {savedTripsState === 'loading' && <SkeletonGroup label="Loading saved trips" className="space-y-2"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></SkeletonGroup>}
                   {savedTripsState === 'missing' && <p className="py-4 text-center text-sm text-[#8A8A8A]">Saved trips need the latest database update.</p>}
                   {savedTripsState === 'error' && <p className="py-4 text-center text-sm text-[#8A8A8A]">Could not load saved trips. <button type="button" onClick={() => void loadSavedTrips()} className="font-semibold text-[#3B82F6]">Try again</button></p>}
-                  {savedTripsState === 'ready' && !savedTrips.length && <p className="rounded-xl border border-dashed border-white/[0.07] py-5 text-center text-sm text-[#8A8A8A]">Tap the bookmark on any trip to save it here.</p>}
+                  {savedTripsState === 'ready' && !savedTrips.length && <p className="rounded-xl border border-dashed border-white/[0.08] py-5 text-center text-sm text-[#8A8A8A]">Tap the bookmark on any trip to save it here.</p>}
                   {savedTripsState === 'ready' && savedTrips.length > 0 && (
                     <div className="space-y-2">
                       {savedTrips.map((trip) => (
@@ -2814,7 +2814,7 @@ const ProfileSection = ({
                               onOpenTrip(trip.id);
                             }
                           }}
-                          className="w-full rounded-xl border border-white/[0.07] bg-[#121212] p-3 text-left"
+                          className="w-full rounded-xl border border-white/[0.08] bg-[#111622] p-3 text-left"
                         >
                           <div className="flex items-center justify-between gap-2"><TripCodeBadge code={trip.trip_code} /><StatusPill tone={trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill></div>
                           <p className="mt-1.5 truncate text-sm font-semibold">{trip.title}</p>
@@ -2834,7 +2834,7 @@ const ProfileSection = ({
                       return <button key={`${kind}-${item.id}`} onClick={() => openDetail(item, kind)} className="aspect-square overflow-hidden bg-zinc-900">{src ? kind === 'reel' && item.media_type !== 'slideshow' ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Bookmark className="mx-auto text-[#8A8A8A]" />}</button>;
                     })}
                   </div>
-                : <p className="rounded-xl border border-dashed border-white/[0.07] py-5 text-center text-sm text-[#8A8A8A]">Reels and posts you save appear here.</p>}
+                : <p className="rounded-xl border border-dashed border-white/[0.08] py-5 text-center text-sm text-[#8A8A8A]">Reels and posts you save appear here.</p>}
                 </section>
               </div>
             )}
@@ -2850,7 +2850,7 @@ const ProfileSection = ({
                 )) : <p className="py-4 text-sm text-[#8A8A8A]">No archived posts.</p>}
                 <h3 className="mb-2 mt-6 text-sm font-semibold">Expired stories</h3>
                 {expiredStories.length
-                  ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold">Restore to Profile</button></div>)}</div>
+                  ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold">Restore to profile</button></div>)}</div>
                   : <p className="py-4 text-sm text-[#8A8A8A]">No expired stories to show.</p>}
               </div>
             )}
@@ -2893,7 +2893,7 @@ const ProfileSection = ({
 
       {!!membersPanel && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center" onClick={() => setMembersPanel('')}>
-          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171717] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="mb-2 flex items-center justify-between"><h2 className="font-bold">{membersPanel === 'followers' ? `Followers · ${followersCount}` : membersPanel === 'following' ? `Following · ${followingCount}` : membersPanel === 'blocked' ? 'Blocked users' : 'Discover people'}</h2><button onClick={() => setMembersPanel('')} aria-label="Close"><X size={20} /></button></header>
             {followersForPanel.length ? followersForPanel.map((member) => renderMemberRow(member, membersPanel)) : <p className="py-12 text-center text-sm text-[#8A8A8A]">{membersPanel === 'followers' ? 'No followers yet.' : membersPanel === 'following' ? 'Not following anyone yet.' : 'No profiles to show.'}</p>}
           </section>
@@ -2902,7 +2902,7 @@ const ProfileSection = ({
 
       {(closeFriendsOpen || hideStoryOpen) && (
         <div className="fixed inset-0 z-[82] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }}>
-          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171717] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="mb-3 flex items-center justify-between">
               <div><h2 className="font-bold">{closeFriendsOpen ? 'Close Friends' : 'Hide story from'}</h2><p className="mt-1 text-xs text-[#8A8A8A]">Choose from people who follow you.</p></div>
               <button onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }} aria-label="Close"><X size={20} /></button>
@@ -2925,15 +2925,15 @@ const ProfileSection = ({
 
       {deleteConfirmOpen && (
         <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/80 p-3 sm:items-center" onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
-          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-[#121212] p-5" onClick={(event) => event.stopPropagation()}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-[#111622] p-5" onClick={(event) => event.stopPropagation()}>
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/15 text-rose-300"><Trash2 size={20} /></span>
             <h2 id="delete-account-title" className="mt-3 text-lg font-bold">Delete your account?</h2>
             <p className="mt-2 text-sm leading-6 text-zinc-300">Your profile, Reels, posts, messages and trips will be permanently deleted. Companions on your trips will no longer see you. This cannot be undone.</p>
             <label className="mt-4 block text-xs font-semibold text-zinc-400">Type <strong className="text-white">DELETE</strong> to confirm
-              <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="DELETE" className="mt-1 h-11 w-full rounded-lg border border-white/[0.07] bg-[#0A0A0A] px-3 text-sm text-white outline-none focus:border-rose-500" />
+              <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="DELETE" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#0A0E17] px-3 text-sm text-white outline-none focus:border-rose-500" />
             </label>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" disabled={deleteAccountBusy} onClick={() => setDeleteConfirmOpen(false)} className="h-11 rounded-lg border border-white/[0.07] text-sm font-semibold disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={deleteAccountBusy} onClick={() => setDeleteConfirmOpen(false)} className="h-11 rounded-lg border border-white/[0.08] text-sm font-semibold disabled:opacity-50">Cancel</button>
               <button type="button" disabled={deleteAccountText.trim() !== 'DELETE' || deleteAccountBusy} onClick={() => void deleteAccount()} className="h-11 rounded-lg bg-rose-700 text-sm font-semibold disabled:opacity-40">{deleteAccountBusy ? 'Deleting…' : 'Delete forever'}</button>
             </div>
           </section>
@@ -2942,7 +2942,7 @@ const ProfileSection = ({
 
       {editOpen && (
         <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !editSaving && setEditOpen(false)}>
-          <form onSubmit={saveProfile} className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171717] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <form onSubmit={saveProfile} className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="text-lg font-bold">Edit profile</h2><button type="button" onClick={() => setEditOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <div className="flex items-center gap-4">
               <Avatar profile={{ ...displayProfile, avatar_url: avatarPreview || displayProfile?.avatar_url }} size="h-16 w-16" />
@@ -2994,7 +2994,7 @@ const ProfileSection = ({
 
       {noteOpen && (
         <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !noteSaving && setNoteOpen(false)}>
-          <form onSubmit={saveNote} className="w-full max-w-md space-y-4 rounded-t-2xl border border-zinc-800 bg-[#171717] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <form onSubmit={saveNote} className="w-full max-w-md space-y-4 rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="font-bold">Profile note</h2><button type="button" onClick={() => setNoteOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <textarea autoFocus maxLength={60} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Share a thought…" rows={3} className="w-full resize-none rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
             <p className="text-right text-xs text-[#8A8A8A]">{noteDraft.length}/60 · visible for 24 hours</p>
@@ -3006,7 +3006,7 @@ const ProfileSection = ({
 
       {highlightOpen && (
         <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !highlightSaving && setHighlightOpen(false)}>
-          <form onSubmit={createHighlight} className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171717] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <form onSubmit={createHighlight} className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="font-bold">New highlight</h2><button type="button" onClick={() => setHighlightOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <input maxLength={32} value={highlightTitle} onChange={(event) => setHighlightTitle(event.target.value)} placeholder="Highlight name" className="h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
             <label className="block text-sm font-semibold text-sky-400">Choose cover image<input type="file" accept={IMAGE_TYPES.join(',')} className="hidden" onChange={(event) => setHighlightCoverSelection(event.target.files?.[0] || null)} /></label>
@@ -3033,7 +3033,7 @@ const ProfileSection = ({
 
       {!!profileDetail && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 sm:items-center" onClick={() => setProfileDetail(null)}>
-          <section className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#121212] sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <section className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#111622] sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3"><h2 className="font-bold">{profileDetail.detail_kind === 'reel' ? 'Reel' : 'Post'}</h2><button onClick={() => setProfileDetail(null)} aria-label="Close"><X size={20} /></button></header>
             {profileDetail.media_urls?.[detailMediaIndex] && (
               <div className="relative bg-black">

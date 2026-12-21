@@ -106,16 +106,17 @@
   }
 }
 
-/* Caspian dark theme tokens: deep black and charcoal surfaces, royal blue as the single accent.
-   Fills use --cp-accent (#2563EB) with white ink (5.2:1); accent text and icons on black use
-   --cp-accent-text (#3B82F6, 5.4:1) so small type stays crisp. */
+/* Caspian dark theme tokens: a deep navy base, flat card surfaces with 1px hairline borders,
+   and royal blue only where an action needs it. No glows or gradients on surfaces.
+   Fills use --cp-accent (#2563EB) with white ink (5.2:1); accent text and icons on the base use
+   --cp-accent-text (#3B82F6) so small type stays crisp. */
 :root {
   color-scheme: dark;
   --cp-font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --cp-bg: #0A0A0A;
-  --cp-card: #121212;
-  --cp-raised: #1E1E1E;
-  --cp-input: #171717;
+  --cp-bg: #0A0E17;
+  --cp-card: #111622;
+  --cp-raised: #1C2333;
+  --cp-input: #171D2B;
   --cp-border: rgb(255 255 255 / 0.08);
   --cp-border-strong: rgb(255 255 255 / 0.14);
   --cp-text: #F5F5F5;
@@ -124,8 +125,6 @@
   --cp-accent-hover: #3B82F6;
   --cp-accent-text: #3B82F6;
   --cp-accent-ink: #FFFFFF;
-  --cp-ambient: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.1), transparent 60%);
-  --cp-elevation: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.65);
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), 28px);
   --cp-safe-top: var(--safe-top);
   --cp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
@@ -148,44 +147,40 @@
 
   /* ---------- Surfaces & lighting ---------- */
 
-  /* Canvas with a soft blue glow from the top edge. */
+  /* Page canvas: the flat navy base. */
   .cp-ambient {
     background-color: var(--cp-bg);
-    background-image: var(--cp-ambient);
-    background-repeat: no-repeat;
-    background-size: 100% 640px;
   }
 
-  /* Elevated card: hairline border, top specular highlight, deep shadow. */
+  /* Card: flat surface with a 1px hairline border. */
   .cp-surface {
     background-color: var(--cp-card);
     border: 1px solid var(--cp-border);
-    box-shadow: var(--cp-elevation);
   }
   /* Tappable card: border brightens on hover. */
   .cp-lift { transition: border-color 200ms ease, transform 150ms ease; }
   .cp-lift:hover { border-color: var(--cp-border-strong); }
 
-  /* Same surface without the drop shadow, for dense lists inside cards and sheets. */
+  /* Same flat surface, kept as a separate name for dense lists inside cards and sheets. */
   .cp-surface-flat {
     background-color: var(--cp-card);
     border: 1px solid var(--cp-border);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
-  /* Frosted glass header and dock. Padding uses the Android-safe inset variables. */
+  /* Translucent header and tab bar, like the system bars on iOS and Android.
+     Padding uses the Android-safe inset variables. */
   .cp-glass-header {
     padding-top: max(calc(0.5rem + var(--cp-safe-top)), 12px);
-    background-color: rgb(10 10 10 / 0.8);
-    -webkit-backdrop-filter: blur(40px) saturate(1.6);
-    backdrop-filter: blur(40px) saturate(1.6);
+    background-color: rgb(10 14 23 / 0.9);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
   }
   .cp-glass-dock {
     padding-bottom: max(var(--cp-safe-bottom), 10px);
-    background-color: rgb(10 10 10 / 0.85);
-    -webkit-backdrop-filter: blur(40px) saturate(1.6);
-    backdrop-filter: blur(40px) saturate(1.6);
-    box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.05), 0 -18px 40px -24px rgba(0, 0, 0, 0.9);
+    background-color: rgb(10 14 23 / 0.94);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    box-shadow: 0 -1px 0 var(--cp-border);
   }
 
   /* Inputs: interactive surface with a crisp blue focus ring. */
@@ -196,7 +191,7 @@
     outline: none;
     transition: border-color 150ms ease, box-shadow 150ms ease;
   }
-  .cp-input::placeholder { color: #737373; }
+  .cp-input::placeholder { color: #6B7280; }
   .cp-input:focus,
   .cp-input:focus-visible {
     border-color: var(--cp-accent);
@@ -207,22 +202,15 @@
   .cp-input[aria-invalid="true"] { border-color: rgb(244 63 94 / 0.6); }
   .cp-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px rgb(244 63 94 / 0.3); }
 
-  /* Primary blue call to action with a cool glow. */
-  .cp-cta-glow {
-    box-shadow: 0 4px 20px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  }
-  .cp-cta-glow:disabled { box-shadow: none; }
+  /* Gradients are only used as dark scrims over photos and video (for legible text), written as
+     arbitrary bg-[linear-gradient(...)] values, never Tailwind's from-/via-/to- utilities. */
 
-  /* Gradients live in plain CSS (or arbitrary bg-[linear-gradient(...)] values), never in
-     Tailwind's from-/via-/to- utilities. */
-  .cp-grad-accent { background-image: linear-gradient(to bottom right, #3B82F6, #1D4ED8); }
-  .cp-grad-blue { background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #93C5FD); }
-
-  /* Home floating Create button: compact (40px) solid blue with a white, high-contrast plus. */
+  /* Home floating Create button: compact (40px) solid blue with a white, high-contrast plus.
+     A plain drop shadow lifts it off the feed. */
   .cp-fab {
     background-color: #2563EB;
     color: #FFFFFF;
-    box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.5), 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
   }
   /* Invisible ring keeps a 48px tap target around the smaller button. */
   .cp-fab::before {
@@ -234,9 +222,9 @@
   .cp-fab:hover { background-color: #3B82F6; }
   .cp-fab:focus-visible { outline: 2px solid #60A5FA; outline-offset: 3px; }
 
-  /* Electric blue story ring for unseen stories. */
+  /* Solid blue ring around unseen stories. */
   .cp-story-ring {
-    background-image: linear-gradient(to top right, #1D4ED8, #3B82F6, #60A5FA);
+    background-color: #2563EB;
   }
 
   /* ---------- Motion ---------- */
@@ -247,8 +235,8 @@
     100% { background-position: -150% 0; }
   }
   .cp-skeleton {
-    background-color: #161616;
-    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.07) 50%, rgba(255, 255, 255, 0) 100%);
+    background-color: #151B27;
+    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.05) 50%, rgba(255, 255, 255, 0) 100%);
     background-size: 200% 100%;
     background-repeat: no-repeat;
     animation: shimmer 1.5s ease-in-out infinite;
@@ -382,7 +370,7 @@
  * Older components use Tailwind's sky accent and a mix of near-black surfaces.
  * These unlayered, :root-prefixed rules map them onto the Caspian Pal tokens and
  * win over Tailwind's utilities.
- * New code should use the tokens (or the #0A0A0A / #121212 / #1E1E1E / #2563EB values) directly.
+ * New code should use the tokens (or the #0A0E17 / #111622 / #1C2333 / #2563EB values) directly.
  */
 
 /* Accent: sky → royal blue, with white ink on filled accent surfaces for contrast. */

@@ -47,7 +47,7 @@ function ProfileTripCard({ trip, cta, onOpen }) {
   const left = spotsLeft(trip);
   const capacity = Math.max(1, Number(trip.max_companions) || 1);
   const filled = Math.min(capacity, Number(trip.companions_count) || 0);
-  const isRequest = cta === 'Request to Join';
+  const isRequest = cta === 'Request to join';
   return (
     <article className="cp-surface rounded-2xl p-4">
       <div className="flex items-center justify-between gap-2">
@@ -371,7 +371,7 @@ const PublicProfileSection = ({
     if (isOwnProfile) return 'Manage';
     if (myTrips.memberIds.has(trip.id)) return 'Open trip';
     if (myTrips.requestIds.has(trip.id)) return 'Requested';
-    if (trip.status === 'Planning' && spotsLeft(trip) > 0) return 'Request to Join';
+    if (trip.status === 'Planning' && spotsLeft(trip) > 0) return 'Request to join';
     return 'View trip';
   };
 
@@ -396,7 +396,7 @@ const PublicProfileSection = ({
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {reels.map((reel) => (
-            <button key={reel.id} type="button" onClick={() => setViewer({ type: 'reel', item: reel, slide: 0 })} aria-label={`Open Reel${reel.caption ? `: ${reel.caption.slice(0, 60)}` : ''}`} className="group relative aspect-[9/16] overflow-hidden bg-[#121212]">
+            <button key={reel.id} type="button" onClick={() => setViewer({ type: 'reel', item: reel, slide: 0 })} aria-label={`Open Reel${reel.caption ? `: ${reel.caption.slice(0, 60)}` : ''}`} className="group relative aspect-[9/16] overflow-hidden bg-[#111622]">
               {reel.coverUrl
                 ? <img src={reel.coverUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                 : reel.tileUrl && reel.isVideo
@@ -418,7 +418,7 @@ const PublicProfileSection = ({
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {posts.map((post) => (
-            <button key={post.id} type="button" onClick={() => setViewer({ type: 'post', item: post, slide: 0 })} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-[#121212]">
+            <button key={post.id} type="button" onClick={() => setViewer({ type: 'post', item: post, slide: 0 })} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-[#111622]">
               {post.tileUrl
                 ? <img src={post.tileUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                 : <span className="flex h-full items-center justify-center text-[#4B5563]"><Grid3X3 size={22} /></span>}

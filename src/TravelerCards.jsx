@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Clock3, Lock, MapPin, MessageCircle, Sparkles, UserPlus, X } from 'lucide-react';
+import { Check, Clock3, Lock, MapPin, MessageCircle, UserPlus, X } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
 
@@ -48,7 +48,7 @@ export function TravelerTags({ traveler, max = 3 }) {
               ? 'border-[#2563EB]/20 bg-[#2563EB]/[0.06] text-[#93C5FD]'
               : 'border-white/[0.08] bg-white/[0.04] text-[#E5E7EB]'}`}
         >
-          {tone === 'shared' && <Sparkles size={10} aria-hidden className="shrink-0" />}
+          {tone === 'shared' && <Check size={10} strokeWidth={3} aria-hidden className="shrink-0" />}
           {tone === 'place' && <MapPin size={10} aria-hidden className="shrink-0 opacity-70" />}
           <span className="truncate">{value}</span>
           {tone === 'shared' && <span className="sr-only"> (shared interest)</span>}
@@ -130,7 +130,7 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
         <span className="mt-2 flex h-[22px] max-w-full items-center justify-center">
           {shared ? (
             <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/[0.14] px-2 py-0.5 text-[10px] font-semibold text-[#60A5FA]">
-              <Sparkles size={10} aria-hidden className="shrink-0" />
+              <Check size={10} strokeWidth={3} aria-hidden className="shrink-0" />
               <span className="truncate">{shared}</span>
               {extraShared > 0 && <span className="shrink-0 tabular-nums">+{extraShared}</span>}
               <span className="sr-only"> shared interest{extraShared > 0 ? 's' : ''}</span>

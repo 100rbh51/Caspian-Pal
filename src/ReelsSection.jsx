@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bookmark, Camera, Heart, ImagePlus, MapPin, MessageCircle,
-  MoreHorizontal, Music2, Pause, Play, Send, Sparkles, Timer, Upload, X, Volume2, VolumeX, Repeat2
+  MoreHorizontal, Music2, Pause, Play, Send, SlidersHorizontal, Tag, Timer, Upload, X, Volume2, VolumeX, Repeat2, Clapperboard
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
@@ -380,12 +380,12 @@ function ReelCard({
             <MoreHorizontal size={27} />
           </button>
           {menuOpen && (
-            <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121212]/95 py-1 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.9)] backdrop-blur-xl">
+            <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111622] py-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
               {reel.author_privacy_settings?.allow_remix !== false && <button onClick={() => { setMenuOpen(false); onMore(reel, 'remix'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Remix / Stitch this Reel</button>}
               <button onClick={() => { setMenuOpen(false); onMore(reel, 'template'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Use as Template</button>
               {reel.user_id === userId
                 ? <button onClick={() => { setMenuOpen(false); onMore(reel, 'delete'); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>
-                : <button onClick={() => { setMenuOpen(false); onMore(reel, 'not-interested'); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-200 hover:bg-white/5">Not Interested</button>}
+                : <button onClick={() => { setMenuOpen(false); onMore(reel, 'not-interested'); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-200 hover:bg-white/5">Not interested</button>}
             </div>
           )}
         </div>
@@ -403,7 +403,7 @@ function ReelCard({
 
       <div className="absolute bottom-5 left-3 right-[4.5rem] z-10 space-y-3 [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold ring-2 ring-white/80">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2333] text-xs font-bold ring-2 ring-white/80">
             {reel.author_avatar
               ? <img src={reel.author_avatar} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               : reel.author_username.slice(0, 1).toUpperCase()}
@@ -942,7 +942,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
     setStudioOpen(true);
   };
 
-  // The app-wide "+" → "Upload Travel Reel" bumps this token to open the studio directly.
+  // The app-wide "+" → "Post a Reel" bumps this token to open the studio directly.
   // Starts at 0 so the request also works when this tab is mounted by that same tap.
   const openStudioTokenRef = useRef(0);
   useEffect(() => {
@@ -1021,11 +1021,11 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
 
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
-      <header className="z-20 shrink-0 border-b border-white/10 bg-[#0A0A0A] px-3 pb-2 pt-2 will-change-transform">
+      <header className="z-20 shrink-0 border-b border-white/[0.08] bg-[#0A0E17] px-3 pb-2 pt-2 will-change-transform">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="m-0 text-lg font-bold text-white">Reels</h2>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-[#8A8A8A]">Your Algorithm</p>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-[#8A8A8A]">Topics</p>
           </div>
           <button aria-label="Open Reels creation studio" onClick={openStudio} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white active:scale-95">
             <Camera size={21} />
@@ -1087,12 +1087,12 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
         )}
         {!feedLoading && !error && reels.length === 0 && (
           <div className="flex h-full min-h-full snap-start items-center justify-center">
-            <EmptyState icon={Play} title="No Reels yet" description="Share a short video from your last trip to get things started." actionLabel="Create a Reel" onAction={openStudio} />
+            <EmptyState icon={Play} title="No Reels yet" description="Post a short clip from your last trip." actionLabel="Create a Reel" onAction={openStudio} />
           </div>
         )}
         {!feedLoading && !error && reels.length > 0 && filteredReels.length === 0 && (
           <div className="flex h-full min-h-full snap-start items-center justify-center">
-            <EmptyState icon={Sparkles} title={`No Reels in ${topic} yet`} description="Try another topic, or be the first to post one here." actionLabel="Create a Reel" onAction={openStudio} />
+            <EmptyState icon={Clapperboard} title={`No Reels in ${topic} yet`} description="Try another topic, or be the first to post one here." actionLabel="Create a Reel" onAction={openStudio} />
           </div>
         )}
         {loadingMoreReels && <SkeletonGroup label="Loading more Reels" className="flex h-24 items-center justify-center gap-2">{[0, 1, 2].map((dot) => <Skeleton key={dot} className="h-2 w-2 rounded-full" />)}</SkeletonGroup>}
@@ -1122,7 +1122,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
 
       {commentsReel && (
         <div className="absolute inset-0 z-[70] flex items-end bg-black/70" onClick={() => setCommentsReel(null)}>
-          <section aria-label="Reel comments" className="flex max-h-[82%] w-full flex-col rounded-t-2xl bg-[#121212] pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+          <section aria-label="Reel comments" className="flex max-h-[82%] w-full flex-col rounded-t-2xl bg-[#111622] pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
             <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
               <h3 className="m-0 text-sm font-bold text-white">Comments</h3>
@@ -1321,7 +1321,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
     const requestId = ++cameraRequestId.current;
     setStudioError('');
     if (!navigator.mediaDevices?.getUserMedia) {
-      setStudioError('Live camera capture is not supported in this browser or connection. Use Gallery Upload instead.');
+      setStudioError('Live camera capture is not supported in this browser or connection. Use Gallery instead.');
       return;
     }
     try {
@@ -1385,7 +1385,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   const startRecording = async () => {
     if (recordingLockRef.current || !cameraStreamRef.current) return;
     if (typeof MediaRecorder === 'undefined') {
-      setStudioError('Video recording is not supported by this browser. Use Gallery Upload instead.');
+      setStudioError('Video recording is not supported by this browser. Use Gallery instead.');
       return;
     }
     recordingLockRef.current = true;
@@ -1431,7 +1431,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
       };
       recorder.onerror = (event) => {
         console.error('Reels recorder error:', event.error);
-        if (isMountedRef.current) setStudioError(`Recording failed. ${event.error?.message || 'Try Gallery Upload.'}`);
+        if (isMountedRef.current) setStudioError(`Recording failed. ${event.error?.message || 'Try Gallery instead.'}`);
       };
       recorder.onstop = () => {
         const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
@@ -1809,7 +1809,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   const videoPreviewUrl = videoSource ? mediaPreviews[0] : '';
 
   return (
-    <div className="absolute inset-0 z-[60] overflow-y-auto bg-[#0A0A0A] text-white">
+    <div className="absolute inset-0 z-[60] overflow-y-auto bg-[#0A0E17] text-white">
       <header className="safe-top-header sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-black px-3 pb-3 will-change-transform">
         <button aria-label="Close Reels studio" onClick={onClose} disabled={recording || uploading} className="p-1 disabled:opacity-40"><ArrowLeft size={21} /></button>
         <div className="text-center">
@@ -1823,8 +1823,8 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
 
       <main className="mx-auto max-w-xl space-y-4 p-3 pb-10">
         <div className="flex rounded-xl bg-zinc-900 p-1">
-          <button onClick={() => { cameraRequestId.current += 1; if (cameraActive) stopCamera(); setSourceMode('gallery'); }} disabled={recording || uploading} className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold disabled:opacity-40 ${sourceMode === 'gallery' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}><ImagePlus size={15} />Gallery Upload</button>
-          <button onClick={() => { setSourceMode('camera'); if (!cameraActive) startCamera(); }} disabled={uploading} className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold disabled:opacity-40 ${sourceMode === 'camera' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}><Camera size={15} />Live Camera</button>
+          <button onClick={() => { cameraRequestId.current += 1; if (cameraActive) stopCamera(); setSourceMode('gallery'); }} disabled={recording || uploading} className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold disabled:opacity-40 ${sourceMode === 'gallery' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}><ImagePlus size={15} />Gallery</button>
+          <button onClick={() => { setSourceMode('camera'); if (!cameraActive) startCamera(); }} disabled={uploading} className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold disabled:opacity-40 ${sourceMode === 'camera' ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}><Camera size={15} />Camera</button>
         </div>
 
         {sourceMode === 'camera' && (
@@ -1936,7 +1936,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
 
         <form id="reels-create-form" onSubmit={publishReel} className="space-y-4">
           <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
-            <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><Sparkles size={14} />Edit Reel</h3>
+            <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><SlidersHorizontal size={14} />Edit Reel</h3>
             <button type="button" disabled={!mediaFiles.length} onClick={() => setEditorOpen(true)} className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600/20 px-3 py-2.5 text-xs font-semibold text-sky-200 disabled:opacity-40">
               <Music2 size={15} />{editorMusic?.title ? `Open Creative Studio · ${editorMusic.title}` : 'Open Pro Photo, Video & Music Studio'}
             </button>
@@ -1996,7 +1996,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
             <h3 className="m-0 text-xs font-bold">Details</h3>
             <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, 2200))} rows={3} placeholder="Write a caption…" className="w-full resize-y rounded-lg bg-zinc-800 px-3 py-2.5 text-left text-xs text-white outline-none placeholder:text-[#8A8A8A]" />
             <div className="grid grid-cols-2 gap-2">
-              <label className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3"><Sparkles size={14} className="text-zinc-400" /><select value={topic} onChange={(event) => setTopic(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none">{TOPICS.filter((item) => item !== 'For You').map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+              <label className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3"><Tag size={14} className="text-zinc-400" /><select value={topic} onChange={(event) => setTopic(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none">{TOPICS.filter((item) => item !== 'For You').map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
               <label className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3"><MapPin size={14} className="text-zinc-400" /><input value={location} onChange={(event) => setLocation(event.target.value.slice(0, 120))} placeholder="Location" className="h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none" /></label>
             </div>
             <label className="block text-[10px] text-zinc-400">Invite collaborator

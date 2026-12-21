@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, FlipHorizontal, Mic, Music2, Pause, Play,
-  RotateCw, Search, Sparkles, Upload, X
+  RotateCw, Search, SlidersHorizontal, Upload, X
 } from 'lucide-react';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { userError } from './userMessages';
@@ -416,7 +416,7 @@ export default function MediaEditorStudio({
   const previewFilter = videoFilter;
 
   return (
-    <div className="fixed inset-0 z-[110] flex flex-col bg-[#0A0A0A] text-white">
+    <div className="fixed inset-0 z-[110] flex flex-col bg-[#0A0E17] text-white">
       <header className="safe-top-header flex shrink-0 items-center justify-between border-b border-zinc-800 bg-black px-4 pb-3">
         <button type="button" aria-label="Close media editor" onClick={onClose} className="flex items-center gap-2 text-sm text-zinc-300"><ArrowLeft size={19} />Back</button>
         <h2 className="m-0 text-sm font-bold">Creative Studio · {mode}</h2>
@@ -475,7 +475,7 @@ export default function MediaEditorStudio({
               {search && <button type="button" aria-label="Clear song search" onClick={() => setSearch('')}><X size={15} /></button>}
             </label>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => document.getElementById('media-editor-audio')?.click()} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-3 py-2.5 text-xs font-semibold"><Upload size={15} />My Audio / Upload MP3</button>
+              <button type="button" onClick={() => document.getElementById('media-editor-audio')?.click()} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-3 py-2.5 text-xs font-semibold"><Upload size={15} />My audio (MP3)</button>
               <button type="button" onClick={() => void toggleVoiceover()} className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold ${recording ? 'bg-rose-600' : 'bg-zinc-900'}`}><Mic size={15} />{recording ? 'Stop voiceover' : 'Record voiceover'}</button>
               <input id="media-editor-audio" ref={audioFileRef} type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/webm" className="hidden" onChange={(event) => { acceptAudioFile(event.target.files?.[0]); event.target.value = ''; }} />
             </div>
@@ -488,7 +488,7 @@ export default function MediaEditorStudio({
                   <button type="button" aria-label="Remove selected track" onClick={() => { setSelectedTrack(null); setPreviewPlaying(false); }} className="text-[#8A8A8A]"><X size={17} /></button>
                 </div>
                 <label className="mt-4 block text-[11px] text-zinc-400">Clip length · {clipDuration}s</label>
-                {!selectedTrack.file && <p className="mt-1 text-[10px] text-[#8A8A8A]">Apple provides 30-second previews; use My Audio for clips up to 90 seconds.</p>}
+                {!selectedTrack.file && <p className="mt-1 text-[10px] text-[#8A8A8A]">Apple provides 30-second previews; use My audio for clips up to 90 seconds.</p>}
                 <div className="mt-1 flex flex-wrap gap-2">
                   {CLIP_LENGTHS.map((length) => <button key={length} type="button" disabled={length > clipSourceLength} onClick={() => { setClipDuration(length); setMusicStart((value) => Math.min(value, Math.max(0, clipSourceLength - length))); }} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35 ${clipDuration === length ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-300'}`}>{length}s</button>)}
                 </div>
@@ -515,7 +515,7 @@ export default function MediaEditorStudio({
         ) : (
           <section className="mx-auto max-w-xl space-y-4">
             {!isVideo && <section className="space-y-3 rounded-xl border border-zinc-800 p-3">
-              <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><Sparkles size={14} />Photo filters & crop</h3>
+              <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><SlidersHorizontal size={14} />Photo filters & crop</h3>
               <div className="grid grid-cols-4 gap-2">
                 {Object.keys(FILTERS).map((name) => <button key={name} type="button" onClick={() => setFilter(name)} className={`rounded-lg px-2 py-2 text-[10px] ${filter === name ? 'bg-sky-500' : 'bg-zinc-900'}`}>{name}</button>)}
               </div>

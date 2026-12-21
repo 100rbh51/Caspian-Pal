@@ -16,7 +16,6 @@ const GoogleMark = () => (
 // The app logo (public/app-logo.png). BASE_URL keeps the path right on the web and inside the Android app.
 const LOGO_SRC = `${import.meta.env.BASE_URL}app-logo.png`;
 
-const BACKGROUND = 'linear-gradient(180deg, #0A0E17 0%, #05070B 100%)';
 const PANEL_PADDING = {
   paddingTop: 'max(1.25rem, calc(0.75rem + var(--cp-safe-top)))',
   paddingBottom: 'max(1.5rem, calc(1rem + var(--cp-safe-bottom)))'
@@ -54,7 +53,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
   };
 
   return (
-    <div className="relative h-full overflow-hidden text-white" style={{ background: BACKGROUND }}>
+    <div className="relative h-full overflow-hidden bg-[#0A0E17] text-white">
       <div
         className="flex h-full w-[200%] transition-transform duration-[400ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none"
         style={{ transform: step === 2 ? 'translateX(-50%)' : 'translateX(0)' }}
@@ -63,7 +62,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
         <section aria-labelledby="cp-welcome-title" inert={step !== 1} className="flex h-full w-1/2 flex-col px-6" style={PANEL_PADDING}>
           <div className="native-scrollbar-hidden flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="my-auto flex flex-col items-center py-2">
-              <div className="size-[clamp(88px,15svh,144px)] shrink-0 overflow-hidden rounded-[28px] border-2 border-white shadow-[0_0_32px_rgba(59,130,246,0.45),0_0_72px_rgba(139,92,246,0.3)]">
+              <div className="size-[clamp(88px,15svh,144px)] shrink-0 overflow-hidden rounded-[28px] border-2 border-white shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
                 <img
                   src={LOGO_SRC}
                   alt="Caspian Pal logo"
@@ -83,10 +82,10 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
               >
                 Welcome to Caspian Pal
               </h1>
-              <div className="mt-[clamp(14px,3svh,24px)] w-full max-w-[360px] rounded-3xl bg-[#F8FAFC] p-5 text-[#334155] shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)]">
+              <div className="mt-[clamp(14px,3svh,24px)] w-full max-w-[360px] rounded-2xl bg-[#F8FAFC] p-5 text-[#334155]">
                 <p className="text-lg font-extrabold text-[#0F172A]">Namaskar Dosto!</p>
-                <p className="mt-2 text-[15px] leading-relaxed">Find companions for travel, sports, study guidance and interesting activities.</p>
-                <p className="mt-2 text-[15px] leading-relaxed">Connect with people who share your interests and discover new experiences together.</p>
+                <p className="mt-2 text-[15px] leading-relaxed">Travelling solo is great, until you want someone to split a cab with, share a trek, or just grab chai with in a new city.</p>
+                <p className="mt-2 text-[15px] leading-relaxed">Caspian Pal helps you find travellers heading your way on the same dates, so you can talk before you plan anything.</p>
                 <p className="mt-4 text-[15px] font-bold text-[#0F172A]">Caspian Pal</p>
               </div>
             </div>
@@ -94,9 +93,9 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
           <button
             type="button"
             onClick={() => goTo(2)}
-            className="mt-4 flex h-14 w-full shrink-0 items-center justify-center gap-1 rounded-2xl bg-[#2563EB] text-base font-bold text-white shadow-[0_12px_32px_-12px_rgba(37,99,235,0.8)] transition-[transform,background-color] duration-150 hover:bg-[#1D4ED8] active:scale-[0.98]"
+            className="mt-4 flex h-14 w-full shrink-0 items-center justify-center gap-1 rounded-2xl bg-[#2563EB] text-base font-bold text-white transition-[transform,background-color] duration-150 hover:bg-[#1D4ED8] active:scale-[0.98]"
           >
-            Get Started
+            Get started
             <ChevronRight size={20} strokeWidth={2.6} aria-hidden />
           </button>
         </section>
@@ -115,7 +114,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
           </div>
           <div className="native-scrollbar-hidden flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="my-auto flex flex-col items-center py-4 text-center">
-              <span aria-hidden className="flex size-20 items-center justify-center rounded-[22px] bg-[#2563EB] text-[28px] font-black tracking-tight text-white shadow-[0_0_40px_rgba(37,99,235,0.45)]">
+              <span aria-hidden className="flex size-20 items-center justify-center rounded-[22px] bg-[#2563EB] text-[28px] font-black tracking-tight text-white">
                 CP
               </span>
               <h1
@@ -134,7 +133,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
               type="button"
               onClick={onGoogleLogin}
               disabled={busy}
-              className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-white text-base font-bold text-[#0F172A] shadow-[0_12px_32px_-14px_rgba(255,255,255,0.35)] transition-[transform,background-color] duration-150 hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-60"
+              className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-white text-base font-bold text-[#0F172A] transition-[transform,background-color] duration-150 hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-60"
             >
               <GoogleMark />
               Continue with Google

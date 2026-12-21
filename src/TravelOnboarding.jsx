@@ -136,7 +136,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
     <div className="cp-ambient absolute inset-0 z-[95] flex flex-col text-[#F3F4F6]">
       <div className="cp-glass-header relative z-10 flex shrink-0 items-center justify-between px-5 pb-2">
         <span className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl cp-grad-accent text-sm font-black text-white shadow-[0_0_18px_rgba(37,99,235,0.4)]">CP</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-sm font-black text-white">CP</span>
           <span className="text-base font-extrabold tracking-[-0.02em]">Caspian</span>
         </span>
         {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-[#9CA3AF] transition hover:text-[#F3F4F6] active:scale-95"><LogOut size={14} />Sign out</button>}
@@ -201,7 +201,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                   aria-pressed={gender === option}
                   disabled={Boolean(initialProfile?.gender)}
                   onClick={() => { setGender(option); setErrors((e) => ({ ...e, gender: undefined })); }}
-                  className={`h-11 rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 ${gender === option ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-[0_2px_14px_rgba(37,99,235,0.3)]' : 'border-white/[0.07] bg-[#171717] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`h-11 rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 ${gender === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
                 >
                   {option}
                 </button>
@@ -231,7 +231,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
         </div>
 
         {serverError && <p role="alert" className="mt-5 text-sm text-rose-300">{serverError}</p>}
-        <button type="submit" disabled={!canContinue} className={`${ui.primary} mt-6 h-12 w-full text-[15px]`}>{saving ? 'Saving…' : 'Start exploring'}</button>
+        <button type="submit" disabled={!canContinue} className={`${ui.primary} mt-6 h-12 w-full text-[15px]`}>{saving ? 'Saving…' : 'Save and continue'}</button>
         {!canContinue && !saving && (
           <p className="mt-2 text-center text-[11px] text-[#9CA3AF]">
             {availability !== 'available' ? 'Choose an available username' : 'Choose your gender'} to continue.

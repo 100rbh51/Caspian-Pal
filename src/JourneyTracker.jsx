@@ -180,7 +180,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-10 pt-2">
         {loading && (
           <SkeletonGroup label="Loading journey" className="space-y-4">
-            <Skeleton className="h-44 rounded-3xl" />
+            <Skeleton className="h-44 rounded-2xl" />
             {[0, 1, 2, 3, 4].map((step) => (
               <div key={step} className="flex items-center gap-3">
                 <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
@@ -190,7 +190,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
           </SkeletonGroup>
         )}
         {!loading && error && (
-          <div role="alert" className="mt-6 rounded-2xl border border-white/[0.07] bg-[#121212] p-5 text-center text-sm text-[#9CA3AF]">
+          <div role="alert" className="mt-6 rounded-2xl border border-white/[0.08] bg-[#111622] p-5 text-center text-sm text-[#9CA3AF]">
             {error}
             <button type="button" onClick={() => void load()} className="mx-auto mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#3B82F6]"><RefreshCw size={13} />Try again</button>
           </div>
@@ -198,8 +198,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
         {!loading && trip && (
           <div className="space-y-4">
-            <section aria-label="Trip telemetry" className="cp-surface relative overflow-hidden rounded-3xl">
-              <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-60 w-60 rounded-full bg-[#2563EB]/[0.12] blur-3xl" />
+            <section aria-label="Trip telemetry" className="cp-surface relative overflow-hidden rounded-2xl">
               <div className="relative p-4">
                 <div className="flex items-center justify-between gap-2">
                   <TripCodeBadge code={trip.trip_code} className="text-[11px]" />
@@ -259,7 +258,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   </div>
                   <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/[0.08]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={budgetPercent} aria-label="Budget used">
                     <div
-                      className={`cp-bar cp-bar-grow h-full rounded-full ${budgetTone === 'over' ? 'bg-[linear-gradient(to_right,#F43F5E,#FB7185)]' : budgetTone === 'tight' ? 'bg-[linear-gradient(to_right,#60A5FA,#93C5FD)]' : 'bg-[linear-gradient(to_right,#3B82F6,#2563EB)]'}`}
+                      className={`cp-bar cp-bar-grow h-full rounded-full ${budgetTone === 'over' ? 'bg-rose-500' : budgetTone === 'tight' ? 'bg-[#60A5FA]' : 'bg-[#2563EB]'}`}
                       style={{ width: `${budgetPercent}%` }}
                     />
                   </div>
@@ -277,7 +276,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
             {formError && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{formError}</p>}
 
             {suggestion && suggestion.stage !== trip.status && (
-              <section className="flex items-start gap-3 rounded-2xl border border-[#2563EB]/30 bg-[linear-gradient(to_bottom_right,rgba(37,99,235,0.14),rgba(37,99,235,0.04))] p-3.5">
+              <section className="flex items-start gap-3 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] p-3.5">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[#60A5FA]"><Lightbulb size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-[#F3F4F6]">{suggestion.reason}</p>
@@ -304,7 +303,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   const reachedAt = stageUpdates[0]?.created_at;
                   const isLast = index === TRIP_STAGES.length - 1;
                   const connector = index < currentIndex
-                    ? (index + 1 === currentIndex && !tripDone ? 'bg-[linear-gradient(to_bottom,rgba(52,211,153,0.7),rgba(37,99,235,0.8))]' : 'bg-emerald-400/60')
+                    ? (index + 1 === currentIndex && !tripDone ? 'bg-emerald-400/60' : 'bg-emerald-400/60')
                     : 'bg-white/[0.08]';
                   return (
                     <li key={stage} className="relative flex gap-3.5 pb-6 last:pb-0">
@@ -314,10 +313,10 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                         className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${done
                           ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/50'
                           : current
-                            ? 'cp-beacon bg-[#2563EB] text-white shadow-[0_0_18px_rgba(37,99,235,0.55)]'
-                            : 'border border-white/[0.1] bg-[#121212] text-[#8A8A8A]'}`}
+                            ? 'cp-beacon bg-[#2563EB] text-white'
+                            : 'border border-white/[0.1] bg-[#111622] text-[#8A8A8A]'}`}
                       >
-                        {done ? <Check size={15} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-[#0A0A0A]" /> : index + 1}
+                        {done ? <Check size={15} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-[#0A0E17]" /> : index + 1}
                       </span>
                       <div className="min-w-0 flex-1 pt-1">
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
@@ -332,7 +331,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                         {notes.length > 0 && (
                           <ul className="mt-2.5 space-y-2">
                             {notes.map((update) => (
-                              <li key={update.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+                              <li key={update.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3">
                                 <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#E5E7EB]">{update.note}</p>
                                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] tabular-nums text-[#8A8A8A]">
                                   <time>{formatTimestamp(update.created_at)}</time>

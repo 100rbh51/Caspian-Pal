@@ -17,8 +17,8 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div role="alert" className="flex min-h-full flex-1 items-center justify-center bg-[#0A0A0A] px-6 py-12 text-white">
-          <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#121212] p-6 text-center shadow-xl">
+        <div role="alert" className="flex min-h-full flex-1 items-center justify-center bg-[#0A0E17] px-6 py-12 text-white">
+          <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#111622] p-6 text-center shadow-xl">
             <h2 className="text-lg font-bold">Something went wrong</h2>
             <p className="mt-2 text-sm text-zinc-400">Reload Caspian to continue.</p>
             <button

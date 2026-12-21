@@ -63,8 +63,8 @@ function NoteBubble({ text, placeholder = false }) {
   return (
     <span aria-hidden className="pointer-events-none absolute inset-x-0 -top-[18px] z-10 flex justify-center">
       <span className={`flex w-max max-w-[92px] shrink-0 items-center gap-0.5 rounded-2xl border px-2 py-1 text-[10px] leading-tight shadow-[0_6px_16px_-6px_rgba(0,0,0,0.8)] ${placeholder
-        ? 'border-white/[0.1] bg-[#171717] text-[#9CA3AF]'
-        : 'border-white/[0.12] bg-[#1E1E1E] font-medium text-[#F3F4F6]'}`}
+        ? 'border-white/[0.1] bg-[#171D2B] text-[#9CA3AF]'
+        : 'border-white/[0.12] bg-[#1C2333] font-medium text-[#F3F4F6]'}`}
       >
         {placeholder && <Plus size={10} strokeWidth={3} className="shrink-0" />}
         <span className="line-clamp-2 break-words text-center">{text}</span>
@@ -124,7 +124,7 @@ function MemberRow({ traveler, followState, busy, onToggleFollow, onMessage, onO
 }
 
 const MemberRowsSkeleton = ({ rows = 4 }) => (
-  <SkeletonGroup label="Loading travelers" className="space-y-1 px-2">
+  <SkeletonGroup label="Loading travellers" className="space-y-1 px-2">
     {Array.from({ length: rows }, (_, index) => (
       <div key={index} className="flex gap-3 py-2.5">
         <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
@@ -389,8 +389,8 @@ export default function ConnectScreen({
                 type="search"
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                placeholder="Search travelers by name, @username, or interest..."
-                aria-label="Search travelers by name, @username, or interest"
+                placeholder="Search by name, @username or interest"
+                aria-label="Search by name, @username or interest"
                 autoComplete="off"
                 enterKeyHint="search"
                 className="cp-input h-11 w-full rounded-xl pl-10 pr-10 text-sm"
@@ -406,15 +406,15 @@ export default function ConnectScreen({
           {query ? (
             <section aria-label="Search results" aria-busy={searching} className="px-2 pt-4">
               <p className="mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">
-                <span>{status === 'ready' ? `${results.length} traveler${results.length === 1 ? '' : 's'}` : 'Travelers'}</span>
+                <span>{status === 'ready' ? `${results.length} traveller${results.length === 1 ? '' : 's'}` : 'Travellers'}</span>
                 {searching && <span className="normal-case tracking-normal text-[#9CA3AF]">Searching…</span>}
               </p>
               {status === 'loading' ? <MemberRowsSkeleton rows={3} /> : status === 'error' ? (
-                <EmptyState icon={Users} title="Couldn't load travelers" description={data.error} actionLabel="Try again" onAction={() => setReloadKey((key) => key + 1)} />
+                <EmptyState icon={Users} title="Couldn't load travellers" description={data.error} actionLabel="Try again" onAction={() => setReloadKey((key) => key + 1)} />
               ) : results.length ? renderRows(results) : !searching && (
                 <EmptyState
                   icon={Search}
-                  title="No travelers found"
+                  title="No travellers found"
                   description={remote.status === 'error' && remote.query === query ? 'Search is unavailable right now. Try again in a moment.' : `Nobody matches “${query}”. Try a name, @username or an interest like Trekking.`}
                 />
               )}
@@ -444,7 +444,7 @@ export default function ConnectScreen({
                       <span className="relative mx-auto block w-fit">
                         {note && <NoteBubble text={note} />}
                         <TravellerAvatar profile={person} size="h-16 w-16" className="text-lg ring-1 ring-white/10" />
-                        {online && <span aria-hidden className="absolute bottom-0.5 right-0.5 h-4 w-4 rounded-full border-[3px] border-[#0A0A0A] bg-emerald-400" />}
+                        {online && <span aria-hidden className="absolute bottom-0.5 right-0.5 h-4 w-4 rounded-full border-[3px] border-[#0A0E17] bg-emerald-400" />}
                       </span>
                       <span className="mt-1.5 block truncate text-[11px] text-[#D1D5DB]">{person.full_name?.split(' ')[0] || person.username}</span>
                     </button>
@@ -511,9 +511,9 @@ export default function ConnectScreen({
                   <p className="mt-0.5 text-xs text-[#9CA3AF]">Everyone on Caspian, newest members first. Tap anyone to see their profile.</p>
                 </div>
                 {status === 'loading' ? <MemberRowsSkeleton rows={4} /> : status === 'error' ? (
-                  <EmptyState icon={Users} title="Couldn't load travelers" description={data.error} actionLabel="Try again" onAction={() => setReloadKey((key) => key + 1)} />
+                  <EmptyState icon={Users} title="Couldn't load travellers" description={data.error} actionLabel="Try again" onAction={() => setReloadKey((key) => key + 1)} />
                 ) : !data.members.length ? (
-                  <EmptyState icon={Users} title="No other travelers yet" description="When friends join Caspian, they'll show up here to follow and message." />
+                  <EmptyState icon={Users} title="No other travellers yet" description="When friends join Caspian, they'll show up here to follow and message." />
                 ) : (
                   <>
                     {renderRows(data.members)}

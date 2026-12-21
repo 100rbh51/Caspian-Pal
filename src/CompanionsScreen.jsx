@@ -74,11 +74,11 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
   }, [load]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="My Companions" className="absolute inset-0 z-[87] flex flex-col bg-[#0A0A0A] text-[#F3F4F6]">
+    <div role="dialog" aria-modal="true" aria-label="Companions" className="absolute inset-0 z-[87] flex flex-col bg-[#0A0E17] text-[#F3F4F6]">
       <header className="safe-top-header flex shrink-0 items-center gap-3 px-4 pb-3">
         <button type="button" aria-label="Back" onClick={onClose} className="rounded-full p-1"><ArrowLeft size={21} /></button>
         <div className="min-w-0">
-          <h1 className="m-0 text-lg font-bold">My Companions</h1>
+          <h1 className="m-0 text-lg font-bold">Companions</h1>
           <p className="text-xs text-[#9CA3AF]">People you have shared a trip with</p>
         </div>
       </header>
@@ -117,7 +117,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
                     </button>
                   )}
                 </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-2.5">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.08] pt-2.5">
                   <span className="text-[11px] text-[#9CA3AF]">{trips.length} trip{trips.length === 1 ? '' : 's'} together:</span>
                   {trips.slice(0, 4).map((trip) => <TripCodeBadge key={trip.id} code={trip.trip_code} />)}
                   {trips.length > 4 && <span className="text-[11px] text-[#9CA3AF]">+{trips.length - 4}</span>}

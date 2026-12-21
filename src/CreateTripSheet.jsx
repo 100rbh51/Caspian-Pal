@@ -100,8 +100,8 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
     return (
       <Sheet title="Trip posted" onClose={onClose}>
         <div className="flex flex-col items-center py-4 text-center">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#3B82F6] shadow-[0_0_40px_-8px_rgba(37,99,235,0.5)]">
-            <CheckCircle2 size={30} strokeWidth={1.9} />
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-emerald-400">
+            <CheckCircle2 size={26} strokeWidth={1.75} />
           </span>
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9CA3AF]">Your trip ID</p>
           <p className="mt-1.5 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-4 py-2 font-mono text-2xl font-black tabular-nums tracking-wide text-[#60A5FA] min-[380px]:text-3xl">{createdTrip.trip_code}</p>
@@ -121,7 +121,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
 
   return (
     <Sheet
-      title="Create a trip"
+      title="Post a trip"
       onClose={onClose}
       busy={busy}
       footer={(
@@ -151,7 +151,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
 
         <label className={ui.label}>
           Trip title
-          <input value={form.title} maxLength={80} onChange={(event) => update('title', event.target.value)} placeholder="Manali under ₹6,000" className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.title)} />
+          <input value={form.title} maxLength={80} onChange={(event) => update('title', event.target.value)} placeholder="e.g. Manali long weekend under ₹6,000" className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.title)} />
           {errors.title && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.title}</span>}
         </label>
 
@@ -195,7 +195,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
                   aria-pressed={selected}
                   disabled={!allowed}
                   onClick={() => update('gender_preference', preference)}
-                  className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-[0_2px_14px_rgba(37,99,235,0.3)]' : 'border-white/[0.07] bg-[#171717] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
                 >
                   {preference}
                 </button>
@@ -210,7 +210,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           </p>
         </fieldset>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#171717] p-3 transition hover:border-white/[0.14]">
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.08] bg-[#171D2B] p-3 transition hover:border-white/[0.14]">
           <input type="checkbox" checked={form.verified_only} onChange={(event) => update('verified_only', event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" />
           <span>
             <span className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-[#3B82F6]" />Verified members only</span>
@@ -220,7 +220,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
 
         <label className={ui.label}>
           Plan &amp; vibe (optional)
-          <textarea rows={3} maxLength={1000} value={form.description} onChange={(event) => update('description', event.target.value)} placeholder="Volvo from Delhi, hostel stay, Hampta Pass day hike. Looking for chill, budget travellers." className={`${ui.textarea} mt-1`} />
+          <textarea rows={3} maxLength={1000} value={form.description} onChange={(event) => update('description', event.target.value)} placeholder="e.g. Leaving Delhi for Kasol Friday night, 2 seats open in the cab. Hostel stay, easy treks." className={`${ui.textarea} mt-1`} />
           <span className="mt-1 block text-right text-[10px] font-normal text-[#8A8A8A]">{form.description.length}/1000</span>
         </label>
         <p className="text-[11px] leading-relaxed text-[#8A8A8A]">

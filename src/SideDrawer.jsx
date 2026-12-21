@@ -6,18 +6,18 @@ import {
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 
 const DRAWER_ITEMS = [
-  ['profile', 'My Profile', UserRound],
-  ['trips', 'My Trips', Luggage],
-  ['reels', 'My Travel Reels', Film],
-  ['companions', 'My Companions', Users],
-  ['journeys', 'Journey Tracker', Route, 'CP-TRIP IDs'],
-  ['saved', 'Saved Trips & Reels', Bookmark],
+  ['profile', 'My profile', UserRound],
+  ['trips', 'My trips', Luggage],
+  ['reels', 'My Reels', Film],
+  ['companions', 'Companions', Users],
+  ['journeys', 'Journey tracker', Route, 'CP-TRIP IDs'],
+  ['saved', 'Saved trips and Reels', Bookmark],
   ['notifications', 'Notifications', Bell],
-  ['preferences', 'Travel Preferences', SlidersHorizontal],
-  ['settings', 'Settings & Privacy', Settings],
-  ['help', 'Help & Safety Center', LifeBuoy],
-  ['about', 'About Us', Info],
-  ['contact', 'Contact Us', Headset]
+  ['preferences', 'Travel preferences', SlidersHorizontal],
+  ['settings', 'Settings and privacy', Settings],
+  ['help', 'Help and safety', LifeBuoy],
+  ['about', 'About Caspian Pal', Info],
+  ['contact', 'Contact us', Headset]
 ];
 
 // Grouped like a native settings list so the 12 destinations scan quickly.
@@ -74,20 +74,19 @@ function SideDrawer({
         tabIndex={open ? 0 : -1}
         aria-label="Close menu"
         onClick={onClose}
-        className={`absolute inset-0 bg-black/60 backdrop-blur-md transition-[opacity,visibility] duration-300 ${open ? 'visible opacity-100' : 'invisible opacity-0'}`}
+        className={`absolute inset-0 bg-black/60 transition-[opacity,visibility] duration-300 ${open ? 'visible opacity-100' : 'invisible opacity-0'}`}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
-        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[330px] flex-col overflow-hidden rounded-r-[28px] border-r border-white/[0.08] bg-[#111111] text-[#F3F4F6] shadow-[24px_0_80px_-12px_rgba(0,0,0,0.85),inset_-1px_0_0_rgba(255,255,255,0.04)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[330px] flex-col overflow-hidden rounded-r-[28px] border-r border-white/[0.08] bg-[#111622] text-[#F3F4F6] shadow-[8px_0_24px_rgba(0,0,0,0.45)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
       >
-        <span aria-hidden className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-[#2563EB]/[0.1] blur-3xl" />
         <div className="relative shrink-0 px-4 pb-4" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
           <div className="flex items-start justify-between gap-2">
             <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="flex min-w-0 items-center gap-3 rounded-2xl text-left transition-transform duration-150 active:scale-[0.98]">
-              <span className="cp-story-ring shrink-0 rounded-full p-[2px] shadow-[0_0_18px_rgba(37,99,235,0.3)]">
-                <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-14 w-14" className="ring-2 ring-[#111111]" />
+              <span className="cp-story-ring shrink-0 rounded-full p-[2px]">
+                <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-14 w-14" className="ring-2 ring-[#111622]" />
               </span>
               <span className="min-w-0">
                 <span className="flex items-center gap-1 text-base font-bold tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
@@ -143,7 +142,7 @@ function SideDrawer({
 
         <div className="relative shrink-0 border-t border-white/[0.06] px-3 pt-3" style={{ paddingBottom: 'max(0.875rem, var(--cp-safe-bottom))' }}>
           <button type="button" tabIndex={open ? 0 : -1} onClick={onLogout} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-sm font-bold text-rose-300 transition duration-150 hover:bg-rose-500/[0.16] hover:text-rose-200 active:scale-[0.98]">
-            <LogOut size={17} />Logout
+            <LogOut size={17} />Log out
           </button>
         </div>
       </aside>

@@ -15,7 +15,7 @@ import { userError } from './userMessages';
 
 const POSTS_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
-const SEARCH_TABS = ['For You', 'Trips', 'Travelers', 'Audio', 'Tags', 'Places'];
+const SEARCH_TABS = ['For You', 'Trips', 'Travellers', 'Audio', 'Tags', 'Places'];
 // Category chips on the default Explore grid.
 const EXPLORE_CHIPS = ['For You', 'Travel', 'Mountains', 'Beach', 'Trekking', 'Road Trips', 'Solo'];
 const OWNER_COLUMNS = 'id,username,full_name,avatar_url,is_private,privacy_settings,blocked_users,muted_users';
@@ -418,7 +418,7 @@ export default function SearchSection({
       } catch (queryError) {
         if (!active) return;
         console.error('Explore profile search error:', queryError.message);
-        setProfileSearch({ term: profileTerm, profiles: [], error: userError(`Could not search travelers.`, queryError) });
+        setProfileSearch({ term: profileTerm, profiles: [], error: userError(`Could not search travellers.`, queryError) });
       }
     }, 140);
 
@@ -586,7 +586,7 @@ export default function SearchSection({
 
   const hasSearchMatches = useMemo(() => activeTab === 'Trips'
     ? tripResults.length > 0
-    : activeTab === 'Travelers'
+    : activeTab === 'Travellers'
     ? accountResults.length > 0
     : activeTab === 'Audio'
       ? selectedAudio ? selectedItems.length > 0 : audioResults.length > 0
@@ -633,7 +633,7 @@ export default function SearchSection({
               type="button"
               aria-label="Saved posts and Reels"
               onClick={onOpenSaved}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.03] text-[#E5E7EB] transition hover:bg-white/[0.06] active:scale-95"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[#E5E7EB] transition hover:bg-white/[0.06] active:scale-95"
             >
               <Bookmark size={19} />
             </button>
@@ -729,10 +729,10 @@ export default function SearchSection({
             <>
               {accountResults.length > 0 && (
                 <section aria-labelledby="search-travelers" className="border-b border-zinc-900 px-4 py-3">
-                  <h2 id="search-travelers" className="py-1 text-sm font-semibold">Travelers</h2>
+                  <h2 id="search-travelers" className="py-1 text-sm font-semibold">Travellers</h2>
                   <div className="mt-2 space-y-3">{accountResults.slice(0, 3).map(renderTraveler)}</div>
                   {accountResults.length > 3 && (
-                    <button type="button" onClick={() => setActiveTab('Travelers')} className="mt-2 py-1 text-xs font-semibold text-[#3B82F6]">See all {accountResults.length} travelers</button>
+                    <button type="button" onClick={() => setActiveTab('Travellers')} className="mt-2 py-1 text-xs font-semibold text-[#3B82F6]">See all {accountResults.length} travellers</button>
                   )}
                 </section>
               )}
@@ -758,7 +758,7 @@ export default function SearchSection({
             </div>
           )}
 
-          {activeTab === 'Travelers' && accountResults.length > 0 && (
+          {activeTab === 'Travellers' && accountResults.length > 0 && (
             <div className="space-y-3 px-4 py-3">{accountResults.map(renderTraveler)}</div>
           )}
 
@@ -840,15 +840,15 @@ export default function SearchSection({
         ) : rankedItems.length === 0 ? (
           <EmptyState
             icon={Compass}
-            title="Explore is waiting for the first public posts"
-            description="When travellers share public posts and Reels, you’ll find them here."
+            title="No public posts yet"
+            description="Photos and Reels that travellers share publicly will show up here."
             className="flex-1 py-16"
           />
         ) : exploreGridItems.length === 0 ? (
           <EmptyState
             icon={Compass}
             title={`No ${exploreChip} posts or Reels yet`}
-            description="Try another category, or share your own trip moment."
+            description="Try another category, or post something from your last trip."
             actionLabel="Show For You"
             onAction={() => setExploreChip('For You')}
             className="flex-1 py-16"

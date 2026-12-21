@@ -45,7 +45,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
     <Sheet title={sent ? 'Report sent' : `Report ${subject || (tripId && !reportedUserId ? 'trip' : 'traveller')}`} onClose={onClose} busy={busy}>
       {sent ? (
         <div className="space-y-4 py-4 text-center">
-          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#3B82F6] shadow-[0_0_40px_-8px_rgba(37,99,235,0.45)]"><CheckCircle2 size={28} strokeWidth={1.9} /></span>
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-emerald-400"><CheckCircle2 size={26} strokeWidth={1.75} /></span>
           <p className="text-sm leading-relaxed text-[#F3F4F6]">Thanks for telling us. Our team reviews every report. The person you reported is not told who reported them.</p>
           <p className="text-xs text-[#9CA3AF]">If you feel unsafe right now, call 112 (India emergency) first.</p>
           <button type="button" onClick={onClose} className={`${ui.primary} h-11 w-full text-sm`}>Done</button>
@@ -61,7 +61,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
                   type="button"
                   aria-pressed={reason === option}
                   onClick={() => setReason(option)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${reason === option ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-[0_2px_12px_rgba(37,99,235,0.3)]' : 'border-white/[0.07] bg-[#171717] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${reason === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
                 >
                   {option}
                 </button>

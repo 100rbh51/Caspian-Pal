@@ -1169,7 +1169,7 @@ export default function MessagesSection({
         .order('created_at', { ascending: false }).limit(100)
     ]);
     if (postsResult.error || reelsResult.error) {
-      setError(`Could not load public Watch Together media. ${(postsResult.error || reelsResult.error).message}`);
+      setError(userError('Could not load posts to watch together.', postsResult.error || reelsResult.error));
       return;
     }
     const allItems = [
@@ -1197,7 +1197,7 @@ export default function MessagesSection({
       ? await supabase.from('profiles').select('id,is_private,blocked_users').in('id', owners)
       : { data: [], error: null };
     if (ownerError) {
-      setError(userError(`Could not verify Watch Together privacy.`, ownerError));
+      setError(userError('Could not check who can see this post.', ownerError));
       return;
     }
     const profileMap = new Map((ownerProfiles || []).map((profile) => [profile.id, profile]));
@@ -1597,7 +1597,7 @@ export default function MessagesSection({
             <div className="absolute left-4 top-4 rounded-full bg-black/50 px-3 py-1 text-sm">{activeCall.status === 'calling' ? 'Calling…' : profileLabel(activeProfile)}</div>
             {watchItem && (
               <div className="absolute inset-0 z-10 flex flex-col bg-black">
-                <header className="flex items-center justify-between p-3"><span className="truncate text-sm">{watchItem.caption || 'Watch Together'}</span><button aria-label="Close shared media" onClick={() => setWatchItem(null)}><X size={20} /></button></header>
+                <header className="flex items-center justify-between p-3"><span className="truncate text-sm">{watchItem.caption || 'Watch together'}</span><button aria-label="Close shared media" onClick={() => setWatchItem(null)}><X size={20} /></button></header>
                 <div className="flex min-h-0 flex-1 items-center justify-center">
                   {watchItem.type === 'reel' ? <video ref={watchVideoRef} src={watchItem.mediaUrl} controls playsInline className="max-h-full max-w-full" onPlay={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'play', current_time: event.currentTarget.currentTime }); }} onPause={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'pause', current_time: event.currentTarget.currentTime }); }} /> : <img src={watchItem.mediaUrl} alt={watchItem.caption || ''} className="max-h-full max-w-full object-contain" />}
                 </div>
@@ -1613,7 +1613,7 @@ export default function MessagesSection({
           </div>
           {watchOpen && (
             <div className="absolute inset-x-0 bottom-20 z-20 max-h-[60%] overflow-y-auto rounded-t-2xl border border-zinc-800 bg-zinc-950 p-4">
-              <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Watch together</h3><button onClick={() => setWatchOpen(false)} aria-label="Close Watch Together"><X size={18} /></button></div>
+              <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Watch together</h3><button onClick={() => setWatchOpen(false)} aria-label="Close watch together"><X size={18} /></button></div>
               <input value={watchSearch} onChange={(event) => setWatchSearch(event.target.value)} placeholder="Search public posts and Reels" className="mb-3 h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
               {watchItems.filter((item) => `${item.caption || ''} ${item.username || ''} ${item.location || ''}`.toLowerCase().includes(watchSearch.toLowerCase())).map((item) => (
                 <button key={`${item.type}-${item.id}`} onClick={() => void selectWatchItem(item)} className="flex w-full items-center gap-3 border-b border-zinc-900 py-2 text-left">
@@ -1696,7 +1696,7 @@ export default function MessagesSection({
           <div className="flex shrink-0 border-b border-zinc-900">
             {['Primary', 'Groups', 'Requests'].map((filter) => (
               <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-[#8A8A8A]'}`}>
-                {filter === 'Primary' ? 'Primary (Messages)' : filter}
+                {filter}
                 {filter === 'Requests' && requests.length > 0 && (
                   <span className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{requests.length}</span>
                 )}
@@ -1769,7 +1769,7 @@ export default function MessagesSection({
             )}
             {!loading && !inboxError && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No group chats yet. Create a group to get started.</p>}
             {!loading && !inboxError && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No message requests.</p>}
-            {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create Group</button>}
+            {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create group</button>}
           </aside>
         )}
 
@@ -1805,7 +1805,7 @@ export default function MessagesSection({
                   <Skeleton className="h-14 w-2/3 rounded-2xl rounded-bl-md" />
                 </SkeletonGroup>
               )}
-              {!loadingMessages && messages.length === 0 && <EmptyState icon={MessageCircle} title="No messages here yet" description="Say hello and plan your next trip together." className="py-10" />}
+              {!loadingMessages && messages.length === 0 && <EmptyState icon={MessageCircle} title="No messages yet" description="Say hi. Ask about dates, budget, or how they’re getting there." className="py-10" />}
               {messages.map((message) => {
                 const mine = message.sender_id === userId;
                 const isEditing = editingMessageId === message.id;

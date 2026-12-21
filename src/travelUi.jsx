@@ -19,7 +19,7 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
   const src = profile?.avatar_url;
   const initial = (profile?.username || profile?.full_name || 'C').slice(0, 1).toUpperCase();
   return (
-    <span className={mergeClasses('flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1E1E1E] text-xs font-bold text-[#F3F4F6]', `${size} ${className}`)}>
+    <span className={mergeClasses('flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2333] text-xs font-bold text-[#F3F4F6]', `${size} ${className}`)}>
       {src && failed !== src
         ? <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(src)} />
         : initial}
@@ -50,8 +50,8 @@ export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label
           disabled={disabled}
           onClick={() => onChange(selected ? value.filter((item) => item !== option) : [...value, option])}
           className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-40 ${selected
-            ? 'border-[#2563EB] bg-[#2563EB] text-white shadow-[0_2px_12px_rgba(37,99,235,0.25)]'
-            : 'border-white/[0.08] bg-[#171717] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+            ? 'border-[#2563EB] bg-[#2563EB] text-white'
+            : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
         >
           {option}
         </button>
@@ -93,7 +93,7 @@ export const PlacesInput = ({ value = [], onChange, max = 60, placeholder = 'Add
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((place) => (
-            <span key={place} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.08] bg-[#171717] py-1 pl-3 pr-1.5 text-xs text-[#F3F4F6]">
+            <span key={place} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.08] bg-[#171D2B] py-1 pl-3 pr-1.5 text-xs text-[#F3F4F6]">
               <span className="truncate">{place}</span>
               <button type="button" aria-label={`Remove ${place}`} onClick={() => onChange(value.filter((item) => item !== place))} className="shrink-0 rounded-full p-0.5 text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6]">
                 <X size={12} />
@@ -159,14 +159,14 @@ export const StarInput = ({ value = 0, onChange, disabled = false, label }) => (
 
 // Bottom sheet used by the trip screens. Closes on backdrop tap unless busy.
 export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy }) => (
-  <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 backdrop-blur-md sm:items-center" onClick={() => !busy && onClose()}>
+  <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 sm:items-center" onClick={() => !busy && onClose()}>
     <section
       role="dialog"
       aria-modal="true"
       aria-label={labelledBy ? undefined : title}
       aria-labelledby={labelledBy}
       onClick={(event) => event.stopPropagation()}
-      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-white/[0.08] bg-[#111111] text-[#F3F4F6] shadow-[0_-24px_60px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)] sm:rounded-[28px]"
+      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] border border-white/[0.08] bg-[#111622] text-[#F3F4F6] shadow-[0_-8px_24px_rgba(0,0,0,0.45)] sm:rounded-[20px]"
       style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
       <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
@@ -175,7 +175,7 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
         <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6] active:scale-90 disabled:opacity-40"><X size={18} /></button>
       </header>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-3">{children}</div>
-      {footer && <div className="shrink-0 border-t border-white/[0.07] px-5 pt-3">{footer}</div>}
+      {footer && <div className="shrink-0 border-t border-white/[0.08] px-5 pt-3">{footer}</div>}
     </section>
   </div>
 );
@@ -193,7 +193,7 @@ export const SkeletonGroup = ({ label = 'Loading', className = '', children }) =
 );
 
 export const TripCardSkeleton = () => (
-  <div className="cp-surface overflow-hidden rounded-3xl">
+  <div className="cp-surface overflow-hidden rounded-2xl">
     <Skeleton className="h-16 rounded-none" />
     <div className="space-y-3 p-4">
       <Skeleton className="h-5 w-2/3" />
@@ -282,11 +282,11 @@ export const ProfileSkeleton = () => (
 export const EmptyState = ({ icon: Icon, title, description = '', actionLabel = '', onAction = null, className = '' }) => (
   <div className={mergeClasses('flex flex-col items-center px-6 py-12 text-center', className)}>
     {Icon && (
-      <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#3B82F6] shadow-[0_0_40px_-8px_rgba(37,99,235,0.45)]">
-        <Icon size={26} strokeWidth={1.9} />
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-[#9CA3AF]">
+        <Icon size={24} strokeWidth={1.75} />
       </span>
     )}
-    <p className="mt-4 text-base font-bold tracking-[-0.02em] text-[#F3F4F6]">{title}</p>
+    <p className="mt-4 text-base font-semibold text-[#F3F4F6]">{title}</p>
     {description && <p className="mt-1.5 max-w-[290px] text-sm leading-relaxed text-[#9CA3AF]">{description}</p>}
     {actionLabel && typeof onAction === 'function' && (
       <button type="button" onClick={onAction} className={`${ui.primary} mt-5 h-11 px-6 text-sm`}>{actionLabel}</button>
