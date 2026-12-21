@@ -110,8 +110,9 @@ function SideDrawer({
           {DRAWER_GROUPS.map(([group, keys]) => (
             <section key={group} aria-label={group}>
               <h2 className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8A8A8A]">{group}</h2>
-              <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.025]">
-                {keys.map((key, index) => {
+              {/* Flat rows straight on the drawer background: no card, border or dividers. */}
+              <div>
+                {keys.map((key) => {
                   const [, label, Icon, hint] = DRAWER_BY_KEY[key];
                   return (
                     <button
@@ -119,9 +120,9 @@ function SideDrawer({
                       type="button"
                       tabIndex={open ? 0 : -1}
                       onClick={() => onSelect(key)}
-                      className={`group flex w-full items-center gap-3 px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08] ${index ? 'border-t border-white/[0.05]' : ''}`}
+                      className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/[0.1] text-[#60A5FA] transition group-active:scale-90">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center text-[#60A5FA] transition group-active:scale-90">
                         <Icon size={17} />
                       </span>
                       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
