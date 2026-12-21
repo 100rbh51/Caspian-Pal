@@ -7,7 +7,8 @@
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
         <item name="colorAccent">@color/colorAccent</item>
-        <item name="android:statusBarColor">#000000</item>
+        <item name="android:windowBackground">@color/caspianBackground</item>
+        <item name="android:statusBarColor">@color/caspianStatusBar</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
@@ -17,7 +18,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <item name="android:statusBarColor">#000000</item>
+        <!-- Dark behind the system bars and while the page loads, so no white strip or flash shows. -->
+        <item name="android:windowBackground">@color/caspianBackground</item>
+        <item name="android:statusBarColor">@color/caspianStatusBar</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
@@ -26,5 +29,7 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- Android 12+ launch screen: the app icon on Caspian's dark navy instead of the system's light default. -->
+        <item name="windowSplashScreenBackground">@color/caspianBackground</item>
     </style>
 </resources>

@@ -13,23 +13,8 @@ const GoogleMark = () => (
   </svg>
 );
 
-/** Two travel companions side by side, drawn in the app's blue and indigo. */
-const CompanionPortrait = () => (
-  <svg viewBox="0 0 140 140" role="img" aria-label="Two companions" className="h-full w-full">
-    <defs>
-      <linearGradient id="cpPortraitBg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#1E3A8A" />
-        <stop offset="1" stopColor="#1E1B4B" />
-      </linearGradient>
-    </defs>
-    <rect width="140" height="140" fill="url(#cpPortraitBg)" />
-    <circle cx="112" cy="28" r="10" fill="#93C5FD" opacity=".55" />
-    <circle cx="90" cy="60" r="16" fill="#C7D2FE" />
-    <path d="M60 140c0-31 12-46 30-46s30 15 30 46z" fill="#6366F1" />
-    <circle cx="54" cy="68" r="18" fill="#DBEAFE" />
-    <path d="M20 140c0-29 14-44 34-44s34 15 34 44z" fill="#3B82F6" />
-  </svg>
-);
+// The app logo (public/app-logo.png). BASE_URL keeps the path right on the web and inside the Android app.
+const LOGO_SRC = `${import.meta.env.BASE_URL}app-logo.png`;
 
 const BACKGROUND = 'linear-gradient(180deg, #0A0E17 0%, #05070B 100%)';
 const PANEL_PADDING = {
@@ -79,7 +64,16 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
           <div className="native-scrollbar-hidden flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="my-auto flex flex-col items-center py-2">
               <div className="size-[clamp(88px,15svh,144px)] shrink-0 overflow-hidden rounded-[28px] border-2 border-white shadow-[0_0_32px_rgba(59,130,246,0.45),0_0_72px_rgba(139,92,246,0.3)]">
-                <CompanionPortrait />
+                <img
+                  src={LOGO_SRC}
+                  alt="Caspian Pal logo"
+                  width="144"
+                  height="144"
+                  decoding="async"
+                  fetchPriority="high"
+                  draggable="false"
+                  className="block h-full w-full select-none object-cover object-center"
+                />
               </div>
               <h1
                 id="cp-welcome-title"

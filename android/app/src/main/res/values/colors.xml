@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Caspian's dark navy, matching the top of the web app's backgrounds. -->
+    <color name="caspianBackground">#0A0E17</color>
+    <color name="caspianStatusBar">#0A0E17</color>
+</resources>

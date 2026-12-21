@@ -1,5 +1,12 @@
 {
   "appId": "me.caspianpal.app",
   "appName": "Caspian Pal",
-  "webDir": "dist"
+  "webDir": "dist",
+  "backgroundColor": "#0A0E17",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css"
+    }
+  }
 }

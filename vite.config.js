@@ -13,7 +13,7 @@ const vendorGroups = [
 ];
 
 // Small files from public/ that the installed app needs offline.
-const PUBLIC_SHELL_FILES = ['favicon.svg', 'manifest.webmanifest', 'icons/icon-192.png'];
+const PUBLIC_SHELL_FILES = ['app-logo.png', 'icons/favicon-32.png', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 /**
  * Writes sw.js from src/serviceWorker.js with the list of this build's code files (JS and CSS only,

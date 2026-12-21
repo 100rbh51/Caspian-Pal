@@ -2838,7 +2838,11 @@ export default function App() {
       <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[min(860px,calc(100dvh-2rem))] bg-[#0A0A0A] sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.07] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
 
         {toast && (
-          <div className={`absolute top-4 left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#121212] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}>
+          // Below the status bar on Android (edge-to-edge); 1rem from the top on the web, where the inset is 0.
+          <div
+            className={`absolute left-4 right-4 z-[60] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#121212] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}
+            style={{ top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem), calc(var(--safe-area-inset-top, 0px) + 0.5rem))' }}
+          >
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
           </div>
         )}

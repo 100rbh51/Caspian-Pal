@@ -31,10 +31,28 @@ Images are resized to at most 1080 px and re-encoded as WebP or JPEG at about 75
 
 ## Android
 
-Build the web app, copy it into the Android project, then open the project in Android Studio:
+The Android app (`me.caspianpal.app`) wraps the same web build with Capacitor. Google sign-in returns to the app through `me.caspianpal.app://login-callback`, which must be listed in Supabase under Auth > URL Configuration > Redirect URLs.
+
+| Command | What it does |
+| --- | --- |
+| `npm run android:sync` | Build the web app and copy it into `android/` |
+| `npm run android:open` | Open the project in Android Studio |
+| `npm run android:apk` | Build an installable debug APK: `android/app/build/outputs/apk/debug/app-debug.apk` |
+| `npm run android:release` | Build the release APK (shrunk with R8): `android/app/build/outputs/apk/release/` |
+| `npm run android:bundle` | Build the release AAB for Google Play: `android/app/build/outputs/bundle/release/app-release.aab` |
+
+Release builds are signed only when `android/keystore.properties` exists. Create the upload key once and keep both files out of git (they are already ignored) and backed up:
 
 ```sh
-npm run build
-npx cap sync android
-npx cap open android
+keytool -genkeypair -v -keystore android/caspian-upload.jks -alias caspian -keyalg RSA -keysize 2048 -validity 10000
 ```
+
+```properties
+# android/keystore.properties
+storeFile=caspian-upload.jks
+storePassword=your-store-password
+keyAlias=caspian
+keyPassword=your-key-password
+```
+
+Gradle needs JDK 21 and the Android SDK (installed with Android Studio).
