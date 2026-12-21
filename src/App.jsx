@@ -50,20 +50,68 @@ const EMPTY_IDS = [];
 // Stories disappear 24 hours after they are shared.
 const storyExpiresAt = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-// Supabase keeps a signed-in session in localStorage (sb-<project>-auth-token), and Google sends
-// people back with tokens or a code in the URL. Either one at startup means someone is signing in,
-// so the app shows "Signing you in..." from the first frame instead of the logged-out onboarding.
-const hasStoredSession = () => {
+// Supabase keeps a signed-in session in localStorage (sb-<project>-auth-token). Reading it before the
+// first render lets the app pick the right first screen instead of flashing a spinner.
+const readStoredSession = () => {
   try {
     for (let index = 0; index < window.localStorage.length; index += 1) {
       const key = window.localStorage.key(index);
-      if (key?.startsWith('sb-') && key.endsWith('-auth-token') && window.localStorage.getItem(key)) return true;
+      if (!key?.startsWith('sb-') || !key.endsWith('-auth-token')) continue;
+      const stored = JSON.parse(window.localStorage.getItem(key) || 'null');
+      if (stored?.user?.id && stored.refresh_token) return stored;
     }
   } catch {
-    // Storage can be blocked (private mode, strict settings): fall back to the normal startup.
+    // Storage can be blocked (private mode, strict settings) or hold bad JSON: start signed out.
   }
-  return false;
+  return null;
 };
+
+// The member's profile basics from their last visit, so a returning member opens straight into
+// the feed while the saved sign-in is confirmed in the background. Removed on sign-out.
+const BOOT_PROFILE_KEY = 'caspian.boot-profile';
+const readBootProfile = () => {
+  try {
+    return JSON.parse(window.localStorage.getItem(BOOT_PROFILE_KEY) || 'null');
+  } catch {
+    return null;
+  }
+};
+const writeBootProfile = (user) => {
+  try {
+    window.localStorage.setItem(BOOT_PROFILE_KEY, JSON.stringify({
+      id: user.id, username: user.username || '', name: user.name || '', avatar_url: user.avatar_url || ''
+    }));
+  } catch {
+    // Storage full or blocked: the next launch shows the splash for a moment instead.
+  }
+};
+const clearBootProfile = () => {
+  try {
+    window.localStorage.removeItem(BOOT_PROFILE_KEY);
+  } catch {
+    // Nothing to clear when storage is blocked.
+  }
+};
+
+// How long a sign-in may wait for the profile before the app opens anyway (it fills in later).
+const SIGN_IN_WAIT_MS = 6000;
+
+const toUser = (u) => ({
+  id: u.id,
+  name: u.user_metadata?.name || u.user_metadata?.full_name || u.email || u.phone || 'Member',
+  email: u.email || '',
+  phone: u.phone ? '+' + u.phone.replace('+', '') : '',
+  username: u.user_metadata?.username || '',
+  avatar_url: u.user_metadata?.avatar_url || u.user_metadata?.picture || '',
+  dob: u.user_metadata?.dob || 'Not set'
+});
+// The `profiles` row wins over what Google sent at sign-up.
+const withProfile = (user, profile) => ({
+  ...user,
+  username: profile?.username || user.username,
+  name: profile?.full_name || user.name,
+  avatar_url: profile?.avatar_url || user.avatar_url
+});
 // Turns an OAuth redirect error into a sentence people can read ('' when the URL has no error).
 // The provider's description is used when there is one; "access_denied" alone means sign-in was cancelled.
 const oauthErrorMessage = (url) => {
@@ -82,6 +130,39 @@ const hasOAuthCallbackUrl = () => {
   const hashParams = new URLSearchParams(url.hash.slice(1));
   return Boolean(url.searchParams.get('code') || hashParams.get('access_token') || oauthErrorMessage(url));
 };
+
+// What the first frame shows:
+// - back from Google (OAuth callback in the URL): "Signing you in..."
+// - a saved sign-in and a remembered profile: the feed, straight away
+// - a saved sign-in but no remembered profile (first launch after this update): the launch splash
+// - nothing saved: the welcome screen
+const readBootState = () => {
+  if (hasOAuthCallbackUrl()) return { user: null, oauth: true, splash: false };
+  const stored = readStoredSession();
+  if (!stored) return { user: null, oauth: false, splash: false };
+  const remembered = readBootProfile();
+  if (remembered?.id !== stored.user.id) return { user: null, oauth: false, splash: true };
+  const user = withProfile(toUser(stored.user), {
+    username: remembered.username, full_name: remembered.name, avatar_url: remembered.avatar_url
+  });
+  return { user, oauth: false, splash: false };
+};
+
+const LOGO_SRC = `${import.meta.env.BASE_URL}app-logo.png`;
+
+// Same markup and classes as the splash in index.html, so the hand-over from page load to the app
+// is invisible. With a label (Google sign-in) a small spinner and the label sit under the logo.
+const LaunchSplash = ({ label = '' }) => (
+  <div className="cp-launch" role="status" aria-live="polite" aria-label={label || 'Opening Caspian Pal'}>
+    <img className="cp-launch-logo" src={LOGO_SRC} alt="" width="160" height="160" />
+    {label && (
+      <div className="absolute inset-x-0 flex flex-col items-center gap-3" style={{ top: 'calc(50% + 108px)' }}>
+        <span aria-hidden className="h-6 w-6 animate-spin rounded-full border-[3px] border-white/15 border-t-[#2563EB]" />
+        <p className="text-sm font-medium text-[#9CA3AF]">{label}</p>
+      </div>
+    )}
+  </div>
+);
 
 const SOCIAL_MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -318,10 +399,19 @@ const FeedCard = React.memo(function FeedCard({
 });
 
 export default function App() {
-  const [screen, setScreen] = useState('welcome');
+  // Decided once, before the first frame (see readBootState).
+  const [bootState] = useState(readBootState);
+  const bootSplash = bootState.splash;
+  const [screen, setScreen] = useState(bootState.user ? 'dashboard' : 'welcome');
   const [toast, setToast] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
-  const [authResolving, setAuthResolving] = useState(() => hasStoredSession() || hasOAuthCallbackUrl());
+  const [currentUser, setCurrentUser] = useState(bootState.user);
+  // "Signing you in..." is only for an active Google sign-in, never for a saved one.
+  const [oauthSignIn, setOauthSignIn] = useState(bootState.oauth);
+  // The launch splash stays up only while a saved sign-in without a remembered profile is confirmed.
+  const [launchSplash, setLaunchSplash] = useState(bootState.splash);
+  // The member whose sign-in is confirmed (or restored at launch), and whether their profile is fresh.
+  const signedInUserIdRef = useRef(bootState.user?.id || '');
+  const profileSyncedRef = useRef(false);
   const profileSetupPromises = useRef(new Map());
 
   // dashboard
@@ -1141,16 +1231,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [currentUser?.id, fetchSocialData, stories]);
 
-  const toUser = (u) => ({
-    id: u.id,
-    name: u.user_metadata?.name || u.user_metadata?.full_name || u.email || u.phone || 'Member',
-    email: u.email || '',
-    phone: u.phone ? '+' + u.phone.replace('+', '') : '',
-    username: u.user_metadata?.username || '',
-    avatar_url: u.user_metadata?.avatar_url || u.user_metadata?.picture || '',
-    dob: u.user_metadata?.dob || 'Not set'
-  });
-
   const ensureAuthProfile = useCallback(async (user) => {
     if (!user?.id) throw new Error('The signed-in account is missing its user ID.');
     const pending = profileSetupPromises.current.get(user.id);
@@ -1197,15 +1277,52 @@ export default function App() {
     }
   }, []);
 
+  // Puts the app back to its signed-out state. Used by Log out, and when a saved sign-in ends by
+  // itself (revoked or expired on the server), so one account's data never stays on screen.
+  const clearSessionState = useCallback(() => {
+    signedInUserIdRef.current = '';
+    profileSyncedRef.current = false;
+    clearBootProfile();
+    socialFeedCache.clear();
+    setMountedTabs({ home: true });
+    onboardingCheckedFor.current = '';
+    setTravellerProfile(null);
+    setOnboardingProfile(null);
+    setJourneyTripId('');
+    setCreateTripOpen(false);
+    setCreateChooserOpen(false);
+    setTripPendingCount(0);
+    setMessageGroupTarget({ id: '', key: 0 });
+    setReelStudioToken(0);
+    setDrawerOpen(false);
+    setCompanionsOpen(false);
+    setInfoPage('');
+    setPreferencesOpen(false);
+    setNotificationOpen(false);
+    setProfileRequest(null);
+    setTripsViewRequest(null);
+    setTripFocusRequest(null);
+    setSafetySettings(null);
+    setActiveSafetyTrip(null);
+    setSelectedProfileId('');
+    setMessageMode('direct');
+    setOauthSignIn(false);
+    setLaunchSplash(false);
+    setCurrentUser(null);
+    setTab('home');
+    setScreen('welcome');
+  }, []);
+
+  // Remember the member's profile basics for an instant start next time (see readBootState).
+  useEffect(() => {
+    if (currentUser?.id) writeBootProfile(currentUser);
+  }, [currentUser]);
+
   useEffect(() => {
     let active = true;
-    const initialUrl = new URL(window.location.href);
-    const initialCode = initialUrl.searchParams.get('code');
-    const initialHashParams = new URLSearchParams(initialUrl.hash.slice(1));
-    const initialAccessToken = initialHashParams.get('access_token');
-    const initialOAuthError = oauthErrorMessage(initialUrl);
-    // authResolving already starts true for this URL (see hasOAuthCallbackUrl in its initial state).
-    const hasInitialOAuthCallback = Boolean(initialCode || initialAccessToken || initialOAuthError);
+    const initialOAuthError = oauthErrorMessage(new URL(window.location.href));
+    // oauthSignIn already starts true for this URL (see readBootState).
+    const hasInitialOAuthCallback = hasOAuthCallbackUrl();
 
     const cleanOAuthCallbackUrl = () => {
       if (Capacitor.isNativePlatform()) return;
@@ -1233,31 +1350,64 @@ export default function App() {
       }
     };
 
-    const finishSignIn = async (session) => {
-      if (!active || !session?.user) return;
-      setAuthResolving(true);
-      if (hasInitialOAuthCallback) cleanOAuthCallbackUrl();
-      try {
-        const profile = await ensureAuthProfile(session.user);
-        if (!active) return;
-        const user = toUser(session.user);
-        setCurrentUser({
-          ...user,
-          username: profile.username || user.username,
-          name: profile.full_name || user.name,
-          avatar_url: profile.avatar_url || user.avatar_url
-        });
+    // Opens the app for a confirmed member. Only a new sign-in jumps to Home; confirming the member
+    // who is already in the app just refreshes their details where they are.
+    const enterApp = (user) => {
+      if (!active) return;
+      const isNewSignIn = signedInUserIdRef.current !== user.id;
+      if (isNewSignIn && signedInUserIdRef.current) clearSessionState(); // another account signed in here
+      signedInUserIdRef.current = user.id;
+      setCurrentUser((previous) => (previous?.id === user.id ? { ...previous, ...user } : user));
+      if (isNewSignIn) {
         setTab('home');
         setScreen('dashboard');
+      }
+      setOauthSignIn(false);
+      setLaunchSplash(false);
+    };
+
+    // Confirms a sign-in that isn't in the app yet (Google, or a saved sign-in without a remembered
+    // profile): makes sure the profile row exists, then opens the app. A slow network never holds
+    // people on the splash: after SIGN_IN_WAIT_MS the app opens and the profile fills in later.
+    let signInInProgress = '';
+    const finishSignIn = async (session) => {
+      const authUser = session?.user;
+      if (!active || !authUser?.id || signInInProgress === authUser.id) return;
+      signInInProgress = authUser.id;
+      if (hasInitialOAuthCallback) cleanOAuthCallbackUrl();
+      const openAnyway = window.setTimeout(() => enterApp(toUser(authUser)), SIGN_IN_WAIT_MS);
+      try {
+        const profile = await ensureAuthProfile(authUser);
+        if (!active) return;
+        profileSyncedRef.current = true;
+        enterApp(withProfile(toUser(authUser), profile));
       } catch (profileError) {
         if (!active) return;
         console.error('Signed-in profile setup error:', profileError.message);
         showToast(userError(`Signed in, but profile setup failed.`, profileError), 'err');
-        setCurrentUser(toUser(session.user));
-        setTab('home');
-        setScreen('dashboard');
+        enterApp(toUser(authUser));
       } finally {
-        if (active) setAuthResolving(false);
+        window.clearTimeout(openAnyway);
+        signInInProgress = '';
+      }
+    };
+
+    // Refreshes the profile of a member who opened straight into the app from the remembered
+    // profile. No spinner and no tab change; a failure stays quiet and the next check retries.
+    let quietSyncRunning = false;
+    const syncProfileQuietly = async (authUser) => {
+      if (quietSyncRunning) return;
+      quietSyncRunning = true;
+      try {
+        const profile = await ensureAuthProfile(authUser);
+        if (!active || signedInUserIdRef.current !== authUser.id) return;
+        profileSyncedRef.current = true;
+        const fresh = withProfile(toUser(authUser), profile);
+        setCurrentUser((previous) => (previous?.id === authUser.id ? { ...previous, ...fresh } : previous));
+      } catch (syncError) {
+        console.warn('Profile refresh skipped:', syncError?.message || syncError);
+      } finally {
+        quietSyncRunning = false;
       }
     };
 
@@ -1276,7 +1426,7 @@ export default function App() {
       if (!url || !url.startsWith(NATIVE_OAUTH_CALLBACK_URL) || url === handledOAuthUrl) return;
       handledOAuthUrl = url;
       handlingOAuthCallback = true;
-      setAuthResolving(true);
+      setOauthSignIn(true);
       if (closeBrowser) await closeOAuthBrowser();
 
       try {
@@ -1290,7 +1440,7 @@ export default function App() {
         if (callbackError) {
           if (active) {
             showToast(callbackError, 'err');
-            setAuthResolving(false);
+            setOauthSignIn(false);
           }
           return;
         }
@@ -1314,56 +1464,68 @@ export default function App() {
 
         if (active) {
           showToast('Google sign-in did not return a session. Please try again.', 'err');
-          setAuthResolving(false);
+          setOauthSignIn(false);
         }
       } catch (callbackError) {
         if (active) {
           console.error('OAuth callback error:', callbackError.message);
           showToast(userError(`Google sign-in failed.`, callbackError), 'err');
-          setAuthResolving(false);
+          setOauthSignIn(false);
         }
       } finally {
         handlingOAuthCallback = false;
       }
     };
 
+    // Supabase calls this while holding its auth lock, so work that queries Supabase runs on the next tick.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
-        cleanOAuthCallbackUrl();
-        setAuthResolving(true);
+      if (session?.user) {
+        if (hasInitialOAuthCallback) cleanOAuthCallbackUrl();
+        if (signedInUserIdRef.current === session.user.id) {
+          // Already in the app as this member. Supabase re-announces the session at launch, every
+          // time the app comes back to the foreground, and on each token refresh: none of these
+          // should show a spinner or move the member back to Home.
+          if (!profileSyncedRef.current) window.setTimeout(() => { void syncProfileQuietly(session.user); }, 0);
+          return;
+        }
         window.setTimeout(() => { void finishSignIn(session); }, 0);
-      } else if (session) {
-        setCurrentUser(toUser(session.user));
-      } else if (event === 'INITIAL_SESSION') {
+        return;
+      }
+
+      if (event === 'SIGNED_OUT') {
+        if (signedInUserIdRef.current) clearSessionState();
+        setOauthSignIn(false);
+        setLaunchSplash(false);
+        return;
+      }
+
+      if (event === 'INITIAL_SESSION') {
         if (hasInitialOAuthCallback) {
           cleanOAuthCallbackUrl();
-          if (initialOAuthError) showToast(initialOAuthError, 'err');
+          showToast(initialOAuthError || 'Google sign-in did not finish. Please try again.', 'err');
+          setOauthSignIn(false);
         }
-        setAuthResolving(false);
-      } else if (event === 'SIGNED_OUT') {
-        setCurrentUser(null);
-        setAuthResolving(false);
+        // No usable session at launch. If one is still saved, Supabase only couldn't reach the
+        // server (offline): keep the member in the app; Supabase retries when the connection returns.
+        const stored = readStoredSession();
+        if (stored) {
+          if (!signedInUserIdRef.current) enterApp(toUser(stored.user));
+        } else if (signedInUserIdRef.current) {
+          clearSessionState();
+        }
+        setLaunchSplash(false);
       }
     });
 
-    const initializeSession = async () => {
-      try {
-        // This startup session read also warms the Supabase auth endpoint on the welcome screen.
-        const { data, error } = await supabase.auth.getSession();
-        if (error && !hasInitialOAuthCallback) throw error;
-        if (data?.session) {
-          await finishSignIn(data.session);
-        } else if (!hasInitialOAuthCallback && active) {
-          setAuthResolving(false);
-        }
-      } catch (sessionError) {
-        if (!active) return;
-        console.error('Supabase session initialization error:', sessionError.message);
-        showToast(userError('Could not check your sign-in.', sessionError), 'err');
-        setAuthResolving(false);
-      }
-    };
-    void initializeSession();
+    // Safety net for the launch splash: if Supabase hasn't answered in time, open with what is saved.
+    const splashTimer = bootSplash
+      ? window.setTimeout(() => {
+          if (!active || signedInUserIdRef.current) return;
+          const stored = readStoredSession();
+          if (stored) enterApp(toUser(stored.user));
+          else setLaunchSplash(false);
+        }, SIGN_IN_WAIT_MS)
+      : 0;
 
     const isNative = Capacitor.isNativePlatform();
     const urlHandle = isNative
@@ -1375,7 +1537,7 @@ export default function App() {
       : null;
     const browserFinishedHandle = isNative
       ? Browser.addListener('browserFinished', () => {
-          if (active && !handlingOAuthCallback) setAuthResolving(false);
+          if (active && !handlingOAuthCallback && !signInInProgress) setOauthSignIn(false);
         })
       : null;
     if (isNative) {
@@ -1390,15 +1552,16 @@ export default function App() {
 
     return () => {
       active = false;
+      window.clearTimeout(splashTimer);
       subscription.unsubscribe();
       if (urlHandle) void urlHandle.then((handle) => handle.remove());
       if (browserFinishedHandle) void browserFinishedHandle.then((handle) => handle.remove());
     };
-  }, [ensureAuthProfile, showToast]);
+  }, [bootSplash, clearSessionState, ensureAuthProfile, showToast]);
 
   const googleLogin = async () => {
     const native = Capacitor.isNativePlatform();
-    setAuthResolving(true);
+    setOauthSignIn(true);
     try {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -1416,7 +1579,7 @@ export default function App() {
     } catch (oauthError) {
       console.error('Google sign-in start error:', oauthError.message);
       showToast(userError(`Could not start Google sign-in.`, oauthError), 'err');
-      setAuthResolving(false);
+      setOauthSignIn(false);
     }
   };
 
@@ -1433,30 +1596,7 @@ export default function App() {
     } catch (signOutError) {
       console.error('Sign-out error:', signOutError?.message || signOutError);
     }
-    socialFeedCache.clear();
-    setMountedTabs({ home: true });
-    onboardingCheckedFor.current = '';
-    setTravellerProfile(null);
-    setOnboardingProfile(null);
-    setJourneyTripId('');
-    setCreateTripOpen(false);
-    setCreateChooserOpen(false);
-    setTripPendingCount(0);
-    setMessageGroupTarget({ id: '', key: 0 });
-    setReelStudioToken(0);
-    setDrawerOpen(false);
-    setCompanionsOpen(false);
-    setInfoPage('');
-    setPreferencesOpen(false);
-    setNotificationOpen(false);
-    setProfileRequest(null);
-    setTripsViewRequest(null);
-    setTripFocusRequest(null);
-    setSafetySettings(null);
-    setActiveSafetyTrip(null);
-    setSelectedProfileId('');
-    setMessageMode('direct');
-    setCurrentUser(null); setTab('home'); setScreen('welcome');
+    clearSessionState();
   };
 
   // First-time traveller onboarding: shown until the member has chosen a gender, which
@@ -2902,12 +3042,7 @@ export default function App() {
           </div>
         )}
 
-        {authResolving && (
-          <div role="status" aria-live="polite" className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-[#0A0E17] text-[#F3F4F6]">
-            <span aria-hidden className="h-9 w-9 animate-spin rounded-full border-4 border-slate-600 border-t-[#2563EB]" />
-            <p className="text-sm font-semibold">Signing you in...</p>
-          </div>
-        )}
+        {oauthSignIn ? <LaunchSplash label="Signing you in..." /> : launchSplash && <LaunchSplash />}
 
         {isOffline && (
           <div
@@ -2921,7 +3056,7 @@ export default function App() {
 
         {/* WELCOME: logged-out onboarding, then Google sign-in */}
         {screen === 'welcome' && (
-          <WelcomeFlow onGoogleLogin={googleLogin} busy={authResolving} privacyUrl={PRIVACY_POLICY_URL} />
+          <WelcomeFlow onGoogleLogin={googleLogin} busy={oauthSignIn} privacyUrl={PRIVACY_POLICY_URL} />
         )}
 
         {/* DASHBOARD */}
