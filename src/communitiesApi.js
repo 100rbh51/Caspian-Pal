@@ -5,7 +5,8 @@
 // Community info, admins, groups inside a community and rich messages (photos, videos, locations,
 // polls, trips) come from 20261231020000_community_info_and_rich_messages.sql. Before it runs, the chat
 // keeps working with text (a location or trip is sent as text with its link), and the rest says a
-// database update is needed.
+// database update is needed. Replies (reply_to_id) come from 20261231030000_community_message_replies.sql;
+// before it runs, a reply says so and messages load without the quote.
 import { isMissingSchemaError } from './tripUtils';
 import { errorReason, userError } from './userMessages';
 import { newMessageId } from './dmApi';
@@ -55,6 +56,14 @@ export function communityInfoErrorText(firstSentence, error, migrationPending = 
 // Which columns this database has: the newest set first, falling back once a column is missing.
 let communityColumnSet = 0;
 let richMessages = null; // null: not known yet; false: before 20261231020000.
+let replyColumn = null; // null: not known yet; false: before 20261231030000.
+
+const mentionsReplyColumn = (error) => isMissingColumnError(error) && /reply_to_id/.test(`${error.message || ''} ${error.details || ''}`);
+const messageColumns = () => `${richMessages === false ? BASE_MESSAGE_COLUMNS : RICH_MESSAGE_COLUMNS}${replyColumn === false ? '' : ',reply_to_id'}`;
+
+/** False once this database turns out not to have community replies yet. */
+export const communityRepliesReady = () => replyColumn !== false;
+export const COMMUNITY_REPLIES_PENDING = 'Replies in communities need a database update.';
 
 async function selectCommunities(build) {
   for (;;) {
@@ -116,18 +125,41 @@ export async function leaveCommunity(supabase, communityId, userId) {
 
 // ----- Messages -----
 
-/** The latest 150 messages, oldest first, with rich fields once the database has them. */
+/** The latest 150 messages, oldest first, with rich fields and replies once the database has them. */
 export async function loadCommunityMessages(supabase, communityId) {
   const query = (columns) => supabase.from('travel_community_messages').select(columns)
     .eq('community_id', communityId).order('created_at', { ascending: false }).limit(150);
-  let result = await query(richMessages === false ? BASE_MESSAGE_COLUMNS : RICH_MESSAGE_COLUMNS);
-  if (richMessages !== false && isMissingColumnError(result.error)) {
-    richMessages = false;
-    result = await query(BASE_MESSAGE_COLUMNS);
-  } else if (!result.error && richMessages === null) {
-    richMessages = true;
+  let result = await query(messageColumns());
+  // A missing column: drop replies, then rich fields, whichever the database is missing.
+  for (let step = 0; step < 2 && isMissingColumnError(result.error); step += 1) {
+    if (replyColumn !== false && mentionsReplyColumn(result.error)) replyColumn = false;
+    else if (richMessages !== false) richMessages = false;
+    else if (replyColumn !== false) replyColumn = false;
+    else break;
+    result = await query(messageColumns());
+  }
+  if (!result.error) {
+    if (richMessages === null) richMessages = true;
+    if (replyColumn === null) replyColumn = true;
   }
   return { messages: (result.data || []).slice().reverse(), error: result.error };
+}
+
+// Inserts a message and reads it back. A reply on a database without reply_to_id goes again without
+// it, and says so (replyDropped).
+async function insertMessage(supabase, row, columns) {
+  const replying = Boolean(row.reply_to_id);
+  const insert = (values, select) => supabase.from('travel_community_messages').insert(values).select(select).single();
+  const { data, error } = await insert(row, replying ? `${columns},reply_to_id` : columns);
+  if (!replying || !mentionsReplyColumn(error)) {
+    if (replying && !error) replyColumn = true;
+    return { data, error, replyDropped: false };
+  }
+  replyColumn = false;
+  const withoutReply = { ...row };
+  delete withoutReply.reply_to_id;
+  const retry = await insert(withoutReply, columns);
+  return { data: retry.data, error: retry.error, replyDropped: !retry.error };
 }
 
 const pendingError = (what) => Object.assign(new Error(`${what} in communities need a database update.`), { code: 'PGRST204', pendingUpdate: true });
@@ -143,22 +175,28 @@ const richWhat = (rich) => (
  * mediaUrl, mediaType (image, video or audio), pollOptions, vanish }. Before the rich-message update, locations
  * and trips go out as text (their body says where, with a link) and the rest is refused with a clear reason;
  * so are documents and voice notes while the database has the first version of that update.
- * Resolves to { message, error, asText }.
+ * `replyToId` makes it a reply to that message; on a database without replies the message goes
+ * without the quote (replyDropped). Resolves to { message, error, asText, replyDropped }.
  */
-export async function sendCommunityMessage(supabase, communityId, body, rich = null) {
+export async function sendCommunityMessage(supabase, communityId, body, rich = null, { replyToId = '' } = {}) {
   const base = { community_id: communityId, body: String(body || '').trim().slice(0, 2000) };
-  const plain = () => supabase.from('travel_community_messages').insert(base).select(BASE_MESSAGE_COLUMNS).single();
+  if (replyToId && replyColumn !== false) base.reply_to_id = replyToId;
+  const replyDropped = Boolean(replyToId) && replyColumn === false;
+  const plain = async () => {
+    const result = await insertMessage(supabase, base, BASE_MESSAGE_COLUMNS);
+    return { ...result, replyDropped: replyDropped || result.replyDropped };
+  };
   const textOnly = !rich || ['location', 'trip'].includes(rich.type);
   const fallback = async () => {
-    if (!textOnly) return { message: null, error: pendingError(richWhat(rich)), asText: false };
-    if (rich?.vanish) return { message: null, error: pendingError('Disappearing messages'), asText: false };
-    const { data, error } = await plain();
-    return { message: data || null, error, asText: Boolean(rich) && !error };
+    if (!textOnly) return { message: null, error: pendingError(richWhat(rich)), asText: false, replyDropped: false };
+    if (rich?.vanish) return { message: null, error: pendingError('Disappearing messages'), asText: false, replyDropped: false };
+    const { data, error, replyDropped: dropped } = await plain();
+    return { message: data || null, error, asText: Boolean(rich) && !error, replyDropped: dropped && !error };
   };
   if (!rich) {
     if (richMessages === false) return fallback();
-    const { data, error } = await plain();
-    return { message: data || null, error, asText: false };
+    const { data, error, replyDropped: dropped } = await plain();
+    return { message: data || null, error, asText: false, replyDropped: dropped && !error };
   }
   if (richMessages === false) return fallback();
   const row = {
@@ -172,7 +210,7 @@ export async function sendCommunityMessage(supabase, communityId, body, rich = n
     row.media_type = rich.type === 'file' ? 'file' : rich.mediaType;
   }
   if (rich.type === 'poll') row.poll_options = rich.pollOptions || [];
-  const { data, error } = await supabase.from('travel_community_messages').insert(row).select(RICH_MESSAGE_COLUMNS).single();
+  const { data, error, replyDropped: dropped } = await insertMessage(supabase, row, RICH_MESSAGE_COLUMNS);
   if (isMissingColumnError(error)) {
     richMessages = false;
     return fallback();
@@ -180,9 +218,9 @@ export async function sendCommunityMessage(supabase, communityId, body, rich = n
   if (!error) richMessages = true;
   // The first version of the update knows neither documents nor voice notes (its check refuses them).
   if (error?.code === '23514' && (rich.type === 'file' || rich.mediaType === 'audio')) {
-    return { message: null, error: pendingError(richWhat(rich)), asText: false };
+    return { message: null, error: pendingError(richWhat(rich)), asText: false, replyDropped: false };
   }
-  return { message: data || null, error, asText: false };
+  return { message: data || null, error, asText: false, replyDropped: (replyDropped || dropped) && !error };
 }
 
 /**

@@ -34,6 +34,8 @@ import {
 } from './richMessages';
 import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
+import { keepEndInView, useSwipeToReply } from './swipeToReply';
+import SwipeReplyIcon from './SwipeReplyIcon';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -121,9 +123,9 @@ const mediaLabel = (message) => {
   if (message.shared_post_id) return 'Shared a post';
   return '';
 };
+// A photo or video sent without a caption reads "Photo" or "Video" (its stored body is "Shared media").
 const messageSnippet = (message) => (
-  ['poll', 'location', 'trip', 'file'].includes(richKind(message)) ? richSnippet(message)
-    : message?.media_type === 'audio' ? 'Voice note' : message?.body || mediaLabel(message)
+  richKind(message) !== 'text' ? richSnippet(message) : message?.body || mediaLabel(message)
 );
 
 // "Fri, 11:24 pm" within the week, "12 Dec, 11:24 pm" before that.
@@ -184,7 +186,8 @@ async function copyToClipboard(text) {
 
 /// One chat bubble. Memoized so typing in the composer (or any other chat state change) does not
 // re-render every message: a row only re-renders when its own message or row state changes.
-// Holding the bubble (or right-clicking it, or the hover button on desktop) opens its actions.
+// Holding the bubble (or right-clicking it, or the hover button on desktop) opens its actions, and
+// swiping it to the right replies to it (swipeToReply.js), when `onSwipeReply` is given.
 const ChatMessage = React.memo(function ChatMessage({
   message,
   mine,
@@ -203,7 +206,8 @@ const ChatMessage = React.memo(function ChatMessage({
   onRetry,
   onDiscard,
   onOpenActions,
-  onJumpToMessage
+  onJumpToMessage,
+  onSwipeReply
 }) {
   const viewedOnce = message.is_view_once && message.viewed_at && !mine;
   const kind = richKind(message);
@@ -218,6 +222,12 @@ const ChatMessage = React.memo(function ChatMessage({
     if (pressRef.current) window.clearTimeout(pressRef.current.timer);
     pressRef.current = null;
   };
+  // A swipe stops the long press, and a long press that wins drops the swipe.
+  const swipeEnabled = canAct && typeof onSwipeReply === 'function';
+  const { attachTrack, attachIcon, handlers: swipeHandlers, cancel: cancelSwipe } = useSwipeToReply(
+    swipeEnabled ? () => onSwipeReply(message) : null,
+    { onStart: cancelPress }
+  );
   const openActions = () => {
     cancelPress();
     if (canAct && bubbleRef.current) onOpenActions(message, bubbleRef.current);
@@ -232,6 +242,7 @@ const ChatMessage = React.memo(function ChatMessage({
       timer: window.setTimeout(() => {
         pressRef.current = null;
         longPressedRef.current = true;
+        cancelSwipe();
         openActions();
       }, LONG_PRESS_MS)
     };
@@ -267,84 +278,87 @@ const ChatMessage = React.memo(function ChatMessage({
   return (
     <div data-message-id={message.id} className={`group flex items-center gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
       {mine && actionsButton}
-      <div className={`flex min-w-0 max-w-[80%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
-        {reply && (
-          <button type="button" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 max-w-full text-left ${mine ? 'text-right' : ''}`}>
-            <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{replyLabel}</span>
-            <span className="line-clamp-2 block break-words rounded-2xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">{messageSnippet(reply)}</span>
-          </button>
-        )}
-        <div
-          ref={bubbleRef}
-          data-message-bubble="true"
-          onPointerDown={startPress}
-          onPointerMove={movePress}
-          onPointerUp={cancelPress}
-          onPointerCancel={cancelPress}
-          onPointerLeave={cancelPress}
-          onClickCapture={swallowLongPressClick}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            // A long press on Android fires this too, after the actions are already open.
-            if (!longPressedRef.current) openActions();
-          }}
-          className={`max-w-full select-none rounded-[20px] px-3 py-2 text-[15px] leading-snug [-webkit-touch-callout:none] ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}${editing ? ' ring-2 ring-amber-300/80' : ''}${highlighted ? ' ring-2 ring-sky-300' : ''}`}
-        >
-          {kind === 'poll' ? (
-            <PollCard message={message} userId={userId} mine={mine} pending={votePending} onVote={onVotePoll} />
-          ) : kind === 'location' ? (
-            <LocationCard message={message} mine={mine} />
-          ) : kind === 'trip' ? (
-            <TripCard message={message} mine={mine} onOpenTrip={onOpenTrip} />
-          ) : kind === 'file' ? (
-            <>
-              <FileCard message={message} mine={mine} />
-              {message.body && message.body !== fileOf(message).name && <p className="mt-1.5 whitespace-pre-wrap break-words">{message.body}</p>}
-            </>
-          ) : viewedOnce ? <p className="text-xs italic">Photo or video opened</p> : (
-            <>
-              {message.media_url && message.media_type === 'audio' && (
-                <div>
-                  {message.waveform?.length > 0 && <div aria-label="Voice note waveform" className="mb-1 flex h-6 items-center gap-[2px]">{message.waveform.map((height, index) => <span key={index} className="w-1 rounded-full bg-current/70" style={{ height: `${Math.max(3, Math.round(height * 24))}px` }} />)}</div>}
-                  <audio src={message.media_url} controls className="max-w-full" />
-                </div>
-              )}
-              {message.media_url && message.media_type === 'image' && <button type="button" aria-label="Open photo" data-media-thumb="image" onClick={() => void onOpenImage(message)}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" draggable={false} className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
-              {message.media_url && message.media_type === 'video' && (
-                <div className="relative">
-                  <video src={message.media_url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" onPlay={() => void onVideoPlay(message, mine)} />
-                  {!message.is_view_once && <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => void onOpenImage(message)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white"><Maximize2 size={15} /></button>}
-                </div>
-              )}
-              {message.body && message.media_type !== 'audio' && !(message.media_url && message.body === 'Shared media') && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
-            </>
+      <div className="relative flex min-w-0 max-w-[80%]">
+        {swipeEnabled && <SwipeReplyIcon attach={attachIcon} />}
+        <div ref={attachTrack} {...swipeHandlers} data-swipe-track="" className={`relative z-[1] flex min-w-0 max-w-full touch-pan-y flex-col ${mine ? 'items-end' : 'items-start'}`}>
+          {reply && (
+            <button type="button" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 max-w-full text-left ${mine ? 'text-right' : ''}`}>
+              <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{replyLabel}</span>
+              <span className="line-clamp-2 block break-words rounded-2xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">{messageSnippet(reply)}</span>
+            </button>
           )}
-          {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
-          <div className={`mt-0.5 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-cp-faint'}`}>
-            {pinned && <Pin size={9} aria-label="Pinned" />}
-            {message.edited_at && <span>Edited</span>}{message.is_vanish && <span>Vanish</span>}
-            {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-            {mine && message.localStatus === 'sending' && <span>Sending…</span>}
-            {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={11} />Seen</>}
-          </div>
-        </div>
-        {reactionEntries.length > 0 && (
-          <span
-            role="img"
-            aria-label={`Reactions: ${reactionEntries.map(([emoji, voters]) => `${emoji} ${voters.length}`).join(', ')}`}
-            className={`relative -mt-1.5 inline-flex items-center gap-0.5 rounded-full border-2 border-black bg-zinc-800 px-1.5 py-0.5 text-[13px] leading-none ${mine ? 'mr-2' : 'ml-2'}`}
+          <div
+            ref={bubbleRef}
+            data-message-bubble="true"
+            onPointerDown={startPress}
+            onPointerMove={movePress}
+            onPointerUp={cancelPress}
+            onPointerCancel={cancelPress}
+            onPointerLeave={cancelPress}
+            onClickCapture={swallowLongPressClick}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              // A long press on Android fires this too, after the actions are already open.
+              if (!longPressedRef.current) openActions();
+            }}
+            className={`max-w-full select-none rounded-[20px] px-3 py-2 text-[15px] leading-snug [-webkit-touch-callout:none] ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}${editing ? ' ring-2 ring-amber-300/80' : ''}${highlighted ? ' ring-2 ring-sky-300' : ''}`}
           >
-            {reactionEntries.slice(0, 3).map(([emoji]) => <span key={emoji}>{emoji}</span>)}
-            {reactionTotal > 1 && <span className="ml-0.5 text-[10px] font-semibold text-zinc-300">{reactionTotal}</span>}
-          </span>
-        )}
-        {mine && message.localStatus === 'failed' && (
-          <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
-            <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
-            <button type="button" onClick={() => void onRetry(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white">Retry</button>
-            <button type="button" onClick={() => onDiscard(message.id)} className="px-1 text-zinc-400">Delete</button>
+            {kind === 'poll' ? (
+              <PollCard message={message} userId={userId} mine={mine} pending={votePending} onVote={onVotePoll} />
+            ) : kind === 'location' ? (
+              <LocationCard message={message} mine={mine} />
+            ) : kind === 'trip' ? (
+              <TripCard message={message} mine={mine} onOpenTrip={onOpenTrip} />
+            ) : kind === 'file' ? (
+              <>
+                <FileCard message={message} mine={mine} />
+                {message.body && message.body !== fileOf(message).name && <p className="mt-1.5 whitespace-pre-wrap break-words">{message.body}</p>}
+              </>
+            ) : viewedOnce ? <p className="text-xs italic">Photo or video opened</p> : (
+              <>
+                {message.media_url && message.media_type === 'audio' && (
+                  <div>
+                    {message.waveform?.length > 0 && <div aria-label="Voice note waveform" className="mb-1 flex h-6 items-center gap-[2px]">{message.waveform.map((height, index) => <span key={index} className="w-1 rounded-full bg-current/70" style={{ height: `${Math.max(3, Math.round(height * 24))}px` }} />)}</div>}
+                    <audio src={message.media_url} controls className="max-w-full" />
+                  </div>
+                )}
+                {message.media_url && message.media_type === 'image' && <button type="button" aria-label="Open photo" data-media-thumb="image" onClick={() => void onOpenImage(message)}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" draggable={false} className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
+                {message.media_url && message.media_type === 'video' && (
+                  <div className="relative">
+                    <video src={message.media_url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" onPlay={() => void onVideoPlay(message, mine)} />
+                    {!message.is_view_once && <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => void onOpenImage(message)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white"><Maximize2 size={15} /></button>}
+                  </div>
+                )}
+                {message.body && message.media_type !== 'audio' && !(message.media_url && message.body === 'Shared media') && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
+              </>
+            )}
+            {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
+            <div className={`mt-0.5 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-cp-faint'}`}>
+              {pinned && <Pin size={9} aria-label="Pinned" />}
+              {message.edited_at && <span>Edited</span>}{message.is_vanish && <span>Vanish</span>}
+              {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+              {mine && message.localStatus === 'sending' && <span>Sending…</span>}
+              {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={11} />Seen</>}
+            </div>
           </div>
-        )}
+          {reactionEntries.length > 0 && (
+            <span
+              role="img"
+              aria-label={`Reactions: ${reactionEntries.map(([emoji, voters]) => `${emoji} ${voters.length}`).join(', ')}`}
+              className={`relative -mt-1.5 inline-flex items-center gap-0.5 rounded-full border-2 border-black bg-zinc-800 px-1.5 py-0.5 text-[13px] leading-none ${mine ? 'mr-2' : 'ml-2'}`}
+            >
+              {reactionEntries.slice(0, 3).map(([emoji]) => <span key={emoji}>{emoji}</span>)}
+              {reactionTotal > 1 && <span className="ml-0.5 text-[10px] font-semibold text-zinc-300">{reactionTotal}</span>}
+            </span>
+          )}
+          {mine && message.localStatus === 'failed' && (
+            <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
+              <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
+              <button type="button" onClick={() => void onRetry(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white">Retry</button>
+              <button type="button" onClick={() => onDiscard(message.id)} className="px-1 text-zinc-400">Delete</button>
+            </div>
+          )}
+        </div>
       </div>
       {!mine && actionsButton}
     </div>
@@ -1871,6 +1885,7 @@ export default function MessagesSection({
     setEditingMessageId('');
     setEditDraft('');
     setReplyMessage(message);
+    keepEndInView(messageListRef.current);
     window.setTimeout(() => composerInputRef.current?.focus(), 0);
   }, []);
 
@@ -3079,7 +3094,7 @@ export default function MessagesSection({
                 {chatFailure.help && <p className="mt-1 text-[11px] text-rose-50">{chatFailure.help}</p>}
               </div>
             )}
-            <div ref={messageListRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3">
+            <div ref={messageListRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
               {loadingMessages && visibleMessages.length === 0 && (
                 <SkeletonGroup label="Loading conversation" className="space-y-3">
                   <Skeleton className="h-10 w-3/5 rounded-2xl rounded-bl-md" />
@@ -3113,6 +3128,7 @@ export default function MessagesSection({
                     onDiscard={discardMessage}
                     onOpenActions={openMessageActions}
                     onJumpToMessage={jumpToMessage}
+                    onSwipeReply={openRequest || sendBlocked ? null : startReply}
                   />
                 );
               })}

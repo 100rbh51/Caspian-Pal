@@ -1,13 +1,14 @@
 // A travel community's chat, full screen: a header that opens Community info, a ••• menu (info, search,
 // mute, disappearing messages, leave), in-chat search, rich messages (photos and videos, voice notes,
 // documents, locations, live polls, trips) and the shared chat composer (camera, paste a copied image,
-// attachment grid, emoji, mic or send). Community info (GroupInfoScreen with
-// communityInfoApi) adds the community's groups: create one, join one, or open its chat.
+// attachment grid, emoji, mic or send). Swipe a message to the right (or use Reply on a desktop) to
+// answer it with a quote. Community info (GroupInfoScreen with communityInfoApi) adds the community's
+// groups: create one, join one, or open its chat.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, ChevronDown, ChevronRight, ChevronUp, Hash, Info, Loader2, LogOut, MoreHorizontal, Plus, Search,
+  ArrowLeft, ChevronDown, ChevronRight, ChevronUp, CornerUpLeft, Hash, Info, Loader2, LogOut, MoreHorizontal, Plus, Search,
   ShieldCheck, Users, X
 } from 'lucide-react';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
@@ -18,15 +19,19 @@ import {
   AttachmentSheet, BottomSheet, LocationSheet, MediaLightbox, PollBuilderSheet, RichMessageContent, TripPickerSheet
 } from './RichMessageParts';
 import {
-  COMMUNITY_GROUP_NAME_MAX, COMMUNITY_GROUP_SUGGESTIONS, clearCommunityVanish, communityError, communityInfoApi, communityInfoErrorText,
-  createCommunityGroup, joinCommunityGroup, leaveCommunity, listCommunityGroups, loadCommunityMembers, loadCommunityMessages,
-  loadFollowCandidates, mergeCommunityMessage, removeCommunityMedia, sendCommunityMessage, uploadCommunityMedia, voteCommunityPoll
+  COMMUNITY_GROUP_NAME_MAX, COMMUNITY_GROUP_SUGGESTIONS, COMMUNITY_REPLIES_PENDING, clearCommunityVanish, communityError, communityInfoApi,
+  communityInfoErrorText, communityRepliesReady, createCommunityGroup, joinCommunityGroup, leaveCommunity, listCommunityGroups,
+  loadCommunityMembers, loadCommunityMessages, loadFollowCandidates, mergeCommunityMessage, removeCommunityMedia, sendCommunityMessage,
+  uploadCommunityMedia, voteCommunityPoll
 } from './communitiesApi';
 import {
-  documentInfo, locationBody, newPollOptions, nextPollChoice, pollOf, tripBody, tripMetadata, uploadChatDocument, votesWithChoice
+  documentInfo, locationBody, newPollOptions, nextPollChoice, pollOf, richKind, richSnippet, tripBody, tripMetadata, uploadChatDocument,
+  votesWithChoice
 } from './richMessages';
 import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
+import { keepEndInView, useSwipeToReply } from './swipeToReply';
+import SwipeReplyIcon from './SwipeReplyIcon';
 
 const CATCH_UP_MS = 8000;
 const NO_IDS = [];
@@ -35,6 +40,61 @@ const timeOf = (value) => (value ? new Date(value).toLocaleTimeString([], { hour
 const NOT_SENT = { image: 'Photo not sent.', video: 'Video not sent.', audio: 'Voice note not sent.', document: 'Document not sent.' };
 const MEDIA_LABEL = { image: 'Photo', video: 'Video', audio: 'Voice note' };
 const logError = (label, error) => console.error(`${label}:`, error?.code ? `${error.code}: ${error.message}` : error?.message || error);
+// What a quoted message says: its text, or a line about a photo, poll, place, trip or document.
+const quoteText = (message) => (richKind(message) === 'text' ? message.body || '' : richSnippet(message));
+const senderOf = (message) => message?.sender_name || 'Traveller';
+
+// One message: the quote it answers, the bubble (swipe it right to reply), and who sent it when.
+// On a desktop, a Reply button shows on hover. Memoized so typing does not redraw the whole chat.
+const CommunityMessage = React.memo(function CommunityMessage({
+  message, mine, reply, replyIsMine, highlighted, userId, votePending, onVote, onOpenMedia, onOpenTrip, onReply, onJumpToMessage
+}) {
+  const { attachTrack, attachIcon, handlers: swipeHandlers } = useSwipeToReply(onReply ? () => onReply(message) : null);
+  const replyLabel = mine
+    ? (replyIsMine ? 'You replied to yourself' : `You replied to ${senderOf(reply)}`)
+    : (replyIsMine ? 'Replied to you' : `Replied to ${senderOf(reply)}`);
+  const replyButton = onReply && (
+    <button
+      type="button"
+      aria-label="Reply"
+      onClick={() => onReply(message)}
+      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex"
+    >
+      <CornerUpLeft size={16} />
+    </button>
+  );
+  return (
+    <div data-message-id={message.id} className={`group flex items-center gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
+      {mine && replyButton}
+      <div className="relative flex min-w-0 max-w-[80%]">
+        {onReply && <SwipeReplyIcon attach={attachIcon} />}
+        <div ref={attachTrack} {...swipeHandlers} data-swipe-track="" className={`relative z-[1] flex min-w-0 max-w-full touch-pan-y flex-col ${mine ? 'items-end' : 'items-start'}`}>
+          {reply && (
+            <button type="button" data-reply-quote="" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 max-w-full text-left ${mine ? 'text-right' : ''}`}>
+              <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{replyLabel}</span>
+              <span className="line-clamp-2 block break-words rounded-2xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">{quoteText(reply)}</span>
+            </button>
+          )}
+          <div data-message-bubble="true" className={`max-w-full rounded-[20px] px-3 py-2 text-[15px] leading-snug ${mine ? 'rounded-br-md bg-[#2563EB] text-white' : 'rounded-bl-md bg-zinc-800 text-zinc-100'}${highlighted ? ' ring-2 ring-sky-300' : ''}`}>
+            <RichMessageContent
+              message={message}
+              mine={mine}
+              userId={userId}
+              votePending={votePending}
+              onVote={onVote}
+              onOpenMedia={onOpenMedia}
+              onOpenTrip={onOpenTrip}
+            />
+          </div>
+          <p className={`m-0 mt-1 px-1 text-[10px] text-cp-faint ${mine ? 'text-right' : ''}`}>
+            {mine ? 'You' : senderOf(message)} · {timeOf(message.created_at)}{message.is_vanish ? ' · Disappearing' : ''}
+          </p>
+        </div>
+      </div>
+      {!mine && replyButton}
+    </div>
+  );
+});
 
 /** The community's photo, or its initials on a blue tile. */
 export function CommunityIcon({ community, size = 'h-12 w-12', rounded = 'rounded-2xl' }) {
@@ -156,9 +216,13 @@ export default function CommunityRoom({
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [createGroupBusy, setCreateGroupBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
   const listRef = useRef(null);
   const endRef = useRef(null);
   const composerRef = useRef(null);
+  const inputRef = useRef(null);
+  // The message being answered, for sends that finish later (a voice note stops recording).
+  const replyRef = useRef(null);
   const recorderRef = useRef(null);
   const leftRef = useRef(false);
   const infoBackRef = useRef(null);
@@ -196,7 +260,9 @@ export default function CommunityRoom({
       // Deletes carry only the id (and can't be filtered), so drop it if it is here.
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'travel_community_messages' }, (payload) => {
         const removedId = payload.old?.id;
-        if (removedId) setMessages((previous) => (previous.some((item) => item.id === removedId) ? previous.filter((item) => item.id !== removedId) : previous));
+        if (!removedId) return;
+        setMessages((previous) => (previous.some((item) => item.id === removedId) ? previous.filter((item) => item.id !== removedId) : previous));
+        setReplyTo((current) => (current?.id === removedId ? null : current));
       })
       .subscribe();
     // Safety net if live updates are blocked.
@@ -212,6 +278,11 @@ export default function CommunityRoom({
   const visibleMessages = useMemo(() => (
     clearedUpTo ? messages.filter((message) => toMs(message.created_at) > clearedUpTo) : messages
   ), [clearedUpTo, messages]);
+  const messagesById = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
+
+  useEffect(() => {
+    replyRef.current = replyTo;
+  }, [replyTo]);
 
   const lastKey = visibleMessages.length ? `${visibleMessages.length}:${visibleMessages[visibleMessages.length - 1].id}` : '';
   useEffect(() => {
@@ -352,6 +423,24 @@ export default function CommunityRoom({
     }
   };
 
+  // ----- Replying -----
+  // Swiping a message (or Reply on a desktop) quotes it above the composer and puts the cursor there.
+  const startReply = useCallback((message) => {
+    if (!communityRepliesReady()) {
+      toast(COMMUNITY_REPLIES_PENDING, 'err');
+      return;
+    }
+    setReplyTo(message);
+    keepEndInView(listRef.current);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }, [toast]);
+  // After a send: the quote has gone out (or could not, on an older database).
+  const replySent = (replyToId, result) => {
+    if (!replyToId) return;
+    setReplyTo((current) => (current?.id === replyToId ? null : current));
+    if (result.replyDropped) toast(`Sent without the quote. ${COMMUNITY_REPLIES_PENDING}`);
+  };
+
   // ----- Sending -----
   const report = (firstSentence, error) => {
     logError(firstSentence, error);
@@ -359,20 +448,23 @@ export default function CommunityRoom({
   };
 
   const sendRich = async (body, rich) => {
+    const replyToId = replyRef.current?.id || '';
     setRichBusy(true);
-    const result = await sendCommunityMessage(supabase, communityId, body, { ...rich, vanish: vanishMode });
+    const result = await sendCommunityMessage(supabase, communityId, body, { ...rich, vanish: vanishMode }, { replyToId });
     setRichBusy(false);
     if (result.error) {
       report('Message not sent.', result.error);
       return false;
     }
     setMessages((previous) => mergeCommunityMessage(previous, result.message));
+    replySent(replyToId, result);
     if (result.asText) toast('Sent as a text message. Location and trip cards in communities need a database update.');
     return true;
   };
 
   // Uploads and posts a photo, video, voice note or document; resolves to true once sent.
   const sendAttachment = async ({ file, kind, waveform = [] }, caption) => {
+    const replyToId = replyRef.current?.id || '';
     let uploaded = null;
     try {
       let result;
@@ -380,16 +472,17 @@ export default function CommunityRoom({
         uploaded = await uploadChatDocument(supabase, userId, file);
         result = await sendCommunityMessage(supabase, communityId, caption || uploaded.metadata.name, {
           type: 'file', mediaUrl: uploaded.url, metadata: uploaded.metadata, vanish: vanishMode
-        });
+        }, { replyToId });
       } else {
         uploaded = await uploadCommunityMedia(supabase, userId, file);
         const bars = uploaded.mediaType === 'audio' ? waveform.slice(0, 64).map((bar) => Math.round(bar * 1000) / 1000) : [];
         result = await sendCommunityMessage(supabase, communityId, caption || MEDIA_LABEL[uploaded.mediaType] || 'Photo', {
           type: 'media', mediaUrl: uploaded.url, mediaType: uploaded.mediaType, vanish: vanishMode, metadata: bars.length ? { waveform: bars } : {}
-        });
+        }, { replyToId });
       }
       if (result.error) throw result.error;
       setMessages((previous) => mergeCommunityMessage(previous, result.message));
+      replySent(replyToId, result);
       return true;
     } catch (error) {
       if (uploaded?.path) await removeCommunityMedia(supabase, uploaded.path);
@@ -412,7 +505,8 @@ export default function CommunityRoom({
       }
       return;
     }
-    const result = await sendCommunityMessage(supabase, communityId, body, vanishMode ? { type: 'text', vanish: true } : null);
+    const replyToId = replyRef.current?.id || '';
+    const result = await sendCommunityMessage(supabase, communityId, body, vanishMode ? { type: 'text', vanish: true } : null, { replyToId });
     setSending(false);
     if (result.error) {
       report('Message not sent.', result.error);
@@ -420,6 +514,7 @@ export default function CommunityRoom({
     }
     setDraft('');
     setMessages((previous) => mergeCommunityMessage(previous, result.message));
+    replySent(replyToId, result);
   };
 
   const pickAttachment = (kind) => {
@@ -626,7 +721,7 @@ export default function CommunityRoom({
       )}
       {vanishMode && <p className="m-0 shrink-0 bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Disappearing messages are on. They clear when you leave this chat.</p>}
 
-      <div ref={listRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3">
+      <div ref={listRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
         {community.description && (
           <p className="mx-auto max-w-[92%] rounded-2xl bg-white/[0.04] px-3.5 py-2.5 text-center text-xs leading-relaxed text-cp-sub">{community.description}</p>
         )}
@@ -639,34 +734,42 @@ export default function CommunityRoom({
         )}
         {status === 'ready' && visibleMessages.length === 0 && <p className="py-8 text-center text-sm text-slate-400">No messages yet. Start the conversation.</p>}
         {visibleMessages.map((message) => {
-          const mine = message.user_id === userId;
+          const reply = message.reply_to_id ? messagesById.get(message.reply_to_id) || null : null;
           return (
-            <div key={message.id} data-message-id={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-              <div className={`flex min-w-0 max-w-[80%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                <div className={`max-w-full rounded-[20px] px-3 py-2 text-[15px] leading-snug ${mine ? 'rounded-br-md bg-[#2563EB] text-white' : 'rounded-bl-md bg-zinc-800 text-zinc-100'}${highlightedId === message.id ? ' ring-2 ring-sky-300' : ''}`}>
-                  <RichMessageContent
-                    message={message}
-                    mine={mine}
-                    userId={userId}
-                    votePending={votingId === message.id}
-                    onVote={vote}
-                    onOpenMedia={setLightbox}
-                    onOpenTrip={onOpenTrip}
-                  />
-                </div>
-                <p className={`m-0 mt-1 px-1 text-[10px] text-cp-faint ${mine ? 'text-right' : ''}`}>
-                  {mine ? 'You' : message.sender_name || 'Traveller'} · {timeOf(message.created_at)}{message.is_vanish ? ' · Disappearing' : ''}
-                </p>
-              </div>
-            </div>
+            <CommunityMessage
+              key={message.id}
+              message={message}
+              mine={message.user_id === userId}
+              reply={reply}
+              replyIsMine={reply?.user_id === userId}
+              highlighted={highlightedId === message.id}
+              userId={userId}
+              votePending={votingId === message.id}
+              onVote={vote}
+              onOpenMedia={setLightbox}
+              onOpenTrip={onOpenTrip}
+              onReply={startReply}
+              onJumpToMessage={jumpToMessage}
+            />
           );
         })}
         <div ref={endRef} />
       </div>
 
       <div className="cp-chat-bottom shrink-0 bg-black px-2 pt-1.5">
+        {replyTo && (
+          <div data-reply-bar="true" className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-3 py-2">
+            <CornerUpLeft size={16} className="shrink-0 text-zinc-400" />
+            <div className="min-w-0 flex-1">
+              <p className="m-0 truncate text-xs font-semibold text-zinc-200">{replyTo.user_id === userId ? 'Replying to yourself' : `Replying to ${senderOf(replyTo)}`}</p>
+              <p className="m-0 truncate text-xs text-zinc-400">{quoteText(replyTo)}</p>
+            </div>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+          </div>
+        )}
         <ChatComposer
           ref={composerRef}
+          inputRef={inputRef}
           value={draft}
           onChange={setDraft}
           onSubmit={(event) => void send(event)}
