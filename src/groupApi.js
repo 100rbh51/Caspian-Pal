@@ -18,9 +18,10 @@ const MEDIA_BUCKET = 'social-media';
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 const BASE_COLUMNS = 'id,name,created_by,created_at';
-// Newest first: with group permissions, with photo and description only (an earlier version of the
-// group info migration), and without either (before it).
+// Newest first: with the community a group belongs to (20261231020000), with group permissions, with
+// photo and description only (an earlier version of the group info migration), and without either.
 const COLUMN_SETS = [
+  `${BASE_COLUMNS},avatar_url,description,admins_only_edit,admins_only_add,community_id`,
   `${BASE_COLUMNS},avatar_url,description,admins_only_edit,admins_only_add`,
   `${BASE_COLUMNS},avatar_url,description`,
   BASE_COLUMNS
@@ -153,13 +154,13 @@ export function deleteGroupChat(supabase, groupId) {
     });
 }
 
-/** Uploads a group photo to your own avatars folder; resolves to { url, path }. */
-export async function uploadGroupPhoto(supabase, { userId, groupId, file }) {
+/** Uploads a group or community photo to your own avatars folder; resolves to { url, path }. */
+export async function uploadGroupPhoto(supabase, { userId, groupId, file, prefix = 'group' }) {
   if (!file?.type?.startsWith('image/')) throw new Error('Choose a photo for the group.');
   if (file.size > MAX_PHOTO_BYTES) throw new Error('Choose a photo under 10 MB.');
   const upload = await prepareMediaForUpload(file);
   const extension = (upload.name?.split('.').pop() || 'jpg').toLowerCase();
-  const path = `${userId}/avatars/group-${groupId}-${newMessageId()}.${extension}`;
+  const path = `${userId}/avatars/${prefix}-${groupId}-${newMessageId()}.${extension}`;
   const bucket = supabase.storage.from(MEDIA_BUCKET);
   const { error } = await bucket.upload(path, upload, { contentType: upload.type, upsert: false });
   if (error) throw error;
@@ -187,3 +188,28 @@ export function groupErrorText(firstSentence, error, migrationPending = false) {
 }
 
 export const groupCreateErrorText = (error, migrationPending = false) => groupErrorText('Group chat could not be created.', error, migrationPending);
+
+/**
+ * What Group info calls to change a group (GroupInfoScreen also shows communities, through
+ * communityInfoApi in communitiesApi.js). Every method resolves to { data, error, migrationPending }.
+ */
+export function groupInfoApi(supabase, userId, groupId) {
+  return {
+    kind: 'group',
+    maxPeople: MAX_GROUP_PEOPLE,
+    nameMin: 0,
+    nameMax: MAX_GROUP_NAME,
+    descriptionMax: MAX_GROUP_DESCRIPTION,
+    update: (group, values) => updateGroupChat(supabase, group, values),
+    uploadPhoto: (file) => uploadGroupPhoto(supabase, { userId, groupId, file }),
+    removePhoto: (path) => removeUploadedPhoto(supabase, path),
+    addMembers: (ids) => addGroupMembers(supabase, groupId, ids),
+    setPermissions: (permissions) => setGroupPermissions(supabase, groupId, permissions),
+    setRole: (memberId, role) => setGroupMemberRole(supabase, groupId, memberId, role),
+    removeMember: (memberId) => removeGroupMember(supabase, groupId, memberId),
+    leave: () => leaveGroupChat(supabase, groupId, userId),
+    remove: () => deleteGroupChat(supabase, groupId),
+    errorText: groupErrorText,
+    shareText: ({ title, description, members }) => groupShareText({ title, description, members })
+  };
+}

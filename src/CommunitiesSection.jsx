@@ -1,23 +1,21 @@
 // Community tab: the Global Travellers Lounge pinned on top, then travel communities to create,
-// join and chat in (communitiesApi.js). Until the communities migration runs, the Lounge works and
-// the rest explains it is on its way.
+// join and chat in (communitiesApi.js). Tapping a community you joined opens its chat (CommunityRoom.jsx).
+// Until the communities migration runs, the Lounge works and the rest explains it is on its way.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { ArrowLeft, Globe, Pin, Plus, Search, Send, ShieldCheck, Users, X } from 'lucide-react';
+import { Globe, Pin, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import {
   COMMUNITIES_PENDING, COMMUNITY_ABOUT_MAX, COMMUNITY_NAME_MAX, COMMUNITY_NAME_MIN, COMMUNITY_TAGS, COMMUNITY_TAG_MAX,
-  communityError, createCommunity, isMissingCommunities, joinCommunity, leaveCommunity, listCommunities,
-  loadCommunityMessages, mergeCommunityMessage, sendCommunityMessage
+  communityError, createCommunity, isMissingCommunities, joinCommunity, listCommunities
 } from './communitiesApi';
+import CommunityRoom, { CommunityIcon } from './CommunityRoom';
 
-const CATCH_UP_MS = 8000;
 const VERIFIED_ONLY = 'This community is for verified travellers only.';
 const membersLabel = (count) => `${count || 0} ${count === 1 ? 'member' : 'members'}`;
-const timeOf = (value) => (value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
 
 // Android back and Escape close the top layer.
 function useBackClose(active, onBack) {
@@ -33,15 +31,6 @@ function useBackClose(active, onBack) {
       if (listener) void listener.then((handle) => handle.remove());
     };
   }, [active]);
-}
-
-function CommunityIcon({ community, size = 'h-12 w-12' }) {
-  const letters = String(community?.name || '?').trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
-  return (
-    <span aria-hidden className={`flex ${size} shrink-0 items-center justify-center rounded-2xl bg-[#2563EB]/15 text-sm font-extrabold tracking-wide text-cp-link`}>
-      {letters || <Users size={18} />}
-    </span>
-  );
 }
 
 function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
@@ -159,149 +148,23 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
   );
 }
 
-function CommunityRoom({ supabase, userId, community, onBack, onLeft, onToast }) {
-  const [messages, setMessages] = useState([]);
-  const [status, setStatus] = useState('loading');
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [confirmLeave, setConfirmLeave] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const endRef = useRef(null);
-  const communityId = community.id;
-  useBackClose(true, () => { if (confirmLeave) setConfirmLeave(false); else onBack(); });
-
-  const refresh = useCallback(async () => {
-    const { messages: rows, error } = await loadCommunityMessages(supabase, communityId);
-    if (error) {
-      console.error('Community chat could not load:', error);
-      setStatus((current) => (current === 'ready' ? current : 'error'));
-      return;
-    }
-    setMessages((previous) => rows.reduce(mergeCommunityMessage, previous));
-    setStatus('ready');
-  }, [communityId, supabase]);
-
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- opening a room loads its chat.
-    void refresh();
-    const channel = supabase.channel(`community-room-${communityId}`)
-      .on('postgres_changes', {
-        event: 'INSERT', schema: 'public', table: 'travel_community_messages', filter: `community_id=eq.${communityId}`
-      }, (payload) => setMessages((previous) => mergeCommunityMessage(previous, payload.new)))
-      .subscribe();
-    // Safety net if live updates are blocked.
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, CATCH_UP_MS);
-    return () => {
-      window.clearInterval(timer);
-      void supabase.removeChannel(channel);
-    };
-  }, [communityId, refresh, supabase]);
-
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages.length]);
-
-  const send = async (event) => {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || sending) return;
-    setSending(true);
-    const { message, error } = await sendCommunityMessage(supabase, communityId, body);
-    setSending(false);
-    if (error) {
-      console.error('Community message could not be sent:', error);
-      onToast?.(communityError('Message not sent.', error, 'Join the community to post here.'), 'err');
-      return;
-    }
-    setDraft('');
-    setMessages((previous) => mergeCommunityMessage(previous, message));
-  };
-
-  const leave = async () => {
-    if (leaving) return;
-    setLeaving(true);
-    const { error } = await leaveCommunity(supabase, communityId, userId);
-    setLeaving(false);
-    if (error) {
-      console.error('Leave community error:', error);
-      onToast?.(communityError('Could not leave the community.', error), 'err');
-      return;
-    }
-    onToast?.(`You left ${community.name}.`);
-    onLeft(communityId);
-  };
-
-  return (
-    <section aria-label={community.name} data-community-room={community.name} className="flex min-h-0 flex-1 flex-col">
-      <header className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] px-2 py-2">
-        <button type="button" aria-label="Back to communities" onClick={onBack} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-90"><ArrowLeft size={21} /></button>
-        <CommunityIcon community={community} size="h-9 w-9" />
-        <div className="min-w-0 flex-1">
-          <h4 className="flex items-center gap-1 truncate text-sm font-bold">
-            <span className="truncate">{community.name}</span>
-            {community.verified_only && <ShieldCheck size={14} aria-label="Verified travellers only" className="shrink-0 text-cp-link" />}
-          </h4>
-          <p className="truncate text-[11px] text-cp-sub">{[membersLabel(community.member_count), community.tag].filter(Boolean).join(' · ')}</p>
-        </div>
-        {community.role === 'member' && (
-          <button type="button" onClick={() => setConfirmLeave(true)} className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-cp-sub transition hover:bg-white/[0.06]">Leave</button>
-        )}
-      </header>
-      {confirmLeave && (
-        <div role="alertdialog" aria-label="Leave community" className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-rose-500/10 px-4 py-2.5">
-          <p className="min-w-0 flex-1 text-xs text-cp-ink">Leave {community.name}? You can join again later.</p>
-          <button type="button" onClick={() => setConfirmLeave(false)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-cp-sub">Cancel</button>
-          <button type="button" disabled={leaving} onClick={() => void leave()} className="rounded-full bg-rose-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">Leave</button>
-        </div>
-      )}
-
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        {community.description && (
-          <p className="mx-auto max-w-[92%] rounded-2xl bg-white/[0.04] px-3.5 py-2.5 text-center text-xs leading-relaxed text-cp-sub">{community.description}</p>
-        )}
-        {status === 'loading' && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={4} /></SkeletonGroup>}
-        {status === 'error' && (
-          <div role="status" className="py-8 text-center">
-            <p className="text-sm text-slate-400">Couldn't load this chat.</p>
-            <button type="button" onClick={() => void refresh()} className="mt-2 text-xs font-semibold text-cp-link-soft">Try again</button>
-          </div>
-        )}
-        {status === 'ready' && messages.length === 0 && <p className="py-8 text-center text-sm text-slate-400">No messages yet. Start the conversation.</p>}
-        {messages.map((message) => {
-          const mine = message.user_id === userId;
-          return (
-            <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-              <div className="max-w-[78%]">
-                <div className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${mine ? 'rounded-br-md bg-[#2563EB] text-white' : 'rounded-bl-md bg-cp-raised text-slate-100'}`}>{message.body}</div>
-                <p className={`mt-1 text-[10px] text-cp-faint ${mine ? 'text-right' : ''}`}>{mine ? 'You' : message.sender_name || 'Traveller'} · {timeOf(message.created_at)}</p>
-              </div>
-            </div>
-          );
-        })}
-        <div ref={endRef} />
-      </div>
-
-      <form onSubmit={send} className="flex shrink-0 gap-2 border-t border-cp-raised p-3">
-        <input
-          value={draft}
-          maxLength={2000}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={`Message ${community.name}`}
-          aria-label="Message"
-          className="cp-input h-11 min-w-0 flex-1 rounded-xl px-4 text-sm"
-        />
-        <button type="submit" aria-label="Send" disabled={sending || !draft.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white disabled:opacity-50"><Send size={17} /></button>
-      </form>
-    </section>
-  );
-}
-
-export default function CommunitiesSection({ supabase, currentUser, isVerified = false, onOpenLounge, onRoomChange, onToast }) {
+export default function CommunitiesSection({
+  supabase, currentUser, isVerified = false, chatInbox, roomRequest = null, onOpenLounge, onRoomChange, onToast,
+  onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember
+}) {
   const userId = currentUser?.id || '';
   const [directory, setDirectory] = useState({ status: 'loading', communities: [], missing: false });
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [joiningId, setJoiningId] = useState('');
-  const [roomId, setRoomId] = useState('');
+  // Back from a group inside a community returns to that community's chat (roomRequest from App).
+  const [roomId, setRoomId] = useState(() => roomRequest?.id || '');
+  const [seenRequest, setSeenRequest] = useState(roomRequest?.key || 0);
+  if (roomRequest?.key && roomRequest.key !== seenRequest) {
+    setSeenRequest(roomRequest.key);
+    setRoomId(roomRequest.id || '');
+  }
   const toastRef = useRef(onToast);
   useEffect(() => { toastRef.current = onToast; });
   const toast = useCallback((text, type) => toastRef.current?.(text, type), []);
@@ -323,10 +186,11 @@ export default function CommunitiesSection({ supabase, currentUser, isVerified =
     void load();
   }, [load]);
 
-  useEffect(() => { onRoomChange?.(Boolean(roomId)); }, [onRoomChange, roomId]);
   useEffect(() => () => onRoomChange?.(false), [onRoomChange]);
 
-  const room = roomId ? directory.communities.find((community) => community.id === roomId) : null;
+  const room = roomId ? directory.communities.find((community) => community.id === roomId && community.role) : null;
+  const roomShown = Boolean(room);
+  useEffect(() => { onRoomChange?.(roomShown); }, [onRoomChange, roomShown]);
   const term = query.trim().toLowerCase();
   const filtered = useMemo(() => directory.communities.filter((community) => (
     !term || `${community.name} ${community.tag} ${community.description}`.toLowerCase().includes(term)
@@ -390,6 +254,15 @@ export default function CommunitiesSection({ supabase, currentUser, isVerified =
     }));
   };
 
+  const changeCommunity = (communityId, patch) => setDirectory((previous) => ({
+    ...previous,
+    communities: previous.communities.map((item) => (item.id === communityId ? { ...item, ...patch } : item))
+  }));
+  const afterDelete = (communityId) => {
+    setRoomId('');
+    setDirectory((previous) => ({ ...previous, communities: previous.communities.filter((item) => item.id !== communityId) }));
+  };
+
   if (room) {
     return (
       <CommunityRoom
@@ -397,9 +270,16 @@ export default function CommunitiesSection({ supabase, currentUser, isVerified =
         supabase={supabase}
         userId={userId}
         community={room}
+        chatInbox={chatInbox}
         onBack={() => { setRoomId(''); void load(); }}
         onLeft={afterLeave}
+        onDeleted={afterDelete}
+        onCommunityChanged={changeCommunity}
         onToast={toast}
+        onOpenTrip={onOpenTrip}
+        onOpenGroup={onOpenGroup}
+        onOpenProfile={onOpenProfile}
+        onMessageMember={onMessageMember}
       />
     );
   }
@@ -408,7 +288,7 @@ export default function CommunitiesSection({ supabase, currentUser, isVerified =
     const locked = community.verified_only && !isVerified && !community.role;
     return (
       <li key={community.id} data-community={community.name} className="flex items-center gap-3 px-4 py-3">
-        <button type="button" disabled={!community.role} onClick={() => setRoomId(community.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default">
+        <button type="button" disabled={!community.role} onClick={() => setRoomId(community.id)} aria-label={community.role ? `Open ${community.name}` : undefined} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left transition active:scale-[0.99] disabled:cursor-default disabled:active:scale-100">
           <CommunityIcon community={community} />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink">
@@ -419,9 +299,7 @@ export default function CommunitiesSection({ supabase, currentUser, isVerified =
             {community.description && <span className="line-clamp-1 block text-xs text-cp-faint">{community.description}</span>}
           </span>
         </button>
-        {community.role ? (
-          <button type="button" onClick={() => setRoomId(community.id)} className="shrink-0 rounded-full bg-white/[0.07] px-4 py-1.5 text-xs font-bold text-cp-ink transition active:scale-95">Open</button>
-        ) : (
+        {!community.role && (
           <button
             type="button"
             disabled={joiningId === community.id}

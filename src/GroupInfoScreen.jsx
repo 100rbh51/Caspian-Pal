@@ -1,7 +1,8 @@
-// "Group info" for an open group chat, full height inside the app frame:
-//   identity (photo, name, members, description) with edits in small sheets, four quick actions
-//   (Message, Search, Add, Share), Members, Group settings (permissions, mute, disappearing messages),
-//   then Clear chat, Leave group and Delete group, and who created the group.
+// "Group info" for an open group chat, and "Community info" for a travel community, full height inside
+// the app frame: identity (photo, name, members, description) with edits in small sheets, four quick
+// actions (Message, Search, Add, Share), an optional extra section (a community's groups), Members,
+// settings (permissions, mute, disappearing messages), then Clear chat, Leave and Delete, and who
+// created it. What it changes goes through `api` (groupInfoApi or communityInfoApi).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -9,16 +10,14 @@ import {
   Pencil, Search, Share2, ShieldCheck, ShieldOff, Timer, Trash2, UserMinus, UserPlus, UserRound, Users, X
 } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
-import { TravellerAvatar } from './travelUi';
+import { ListRowSkeleton, SkeletonGroup, TravellerAvatar } from './travelUi';
 import { ui } from './travelTheme';
 import CreateGroupSheet from './CreateGroupSheet';
-import {
-  MAX_GROUP_DESCRIPTION, MAX_GROUP_NAME, MAX_GROUP_PEOPLE, addGroupMembers, deleteGroupChat, groupErrorText, groupShareText,
-  leaveGroupChat, removeGroupMember, removeUploadedPhoto, setGroupMemberRole, setGroupPermissions, updateGroupChat, uploadGroupPhoto
-} from './groupApi';
+import { groupInfoApi } from './groupApi';
 
 const nameOf = (member) => member.profile?.full_name || (member.profile?.username ? `@${member.profile.username}` : 'Traveller');
 const logError = (label, error) => console.error(`${label}:`, error?.code ? `${error.code}: ${error.message}` : error?.message || error, error?.details || '', error?.hint || '');
+const isAdminRole = (role) => role === 'admin' || role === 'owner';
 const createdOn = (value) => {
   const date = value ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -46,12 +45,13 @@ function GroupSheet({ label, busy = false, onClose, children, data = '' }) {
 }
 
 // Edits the group name or description in a sheet, so the main screen has no open text boxes.
-function EditFieldSheet({ field, initial, busy, onSave, onClose }) {
+function EditFieldSheet({ field, initial, noun, limits, busy, onSave, onClose }) {
   const [value, setValue] = useState(initial);
   const isName = field === 'name';
-  const max = isName ? MAX_GROUP_NAME : MAX_GROUP_DESCRIPTION;
-  const title = isName ? 'Edit group name' : initial ? 'Edit description' : 'Add description';
-  const changed = value.trim() !== initial.trim();
+  const max = isName ? limits.nameMax : limits.descriptionMax;
+  const title = isName ? `Edit ${noun} name` : initial ? 'Edit description' : 'Add description';
+  const tooShort = isName && value.trim().length < limits.nameMin;
+  const changed = value.trim() !== initial.trim() && !tooShort;
   const inputClass = 'cp-input w-full rounded-xl px-3.5 text-sm';
   return (
     <GroupSheet label={title} busy={busy} onClose={onClose} data={`edit-${field}`}>
@@ -59,11 +59,11 @@ function EditFieldSheet({ field, initial, busy, onSave, onClose }) {
         <h2 className="m-0 text-lg font-bold tracking-[-0.02em]">{title}</h2>
         <div className="mt-3">
           {isName ? (
-            <input autoFocus value={value} maxLength={max} onChange={(event) => setValue(event.target.value)} placeholder="e.g. Spiti Roadtrip" aria-label="Group name" className={`${inputClass} h-11`} />
+            <input autoFocus value={value} maxLength={max} onChange={(event) => setValue(event.target.value)} placeholder={noun === 'community' ? 'e.g. Himalayan Trekkers' : 'e.g. Spiti Roadtrip'} aria-label={`${noun === 'community' ? 'Community' : 'Group'} name`} className={`${inputClass} h-11`} />
           ) : (
-            <textarea autoFocus value={value} maxLength={max} rows={4} onChange={(event) => setValue(event.target.value)} placeholder="What is this group for? Dates, route, budget…" aria-label="Group description" className={`${inputClass} resize-none py-2.5 leading-snug`} />
+            <textarea autoFocus value={value} maxLength={max} rows={4} onChange={(event) => setValue(event.target.value)} placeholder={noun === 'community' ? 'Who is it for and what will you talk about?' : 'What is this group for? Dates, route, budget…'} aria-label={`${noun === 'community' ? 'Community' : 'Group'} description`} className={`${inputClass} resize-none py-2.5 leading-snug`} />
           )}
-          <p className="m-0 mt-1 text-right text-[11px] text-cp-faint">{value.length}/{max}</p>
+          <p className="m-0 mt-1 flex justify-between gap-2 text-[11px] text-cp-faint"><span>{tooShort ? `At least ${limits.nameMin} characters` : ''}</span><span>{value.length}/{max}</span></p>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-2 pb-1">
           <button type="button" disabled={busy} onClick={onClose} className={`${ui.secondary} h-11 text-sm`}>Cancel</button>
@@ -88,15 +88,22 @@ const SwitchKnob = ({ on }) => (
   </span>
 );
 
-const PERMISSIONS = [
-  { key: 'admins_only_edit', title: 'Edit group info', hint: 'Name, description and photo' },
-  { key: 'admins_only_add', title: 'Add members', hint: 'Bring new travellers into the group' }
+const permissionsFor = (noun) => [
+  { key: 'admins_only_edit', title: `Edit ${noun} info`, hint: 'Name, description and photo' },
+  { key: 'admins_only_add', title: 'Add members', hint: `Bring new travellers into the ${noun}` }
 ];
 
 export default function GroupInfoScreen({
-  supabase, userId, group, title, candidates, blockedIds, muted, vanishMode, backRef,
+  supabase, userId, group, title, candidates, blockedIds, muted, vanishMode, backRef, api: apiProp = null,
+  memberTotal = null, membersLoading = false, extraSection = null,
   onClose, onToggleMute, onToggleVanish, onSearch, onMessageMember, onOpenProfile, onClearChat, onGroupChanged, onGone, onToast
 }) {
+  const fallbackApi = useMemo(() => (apiProp ? null : groupInfoApi(supabase, userId, group.id)), [apiProp, group.id, supabase, userId]);
+  const api = apiProp || fallbackApi;
+  const isCommunity = api.kind === 'community';
+  const noun = isCommunity ? 'community' : 'group';
+  const Noun = isCommunity ? 'Community' : 'Group';
+  const limits = { nameMin: api.nameMin, nameMax: api.nameMax, descriptionMax: api.descriptionMax };
   const [photoBusy, setPhotoBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -114,21 +121,25 @@ export default function GroupInfoScreen({
   const toast = (text, type) => onToast?.(text, type);
 
   const me = group.members.find((member) => member.user_id === userId) || null;
-  const isAdmin = me?.role === 'admin';
+  const isAdmin = isAdminRole(me?.role);
   const canEditInfo = Boolean(me) && (isAdmin || !group.admins_only_edit);
-  const full = group.members.length >= MAX_GROUP_PEOPLE;
+  const full = group.members.length >= api.maxPeople;
+  // The community's creator deletes it rather than leaving; in a group any admin may delete it.
+  const canLeave = Boolean(me) && !(isCommunity && me.role === 'owner');
+  const canDelete = isCommunity ? me?.role === 'owner' : isAdmin;
   const canAdd = Boolean(me) && (isAdmin || !group.admins_only_add);
   const memberIds = useMemo(() => group.members.map((member) => member.user_id), [group.members]);
   // You first, then admins, then everyone else by name.
   const members = useMemo(() => [...group.members].sort((first, second) => {
-    const rank = (member) => (member.user_id === userId ? 0 : member.role === 'admin' ? 1 : 2);
+    const rank = (member) => (member.user_id === userId ? 0 : member.role === 'owner' ? 1 : member.role === 'admin' ? 2 : 3);
     return rank(first) - rank(second) || nameOf(first).localeCompare(nameOf(second));
   }), [group.members, userId]);
   const term = (memberQuery || '').trim().replace(/^@/, '').toLowerCase();
   const shownMembers = term
     ? members.filter((member) => `${member.profile?.username || ''} ${member.profile?.full_name || ''}`.toLowerCase().includes(term))
     : members;
-  const memberCount = `${group.members.length} ${group.members.length === 1 ? 'member' : 'members'}`;
+  const total = Math.max(memberTotal ?? 0, group.members.length);
+  const memberCount = `${total} ${total === 1 ? 'member' : 'members'}`;
 
   // "Created by @name · 22 Dec 2026": the creator's profile comes from the members, or is looked up if they left.
   const creatorMember = group.members.find((member) => member.user_id === group.created_by) || null;
@@ -171,16 +182,16 @@ export default function GroupInfoScreen({
       avatarUrl: group.avatar_url || ''
     };
     setEditBusy(true);
-    const result = await updateGroupChat(supabase, group, values);
+    const result = await api.update(group, values);
     setEditBusy(false);
     if (result.error) {
-      logError('Group details save error', result.error);
-      toast(groupErrorText(field === 'name' ? 'Group name could not be saved.' : 'Description could not be saved.', result.error, result.migrationPending), 'err');
+      logError(`${Noun} details save error`, result.error);
+      toast(api.errorText(field === 'name' ? `${Noun} name could not be saved.` : 'Description could not be saved.', result.error, result.migrationPending), 'err');
       return;
     }
     setEditing(null);
     onGroupChanged((current) => ({ ...current, name: values.name, description: values.description }));
-    toast(field === 'name' ? 'Group name saved.' : values.description ? 'Description saved.' : 'Description removed.');
+    toast(field === 'name' ? `${Noun} name saved.` : values.description ? 'Description saved.' : 'Description removed.');
   };
 
   const changePhoto = async (event) => {
@@ -191,17 +202,17 @@ export default function GroupInfoScreen({
     let failure = null;
     let pending = false;
     try {
-      const uploaded = await uploadGroupPhoto(supabase, { userId, groupId: group.id, file });
-      const result = await updateGroupChat(supabase, group, {
+      const uploaded = await api.uploadPhoto(file);
+      const result = await api.update(group, {
         name: group.name || '', description: group.description || '', avatarUrl: uploaded.url
       });
       if (result.error) {
         failure = result.error;
         pending = result.migrationPending;
-        await removeUploadedPhoto(supabase, uploaded.path);
+        await api.removePhoto(uploaded.path);
       } else {
         onGroupChanged((current) => ({ ...current, avatar_url: uploaded.url }));
-        toast('Group photo updated.');
+        toast(`${Noun} photo updated.`);
       }
     } catch (error) {
       failure = error;
@@ -209,19 +220,19 @@ export default function GroupInfoScreen({
       setPhotoBusy(false);
     }
     if (failure) {
-      logError('Group photo error', failure);
-      toast(groupErrorText('Group photo could not be changed.', failure, pending), 'err');
+      logError(`${Noun} photo error`, failure);
+      toast(api.errorText(`${Noun} photo could not be changed.`, failure, pending), 'err');
     }
   };
   const pickPhoto = () => { setMenuOpen(false); photoInputRef.current?.click(); };
 
   const shareGroup = async () => {
     setMenuOpen(false);
-    const text = groupShareText({ title, description: group.description, members: group.members });
+    const text = api.shareText({ title, description: group.description, members: group.members, total });
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: `“${title}” on Caspian Pal`, text });
-        toast('Group details shared.');
+        toast(`${Noun} details shared.`);
         return;
       } catch (error) {
         if (error?.name === 'AbortError') return;
@@ -229,21 +240,21 @@ export default function GroupInfoScreen({
     }
     try {
       await navigator.clipboard.writeText(text);
-      toast('Group details copied. Paste them anywhere to share.');
+      toast(`${Noun} details copied. Paste them anywhere to share.`);
     } catch (error) {
-      logError('Group share error', error);
-      toast('Could not copy the group details.', 'err');
+      logError(`${Noun} share error`, error);
+      toast(`Could not copy the ${noun} details.`, 'err');
     }
   };
 
   const addMembers = async (_name, ids, people = []) => {
     if (!ids.length || addBusy) return;
     setAddBusy(true);
-    const result = await addGroupMembers(supabase, group.id, ids);
+    const result = await api.addMembers(ids);
     setAddBusy(false);
     if (result.error) {
-      logError('Add group members error', result.error);
-      toast(groupErrorText(ids.length === 1 ? 'Traveller could not be added.' : 'Travellers could not be added.', result.error, result.migrationPending), 'err');
+      logError(`Add ${noun} members error`, result.error);
+      toast(api.errorText(ids.length === 1 ? 'Traveller could not be added.' : 'Travellers could not be added.', result.error, result.migrationPending), 'err');
       return;
     }
     setAddOpen(false);
@@ -252,39 +263,39 @@ export default function GroupInfoScreen({
       ...current,
       members: [...current.members, ...joined.map((person) => ({ group_id: group.id, user_id: person.id, role: 'member', profile: person }))]
     }));
-    toast(ids.length === 1 ? `${joined[0]?.username ? `@${joined[0].username}` : 'Traveller'} added to the group.` : `${ids.length} travellers added to the group.`);
+    toast(ids.length === 1 ? `${joined[0]?.username ? `@${joined[0].username}` : 'Traveller'} added to the ${noun}.` : `${ids.length} travellers added to the ${noun}.`);
   };
 
   const changeRole = async (member, role) => {
     setActionBusy(true);
-    const result = await setGroupMemberRole(supabase, group.id, member.user_id, role);
+    const result = await api.setRole(member.user_id, role);
     setActionBusy(false);
     setMemberSheet(null);
     if (result.error) {
-      logError('Group role error', result.error);
-      toast(groupErrorText(role === 'admin' ? 'Could not make them a group admin.' : 'Could not dismiss them as group admin.', result.error, result.migrationPending), 'err');
+      logError(`${Noun} role error`, result.error);
+      toast(api.errorText(role === 'admin' ? `Could not make them a ${noun} admin.` : `Could not dismiss them as ${noun} admin.`, result.error, result.migrationPending), 'err');
       return;
     }
     onGroupChanged((current) => ({
       ...current,
       members: current.members.map((item) => (item.user_id === member.user_id ? { ...item, role } : item))
     }));
-    toast(role === 'admin' ? `${nameOf(member)} is now a group admin.` : `${nameOf(member)} is no longer a group admin.`);
+    toast(role === 'admin' ? `${nameOf(member)} is now a ${noun} admin.` : `${nameOf(member)} is no longer a ${noun} admin.`);
   };
 
   const changePermission = async (key, adminsOnly) => {
     if (!isAdmin || permissionsBusy || Boolean(group[key]) === adminsOnly) return;
     const next = { admins_only_edit: Boolean(group.admins_only_edit), admins_only_add: Boolean(group.admins_only_add), [key]: adminsOnly };
     setPermissionsBusy(true);
-    const result = await setGroupPermissions(supabase, group.id, { adminsOnlyEdit: next.admins_only_edit, adminsOnlyAdd: next.admins_only_add });
+    const result = await api.setPermissions({ adminsOnlyEdit: next.admins_only_edit, adminsOnlyAdd: next.admins_only_add });
     setPermissionsBusy(false);
     if (result.error) {
-      logError('Group permissions error', result.error);
-      toast(groupErrorText('Group permissions could not be saved.', result.error, result.migrationPending), 'err');
+      logError(`${Noun} permissions error`, result.error);
+      toast(api.errorText(`${Noun} permissions could not be saved.`, result.error, result.migrationPending), 'err');
       return;
     }
     onGroupChanged((current) => ({ ...current, ...next }));
-    toast('Group permissions updated.');
+    toast(`${Noun} permissions updated.`);
   };
 
   const runConfirmed = async () => {
@@ -297,57 +308,61 @@ export default function GroupInfoScreen({
     setActionBusy(true);
     if (confirm.kind === 'remove') {
       const { member } = confirm;
-      const result = await removeGroupMember(supabase, group.id, member.user_id);
+      const result = await api.removeMember(member.user_id);
       setActionBusy(false);
       setConfirm(null);
       if (result.error) {
-        logError('Remove group member error', result.error);
-        toast(groupErrorText(`${nameOf(member)} could not be removed.`, result.error, result.migrationPending), 'err');
+        logError(`Remove ${noun} member error`, result.error);
+        toast(api.errorText(`${nameOf(member)} could not be removed.`, result.error, result.migrationPending), 'err');
         return;
       }
       onGroupChanged((current) => ({ ...current, members: current.members.filter((item) => item.user_id !== member.user_id) }));
-      toast(`${nameOf(member)} was removed from the group.`);
+      toast(`${nameOf(member)} was removed from the ${noun}.`);
       return;
     }
     const leaving = confirm.kind === 'leave';
-    const result = leaving ? await leaveGroupChat(supabase, group.id, userId) : await deleteGroupChat(supabase, group.id);
+    const result = leaving ? await api.leave() : await api.remove();
     setActionBusy(false);
     if (result.error) {
       setConfirm(null);
-      logError(leaving ? 'Leave group error' : 'Delete group error', result.error);
-      toast(groupErrorText(leaving ? 'Could not leave the group.' : 'Group could not be deleted.', result.error, result.migrationPending), 'err');
+      logError(leaving ? `Leave ${noun} error` : `Delete ${noun} error`, result.error);
+      toast(api.errorText(leaving ? `Could not leave the ${noun}.` : `${Noun} could not be deleted.`, result.error, result.migrationPending), 'err');
       return;
     }
     onGone(leaving ? 'left' : 'deleted');
   };
 
-  const onlyAdmin = isAdmin && group.members.filter((member) => member.role === 'admin').length === 1 && group.members.length > 1;
+  const onlyAdmin = !isCommunity && isAdmin && group.members.filter((member) => member.role === 'admin').length === 1 && group.members.length > 1;
   const CONFIRM_COPY = {
     clear: {
       title: 'Clear this chat?',
-      body: 'Messages up to now disappear from this chat on this device. Everyone else in the group still sees them.',
+      body: `Messages up to now disappear from this chat on this device. Everyone else in the ${noun} still sees them.`,
       action: 'Clear chat', busyAction: 'Clearing…', Icon: Eraser
     },
     leave: {
       title: `Leave “${title}”?`,
-      body: `You’ll stop getting messages from this group. ${onlyAdmin ? 'The longest-standing member becomes group admin. ' : ''}Members can add you back.`,
-      action: 'Leave group', busyAction: 'Leaving…', Icon: LogOut
+      body: isCommunity
+        ? 'You’ll leave this community and its groups. You can join again from the Community tab.'
+        : `You’ll stop getting messages from this group. ${onlyAdmin ? 'The longest-standing member becomes group admin. ' : ''}Members can add you back.`,
+      action: `Leave ${noun}`, busyAction: 'Leaving…', Icon: LogOut
     },
     delete: {
       title: `Delete “${title}”?`,
-      body: 'The group and all of its messages are deleted for everyone. This can’t be undone.',
-      action: 'Delete group', busyAction: 'Deleting…', Icon: Trash2
+      body: isCommunity
+        ? 'The community, its groups and all of their messages are deleted for everyone. This can’t be undone.'
+        : 'The group and all of its messages are deleted for everyone. This can’t be undone.',
+      action: `Delete ${noun}`, busyAction: 'Deleting…', Icon: Trash2
     },
     remove: {
       title: `Remove ${confirm?.member ? nameOf(confirm.member) : ''}?`,
-      body: 'They’ll stop getting messages from this group. You can add them back later.',
+      body: isCommunity ? 'They’ll leave this community and its groups. They can join again later.' : 'They’ll stop getting messages from this group. You can add them back later.',
       action: 'Remove', busyAction: 'Removing…', Icon: UserMinus
     }
   };
   const confirmCopy = confirm ? CONFIRM_COPY[confirm.kind] : null;
 
   const sheetMember = memberSheet ? group.members.find((member) => member.user_id === memberSheet) || null : null;
-  const sheetMemberIsCreator = sheetMember?.user_id === group.created_by;
+  const sheetMemberIsCreator = sheetMember?.user_id === group.created_by || sheetMember?.role === 'owner';
   const sheetAction = (label, Icon, onSelect, { danger = false } = {}) => (
     <button
       type="button"
@@ -372,6 +387,7 @@ export default function GroupInfoScreen({
       {label}
     </button>
   );
+  const adminPill = `${Noun} admin`;
   const permissionSummary = group.admins_only_edit && group.admins_only_add ? 'Only admins edit info and add members'
     : !group.admins_only_edit && !group.admins_only_add ? 'All members can edit info and add members'
       : group.admins_only_edit ? 'Only admins edit info · All members add' : 'All members edit info · Only admins add';
@@ -379,20 +395,20 @@ export default function GroupInfoScreen({
   const rowClass = 'flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.07]';
 
   return createPortal(
-    <div className={`${APP_FRAME} z-[140] flex flex-col bg-black text-white`} data-group-info="">
+    <div className={`${APP_FRAME} z-[140] flex flex-col bg-black text-white`} data-group-info={noun}>
       <header className="cp-chat-top relative z-10 flex shrink-0 items-center justify-between bg-black pb-1 pl-1 pr-1.5">
         <button type="button" aria-label="Back to chat" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
-        <h1 className="sr-only">Group info</h1>
+        <h1 className="sr-only">{Noun} info</h1>
         <div className="relative">
-          <button type="button" aria-label="Group options" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${menuOpen ? 'bg-white/10' : ''}`}><MoreHorizontal size={22} /></button>
+          <button type="button" aria-label={`${Noun} options`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${menuOpen ? 'bg-white/10' : ''}`}><MoreHorizontal size={22} /></button>
           {menuOpen && (
             <>
               <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-              <div role="menu" aria-label="Group options" className="cp-pop-in absolute right-0 top-full z-40 mt-1 w-60 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: 'top right' }}>
-                {canEditInfo && <MenuItem label="Change group photo" Icon={Camera} onSelect={pickPhoto} />}
-                {canEditInfo && <MenuItem label="Edit group name" Icon={Pencil} onSelect={() => { setMenuOpen(false); setEditing('name'); }} />}
+              <div role="menu" aria-label={`${Noun} options`} className="cp-pop-in absolute right-0 top-full z-40 mt-1 w-60 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: 'top right' }}>
+                {canEditInfo && <MenuItem label={`Change ${noun} photo`} Icon={Camera} onSelect={pickPhoto} />}
+                {canEditInfo && <MenuItem label={`Edit ${noun} name`} Icon={Pencil} onSelect={() => { setMenuOpen(false); setEditing('name'); }} />}
                 {canEditInfo && <MenuItem label={group.description ? 'Edit description' : 'Add description'} Icon={AlignLeft} onSelect={() => { setMenuOpen(false); setEditing('description'); }} />}
-                <MenuItem label="Share group" Icon={Share2} onSelect={() => void shareGroup()} />
+                <MenuItem label={`Share ${noun}`} Icon={Share2} onSelect={() => void shareGroup()} />
               </div>
             </>
           )}
@@ -400,13 +416,13 @@ export default function GroupInfoScreen({
       </header>
 
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: 'max(1.5rem, var(--cp-safe-bottom))' }}>
-        <section aria-label="Group" className="flex flex-col items-center px-6 pb-1 pt-2 text-center">
+        <section aria-label={Noun} className="flex flex-col items-center px-6 pb-1 pt-2 text-center">
           <div className="relative">
             <button
               type="button"
               disabled={!canEditInfo || photoBusy}
               onClick={pickPhoto}
-              aria-label={canEditInfo ? 'Change group photo' : undefined}
+              aria-label={canEditInfo ? `Change ${noun} photo` : undefined}
               data-group-photo=""
               className="relative flex h-[104px] w-[104px] items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-zinc-300 disabled:cursor-default"
             >
@@ -423,12 +439,12 @@ export default function GroupInfoScreen({
           <div className="mt-3.5 flex max-w-full items-center justify-center gap-1">
             <h2 data-group-info-title="" className="m-0 min-w-0 break-words text-[22px] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
             {canEditInfo && (
-              <button type="button" aria-label="Edit group name" onClick={() => setEditing('name')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white">
+              <button type="button" aria-label={`Edit ${noun} name`} onClick={() => setEditing('name')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white">
                 <Pencil size={16} strokeWidth={2} />
               </button>
             )}
           </div>
-          <p className="m-0 mt-0.5 text-[13px] text-zinc-400">Group · {memberCount}</p>
+          <p className="m-0 mt-0.5 text-[13px] text-zinc-400" data-info-subtitle="">{Noun} · {memberCount}</p>
           {group.description ? (
             canEditInfo ? (
               <button type="button" data-group-description="" onClick={() => setEditing('description')} aria-label={`Description: ${group.description}. Tap to edit`} className="mt-2.5 max-w-full whitespace-pre-line break-words rounded-xl px-2 py-1 text-sm leading-snug text-zinc-300 transition-colors hover:bg-white/[0.05]">
@@ -438,7 +454,7 @@ export default function GroupInfoScreen({
               <p data-group-description="" className="m-0 mt-2.5 max-w-full whitespace-pre-line break-words text-sm leading-snug text-zinc-300">{group.description}</p>
             )
           ) : canEditInfo && (
-            <button type="button" data-add-description="" onClick={() => setEditing('description')} className="mt-2 rounded-full px-3 py-1 text-sm font-semibold text-cp-link transition-colors hover:bg-white/[0.05]">Add group description</button>
+            <button type="button" data-add-description="" onClick={() => setEditing('description')} className="mt-2 rounded-full px-3 py-1 text-sm font-semibold text-cp-link transition-colors hover:bg-white/[0.05]">Add {noun} description</button>
           )}
         </section>
 
@@ -448,6 +464,8 @@ export default function GroupInfoScreen({
           {quickAction('Add', UserPlus, () => setAddOpen(true), !canAdd || full)}
           {quickAction('Share', Share2, () => void shareGroup())}
         </div>
+
+        {extraSection}
 
         <section aria-label="Members" className="mx-4 mt-5 overflow-hidden rounded-2xl border border-white/[0.06] bg-cp-card">
           <div className="flex items-center justify-between pb-1 pl-4 pr-2 pt-2.5">
@@ -465,7 +483,7 @@ export default function GroupInfoScreen({
           {canAdd && !term && (
             <button type="button" data-add-members="" disabled={full} onClick={() => setAddOpen(true)} className={`${rowClass} py-2.5 disabled:opacity-45`}>
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><UserPlus size={20} strokeWidth={2.2} /></span>
-              <span className="text-[15px] font-semibold text-cp-link">{full ? 'Group is full (50 people)' : 'Add members'}</span>
+              <span className="text-[15px] font-semibold text-cp-link">{full ? `Group is full (${api.maxPeople} people)` : 'Add members'}</span>
             </button>
           )}
           <ul className="m-0 list-none p-0 pb-1">
@@ -478,7 +496,7 @@ export default function GroupInfoScreen({
                     <span className="block truncate text-[15px] font-semibold text-cp-ink">{isMe ? 'You' : nameOf(member)}</span>
                     {member.profile?.username && <span className="block truncate text-xs text-zinc-400">@{member.profile.username}</span>}
                   </span>
-                  {member.role === 'admin' && <span data-admin-pill="" className="shrink-0 rounded-full bg-[#2563EB]/15 px-2 py-0.5 text-[11px] font-semibold text-cp-link">Group admin</span>}
+                  {isAdminRole(member.role) && <span data-admin-pill="" className="shrink-0 rounded-full bg-[#2563EB]/15 px-2 py-0.5 text-[11px] font-semibold text-cp-link">{adminPill}</span>}
                 </>
               );
               return (
@@ -492,15 +510,17 @@ export default function GroupInfoScreen({
               );
             })}
           </ul>
+          {membersLoading && !term && <SkeletonGroup label="Loading members" className="px-4 pb-3"><ListRowSkeleton rows={3} /></SkeletonGroup>}
+          {!membersLoading && total > group.members.length && !term && <p className="m-0 px-4 pb-3 text-center text-xs text-cp-faint">Showing the first {group.members.length} members.</p>}
           {term && !shownMembers.length && <p className="m-0 px-4 pb-4 pt-1 text-center text-sm text-cp-sub">No members match “{memberQuery.trim()}”.</p>}
         </section>
 
-        <h3 className={sectionLabel}>Group settings</h3>
-        <section aria-label="Group settings" className="mx-4 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.06] bg-cp-card">
+        <h3 className={sectionLabel}>{Noun} settings</h3>
+        <section aria-label={`${Noun} settings`} className="mx-4 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.06] bg-cp-card">
           <button type="button" data-group-permissions-row="" onClick={() => setPermissionsOpen(true)} className={rowClass}>
             <ShieldCheck size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" />
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] text-cp-ink">Group permissions</span>
+              <span className="block text-[15px] text-cp-ink">{Noun} permissions</span>
               <span className="block truncate text-xs text-zinc-400">{permissionSummary}</span>
             </span>
             <ChevronRight size={17} aria-hidden className="shrink-0 text-zinc-600" />
@@ -527,14 +547,14 @@ export default function GroupInfoScreen({
           <button type="button" data-clear-chat="" onClick={() => setConfirm({ kind: 'clear' })} className={`${rowClass} text-[15px] text-cp-ink`}>
             <Eraser size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" />Clear chat
           </button>
-          {me && (
+          {canLeave && (
             <button type="button" data-leave-group="" onClick={() => setConfirm({ kind: 'leave' })} className={`${rowClass} text-[15px] font-semibold text-rose-400`}>
-              <LogOut size={20} strokeWidth={1.9} aria-hidden className="shrink-0" />Leave group
+              <LogOut size={20} strokeWidth={1.9} aria-hidden className="shrink-0" />Leave {noun}
             </button>
           )}
-          {isAdmin && (
+          {canDelete && (
             <button type="button" data-delete-group="" onClick={() => setConfirm({ kind: 'delete' })} className={`${rowClass} text-[15px] font-semibold text-rose-400`}>
-              <Trash2 size={20} strokeWidth={1.9} aria-hidden className="shrink-0" />Delete group
+              <Trash2 size={20} strokeWidth={1.9} aria-hidden className="shrink-0" />Delete {noun}
             </button>
           )}
         </section>
@@ -550,6 +570,7 @@ export default function GroupInfoScreen({
           candidates={candidates}
           blockedIds={blockedIds}
           existingIds={memberIds}
+          maxPeople={api.maxPeople}
           busy={addBusy}
           onClose={() => setAddOpen(false)}
           onCreate={addMembers}
@@ -560,6 +581,8 @@ export default function GroupInfoScreen({
         <EditFieldSheet
           field={editing}
           initial={editing === 'name' ? group.name || '' : group.description || ''}
+          noun={noun}
+          limits={limits}
           busy={editBusy}
           onSave={(value) => void saveField(editing, value)}
           onClose={() => setEditing(null)}
@@ -567,11 +590,11 @@ export default function GroupInfoScreen({
       )}
 
       {permissionsOpen && (
-        <GroupSheet label="Group permissions" busy={permissionsBusy} onClose={() => setPermissionsOpen(false)} data="permissions">
+        <GroupSheet label={`${Noun} permissions`} busy={permissionsBusy} onClose={() => setPermissionsOpen(false)} data="permissions">
           <div className="px-5 pb-1 pt-3">
-            <h2 className="m-0 text-lg font-bold tracking-[-0.02em]">Group permissions</h2>
-            <p className="m-0 mt-1 text-sm text-cp-sub">{isAdmin ? 'Choose who can change the group and bring new people in.' : 'Only group admins can change these.'}</p>
-            {PERMISSIONS.map((permission) => (
+            <h2 className="m-0 text-lg font-bold tracking-[-0.02em]">{Noun} permissions</h2>
+            <p className="m-0 mt-1 text-sm text-cp-sub">{isAdmin ? `Choose who can change the ${noun} and bring new people in.` : `Only ${noun} admins can change these.`}</p>
+            {permissionsFor(noun).map((permission) => (
               <div key={permission.key} role="radiogroup" aria-label={permission.title} data-permission={permission.key} className="mt-4">
                 <p className="m-0 text-[13px] font-bold text-cp-ink">{permission.title}</p>
                 <p className="m-0 mb-1.5 text-xs text-cp-faint">{permission.hint}</p>
@@ -611,14 +634,14 @@ export default function GroupInfoScreen({
               <span className="block truncate text-[15px] font-semibold">{nameOf(sheetMember)}</span>
               {sheetMember.profile?.username && <span className="block truncate text-xs text-zinc-400">@{sheetMember.profile.username}</span>}
             </span>
-            {sheetMember.role === 'admin' && <span className="shrink-0 rounded-full bg-[#2563EB]/15 px-2 py-0.5 text-[11px] font-semibold text-cp-link">Group admin</span>}
+            {isAdminRole(sheetMember.role) && <span className="shrink-0 rounded-full bg-[#2563EB]/15 px-2 py-0.5 text-[11px] font-semibold text-cp-link">{adminPill}</span>}
           </header>
           <div role="menu" aria-label={`${nameOf(sheetMember)} options`} className="py-1">
             {typeof onOpenProfile === 'function' && sheetAction('View profile', UserRound, () => { setMemberSheet(null); onOpenProfile(sheetMember.user_id); })}
             {typeof onMessageMember === 'function' && sheetAction(`Message ${sheetMember.profile?.username ? `@${sheetMember.profile.username}` : nameOf(sheetMember)}`, MessageCircle, () => { setMemberSheet(null); onMessageMember(sheetMember.user_id); })}
-            {isAdmin && sheetMember.role !== 'admin' && sheetAction('Make group admin', ShieldCheck, () => void changeRole(sheetMember, 'admin'))}
-            {isAdmin && sheetMember.role === 'admin' && !sheetMemberIsCreator && sheetAction('Dismiss as group admin', ShieldOff, () => void changeRole(sheetMember, 'member'))}
-            {isAdmin && !sheetMemberIsCreator && sheetAction('Remove from group', UserMinus, () => { setMemberSheet(null); setConfirm({ kind: 'remove', member: sheetMember }); }, { danger: true })}
+            {isAdmin && !isAdminRole(sheetMember.role) && sheetAction(`Make ${noun} admin`, ShieldCheck, () => void changeRole(sheetMember, 'admin'))}
+            {isAdmin && isAdminRole(sheetMember.role) && !sheetMemberIsCreator && sheetAction(`Dismiss as ${noun} admin`, ShieldOff, () => void changeRole(sheetMember, 'member'))}
+            {isAdmin && !sheetMemberIsCreator && sheetAction(`Remove from ${noun}`, UserMinus, () => { setMemberSheet(null); setConfirm({ kind: 'remove', member: sheetMember }); }, { danger: true })}
           </div>
         </GroupSheet>
       )}

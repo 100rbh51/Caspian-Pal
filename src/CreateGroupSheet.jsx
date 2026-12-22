@@ -1,7 +1,7 @@
 // New group chat: a name, then travellers ticked from your followers, people you follow and recent
 // chats (or anyone found by username). Opens as a bottom sheet inside the app frame.
 // With mode="add" it is Group info's "Add members": no name, and people already in the group
-// (existingIds, you included) are left out.
+// (existingIds, you included) are left out. Communities pass maxPeople={Infinity}.
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Search, Users, X } from 'lucide-react';
@@ -16,12 +16,12 @@ const NO_IDS = [];
 const nameOf = (person) => person?.full_name || (person?.username ? `@${person.username}` : 'Traveller');
 
 export default function CreateGroupSheet({
-  supabase, userId, candidates, blockedIds, busy = false, onClose, onCreate, mode = 'create', existingIds = NO_IDS
+  supabase, userId, candidates, blockedIds, busy = false, onClose, onCreate, mode = 'create', existingIds = NO_IDS, maxPeople = MAX_PEOPLE
 }) {
   const adding = mode === 'add';
   const title = adding ? 'Add members' : 'New group';
   // Room left for others: the group's current members (you among them) or just you.
-  const room = Math.max(0, MAX_PEOPLE - (adding ? existingIds.length : 1));
+  const room = Math.max(0, maxPeople - (adding ? existingIds.length : 1));
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState([]);
@@ -78,7 +78,7 @@ export default function CreateGroupSheet({
   };
   const count = selected.length;
   const submitLabel = busy ? (adding ? 'Adding…' : 'Creating…')
-    : !room ? 'This group is full (50 people)'
+    : !room ? `This group is full (${maxPeople} people)`
       : !count ? 'Choose at least one traveller'
         : adding ? `Add ${count} ${count === 1 ? 'traveller' : 'travellers'}` : `Create group (${count + 1} people)`;
 

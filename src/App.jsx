@@ -619,6 +619,9 @@ export default function App() {
   const [communityRoomOpen, setCommunityRoomOpen] = useState(false);
   // True while a DM or group chat is open; the chat then takes the whole screen.
   const [dmThreadOpen, setDmThreadOpen] = useState(false);
+  // A group opened from a community's info: back from its chat returns to that community's chat.
+  const [communityRoomRequest, setCommunityRoomRequest] = useState(null);
+  const communityReturnRef = useRef(null);
   // The chat open in Messages ('user:<id>' / 'group:<id>'), even while another tab is showing.
   const [activeChatKey, setActiveChatKey] = useState('');
   // The new message (or trip request) banner at the top of the screen.
@@ -2042,12 +2045,36 @@ export default function App() {
 
   const openTripChat = useCallback((groupId) => {
     if (!groupId) return;
+    communityReturnRef.current = null;
     setJourneyTripId('');
     setSelectedProfileId('');
     setDirectMessageTargetId('');
     setMessageGroupTarget({ id: groupId, key: Date.now() });
     setMessageMode('direct');
     setTab('message');
+  }, []);
+
+  const openCommunityGroup = useCallback((groupId, communityId) => {
+    openTripChat(groupId);
+    communityReturnRef.current = groupId && communityId ? { communityId, opened: false } : null;
+  }, [openTripChat]);
+
+  const handleThreadOpenChange = useCallback((open) => {
+    setDmThreadOpen(open);
+    // A group chat opened from a trip or a community is done with once it closes, so coming back to
+    // Trip chats & DMs later (which mounts Messages again) doesn't reopen it.
+    if (!open) setMessageGroupTarget((current) => (current.id ? { id: '', key: 0 } : current));
+    const pending = communityReturnRef.current;
+    if (!pending) return;
+    if (open) {
+      pending.opened = true;
+      return;
+    }
+    if (!pending.opened) return;
+    communityReturnRef.current = null;
+    setLoungeOpen(false);
+    setMessageMode('community');
+    setCommunityRoomRequest({ id: pending.communityId, key: Date.now() });
   }, []);
 
   const openCreateTrip = () => {
@@ -2085,6 +2112,7 @@ export default function App() {
   }, []);
 
   const openDirectMessage = useCallback((recipientId) => {
+    communityReturnRef.current = null;
     setConnectOpen(false);
     setJourneyTripId('');
     setSelectedProfileId('');
@@ -3703,8 +3731,12 @@ export default function App() {
     else setTab(key);
   };
   const activeNavIndex = navItems.findIndex((item) => item.key === tab);
-  // An open chat hides the app header, the Messages mode switch and the tab bar.
-  const chatFullScreen = tab === 'message' && messageMode === 'direct' && dmThreadOpen;
+  // An open chat (a DM, a group, the Lounge or a travel community) hides the app header, the Messages
+  // mode switch and the tab bar, so the conversation has the whole screen.
+  const chatFullScreen = tab === 'message' && (
+    (messageMode === 'direct' && dmThreadOpen)
+    || (messageMode === 'community' && (loungeOpen || communityRoomOpen))
+  );
   const feedActions = useMemo(() => {
     const call = (name) => (...args) => feedActionsRef.current?.[name]?.(...args);
     return {
@@ -4023,7 +4055,8 @@ export default function App() {
                               initialGroupKey={messageGroupTarget.key}
                               refreshToken={networkRefreshKey}
                               onToast={showToast}
-                              onThreadOpenChange={setDmThreadOpen}
+                              onThreadOpenChange={handleThreadOpenChange}
+                              onOpenTrip={openTrip}
                               onOpenProfile={setSelectedProfileId}
                               onActiveChatChange={setActiveChatKey}
                               unreadByChat={unreadByChat}
@@ -4041,14 +4074,20 @@ export default function App() {
                         supabase={supabase}
                         currentUser={currentUser}
                         isVerified={privacyProfile?.is_verified === true}
+                        chatInbox={chatInbox}
+                        roomRequest={communityRoomRequest}
                         onOpenLounge={() => setLoungeOpen(true)}
                         onRoomChange={setCommunityRoomOpen}
                         onToast={showToast}
+                        onOpenTrip={openTrip}
+                        onOpenGroup={openCommunityGroup}
+                        onOpenProfile={setSelectedProfileId}
+                        onMessageMember={openDirectMessage}
                       />
                     </Suspense>
                   ) : (
                     <>
-                  <div data-lounge-room="" className="flex items-center gap-2 border-b border-white/[0.08] px-2 py-2">
+                  <div data-lounge-room="" className="cp-chat-top flex shrink-0 items-center gap-2 border-b border-white/[0.08] px-2 pb-2">
                     <button type="button" aria-label="Back to communities" onClick={() => setLoungeOpen(false)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-90"><ChevronLeft size={22} /></button>
                     <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB] text-white"><Globe size={18} /></span>
                     <div className="min-w-0">
@@ -4084,7 +4123,7 @@ export default function App() {
                     {chatError && <p role="alert" className="text-center text-xs text-rose-300 py-2">{chatError}</p>}
                     <div ref={chatEnd} />
                   </div>
-                  <div className="p-3 border-t border-cp-raised flex gap-2">
+                  <div className="flex shrink-0 gap-2 border-t border-cp-raised px-3 pt-3" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
                     <input value={inputMessage} maxLength={2000} onChange={(e) => setInputMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())}
                       placeholder="Write a message" className={inputCls + ' h-11 text-sm'} />
                     <button aria-label="Send" onClick={send} disabled={chatBusy || !inputMessage.trim()} className="w-11 h-11 shrink-0 rounded-xl bg-[#2563EB] text-white flex items-center justify-center disabled:opacity-50"><Send size={17} /></button>

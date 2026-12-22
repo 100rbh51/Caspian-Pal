@@ -66,7 +66,8 @@ export const compressImageFile = async (file) => {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Image compression is unavailable in this browser.');
 
-    while (dimension >= 256 && attempts < 24) {
+    // Always try once: an image smaller than 256 px still needs converting.
+    while (attempts < 24 && (attempts === 0 || dimension >= 256)) {
       attempts += 1;
       const scale = Math.min(1, dimension / Math.max(sourceWidth, sourceHeight));
       canvas.width = Math.max(1, Math.round(sourceWidth * scale));

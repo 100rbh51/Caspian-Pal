@@ -1,19 +1,36 @@
 // Travel communities (supabase/migrations/20261230000000_travel_communities.sql): the directory,
 // joining, and each community's chat. Until that migration runs, every call reports `missing`
 // so the Community tab can show the Global Travellers Lounge alone instead of an error.
+//
+// Community info, admins, groups inside a community and rich messages (photos, videos, locations,
+// polls, trips) come from 20261231020000_community_info_and_rich_messages.sql. Before it runs, the chat
+// keeps working with text (a location or trip is sent as text with its link), and the rest says a
+// database update is needed.
 import { isMissingSchemaError } from './tripUtils';
-import { userError } from './userMessages';
+import { errorReason, userError } from './userMessages';
+import { newMessageId } from './dmApi';
+import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
+import { WEBSITE_URL } from './privacyDefaults';
+import { removeUploadedPhoto, uploadGroupPhoto } from './groupApi';
+import { isMissingColumnError, isMissingFunctionError } from './richMessages';
 
-const COMMUNITY_COLUMNS = 'id,name,tag,description,verified_only,created_by,member_count,created_at';
-const MESSAGE_COLUMNS = 'id,community_id,user_id,sender_name,body,created_at';
+const BASE_COMMUNITY_COLUMNS = 'id,name,tag,description,verified_only,created_by,member_count,created_at';
+const COMMUNITY_COLUMN_SETS = [`${BASE_COMMUNITY_COLUMNS},avatar_url,admins_only_edit,admins_only_add`, BASE_COMMUNITY_COLUMNS];
+const BASE_MESSAGE_COLUMNS = 'id,community_id,user_id,sender_name,body,created_at';
+const RICH_MESSAGE_COLUMNS = `${BASE_MESSAGE_COLUMNS},message_type,metadata,media_url,media_type,poll_options,poll_votes,is_vanish`;
+const MEDIA_BUCKET = 'social-media';
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 
 export const COMMUNITY_NAME_MIN = 3;
 export const COMMUNITY_NAME_MAX = 60;
 export const COMMUNITY_TAG_MAX = 40;
 export const COMMUNITY_ABOUT_MAX = 280;
+export const COMMUNITY_GROUP_NAME_MAX = 80;
 export const COMMUNITY_TAGS = ['Himalayas', 'Beaches', 'Solo travel', 'Backpacking', 'Road trips', 'Treks', 'Food trails', 'Spiritual', 'Women travellers', 'Budget'];
+export const COMMUNITY_GROUP_SUGGESTIONS = ['General', 'Weekend batch', 'Ride share', 'Stays and hostels', 'Photography'];
 
 export const COMMUNITIES_PENDING = 'Travel communities are almost ready. Until they switch on, the Global Travellers Lounge works as usual.';
+const UPDATE_NEEDED = 'Community chats need a database update';
 
 export const isMissingCommunities = (error) => isMissingSchemaError(error);
 
@@ -25,11 +42,33 @@ export function communityError(firstSentence, error, policyReason = '') {
   return userError(firstSentence, error);
 }
 
+/** Like communityError, and says a database update is needed while 20261231020000 is pending. */
+export function communityInfoErrorText(firstSentence, error, migrationPending = false) {
+  if (error?.code === '23505') return `${firstSentence} A community with that name already exists.`;
+  const reason = errorReason(error);
+  if (reason !== 'Please try again.') return `${firstSentence} ${reason}`;
+  const code = error?.code || '';
+  if (migrationPending || isMissingSchemaError(error)) return `${firstSentence} ${UPDATE_NEEDED} (error ${code || 'PGRST202'}).`;
+  return code ? `${firstSentence} Please try again (error ${code}).` : `${firstSentence} Please try again.`;
+}
+
+// Which columns this database has: the newest set first, falling back once a column is missing.
+let communityColumnSet = 0;
+let richMessages = null; // null: not known yet; false: before 20261231020000.
+
+async function selectCommunities(build) {
+  for (;;) {
+    const result = await build(COMMUNITY_COLUMN_SETS[communityColumnSet]);
+    if (!isMissingColumnError(result.error) || communityColumnSet === COMMUNITY_COLUMN_SETS.length - 1) return result;
+    communityColumnSet += 1;
+  }
+}
+
 /** Every community, most members first, with the ones you joined marked. */
 export async function listCommunities(supabase, userId) {
   const [list, mine] = await Promise.all([
-    supabase.from('travel_communities').select(COMMUNITY_COLUMNS)
-      .order('member_count', { ascending: false }).order('created_at', { ascending: false }).limit(200),
+    selectCommunities((columns) => supabase.from('travel_communities').select(columns)
+      .order('member_count', { ascending: false }).order('created_at', { ascending: false }).limit(200)),
     supabase.from('travel_community_members').select('community_id,role').eq('user_id', userId)
   ]);
   const error = list.error || mine.error;
@@ -43,17 +82,21 @@ export async function listCommunities(supabase, userId) {
 }
 
 export async function createCommunity(supabase, { name, tag, description, verifiedOnly }) {
-  const { data, error } = await supabase.from('travel_communities')
+  const insert = supabase.from('travel_communities')
     .insert({
       name: name.trim().replace(/\s+/g, ' '),
       tag: tag.trim().slice(0, COMMUNITY_TAG_MAX),
       description: description.trim().slice(0, COMMUNITY_ABOUT_MAX),
       verified_only: Boolean(verifiedOnly)
-    })
-    .select(COMMUNITY_COLUMNS).single();
+    });
+  const { data, error } = await insert.select(BASE_COMMUNITY_COLUMNS).single();
   if (error) return { community: null, missing: isMissingCommunities(error), error };
   // The creator joins as owner in the same insert (a database trigger).
-  return { community: { ...data, member_count: Math.max(1, data.member_count || 0), role: 'owner' }, missing: false, error: null };
+  return {
+    community: { admins_only_edit: true, admins_only_add: false, avatar_url: null, ...data, member_count: Math.max(1, data.member_count || 0), role: 'owner' },
+    missing: false,
+    error: null
+  };
 }
 
 export async function joinCommunity(supabase, communityId) {
@@ -64,27 +107,220 @@ export async function joinCommunity(supabase, communityId) {
 }
 
 export async function leaveCommunity(supabase, communityId, userId) {
-  const { error } = await supabase.from('travel_community_members').delete()
-    .eq('community_id', communityId).eq('user_id', userId);
-  return { error };
+  const { data, error } = await supabase.from('travel_community_members').delete()
+    .eq('community_id', communityId).eq('user_id', userId).select('user_id');
+  if (error) return { error };
+  // Row-level security skips the row instead of refusing (an admin before 20261231020000).
+  return data?.length ? { error: null } : { error: new Error('Admins can leave once communities are updated. Ask the creator to dismiss you as admin first.') };
 }
 
-/** The latest 150 messages, oldest first. */
+// ----- Messages -----
+
+/** The latest 150 messages, oldest first, with rich fields once the database has them. */
 export async function loadCommunityMessages(supabase, communityId) {
-  const { data, error } = await supabase.from('travel_community_messages').select(MESSAGE_COLUMNS)
+  const query = (columns) => supabase.from('travel_community_messages').select(columns)
     .eq('community_id', communityId).order('created_at', { ascending: false }).limit(150);
-  return { messages: (data || []).slice().reverse(), error };
+  let result = await query(richMessages === false ? BASE_MESSAGE_COLUMNS : RICH_MESSAGE_COLUMNS);
+  if (richMessages !== false && isMissingColumnError(result.error)) {
+    richMessages = false;
+    result = await query(BASE_MESSAGE_COLUMNS);
+  } else if (!result.error && richMessages === null) {
+    richMessages = true;
+  }
+  return { messages: (result.data || []).slice().reverse(), error: result.error };
 }
 
-export async function sendCommunityMessage(supabase, communityId, body) {
-  const { data, error } = await supabase.from('travel_community_messages')
-    .insert({ community_id: communityId, body: body.trim() })
-    .select(MESSAGE_COLUMNS).single();
-  return { message: data || null, error };
+const pendingError = (what) => Object.assign(new Error(`${what} in communities need a database update.`), { code: 'PGRST204', pendingUpdate: true });
+
+/**
+ * Sends a message. `rich` (optional): { type: 'media' | 'poll' | 'location' | 'trip', metadata, mediaUrl,
+ * mediaType, pollOptions, vanish }. Before the rich-message update, locations and trips go out as text (their
+ * body says where, with a link) and the rest is refused with a clear reason. Resolves to { message, error, asText }.
+ */
+export async function sendCommunityMessage(supabase, communityId, body, rich = null) {
+  const base = { community_id: communityId, body: String(body || '').trim().slice(0, 2000) };
+  const plain = () => supabase.from('travel_community_messages').insert(base).select(BASE_MESSAGE_COLUMNS).single();
+  const textOnly = !rich || ['location', 'trip'].includes(rich.type);
+  const fallback = async () => {
+    if (!textOnly) {
+      const what = rich.vanish ? 'Disappearing messages' : rich.type === 'poll' ? 'Polls' : 'Photos and videos';
+      return { message: null, error: pendingError(what), asText: false };
+    }
+    if (rich?.vanish) return { message: null, error: pendingError('Disappearing messages'), asText: false };
+    const { data, error } = await plain();
+    return { message: data || null, error, asText: Boolean(rich) && !error };
+  };
+  if (!rich) {
+    if (richMessages === false) return fallback();
+    const { data, error } = await plain();
+    return { message: data || null, error, asText: false };
+  }
+  if (richMessages === false) return fallback();
+  const row = {
+    ...base,
+    message_type: rich.type === 'text' ? 'text' : rich.type,
+    metadata: rich.metadata || {},
+    is_vanish: Boolean(rich.vanish)
+  };
+  if (rich.type === 'media') {
+    row.media_url = rich.mediaUrl;
+    row.media_type = rich.mediaType;
+  }
+  if (rich.type === 'poll') row.poll_options = rich.pollOptions || [];
+  const { data, error } = await supabase.from('travel_community_messages').insert(row).select(RICH_MESSAGE_COLUMNS).single();
+  if (isMissingColumnError(error)) {
+    richMessages = false;
+    return fallback();
+  }
+  if (!error) richMessages = true;
+  return { message: data || null, error, asText: false };
 }
 
-/** Adds a message once, keeping the list in time order. */
+/** Uploads a photo or video for a community message to your messages folder; resolves to { url, path, mediaType }. */
+export async function uploadCommunityMedia(supabase, userId, file) {
+  const isVideo = file?.type?.startsWith('video/');
+  if (!file || !(isVideo || file.type?.startsWith('image/'))) throw new Error('Choose a photo or a video.');
+  if (isVideo && file.size > MAX_VIDEO_UPLOAD_BYTES) throw new Error('Please choose a video under 25 MB.');
+  if (!isVideo && file.size > MAX_IMAGE_BYTES) throw new Error('Photos must be 50 MB or smaller.');
+  const upload = await prepareMediaForUpload(file);
+  const path = `${userId}/messages/${newMessageId()}-${String(upload.name || 'media').replace(/[^\w.-]/g, '_')}`;
+  const bucket = supabase.storage.from(MEDIA_BUCKET);
+  const { error } = await bucket.upload(path, upload, { contentType: upload.type, upsert: false });
+  if (error) throw error;
+  return { url: bucket.getPublicUrl(path).data.publicUrl, path, mediaType: isVideo ? 'video' : 'image' };
+}
+
+export const removeCommunityMedia = (supabase, path) => removeUploadedPhoto(supabase, path);
+
+/** Your whole choice in a poll (empty takes your vote back); resolves to { votes, error, migrationPending }. */
+export async function voteCommunityPoll(supabase, messageId, optionIds) {
+  const { data, error } = await supabase.rpc('caspian_vote_community_poll', { p_message_id: messageId, p_option_ids: optionIds });
+  return { votes: data && typeof data === 'object' ? data : null, error, migrationPending: isMissingFunctionError(error) };
+}
+
+/** Deletes the community's disappearing messages (leaving a chat with them on). */
+export async function clearCommunityVanish(supabase, communityId) {
+  const { error } = await supabase.from('travel_community_messages').delete().eq('community_id', communityId).eq('is_vanish', true);
+  if (error && !isMissingColumnError(error)) console.warn('Disappearing community messages could not be cleared:', error.message);
+}
+
+/** Adds a message once, keeping the list in time order; a newer copy (a vote) replaces the old one. */
 export function mergeCommunityMessage(list, message) {
-  if (!message?.id || list.some((item) => item.id === message.id)) return list;
+  if (!message?.id) return list;
+  const index = list.findIndex((item) => item.id === message.id);
+  if (index >= 0) {
+    const current = list[index];
+    const changed = Object.keys(message).some((key) => JSON.stringify(message[key]) !== JSON.stringify(current[key]));
+    if (!changed) return list;
+    const next = list.slice();
+    next[index] = { ...current, ...message };
+    return next;
+  }
   return [...list, message].sort((first, second) => new Date(first.created_at) - new Date(second.created_at));
+}
+
+// ----- Members -----
+
+const PROFILE_COLUMNS = 'id,username,full_name,avatar_url,is_verified';
+
+/** Up to 500 members with their profiles; resolves to { members, error }. */
+export async function loadCommunityMembers(supabase, communityId) {
+  const { data, error } = await supabase.from('travel_community_members').select('user_id,role,joined_at')
+    .eq('community_id', communityId).order('joined_at', { ascending: true }).limit(500);
+  if (error) return { members: [], error };
+  const ids = (data || []).map((row) => row.user_id);
+  const profiles = ids.length ? await supabase.from('profiles').select(PROFILE_COLUMNS).in('id', ids) : { data: [] };
+  if (profiles.error) console.warn('Community member profiles could not load:', profiles.error.message);
+  const byId = new Map((profiles.data || []).map((profile) => [profile.id, profile]));
+  return { members: (data || []).map((row) => ({ ...row, profile: byId.get(row.user_id) || null })), error: null };
+}
+
+/** People you follow or who follow you, for Add members; resolves to { candidates, blockedIds }. */
+export async function loadFollowCandidates(supabase, userId) {
+  const [following, followers, me] = await Promise.all([
+    supabase.from('follows').select('following_id,status').eq('follower_id', userId).limit(500),
+    supabase.from('follows').select('follower_id,status').eq('following_id', userId).limit(500),
+    supabase.from('profiles').select('blocked_users').eq('id', userId).maybeSingle()
+  ]);
+  const blockedIds = Array.isArray(me.data?.blocked_users) ? me.data.blocked_users : [];
+  const followingIds = new Set((following.data || []).filter((row) => row.status === 'accepted').map((row) => row.following_id));
+  const followerIds = new Set((followers.data || []).filter((row) => row.status === 'accepted').map((row) => row.follower_id));
+  const ids = [...new Set([...followingIds, ...followerIds])].filter((id) => id && id !== userId && !blockedIds.includes(id));
+  if (!ids.length) return { candidates: [], blockedIds };
+  const { data } = await supabase.from('profiles').select('id,username,full_name,avatar_url,blocked_users').in('id', ids);
+  const candidates = (data || [])
+    .filter((person) => person.username && !(person.blocked_users || []).includes(userId))
+    .map((person) => ({
+      ...person,
+      relation: followingIds.has(person.id) && followerIds.has(person.id) ? 'You follow each other' : followerIds.has(person.id) ? 'Follows you' : 'Following'
+    }));
+  return { candidates, blockedIds };
+}
+
+// ----- Groups inside a community -----
+
+async function callCommunityFunction(supabase, name, args) {
+  const { data, error } = await supabase.rpc(name, args);
+  return { data: error ? null : data, error, migrationPending: isMissingFunctionError(error) };
+}
+
+/** The community's groups ({ id, name, avatar_url, member_count, is_member }); members only. */
+export function listCommunityGroups(supabase, communityId) {
+  return callCommunityFunction(supabase, 'caspian_community_groups', { p_community_id: communityId });
+}
+
+export function createCommunityGroup(supabase, communityId, name) {
+  return callCommunityFunction(supabase, 'caspian_create_community_group', { p_community_id: communityId, p_name: name });
+}
+
+export function joinCommunityGroup(supabase, groupId) {
+  return callCommunityFunction(supabase, 'caspian_join_community_group', { p_group_id: groupId });
+}
+
+// ----- Community info -----
+
+/** Plain text about the community for the share sheet or the clipboard. */
+export function communityShareText({ title, description, tag, total }) {
+  return [
+    `“${title}” on Caspian Pal`,
+    description || '',
+    [tag, `${total} ${total === 1 ? 'traveller' : 'travellers'}`].filter(Boolean).join(' · '),
+    `Find it in Messages, Community on Caspian Pal: ${WEBSITE_URL}`
+  ].filter(Boolean).join('\n');
+}
+
+/** What Community info (GroupInfoScreen with kind "community") calls; see groupInfoApi in groupApi.js. */
+export function communityInfoApi(supabase, userId, community) {
+  const communityId = community.id;
+  return {
+    kind: 'community',
+    maxPeople: Infinity,
+    nameMin: COMMUNITY_NAME_MIN,
+    nameMax: COMMUNITY_NAME_MAX,
+    descriptionMax: COMMUNITY_ABOUT_MAX,
+    update: (current, { name, description, avatarUrl }) => callCommunityFunction(supabase, 'caspian_update_community', {
+      p_community_id: communityId, p_name: name, p_description: description || '', p_avatar_url: avatarUrl || ''
+    }),
+    uploadPhoto: (file) => uploadGroupPhoto(supabase, { userId, groupId: communityId, file, prefix: 'community' }),
+    removePhoto: (path) => removeUploadedPhoto(supabase, path),
+    addMembers: (ids) => callCommunityFunction(supabase, 'caspian_add_community_members', { p_community_id: communityId, p_member_ids: ids }),
+    setPermissions: ({ adminsOnlyEdit, adminsOnlyAdd }) => callCommunityFunction(supabase, 'caspian_set_community_permissions', {
+      p_community_id: communityId, p_admins_only_edit: Boolean(adminsOnlyEdit), p_admins_only_add: Boolean(adminsOnlyAdd)
+    }),
+    setRole: (memberId, role) => callCommunityFunction(supabase, 'caspian_set_community_member_role', {
+      p_community_id: communityId, p_user_id: memberId, p_role: role
+    }),
+    removeMember: (memberId) => callCommunityFunction(supabase, 'caspian_remove_community_member', { p_community_id: communityId, p_user_id: memberId }),
+    leave: async () => {
+      const { error } = await leaveCommunity(supabase, communityId, userId);
+      return { data: null, error, migrationPending: false };
+    },
+    remove: async () => {
+      const { data, error } = await supabase.from('travel_communities').delete().eq('id', communityId).select('id');
+      if (error) return { data: null, error, migrationPending: false };
+      return data?.length ? { data, error: null, migrationPending: false } : { data: null, error: new Error('Only the community creator can delete it.'), migrationPending: false };
+    },
+    errorText: communityInfoErrorText,
+    shareText: ({ title, description, total }) => communityShareText({ title, description, tag: community.tag, total })
+  };
 }

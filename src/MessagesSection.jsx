@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, Ban, Bell, BellOff, Camera, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Copy, CornerUpLeft, EyeOff,
-  ImagePlus, Info, ListChecks, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound,
+  ImagePlus, Info, Maximize2, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound,
   Users, Video, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
@@ -25,6 +25,13 @@ import CreateGroupSheet from './CreateGroupSheet';
 import GroupInfoScreen from './GroupInfoScreen';
 import { createGroupChat, groupCreateErrorText, selectGroupChats } from './groupApi';
 import { APP_FRAME } from './appFrame';
+import {
+  AttachmentSheet, LocationCard, LocationSheet, MediaLightbox, PollBuilderSheet, PollCard, TripCard, TripPickerSheet
+} from './RichMessageParts';
+import {
+  isMissingColumnError, isMissingFunctionError, locationBody, newPollOptions, nextPollChoice, pollOf, richKind, richSnippet, tripBody,
+  tripMetadata, votesWithChoice
+} from './richMessages';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -47,6 +54,32 @@ const PIN_LIMIT = 3;
 const hiddenStorageKey = (id) => `caspian.dm.hidden.${id}`;
 const pinStorageKey = (id) => `caspian.dm.pins.${id}`;
 
+// Group messages carry metadata (locations, trips, poll settings) after 20261231020000; before it the
+// column is missing and messages load without it.
+const RICH_GROUP_MESSAGE_COLUMNS = `${GROUP_MESSAGE_COLUMNS},metadata`;
+let groupMetadataColumn = true;
+async function selectGroupMessages(build) {
+  if (groupMetadataColumn) {
+    const result = await build(RICH_GROUP_MESSAGE_COLUMNS);
+    if (!isMissingColumnError(result.error)) return result;
+    groupMetadataColumn = false;
+  }
+  return build(GROUP_MESSAGE_COLUMNS);
+}
+
+// Sends a group message. A location or trip that the database can't take yet (before 20261231020000:
+// no metadata column, so the insert rule refuses the type) goes out as text, its body says where.
+async function insertGroupMessage(supabase, row) {
+  const result = await insertMessageRow(supabase, 'group_messages', row, { returnRow: true });
+  const pendingUpdate = result.dropped.includes('metadata');
+  if (result.error && pendingUpdate && result.error.code === '42501' && ['location', 'trip'].includes(row.message_type)) {
+    const { metadata: _metadata, ...rest } = row;
+    const asText = await insertMessageRow(supabase, 'group_messages', { ...rest, message_type: 'text' }, { returnRow: true });
+    return { ...asText, asText: !asText.error, pendingUpdate };
+  }
+  return { ...result, asText: false, pendingUpdate };
+}
+
 const profileLabel = (profile) => profile?.username ? `@${profile.username}` : profile?.full_name || 'Conversation';
 const getMediaType = (file) => (
   file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
@@ -56,6 +89,8 @@ const getMediaType = (file) => (
 const mediaLabel = (message) => {
   if (!message) return '';
   if (message.message_type === 'poll') return 'Poll';
+  if (message.message_type === 'location') return 'Location';
+  if (message.message_type === 'trip') return 'Trip';
   if (message.media_type === 'audio') return 'Voice note';
   if (message.media_type === 'video') return 'Video';
   if (message.media_type === 'image') return 'Photo';
@@ -63,7 +98,8 @@ const mediaLabel = (message) => {
   return '';
 };
 const messageSnippet = (message) => (
-  message?.media_type === 'audio' ? 'Voice note' : message?.body || mediaLabel(message)
+  ['poll', 'location', 'trip'].includes(message?.message_type) ? richSnippet(message)
+    : message?.media_type === 'audio' ? 'Voice note' : message?.body || mediaLabel(message)
 );
 
 // "Fri, 11:24 pm" within the week, "12 Dec, 11:24 pm" before that.
@@ -134,7 +170,10 @@ const ChatMessage = React.memo(function ChatMessage({
   pinned,
   highlighted,
   readReceiptsEnabled,
+  userId,
+  votePending,
   onVotePoll,
+  onOpenTrip,
   onOpenImage,
   onVideoPlay,
   onRetry,
@@ -143,6 +182,7 @@ const ChatMessage = React.memo(function ChatMessage({
   onJumpToMessage
 }) {
   const viewedOnce = message.is_view_once && message.viewed_at && !mine;
+  const kind = richKind(message);
   const canAct = !message.localStatus;
   const bubbleRef = useRef(null);
   const pressRef = useRef(null);
@@ -226,11 +266,12 @@ const ChatMessage = React.memo(function ChatMessage({
           }}
           className={`max-w-full select-none rounded-[20px] px-3 py-2 text-[15px] leading-snug [-webkit-touch-callout:none] ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}${editing ? ' ring-2 ring-amber-300/80' : ''}${highlighted ? ' ring-2 ring-sky-300' : ''}`}
         >
-          {message.message_type === 'poll' ? (
-            <div className="min-w-48"><p className="mb-2 font-semibold">{message.body}</p>{(message.poll_options || []).map((option) => {
-              const voters = message.poll_votes?.[option.id] || [];
-              return <button key={option.id} onClick={() => void onVotePoll(message, option.id)} className="mb-1 flex w-full items-center justify-between rounded-md bg-black/20 px-2 py-1.5 text-left text-xs"><span>{option.label}</span><span>{voters.length}</span></button>;
-            })}</div>
+          {kind === 'poll' ? (
+            <PollCard message={message} userId={userId} mine={mine} pending={votePending} onVote={onVotePoll} />
+          ) : kind === 'location' ? (
+            <LocationCard message={message} mine={mine} />
+          ) : kind === 'trip' ? (
+            <TripCard message={message} mine={mine} onOpenTrip={onOpenTrip} />
           ) : viewedOnce ? <p className="text-xs italic">Photo or video opened</p> : (
             <>
               {message.media_url && message.media_type === 'audio' && (
@@ -239,9 +280,14 @@ const ChatMessage = React.memo(function ChatMessage({
                   <audio src={message.media_url} controls className="max-w-full" />
                 </div>
               )}
-              {message.media_url && message.media_type === 'image' && <button onClick={() => void onOpenImage(message)}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" draggable={false} className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
-              {message.media_url && message.media_type === 'video' && <video src={message.media_url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" onPlay={() => void onVideoPlay(message, mine)} />}
-              {message.body && message.media_type !== 'audio' && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
+              {message.media_url && message.media_type === 'image' && <button type="button" aria-label="Open photo" data-media-thumb="image" onClick={() => void onOpenImage(message)}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" draggable={false} className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
+              {message.media_url && message.media_type === 'video' && (
+                <div className="relative">
+                  <video src={message.media_url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" onPlay={() => void onVideoPlay(message, mine)} />
+                  {!message.is_view_once && <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => void onOpenImage(message)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white"><Maximize2 size={15} /></button>}
+                </div>
+              )}
+              {message.body && message.media_type !== 'audio' && !(message.media_url && message.body === 'Shared media') && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
             </>
           )}
           {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
@@ -307,7 +353,7 @@ function MessageActionsOverlay({
   // Whether the press now ending started inside this overlay (see ignoreStrayClick).
   const pressedInsideRef = useRef(false);
   const onCloseRef = useRef(onClose);
-  const textOnly = !message.media_url && message.message_type !== 'poll';
+  const textOnly = !message.media_url && !['poll', 'location', 'trip'].includes(message.message_type);
 
   useEffect(() => { onCloseRef.current = onClose; });
 
@@ -664,6 +710,8 @@ export default function MessagesSection({
   onToast = null,
   onThreadOpenChange = null,
   onOpenProfile = null,
+  // Opens a trip from a trip card in a group chat.
+  onOpenTrip = null,
   // 'user:<id>' or 'group:<id>' of the open chat, '' for the inbox. The app uses it to read the chat
   // and to hold back alerts for it.
   onActiveChatChange = null,
@@ -738,9 +786,11 @@ export default function MessagesSection({
   const [watchItems, setWatchItems] = useState([]);
   const [watchItem, setWatchItem] = useState(null);
   const [watchSearch, setWatchSearch] = useState('');
-  const [pollQuestion, setPollQuestion] = useState('');
-  const [pollOptions, setPollOptions] = useState(['', '']);
-  const [pollComposerOpen, setPollComposerOpen] = useState(false);
+  // The + sheet in group chats and what it opened: 'attach' | 'poll' | 'location' | 'trip'.
+  const [richSheet, setRichSheet] = useState(null);
+  const [richBusy, setRichBusy] = useState(false);
+  const [votingId, setVotingId] = useState('');
+  const [lightbox, setLightbox] = useState(null);
   // The open 1-on-1 chat: may you send (false only for a block or "No one") and does it land in Requests.
   const [threadStatus, setThreadStatus] = useState({ userId: '', status: 'idle', canMessage: true, reason: null, isRequest: false });
   // The exact Supabase error behind the last failed send/open, shown above the composer.
@@ -1106,9 +1156,9 @@ export default function MessagesSection({
     conversationLoadErrorRef.current = '';
     try {
       if (groupId) {
-        const { data, error: queryError } = await supabase.from('group_messages')
-          .select(GROUP_MESSAGE_COLUMNS)
-          .eq('group_id', groupId).order('created_at', { ascending: true }).limit(500);
+        const { data, error: queryError } = await selectGroupMessages((columns) => supabase.from('group_messages')
+          .select(columns)
+          .eq('group_id', groupId).order('created_at', { ascending: true }).limit(500));
         if (!isCurrent()) return;
         if (queryError) throw queryError;
         const rows = (data || []).filter((message) => !blockedIds.includes(message.sender_id));
@@ -1150,14 +1200,17 @@ export default function MessagesSection({
     const chatKey = groupId ? `group:${groupId}` : `user:${partnerId}`;
     if (openChatRef.current !== chatKey || loadedChatRef.current !== chatKey) return;
     const since = catchUpSince(messagesRef.current);
-    let query = groupId
-      ? supabase.from('group_messages').select(GROUP_MESSAGE_COLUMNS).eq('group_id', groupId)
-      : supabase.from('direct_messages').select(DM_MESSAGE_COLUMNS)
-        .or(`and(sender_id.eq.${userId},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${userId})`);
-    if (since) query = query.gte('created_at', since);
+    const build = (columns) => {
+      let query = groupId
+        ? supabase.from('group_messages').select(columns).eq('group_id', groupId)
+        : supabase.from('direct_messages').select(columns)
+          .or(`and(sender_id.eq.${userId},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${userId})`);
+      if (since) query = query.gte('created_at', since);
+      return query.order('created_at', { ascending: true }).limit(500);
+    };
     let result;
     try {
-      result = await query.order('created_at', { ascending: true }).limit(500);
+      result = groupId ? await selectGroupMessages(build) : await build(DM_MESSAGE_COLUMNS);
     } catch (catchUpError) {
       result = { data: null, error: catchUpError };
     }
@@ -1191,6 +1244,8 @@ export default function MessagesSection({
     setThreadMenuOpen(false);
     setGroupInfoOpen(false);
     setChatSearch(null);
+    setRichSheet(null);
+    setLightbox(null);
     setReplyMessage(null);
     setEditingMessageId('');
     setEditDraft('');
@@ -1274,7 +1329,6 @@ export default function MessagesSection({
       setVoiceWaveform([]);
       setViewOnce(false);
       setReplyMessage(null);
-      setPollComposerOpen(false);
       sendTyping(false);
     };
     try {
@@ -1341,7 +1395,9 @@ export default function MessagesSection({
       showSending(row);
       if (sharedPostId && !activeGroupId) onSharedPostConsumed();
       // insert(...).select().single(): the saved row replaces the on-screen copy by id.
-      const { data: saved, error: insertError, dropped } = await insertMessageRow(supabase, table, row, { returnRow: true });
+      const { data: saved, error: insertError, dropped } = activeGroupId
+        ? await insertGroupMessage(supabase, row)
+        : await insertMessageRow(supabase, table, row, { returnRow: true });
       if (insertError) throw insertError;
       if (dropped.length) console.warn(`Message sent without: ${dropped.join(', ')}.`);
       if (openChatRef.current === chatKey) setMessages((previous) => confirmMessage(previous, optimisticId, saved));
@@ -1527,39 +1583,83 @@ export default function MessagesSection({
     }
   }, [loadInbox, openGroupChat, supabase, userId]);
 
-  const sendPoll = useCallback(async (event) => {
-    event?.preventDefault();
-    const options = pollOptions.map((option) => option.trim()).filter(Boolean);
-    if (!activeGroupId || !pollQuestion.trim() || options.length < 2) return;
-    const { data: savedPoll, error: pollError } = await insertMessageRow(supabase, 'group_messages', {
-      id: newMessageId(),
-      group_id: activeGroupId,
-      sender_id: userId,
-      body: pollQuestion.trim(),
-      message_type: 'poll',
-      poll_options: options.map((label) => ({ id: newMessageId(), label })),
-      poll_votes: {}
-    }, { returnRow: true });
-    if (pollError) {
-      setError(userError(`Poll could not be created.`, pollError));
+  // A poll, location or trip from the + sheet. Resolves to true once it is sent.
+  const sendRichGroupMessage = useCallback(async (fields) => {
+    if (!activeGroupId || !userId || richBusy) return false;
+    const chatKey = `group:${activeGroupId}`;
+    const row = { id: newMessageId(), group_id: activeGroupId, sender_id: userId, ...fields };
+    if (vanishMode) row.is_vanish = true;
+    if (replyMessage?.id) row.reply_to_id = replyMessage.id;
+    setRichBusy(true);
+    const { data: saved, error: insertError, asText, pendingUpdate } = await insertGroupMessage(supabase, row);
+    setRichBusy(false);
+    if (insertError) {
+      console.error('Group message send error:', formatSupabaseError(insertError), insertError);
+      onToastRef.current?.(userError(fields.message_type === 'poll' ? 'Poll not sent.' : 'Message not sent.', insertError), 'err');
+      return false;
+    }
+    setReplyMessage(null);
+    if (openChatRef.current === chatKey) {
+      const shown = saved || { ...row, ...(asText ? { message_type: 'text', metadata: {} } : {}), reactions: {}, created_at: new Date().toISOString() };
+      setMessages((previous) => upsertMessages(previous, [shown]));
+    }
+    if (asText) onToastRef.current?.('Sent as a text message. Location and trip cards need a database update.');
+    else if (pendingUpdate && fields.metadata?.multiple) onToastRef.current?.('Poll sent with one answer each. Multiple answers need a database update.');
+    void loadInbox();
+    return true;
+  }, [activeGroupId, loadInbox, replyMessage, richBusy, supabase, userId, vanishMode]);
+
+  const sendPoll = useCallback(async ({ question, options, multiple }) => {
+    const sent = await sendRichGroupMessage({
+      body: question, message_type: 'poll', poll_options: newPollOptions(options), poll_votes: {}, metadata: { multiple }
+    });
+    if (sent) setRichSheet(null);
+  }, [sendRichGroupMessage]);
+  const sendLocation = useCallback(async (place) => {
+    const sent = await sendRichGroupMessage({
+      body: locationBody(place), message_type: 'location',
+      metadata: { lat: place.lat, lng: place.lng, label: place.label || '', accuracy: place.accuracy ?? null }
+    });
+    if (sent) setRichSheet(null);
+  }, [sendRichGroupMessage]);
+  const sendTrip = useCallback(async (trip) => {
+    const sent = await sendRichGroupMessage({ body: tripBody(trip), message_type: 'trip', metadata: tripMetadata(trip) });
+    if (sent) setRichSheet(null);
+  }, [sendRichGroupMessage]);
+  const pickAttachment = (kind) => {
+    setRichSheet(null);
+    if (kind === 'media') fileInputRef.current?.click();
+    else setRichSheet(kind);
+  };
+
+  // Tapping an option: your new choice shows at once, then is saved (only your own vote can change).
+  const votingRef = useRef('');
+  const votePoll = useCallback(async (message, optionId) => {
+    if (votingRef.current || !userId) return;
+    const poll = pollOf(message);
+    const chosen = nextPollChoice(poll, userId, optionId);
+    const nextVotes = votesWithChoice(poll, userId, chosen);
+    const before = message.poll_votes;
+    votingRef.current = message.id;
+    setVotingId(message.id);
+    setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: nextVotes } : item)));
+    let { data: savedVotes, error: voteError } = await supabase.rpc('caspian_vote_group_poll', { p_message_id: message.id, p_option_ids: chosen });
+    if (isMissingFunctionError(voteError)) {
+      // Before 20261231020000: write the votes directly, as earlier versions did.
+      const legacy = await supabase.from('group_messages').update({ poll_votes: nextVotes }).eq('id', message.id).eq('message_type', 'poll');
+      voteError = legacy.error;
+      savedVotes = null;
+    }
+    votingRef.current = '';
+    setVotingId('');
+    if (voteError) {
+      setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: before } : item)));
+      setError(userError('Poll vote could not be saved.', voteError));
       return;
     }
-    setPollQuestion('');
-    setPollOptions(['', '']);
-    setPollComposerOpen(false);
-    if (savedPoll) setMessages((previous) => upsertMessages(previous, [savedPoll]));
-    else await loadConversation('', activeGroupId);
-  }, [activeGroupId, loadConversation, pollOptions, pollQuestion, supabase, userId]);
-
-  const votePoll = useCallback(async (message, optionId) => {
-    const currentVotes = message.poll_votes || {};
-    const nextVotes = Object.fromEntries(Object.entries(currentVotes)
-      .map(([id, voters]) => [id, (voters || []).filter((voter) => voter !== userId)]));
-    nextVotes[optionId] = [...(nextVotes[optionId] || []), userId];
-    const { error: voteError } = await supabase.from('group_messages')
-      .update({ poll_votes: nextVotes }).eq('id', message.id).eq('message_type', 'poll');
-    if (voteError) setError(userError(`Poll vote could not be saved.`, voteError));
-    else setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: nextVotes } : item)));
+    if (savedVotes && typeof savedVotes === 'object') {
+      setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: savedVotes } : item)));
+    }
   }, [supabase, userId]);
 
   // One reaction per person, as on Instagram: a new emoji replaces yours, the same one removes it.
@@ -1729,7 +1829,11 @@ export default function MessagesSection({
       if (viewedError) setError(userError(`View-once media could not be updated.`, viewedError));
       else setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, viewed_at: new Date().toISOString() } : item));
     }
-    window.open(message.media_url, '_blank', 'noopener,noreferrer');
+    setLightbox({
+      url: message.media_url,
+      type: message.media_type === 'video' ? 'video' : 'image',
+      caption: message.body && message.body !== 'Shared media' ? message.body : ''
+    });
   }, [supabase, userId]);
 
   const markVideoViewed = useCallback(async (message, mine) => {
@@ -2228,7 +2332,9 @@ export default function MessagesSection({
   const chatSheetOpen = Boolean(chatSheet);
   useEffect(() => {
     backActionRef.current = () => {
-      if (groupInfoOpen) groupInfoBackRef.current?.();
+      if (lightbox) setLightbox(null);
+      else if (richSheet) { if (!richBusy) setRichSheet(null); }
+      else if (groupInfoOpen) groupInfoBackRef.current?.();
       else if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
       else if (actionMenu) setActionMenu(null);
       else if (threadMenuOpen) setThreadMenuOpen(false);
@@ -2575,7 +2681,7 @@ export default function MessagesSection({
     : '';
   const chatTitle = isGroupChat ? groupTitle || 'Group chat' : activeProfile?.full_name || profileLabel(activeProfile);
   const chatSubtitle = isGroupChat
-    ? [activeGroup ? `${activeGroup.members.length} members` : '', activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(', ')].filter(Boolean).join(' · ')
+    ? [activeGroup ? `${activeGroup.members.length} ${activeGroup.members.length === 1 ? 'member' : 'members'}` : '', activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(', ')].filter(Boolean).join(' · ')
     : [activeProfile?.full_name && activeProfile?.username ? `@${activeProfile.username}` : '', isOnlineVisible ? 'Active now' : ''].filter(Boolean).join(' · ');
   const replySender = replyMessage && replyMessage.sender_id !== userId
     ? profiles.find((profile) => profile.id === replyMessage.sender_id)
@@ -2735,7 +2841,7 @@ export default function MessagesSection({
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} data-group-row={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={20} />}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-cp-faint">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && toMs(group.lastMessage.created_at) > (inbox.cleared[`group:${group.id}`] || 0) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-cp-faint">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && toMs(group.lastMessage.created_at) > (inbox.cleared[`group:${group.id}`] || 0) && richSnippet(group.lastMessage)) || `${group.members.length} members`}</span></span>
                 {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
                 {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
               </button>
@@ -2941,7 +3047,10 @@ export default function MessagesSection({
                     pinned={pinnedIds.has(message.id)}
                     highlighted={highlightedMessageId === message.id}
                     readReceiptsEnabled={readReceiptsEnabled}
+                    userId={userId}
+                    votePending={votingId === message.id}
                     onVotePoll={votePoll}
+                    onOpenTrip={onOpenTrip}
                     onOpenImage={openMessageImage}
                     onVideoPlay={markVideoViewed}
                     onRetry={retryMessage}
@@ -2976,7 +3085,6 @@ export default function MessagesSection({
                 </div>
               )}
               {mediaFile && !editingMessage && <div className="mb-1.5 flex items-center gap-2 rounded-2xl bg-zinc-900 px-3 py-2 text-xs text-zinc-300"><ImagePlus size={14} className="shrink-0" /><span className="min-w-0 truncate">{mediaFile.name}</span><button type="button" onClick={() => setMediaFile(null)} aria-label="Remove selected media" className="shrink-0 text-zinc-400"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex shrink-0 items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
-              {pollComposerOpen && activeGroupId && !editingMessage && <form onSubmit={sendPoll} className="mb-1.5 space-y-2 rounded-2xl bg-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded-lg bg-black/40 px-3 text-sm outline-none" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded-lg bg-black/40 px-3 text-sm outline-none" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}
               {openRequest ? (
                 <div data-request-bar="" role="group" aria-label="Message request" className="px-2 pb-1 pt-1.5">
                   <p className="px-2 text-center text-[13px] font-semibold text-white">{profileLabel(openRequest.profile)} wants to message you</p>
@@ -3005,7 +3113,11 @@ export default function MessagesSection({
                   className="flex min-h-[46px] items-center gap-1 rounded-full border border-white/[0.08] bg-zinc-900 py-1 pl-1 pr-1"
                 >
                   <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadMedia(file); }} />
-                  {!editingMessage && <button type="button" aria-label="Add photo or video" onClick={() => fileInputRef.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90"><Camera size={18} /></button>}
+                  {!editingMessage && (activeGroupId ? (
+                    <button type="button" aria-label="Attach" aria-haspopup="dialog" data-attach-button="" onClick={() => setRichSheet('attach')} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90"><Plus size={20} strokeWidth={2.4} /></button>
+                  ) : (
+                    <button type="button" aria-label="Add photo or video" onClick={() => fileInputRef.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90"><Camera size={18} /></button>
+                  ))}
                   <input
                     ref={composerInputRef}
                     value={editingMessage ? editDraft : draft}
@@ -3025,10 +3137,7 @@ export default function MessagesSection({
                     className={`h-9 min-w-0 flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-500 ${editingMessage ? 'pl-3' : 'pl-1.5'}`}
                   />
                   {!editingMessage && !composerHasContent && (
-                    <>
-                      <button type="button" aria-label={recording ? 'Stop voice note' : 'Record voice note'} onClick={() => void toggleRecording()} className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${recording ? 'bg-rose-600 text-white' : 'text-zinc-200 hover:bg-white/10'}`}><Mic size={20} /></button>
-                      {activeGroupId && <button type="button" aria-label="Create poll" onClick={() => setPollComposerOpen((value) => !value)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-200 hover:bg-white/10"><ListChecks size={20} /></button>}
-                    </>
+                    <button type="button" aria-label={recording ? 'Stop voice note' : 'Record voice note'} onClick={() => void toggleRecording()} className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${recording ? 'bg-rose-600 text-white' : 'text-zinc-200 hover:bg-white/10'}`}><Mic size={20} /></button>
                   )}
                   {/* Always in the page (hidden while empty): a finished voice note submits through it. */}
                   <button
@@ -3053,7 +3162,7 @@ export default function MessagesSection({
             mine={menuMine}
             myReaction={Object.entries(menuMessage.reactions || {}).find(([, voters]) => (voters || []).includes(userId))?.[0] || ''}
             canCopy={Boolean(menuMessage.body) && menuMessage.media_type !== 'audio'}
-            canEdit={menuMine && Boolean(menuMessage.body) && menuMessage.message_type !== 'poll' && menuMessage.media_type !== 'audio' && now - new Date(menuMessage.created_at).getTime() <= EDIT_WINDOW_MS}
+            canEdit={menuMine && Boolean(menuMessage.body) && !['poll', 'location', 'trip'].includes(menuMessage.message_type) && menuMessage.media_type !== 'audio' && now - new Date(menuMessage.created_at).getTime() <= EDIT_WINDOW_MS}
             canDeleteForEveryone={menuMine}
             pinned={pinnedIds.has(menuMessage.id)}
             timeLabel={formatMessageMoment(menuMessage.created_at, now)}
@@ -3156,6 +3265,11 @@ export default function MessagesSection({
           onToast={(text, type) => toast(text, type)}
         />
       )}
+      {richSheet === 'attach' && activeGroupId && <AttachmentSheet onPick={pickAttachment} onClose={() => setRichSheet(null)} />}
+      {richSheet === 'poll' && activeGroupId && <PollBuilderSheet busy={richBusy} onSubmit={(poll) => void sendPoll(poll)} onClose={() => setRichSheet(null)} />}
+      {richSheet === 'location' && activeGroupId && <LocationSheet busy={richBusy} onSend={(place) => void sendLocation(place)} onClose={() => setRichSheet(null)} />}
+      {richSheet === 'trip' && activeGroupId && <TripPickerSheet supabase={supabase} userId={userId} busy={richBusy} onPick={(trip) => void sendTrip(trip)} onClose={() => setRichSheet(null)} />}
+      {lightbox && <MediaLightbox media={lightbox} onClose={() => setLightbox(null)} />}
       {groupComposerOpen && (
         <CreateGroupSheet
           supabase={supabase}

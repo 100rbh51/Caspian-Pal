@@ -1,0 +1,709 @@
+// A travel community's chat, full screen: a header that opens Community info, a ••• menu (info, search,
+// mute, disappearing messages, leave), in-chat search, rich messages (photos and videos, locations, live
+// polls, trips) and a composer with a + attachment sheet. Community info (GroupInfoScreen with
+// communityInfoApi) adds the community's groups: create one, join one, or open its chat.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import {
+  ArrowLeft, ChevronDown, ChevronRight, ChevronUp, Hash, ImagePlus, Info, Loader2, LogOut, MoreHorizontal, Plus, Search,
+  Send, ShieldCheck, Users, X
+} from 'lucide-react';
+import { ListRowSkeleton, SkeletonGroup } from './travelUi';
+import { ui } from './travelTheme';
+import { toMs } from './chatReadState';
+import GroupInfoScreen from './GroupInfoScreen';
+import {
+  AttachmentSheet, BottomSheet, LocationSheet, MediaLightbox, PollBuilderSheet, RichMessageContent, TripPickerSheet
+} from './RichMessageParts';
+import {
+  COMMUNITY_GROUP_NAME_MAX, COMMUNITY_GROUP_SUGGESTIONS, clearCommunityVanish, communityError, communityInfoApi, communityInfoErrorText,
+  createCommunityGroup, joinCommunityGroup, leaveCommunity, listCommunityGroups, loadCommunityMembers, loadCommunityMessages,
+  loadFollowCandidates, mergeCommunityMessage, removeCommunityMedia, sendCommunityMessage, uploadCommunityMedia, voteCommunityPoll
+} from './communitiesApi';
+import {
+  locationBody, newPollOptions, nextPollChoice, pollOf, tripBody, tripMetadata, votesWithChoice
+} from './richMessages';
+
+const CATCH_UP_MS = 8000;
+const NO_IDS = [];
+const membersLabel = (count) => `${count || 0} ${count === 1 ? 'member' : 'members'}`;
+const timeOf = (value) => (value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+const logError = (label, error) => console.error(`${label}:`, error?.code ? `${error.code}: ${error.message}` : error?.message || error);
+
+/** The community's photo, or its initials on a blue tile. */
+export function CommunityIcon({ community, size = 'h-12 w-12', rounded = 'rounded-2xl' }) {
+  const letters = String(community?.name || '?').trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
+  return (
+    <span aria-hidden className={`flex ${size} shrink-0 items-center justify-center overflow-hidden ${rounded} bg-[#2563EB]/15 text-sm font-extrabold tracking-wide text-cp-link`}>
+      {community?.avatar_url
+        ? <img src={community.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        : letters || <Users size={18} />}
+    </span>
+  );
+}
+
+// "Create group in community": a name, with quick picks.
+function CreateCommunityGroupSheet({ communityName, busy, onCreate, onClose }) {
+  const [name, setName] = useState('');
+  const trimmed = name.trim();
+  return (
+    <BottomSheet label="Create group in community" busy={busy} onClose={onClose} data="community-group">
+      <form className="px-5 pt-3" onSubmit={(event) => { event.preventDefault(); if (trimmed && !busy) onCreate(trimmed); }}>
+        <h2 className="m-0 text-lg font-bold tracking-[-0.02em]">New group in {communityName}</h2>
+        <p className="m-0 mt-1 text-sm text-cp-sub">A chat for a topic or a trip. Anyone in the community can join it.</p>
+        <label className="mt-3 block">
+          <span className="mb-1 flex items-baseline justify-between text-xs font-semibold text-cp-sub"><span>Group name</span><span className="font-normal text-cp-faint">{name.length}/{COMMUNITY_GROUP_NAME_MAX}</span></span>
+          <input autoFocus value={name} maxLength={COMMUNITY_GROUP_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder="e.g. Weekend batch" aria-label="Group name" data-community-group-name="" className="cp-input h-11 w-full rounded-xl px-3.5 text-sm" />
+        </label>
+        <div className="native-scrollbar-hidden mt-2 flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Suggested names">
+          {COMMUNITY_GROUP_SUGGESTIONS.map((option) => (
+            <button key={option} type="button" aria-pressed={trimmed === option} onClick={() => setName(option)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${trimmed === option ? 'bg-[#2563EB] text-white' : 'bg-white/[0.06] text-cp-sub'}`}>
+              {option}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2 pb-1">
+          <button type="button" disabled={busy} onClick={onClose} className={`${ui.secondary} h-11 text-sm`}>Cancel</button>
+          <button type="submit" disabled={!trimmed || busy} data-community-group-create="" className="flex h-11 items-center justify-center rounded-xl bg-[#2563EB] text-sm font-bold text-white transition active:scale-[0.97] disabled:opacity-40">{busy ? 'Creating…' : 'Create group'}</button>
+        </div>
+      </form>
+    </BottomSheet>
+  );
+}
+
+// Community info's "Groups" section: the community's groups to open or join, and + Create group.
+function CommunityGroupsSection({ state, busyId, onCreate, onOpen }) {
+  const rowClass = 'flex w-full items-center gap-3.5 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.07] disabled:opacity-50';
+  return (
+    <section aria-label="Groups in this community" data-community-groups={state.status} className="mx-4 mt-5 overflow-hidden rounded-2xl border border-white/[0.06] bg-cp-card">
+      <div className="flex items-center justify-between pb-1 pl-4 pr-4 pt-3">
+        <h3 className="m-0 text-[15px] font-bold text-cp-ink">Groups</h3>
+        {state.groups.length > 0 && <span className="text-xs text-zinc-500">{state.groups.length}</span>}
+      </div>
+      {state.status === 'pending' ? (
+        <p className="m-0 px-4 pb-4 pt-1 text-xs leading-relaxed text-cp-sub">Groups inside communities need a database update. Your chat works as usual meanwhile.</p>
+      ) : (
+        <>
+          <button type="button" data-create-community-group="" onClick={onCreate} className={rowClass}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Plus size={21} strokeWidth={2.4} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-cp-link">Create group in community</span>
+              <span className="block truncate text-xs text-zinc-400">Topics, trips, ride shares</span>
+            </span>
+          </button>
+          {state.status === 'loading' && <SkeletonGroup label="Loading groups" className="px-4 pb-3"><ListRowSkeleton rows={2} /></SkeletonGroup>}
+          {state.status === 'error' && <p className="m-0 px-4 pb-4 text-xs text-cp-sub">Couldn't load this community's groups.</p>}
+          <ul className="m-0 list-none p-0 pb-1">
+            {state.groups.map((group) => (
+              <li key={group.id} data-community-group={group.name}>
+                <button type="button" disabled={busyId === group.id} onClick={() => onOpen(group)} className={rowClass} aria-label={`${group.name}: ${group.is_member ? 'open chat' : 'join group'}`}>
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-zinc-300">
+                    {group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Hash size={19} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold text-cp-ink">{group.name}</span>
+                    <span className="block truncate text-xs text-zinc-400">{membersLabel(group.member_count)}{group.is_member ? ' · You’re in' : ''}</span>
+                  </span>
+                  {busyId === group.id
+                    ? <Loader2 size={17} className="shrink-0 animate-spin text-cp-link" aria-label="Opening" />
+                    : group.is_member
+                      ? <ChevronRight size={17} aria-hidden className="shrink-0 text-zinc-600" />
+                      : <span className="shrink-0 rounded-full bg-[#2563EB] px-3 py-1 text-xs font-bold text-white">Join</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {state.status === 'ready' && !state.groups.length && <p className="m-0 px-4 pb-4 pt-0.5 text-xs text-cp-faint">No groups yet. Start one for a topic or a trip.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function CommunityRoom({
+  supabase, userId, community, chatInbox, onBack, onLeft, onDeleted, onCommunityChanged, onToast,
+  onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember
+}) {
+  const communityId = community.id;
+  const chatKey = `community:${communityId}`;
+  const [messages, setMessages] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState(null);
+  const [vanishMode, setVanishMode] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [search, setSearch] = useState(null);
+  const [searchIndex, setSearchIndex] = useState(0);
+  const [highlightedId, setHighlightedId] = useState('');
+  const [sheet, setSheet] = useState(null);
+  const [richBusy, setRichBusy] = useState(false);
+  const [lightbox, setLightbox] = useState(null);
+  const [votingId, setVotingId] = useState('');
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [members, setMembers] = useState({ status: 'idle', list: [] });
+  const [people, setPeople] = useState({ candidates: [], blockedIds: NO_IDS });
+  const [groups, setGroups] = useState({ status: 'idle', groups: [] });
+  const [groupBusyId, setGroupBusyId] = useState('');
+  const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [createGroupBusy, setCreateGroupBusy] = useState(false);
+  const listRef = useRef(null);
+  const endRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const infoBackRef = useRef(null);
+  const highlightTimerRef = useRef(0);
+  const toast = useCallback((text, type) => onToast?.(text, type), [onToast]);
+
+  const inbox = chatInbox;
+  const muted = Boolean(inbox?.muted?.has(chatKey));
+  const clearedUpTo = inbox?.cleared?.[chatKey] || 0;
+  const isOwner = community.role === 'owner';
+
+  // ----- Loading and live updates -----
+  const refresh = useCallback(async () => {
+    const { messages: rows, error } = await loadCommunityMessages(supabase, communityId);
+    if (error) {
+      console.error('Community chat could not load:', error);
+      setStatus((current) => (current === 'ready' ? current : 'error'));
+      return;
+    }
+    setMessages((previous) => rows.reduce(mergeCommunityMessage, previous));
+    setStatus('ready');
+  }, [communityId, supabase]);
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- opening a room loads its chat.
+    void refresh();
+    const channel = supabase.channel(`community-room-${communityId}`)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'travel_community_messages', filter: `community_id=eq.${communityId}`
+      }, (payload) => setMessages((previous) => mergeCommunityMessage(previous, payload.new)))
+      // Poll votes arrive as updates.
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'travel_community_messages', filter: `community_id=eq.${communityId}`
+      }, (payload) => setMessages((previous) => (previous.some((item) => item.id === payload.new?.id) ? mergeCommunityMessage(previous, payload.new) : previous)))
+      // Deletes carry only the id (and can't be filtered), so drop it if it is here.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'travel_community_messages' }, (payload) => {
+        const removedId = payload.old?.id;
+        if (removedId) setMessages((previous) => (previous.some((item) => item.id === removedId) ? previous.filter((item) => item.id !== removedId) : previous));
+      })
+      .subscribe();
+    // Safety net if live updates are blocked.
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, CATCH_UP_MS);
+    return () => {
+      window.clearInterval(timer);
+      void supabase.removeChannel(channel);
+      // Leaving the chat clears disappearing messages, as in group chats.
+      void clearCommunityVanish(supabase, communityId);
+    };
+  }, [communityId, refresh, supabase]);
+
+  const visibleMessages = useMemo(() => (
+    clearedUpTo ? messages.filter((message) => toMs(message.created_at) > clearedUpTo) : messages
+  ), [clearedUpTo, messages]);
+
+  const lastKey = visibleMessages.length ? `${visibleMessages.length}:${visibleMessages[visibleMessages.length - 1].id}` : '';
+  useEffect(() => {
+    if (lastKey) endRef.current?.scrollIntoView({ block: 'end' });
+  }, [lastKey]);
+
+  // The chosen photo or video shows as a thumbnail above the composer until it is sent.
+  useEffect(() => () => { if (pendingMedia?.preview) URL.revokeObjectURL(pendingMedia.preview); }, [pendingMedia]);
+  useEffect(() => () => window.clearTimeout(highlightTimerRef.current), []);
+
+  // ----- Search -----
+  const jumpToMessage = useCallback((messageId) => {
+    const node = listRef.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (!node) return;
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setHighlightedId(messageId);
+    window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => setHighlightedId(''), 1400);
+  }, []);
+  const findInChat = useCallback((value) => {
+    const term = String(value || '').trim().toLowerCase();
+    if (!term) return [];
+    return visibleMessages
+      .filter((message) => `${message.body || ''} ${message.sender_name || ''}`.toLowerCase().includes(term))
+      .map((message) => message.id)
+      .reverse();
+  }, [visibleMessages]);
+  const searchMatches = useMemo(() => findInChat(search), [findInChat, search]);
+  const searchAt = Math.min(searchIndex, Math.max(0, searchMatches.length - 1));
+  const searchChat = (value) => {
+    setSearch(value);
+    setSearchIndex(0);
+    const found = findInChat(value);
+    if (found.length) jumpToMessage(found[0]);
+  };
+  const stepSearch = (step) => {
+    if (!searchMatches.length) return;
+    const next = (searchAt + step + searchMatches.length) % searchMatches.length;
+    setSearchIndex(next);
+    jumpToMessage(searchMatches[next]);
+  };
+  const openSearch = () => {
+    setMenuOpen(false);
+    setInfoOpen(false);
+    setSearchIndex(0);
+    setSearch('');
+  };
+
+  // ----- Community info -----
+  const loadInfo = useCallback(async () => {
+    setMembers((current) => ({ ...current, status: 'loading' }));
+    setGroups((current) => ({ ...current, status: current.groups.length ? current.status : 'loading' }));
+    const [memberResult, groupResult, candidateResult] = await Promise.all([
+      loadCommunityMembers(supabase, communityId),
+      listCommunityGroups(supabase, communityId),
+      loadFollowCandidates(supabase, userId).catch(() => ({ candidates: [], blockedIds: NO_IDS }))
+    ]);
+    if (memberResult.error) logError('Community members could not load', memberResult.error);
+    setMembers((current) => ({ status: memberResult.error ? 'error' : 'ready', list: memberResult.error ? current.list : memberResult.members }));
+    if (groupResult.error && !groupResult.migrationPending) logError('Community groups could not load', groupResult.error);
+    setGroups({
+      status: groupResult.migrationPending ? 'pending' : groupResult.error ? 'error' : 'ready',
+      groups: Array.isArray(groupResult.data) ? groupResult.data : []
+    });
+    setPeople({ candidates: candidateResult.candidates || [], blockedIds: candidateResult.blockedIds?.length ? candidateResult.blockedIds : NO_IDS });
+  }, [communityId, supabase, userId]);
+
+  const openInfo = () => {
+    setMenuOpen(false);
+    setInfoOpen(true);
+    void loadInfo();
+  };
+
+  // Until the member list loads, you are its only (known) member, with your role.
+  const infoMembers = useMemo(() => (
+    members.list.length ? members.list : [{ community_id: communityId, user_id: userId, role: community.role || 'member', profile: null }]
+  ), [community.role, communityId, members.list, userId]);
+  const infoEntity = useMemo(() => ({
+    ...community,
+    description: community.description || '',
+    admins_only_edit: community.admins_only_edit ?? true,
+    admins_only_add: Boolean(community.admins_only_add),
+    members: infoMembers
+  }), [community, infoMembers]);
+  const api = useMemo(() => communityInfoApi(supabase, userId, community), [community, supabase, userId]);
+
+  const changeCommunity = (change) => {
+    const next = change(infoEntity);
+    const added = next.members.length - infoEntity.members.length;
+    if (next.members !== infoEntity.members) setMembers((current) => ({ ...current, list: next.members }));
+    onCommunityChanged(communityId, {
+      name: next.name,
+      description: next.description,
+      avatar_url: next.avatar_url,
+      admins_only_edit: next.admins_only_edit,
+      admins_only_add: next.admins_only_add,
+      ...(added ? { member_count: Math.max(1, (community.member_count || 0) + added) } : {})
+    });
+  };
+
+  const openGroup = async (group) => {
+    if (groupBusyId) return;
+    if (!group.is_member) {
+      setGroupBusyId(group.id);
+      const { error, migrationPending } = await joinCommunityGroup(supabase, group.id);
+      setGroupBusyId('');
+      if (error) {
+        logError('Join community group error', error);
+        toast(communityInfoErrorText('Could not join the group.', error, migrationPending), 'err');
+        return;
+      }
+      toast(`You joined “${group.name}”.`);
+    }
+    setInfoOpen(false);
+    onOpenGroup?.(group.id, communityId);
+  };
+
+  const createGroup = async (name) => {
+    setCreateGroupBusy(true);
+    const { data, error, migrationPending } = await createCommunityGroup(supabase, communityId, name);
+    setCreateGroupBusy(false);
+    if (error) {
+      logError('Create community group error', error);
+      toast(communityInfoErrorText('Group not created.', error, migrationPending), 'err');
+      return;
+    }
+    setCreateGroupOpen(false);
+    toast(`Group “${name}” created.`);
+    const groupId = String(data || '');
+    if (groupId) {
+      setInfoOpen(false);
+      onOpenGroup?.(groupId, communityId);
+    } else {
+      void loadInfo();
+    }
+  };
+
+  // ----- Sending -----
+  const report = (firstSentence, error) => {
+    logError(firstSentence, error);
+    toast(error?.pendingUpdate ? error.message : communityError(firstSentence, error, 'Join the community to post here.'), 'err');
+  };
+
+  const sendRich = async (body, rich) => {
+    setRichBusy(true);
+    const result = await sendCommunityMessage(supabase, communityId, body, { ...rich, vanish: vanishMode });
+    setRichBusy(false);
+    if (result.error) {
+      report('Message not sent.', result.error);
+      return false;
+    }
+    setMessages((previous) => mergeCommunityMessage(previous, result.message));
+    if (result.asText) toast('Sent as a text message. Location and trip cards in communities need a database update.');
+    return true;
+  };
+
+  const send = async (event) => {
+    event.preventDefault();
+    const body = draft.trim();
+    if (sending || (!body && !pendingMedia)) return;
+    setSending(true);
+    if (pendingMedia) {
+      let uploaded = null;
+      try {
+        uploaded = await uploadCommunityMedia(supabase, userId, pendingMedia.file);
+        const result = await sendCommunityMessage(supabase, communityId, body || (uploaded.mediaType === 'video' ? 'Video' : 'Photo'), {
+          type: 'media', mediaUrl: uploaded.url, mediaType: uploaded.mediaType, vanish: vanishMode
+        });
+        if (result.error) throw result.error;
+        setMessages((previous) => mergeCommunityMessage(previous, result.message));
+        setPendingMedia(null);
+        setDraft('');
+      } catch (error) {
+        if (uploaded?.path) await removeCommunityMedia(supabase, uploaded.path);
+        report(pendingMedia.file.type.startsWith('video/') ? 'Video not sent.' : 'Photo not sent.', error);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+    const result = await sendCommunityMessage(supabase, communityId, body, vanishMode ? { type: 'text', vanish: true } : null);
+    setSending(false);
+    if (result.error) {
+      report('Message not sent.', result.error);
+      return;
+    }
+    setDraft('');
+    setMessages((previous) => mergeCommunityMessage(previous, result.message));
+  };
+
+  const pickAttachment = (kind) => {
+    setSheet(null);
+    if (kind === 'media') fileInputRef.current?.click();
+    else setSheet(kind);
+  };
+
+  const chooseFile = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      toast('Choose a photo or a video.', 'err');
+      return;
+    }
+    setPendingMedia({ file, preview: URL.createObjectURL(file), type: file.type.startsWith('video/') ? 'video' : 'image' });
+  };
+
+  const sendLocation = async (place) => {
+    const sent = await sendRich(locationBody(place), {
+      type: 'location', metadata: { lat: place.lat, lng: place.lng, label: place.label || '', accuracy: place.accuracy ?? null }
+    });
+    if (sent) setSheet(null);
+  };
+  const sendPoll = async ({ question, options, multiple }) => {
+    const sent = await sendRich(question, { type: 'poll', pollOptions: newPollOptions(options), metadata: { multiple } });
+    if (sent) setSheet(null);
+  };
+  const sendTrip = async (trip) => {
+    const sent = await sendRich(tripBody(trip), { type: 'trip', metadata: tripMetadata(trip) });
+    if (sent) setSheet(null);
+  };
+
+  const vote = useCallback(async (message, optionId) => {
+    if (votingId) return;
+    const poll = pollOf(message);
+    const chosen = nextPollChoice(poll, userId, optionId);
+    const before = message.poll_votes;
+    setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: votesWithChoice(poll, userId, chosen) } : item)));
+    setVotingId(message.id);
+    const { votes, error, migrationPending } = await voteCommunityPoll(supabase, message.id, chosen);
+    setVotingId('');
+    if (error) {
+      setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: before } : item)));
+      logError('Community poll vote error', error);
+      toast(communityInfoErrorText('Vote not saved.', error, migrationPending), 'err');
+      return;
+    }
+    if (votes) setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: votes } : item)));
+  }, [supabase, toast, userId, votingId]);
+
+  // ----- Leave, mute, disappearing messages, clear -----
+  const leave = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    const { error } = await leaveCommunity(supabase, communityId, userId);
+    setLeaving(false);
+    if (error) {
+      logError('Leave community error', error);
+      toast(communityError('Could not leave the community.', error), 'err');
+      return;
+    }
+    toast(`You left ${community.name}.`);
+    onLeft(communityId);
+  };
+
+  const toggleMute = () => {
+    const on = !muted;
+    inbox?.setMuted(chatKey, on);
+    toast(on ? `Notifications muted for ${community.name}.` : `Notifications on for ${community.name}.`);
+  };
+  const toggleVanish = () => {
+    const on = !vanishMode;
+    setVanishMode(on);
+    toast(on ? 'Disappearing messages on. They clear when you leave the chat.' : 'Disappearing messages off.');
+  };
+  const clearChat = () => {
+    let upTo = 0;
+    messages.forEach((message) => { upTo = Math.max(upTo, toMs(message.created_at)); });
+    inbox?.clearChat(chatKey, upTo || Date.now());
+    toast('Chat cleared.');
+  };
+
+  // ----- Android back and Escape: the top layer first -----
+  const backRef = useRef(null);
+  useEffect(() => {
+    backRef.current = (fromKeyboard) => {
+      if (lightbox) { setLightbox(null); return; }
+      if (createGroupOpen) { if (!createGroupBusy) setCreateGroupOpen(false); return; }
+      if (sheet) { if (!richBusy) setSheet(null); return; }
+      // Community info handles Escape itself; the back button goes through it.
+      if (infoOpen) { if (!fromKeyboard) infoBackRef.current?.(); return; }
+      if (menuOpen) { setMenuOpen(false); return; }
+      if (confirmLeave) { setConfirmLeave(false); return; }
+      if (search !== null) { setSearch(null); return; }
+      onBack();
+    };
+  });
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape' && !event.defaultPrevented) backRef.current?.(true); };
+    window.addEventListener('keydown', onKey);
+    const listener = Capacitor.isNativePlatform() ? CapApp.addListener('backButton', () => backRef.current?.(false)) : null;
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (listener) void listener.then((handle) => handle.remove());
+    };
+  }, []);
+
+  const hasContent = Boolean(draft.trim() || pendingMedia);
+  const subtitle = [membersLabel(community.member_count), community.tag].filter(Boolean).join(' · ');
+  const menuRow = 'flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]';
+
+  return (
+    <section aria-label={community.name} data-community-room={community.name} className="flex min-h-0 flex-1 flex-col bg-black">
+      <header className="cp-chat-top relative z-20 flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black pb-2 pl-1 pr-1.5">
+        <button type="button" aria-label="Back to communities" onClick={onBack} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
+        <button type="button" data-chat-header-target="" onClick={openInfo} aria-label={`${community.name}: community info`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left">
+          <CommunityIcon community={community} size="h-9 w-9" rounded="rounded-full" />
+          <span className="min-w-0">
+            <span className="flex items-center gap-1 text-[15px] font-semibold leading-tight text-white">
+              <span className="truncate" data-chat-title="">{community.name}</span>
+              {community.verified_only && <ShieldCheck size={14} aria-label="Verified travellers only" className="shrink-0 text-cp-link" />}
+            </span>
+            <span className="block truncate text-xs leading-tight text-zinc-400">{subtitle}</span>
+          </span>
+        </button>
+        <div className="relative shrink-0">
+          <button type="button" aria-label="More chat options" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${menuOpen ? 'bg-white/10 text-white' : 'text-zinc-200'}`}><MoreHorizontal size={22} /></button>
+          {menuOpen && (
+            <>
+              <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
+              <div role="menu" aria-label="Chat options" className="cp-pop-in absolute right-0 top-full z-40 mt-1 w-60 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: 'top right' }}>
+                <button type="button" role="menuitem" onClick={openInfo} className={menuRow}><span>Community info</span><Info size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
+                <button type="button" role="menuitem" onClick={openSearch} className={menuRow}><span>Search</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
+                <button type="button" role="menuitemcheckbox" aria-checked={muted} onClick={() => { setMenuOpen(false); toggleMute(); }} className={menuRow}>
+                  <span>Mute notifications</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${muted ? 'bg-[#2563EB] text-white' : 'bg-zinc-800 text-zinc-400'}`}>{muted ? 'On' : 'Off'}</span>
+                </button>
+                <button type="button" role="menuitemcheckbox" aria-checked={vanishMode} onClick={() => { setMenuOpen(false); toggleVanish(); }} className={menuRow}>
+                  <span>Disappearing messages</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${vanishMode ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>{vanishMode ? 'On' : 'Off'}</span>
+                </button>
+                {!isOwner && (
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setConfirmLeave(true); }} className={`${menuRow} font-semibold text-rose-400`}>
+                    <span>Leave community</span><LogOut size={18} strokeWidth={1.9} className="text-rose-400" />
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+
+      {search !== null && (
+        <div data-chat-search="" className="flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black py-1.5 pl-3.5 pr-1.5">
+          <Search size={16} aria-hidden className="shrink-0 text-zinc-500" />
+          <input
+            autoFocus
+            value={search}
+            onChange={(event) => searchChat(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') { event.preventDefault(); stepSearch(1); }
+              if (event.key === 'Escape') { event.preventDefault(); setSearch(null); }
+            }}
+            placeholder="Search in this chat"
+            aria-label="Search in this chat"
+            className="min-w-0 flex-1 bg-transparent px-1.5 py-1.5 text-sm text-white outline-none placeholder:text-zinc-500"
+          />
+          <span aria-live="polite" data-chat-search-count="" className="shrink-0 px-1 text-xs tabular-nums text-zinc-400">
+            {searchMatches.length ? `${searchAt + 1} of ${searchMatches.length}` : search.trim() ? 'No results' : ''}
+          </span>
+          <button type="button" aria-label="Older match" disabled={!searchMatches.length} onClick={() => stepSearch(1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronUp size={18} /></button>
+          <button type="button" aria-label="Newer match" disabled={!searchMatches.length} onClick={() => stepSearch(-1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronDown size={18} /></button>
+          <button type="button" aria-label="Close search" onClick={() => setSearch(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={17} /></button>
+        </div>
+      )}
+      {confirmLeave && (
+        <div role="alertdialog" aria-label="Leave community" className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-rose-500/10 px-4 py-2.5">
+          <p className="min-w-0 flex-1 text-xs text-cp-ink">Leave {community.name}? You can join again later.</p>
+          <button type="button" onClick={() => setConfirmLeave(false)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-cp-sub">Cancel</button>
+          <button type="button" disabled={leaving} onClick={() => void leave()} className="rounded-full bg-rose-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">Leave</button>
+        </div>
+      )}
+      {vanishMode && <p className="m-0 shrink-0 bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Disappearing messages are on. They clear when you leave this chat.</p>}
+
+      <div ref={listRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3">
+        {community.description && (
+          <p className="mx-auto max-w-[92%] rounded-2xl bg-white/[0.04] px-3.5 py-2.5 text-center text-xs leading-relaxed text-cp-sub">{community.description}</p>
+        )}
+        {status === 'loading' && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={4} /></SkeletonGroup>}
+        {status === 'error' && (
+          <div role="status" className="py-8 text-center">
+            <p className="text-sm text-slate-400">Couldn't load this chat.</p>
+            <button type="button" onClick={() => void refresh()} className="mt-2 text-xs font-semibold text-cp-link-soft">Try again</button>
+          </div>
+        )}
+        {status === 'ready' && visibleMessages.length === 0 && <p className="py-8 text-center text-sm text-slate-400">No messages yet. Start the conversation.</p>}
+        {visibleMessages.map((message) => {
+          const mine = message.user_id === userId;
+          return (
+            <div key={message.id} data-message-id={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+              <div className={`flex min-w-0 max-w-[80%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                <div className={`max-w-full rounded-[20px] px-3 py-2 text-[15px] leading-snug ${mine ? 'rounded-br-md bg-[#2563EB] text-white' : 'rounded-bl-md bg-zinc-800 text-zinc-100'}${highlightedId === message.id ? ' ring-2 ring-sky-300' : ''}`}>
+                  <RichMessageContent
+                    message={message}
+                    mine={mine}
+                    userId={userId}
+                    votePending={votingId === message.id}
+                    onVote={vote}
+                    onOpenMedia={setLightbox}
+                    onOpenTrip={onOpenTrip}
+                  />
+                </div>
+                <p className={`m-0 mt-1 px-1 text-[10px] text-cp-faint ${mine ? 'text-right' : ''}`}>
+                  {mine ? 'You' : message.sender_name || 'Traveller'} · {timeOf(message.created_at)}{message.is_vanish ? ' · Disappearing' : ''}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </div>
+
+      <div className="cp-chat-bottom shrink-0 bg-black px-2 pt-1.5">
+        {pendingMedia && (
+          <div data-pending-media={pendingMedia.type} className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-2.5 py-2 text-xs text-zinc-300">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-800">
+              {pendingMedia.type === 'image' ? <img src={pendingMedia.preview} alt="" className="h-full w-full object-cover" /> : <ImagePlus size={18} />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-zinc-200">{pendingMedia.type === 'video' ? 'Video' : 'Photo'} ready to send</span>
+              <span className="block truncate text-zinc-500">{pendingMedia.file.name}</span>
+            </span>
+            <button type="button" disabled={sending} onClick={() => setPendingMedia(null)} aria-label="Remove selected media" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10"><X size={16} /></button>
+          </div>
+        )}
+        <form onSubmit={send} data-chat-composer="true" className="flex min-h-[46px] items-center gap-1 rounded-full border border-white/[0.08] bg-zinc-900 py-1 pl-1 pr-1">
+          <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" data-community-media-input="" onChange={chooseFile} />
+          <button type="button" aria-label="Attach" aria-haspopup="dialog" data-attach-button="" onClick={() => setSheet('attach')} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition-transform active:scale-90"><Plus size={20} strokeWidth={2.4} /></button>
+          <input
+            value={draft}
+            maxLength={2000}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={pendingMedia ? 'Add a caption…' : `Message ${community.name}`}
+            aria-label="Message"
+            className="h-9 min-w-0 flex-1 bg-transparent pl-1.5 text-[15px] text-white outline-none placeholder:text-zinc-500"
+          />
+          <button type="submit" aria-label="Send message" disabled={sending || !hasContent} className={`${hasContent ? 'flex' : 'hidden'} h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition-transform active:scale-90 disabled:opacity-40`}>
+            {sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
+          </button>
+        </form>
+      </div>
+
+      {sheet === 'attach' && <AttachmentSheet onPick={pickAttachment} onClose={() => setSheet(null)} />}
+      {sheet === 'poll' && <PollBuilderSheet busy={richBusy} onSubmit={(poll) => void sendPoll(poll)} onClose={() => setSheet(null)} />}
+      {sheet === 'location' && <LocationSheet busy={richBusy} onSend={(place) => void sendLocation(place)} onClose={() => setSheet(null)} />}
+      {sheet === 'trip' && <TripPickerSheet supabase={supabase} userId={userId} busy={richBusy} onPick={(trip) => void sendTrip(trip)} onClose={() => setSheet(null)} />}
+      {lightbox && <MediaLightbox media={lightbox} onClose={() => setLightbox(null)} />}
+
+      {infoOpen && (
+        <GroupInfoScreen
+          key={communityId}
+          supabase={supabase}
+          userId={userId}
+          group={infoEntity}
+          title={community.name}
+          api={api}
+          memberTotal={community.member_count || 0}
+          membersLoading={members.status === 'loading' || members.status === 'idle'}
+          candidates={people.candidates}
+          blockedIds={people.blockedIds}
+          muted={muted}
+          vanishMode={vanishMode}
+          backRef={infoBackRef}
+          extraSection={(
+            <CommunityGroupsSection
+              state={groups}
+              busyId={groupBusyId}
+              onCreate={() => setCreateGroupOpen(true)}
+              onOpen={(group) => void openGroup(group)}
+            />
+          )}
+          onToggleMute={toggleMute}
+          onToggleVanish={toggleVanish}
+          onSearch={openSearch}
+          onMessageMember={typeof onMessageMember === 'function' ? (profileId) => { setInfoOpen(false); onMessageMember(profileId); } : null}
+          onOpenProfile={typeof onOpenProfile === 'function' ? (profileId) => { setInfoOpen(false); onOpenProfile(profileId); } : null}
+          onClearChat={clearChat}
+          onClose={() => setInfoOpen(false)}
+          onGroupChanged={changeCommunity}
+          onGone={(kind) => {
+            setInfoOpen(false);
+            if (kind === 'deleted') {
+              toast(`“${community.name}” was deleted.`);
+              onDeleted(communityId);
+            } else {
+              toast(`You left ${community.name}.`);
+              onLeft(communityId);
+            }
+          }}
+          onToast={toast}
+        />
+      )}
+      {createGroupOpen && (
+        <CreateCommunityGroupSheet
+          communityName={community.name}
+          busy={createGroupBusy}
+          onCreate={(name) => void createGroup(name)}
+          onClose={() => setCreateGroupOpen(false)}
+        />
+      )}
+    </section>
+  );
+}
