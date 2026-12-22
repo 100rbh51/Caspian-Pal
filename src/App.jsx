@@ -243,6 +243,41 @@ const ACTIVITY_TITLES = {
   like: 'New like',
   comment: 'New comment'
 };
+// Repeats from one person read as one row in the panel: their likes within a day become
+// "liked 4 of your posts", a follow shows once, and exact repeats of anything else (the same comment
+// twice, the same request again) show the newest only. Rows come in newest first; each group keeps
+// every id, so marking read and removing cover all of them.
+const GROUP_WINDOW_MS = 24 * 60 * 60 * 1000;
+const notificationGroupKey = (notification) => {
+  const actor = notification.actor_id || notification.actor_username || '';
+  if (notification.type === 'like' || notification.type === 'follow') return `${notification.type}|${actor}`;
+  return [notification.type, actor, notification.post_id || '', notification.trip_id || '', notification.text || ''].join('|');
+};
+const groupNotifications = (rows) => {
+  const groups = [];
+  const latestByKey = new Map();
+  for (const row of rows) {
+    const key = notificationGroupKey(row);
+    const group = latestByKey.get(key);
+    if (group && Date.parse(group.latest.created_at) - Date.parse(row.created_at) <= GROUP_WINDOW_MS) {
+      group.items.push(row);
+      continue;
+    }
+    const fresh = { latest: row, items: [row] };
+    latestByKey.set(key, fresh);
+    groups.push(fresh);
+  }
+  return groups.map(({ latest, items }) => ({
+    id: latest.id,
+    latest,
+    ids: items.map((item) => item.id),
+    unread: items.some((item) => !item.is_read),
+    postCount: new Set(items.map((item) => item.post_id).filter(Boolean)).size
+  }));
+};
+const groupText = (group) => (
+  group.latest.type === 'like' && group.postCount > 1 ? `liked ${group.postCount} of your posts` : group.latest.text
+);
 // Trip notifications already name who they are about; the others read "@name liked your post".
 const activityText = (notification) => (
   TRIP_NOTIFICATION_TYPES.has(notification?.type) || !notification?.actor_username
@@ -582,6 +617,10 @@ export default function App() {
   const postPreviewUrlsRef = useRef([]);
   const storyPreviewUrlsRef = useRef([]);
   const pendingNotificationReadIds = useRef(new Set());
+  // Notifications removed here (× or Clear all). A load that started before the delete reached the
+  // server must not bring them back.
+  const removedNotificationIdsRef = useRef(new Set());
+  const notificationsClearedUpToRef = useRef(0);
   const pendingDeletePostIds = useRef(new Set());
   const privacyProfileRef = useRef(privacyProfile);
   const screenTimeBusyRef = useRef(false);
@@ -1034,8 +1073,12 @@ export default function App() {
       setNotifications([]);
       return [];
     }
-    setNotifications(data || []);
-    return data || [];
+    const clearedUpTo = notificationsClearedUpToRef.current;
+    const rows = (data || []).filter((row) => (
+      !removedNotificationIdsRef.current.has(row.id) && !(clearedUpTo && Date.parse(row.created_at) <= clearedUpTo)
+    ));
+    setNotifications(rows);
+    return rows;
   }, []);
 
   const markNotificationsRead = useCallback(async (notificationIds) => {
@@ -1060,6 +1103,58 @@ export default function App() {
       ids.includes(notification.id) ? { ...notification, is_read: true } : notification
     )));
   }, [currentUser?.id]);
+
+  // Removes notifications: the given ids (a row's ×), or with clearAll every notification up to the
+  // newest one on screen (one that arrives meanwhile is kept). They leave the list at once; if the
+  // server refuses, they come back with a note.
+  const deleteNotifications = useCallback(async (ids, { clearAll = false } = {}) => {
+    const userId = currentUser?.id;
+    if (!userId) return;
+    const wanted = new Set(ids);
+    const targets = clearAll ? notifications : notifications.filter((notification) => wanted.has(notification.id));
+    if (!targets.length) return;
+    const targetIds = new Set(targets.map((notification) => notification.id));
+    // Sent as the server wrote it (microseconds included), so the newest row is inside the range.
+    const newest = targets.reduce((latest, notification) => (
+      Date.parse(notification.created_at) > Date.parse(latest.created_at) ? notification : latest
+    ));
+    const clearedBefore = notificationsClearedUpToRef.current;
+    targetIds.forEach((id) => removedNotificationIdsRef.current.add(id));
+    if (clearAll) notificationsClearedUpToRef.current = Math.max(clearedBefore, Date.parse(newest.created_at) || 0);
+    setNotifications((previous) => previous.filter((notification) => !targetIds.has(notification.id)));
+    setNotificationError('');
+
+    let request = supabase.from('notifications').delete({ count: 'exact' }).eq('recipient_id', userId);
+    request = clearAll ? request.lte('created_at', newest.created_at) : request.in('id', [...targetIds]);
+    const { error, count } = await request;
+    const failed = clearAll ? 'Could not clear notifications.' : 'Could not remove this notification.';
+    const undo = () => {
+      targetIds.forEach((id) => removedNotificationIdsRef.current.delete(id));
+      if (clearAll) notificationsClearedUpToRef.current = clearedBefore;
+    };
+    if (error) {
+      console.error('Notification delete error:', error.message);
+      undo();
+      setNotifications((previous) => [
+        ...previous.filter((notification) => !targetIds.has(notification.id)),
+        ...targets
+      ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)));
+      showToast(userError(failed, error), 'err');
+      return;
+    }
+    if (count === 0) {
+      // Nothing removed: already gone (another device), or removing is not allowed on this
+      // database yet. A fresh load shows which.
+      undo();
+      const rows = await fetchNotifications(userId, { quiet: true });
+      if (rows.some((row) => targetIds.has(row.id))) {
+        console.error('Notification delete removed no rows: is the delete policy (20261227000000_notification_delete.sql) applied?');
+        showToast(userError(failed), 'err');
+      }
+      return;
+    }
+    targetIds.forEach((id) => clearSystemNotification(`notification:${id}`));
+  }, [currentUser?.id, fetchNotifications, notifications, showToast]);
 
   // Opening the panel always refreshes the list.
   const openNotifications = () => {
@@ -2238,16 +2333,21 @@ export default function App() {
   const feedVideoPaused = tab !== 'home' || connectOpen || drawerOpen || notificationOpen || createChooserOpen
     || Boolean(selectedProfileId) || storyViewerIndex !== null || Boolean(journeyTripId);
   const notificationPrefs = privacyProfile?.privacy_settings?.notifications || {};
-  const visibleNotifications = notifications.filter((notification) => notificationAllowed(notification, notificationPrefs));
+  // The panel's rows: allowed by the settings, repeats collapsed (see groupNotifications). The badge
+  // counts rows, so four likes from one person count once, as they show.
+  const notificationGroups = useMemo(() => {
+    const prefs = privacyProfile?.privacy_settings?.notifications || {};
+    return groupNotifications(notifications.filter((notification) => notificationAllowed(notification, prefs)));
+  }, [notifications, privacyProfile]);
   const visibleFollowRequests = notificationPrefs.paused || notificationPrefs.new_followers === false
     ? [] : incomingFollowRequests;
   // Unread join-request notifications and the live pending-request count describe the same
   // requests, so the badge takes whichever is larger instead of adding them.
-  const unreadTripRequestCount = visibleNotifications.filter((notification) => (
-    notification.type === 'trip_request' && !notification.is_read
+  const unreadTripRequestCount = notificationGroups.filter((group) => (
+    group.latest.type === 'trip_request' && group.unread
   )).length;
-  const unreadNotificationCount = visibleNotifications.filter((notification) => (
-    !notification.is_read && notification.type !== 'trip_request'
+  const unreadNotificationCount = notificationGroups.filter((group) => (
+    group.unread && group.latest.type !== 'trip_request'
   )).length + visibleFollowRequests.length;
   const visibleTripPendingCount = notificationPrefs.paused || notificationPrefs.trip_requests === false ? 0 : tripPendingCount;
   const menuBadgeCount = unreadNotificationCount + Math.max(visibleTripPendingCount, unreadTripRequestCount);
@@ -4025,9 +4125,20 @@ export default function App() {
         {notificationOpen && (
           <div className="absolute inset-0 z-[70] bg-black/60" onClick={() => setNotificationOpen(false)}>
             <section aria-label="Notifications" className="ml-auto flex h-full w-[88%] max-w-[360px] flex-col border-l border-zinc-800 bg-[#111622] shadow-2xl" onClick={(event) => event.stopPropagation()}>
-              <header className="safe-top-header flex items-center justify-between border-b border-zinc-800 px-4 pb-4">
+              <header className="safe-top-header flex items-center justify-between gap-3 border-b border-zinc-800 pb-3 pl-4 pr-2">
                 <h2 className="m-0 text-lg font-bold text-white">Notifications</h2>
-                <button aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="text-zinc-300"><X size={20} /></button>
+                <div className="flex items-center gap-1">
+                  {notificationGroups.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void deleteNotifications([], { clearAll: true })}
+                      className="rounded-full px-3 py-1.5 text-[13px] font-semibold text-[#60A5FA] transition-colors hover:bg-white/[0.06] active:bg-white/[0.1]"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                  <button type="button" aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-300 transition-colors hover:bg-white/[0.06] active:bg-white/[0.1]"><X size={20} /></button>
+                </div>
               </header>
               <div className="flex-1 overflow-y-auto">
                 {notificationLoading && <SkeletonGroup label="Loading notifications"><ListRowSkeleton rows={5} /></SkeletonGroup>}
@@ -4045,10 +4156,10 @@ export default function App() {
                     <ChevronLeft size={16} className="rotate-180 text-[#8A8A8A]" />
                   </button>
                 )}
-                {!notificationLoading && !notificationError && visibleNotifications.length === 0 && visibleFollowRequests.length === 0 && visibleTripPendingCount === 0 && (
+                {!notificationLoading && !notificationError && notificationGroups.length === 0 && visibleFollowRequests.length === 0 && visibleTripPendingCount === 0 && (
                   <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                     <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
-                    <p className="text-sm font-semibold text-white">You’re all caught up</p>
+                    <p className="text-sm font-semibold text-white">No notifications yet</p>
                     <p className="mt-1 text-xs text-[#8A8A8A]">Trip requests, likes, comments and new followers show up here.</p>
                   </div>
                 )}
@@ -4065,9 +4176,10 @@ export default function App() {
                     <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, false)} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Decline</button>
                   </div>
                 ))}
-                {!notificationLoading && visibleNotifications.map((notification) => {
+                {!notificationLoading && notificationGroups.map((group) => {
+                  const notification = group.latest;
                   const isTrip = TRIP_NOTIFICATION_TYPES.has(notification.type);
-                  const rowClass = `flex w-full items-center gap-3 border-b border-zinc-900 px-4 py-3 text-left ${notification.is_read ? '' : 'bg-white/[0.035]'}`;
+                  const text = groupText(group);
                   const avatar = (
                     <span className="relative h-11 w-11 shrink-0">
                       <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
@@ -4080,23 +4192,39 @@ export default function App() {
                       )}
                     </span>
                   );
-                  const body = (
-                    <>
-                      {avatar}
-                      <p className="min-w-0 flex-1 text-[13px] leading-snug text-zinc-200">
-                        {/* Trip notifications already name who they are about. */}
-                        {!isTrip && <><span className="font-bold text-white">@{notification.actor_username}</span>{' '}</>}
-                        {notification.text}
-                        <time className="ml-2 whitespace-nowrap text-[10px] text-[#8A8A8A]">{formatRelativeTimestamp(notification.created_at)}</time>
-                        {notification.type === 'trip_request' && <span className="mt-1 block text-xs font-semibold text-[#60A5FA]">Review request</span>}
-                      </p>
-                      {!notification.is_read && <span aria-label="Unread" className={`h-2 w-2 shrink-0 rounded-full ${isTrip ? 'bg-[#2563EB]' : 'bg-sky-400'}`} />}
-                    </>
-                  );
+                  const who = isTrip ? '' : `@${notification.actor_username} `;
                   return (
-                    <button key={notification.id} type="button" data-notification-type={notification.type} onClick={() => openNotificationTarget(notification)} className={`${rowClass} hover:bg-white/[0.04]`}>
-                      {body}
-                    </button>
+                    <div key={group.id} data-notification-row className={`flex items-center border-b border-zinc-900 ${group.unread ? 'bg-white/[0.035]' : ''}`}>
+                      <button
+                        type="button"
+                        data-notification-type={notification.type}
+                        onClick={() => {
+                          if (group.unread) void markNotificationsRead(group.ids);
+                          openNotificationTarget(notification);
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-1 text-left transition-colors hover:bg-white/[0.04]"
+                      >
+                        {avatar}
+                        <p className="min-w-0 flex-1 text-[13px] leading-snug text-zinc-200">
+                          {/* Trip notifications already name who they are about. */}
+                          {!isTrip && <><span className="font-bold text-white">@{notification.actor_username}</span>{' '}</>}
+                          {text}
+                          <time className="ml-2 whitespace-nowrap text-[10px] text-[#8A8A8A]">{formatRelativeTimestamp(notification.created_at)}</time>
+                          {notification.type === 'trip_request' && <span className="mt-1 block text-xs font-semibold text-[#60A5FA]">Review request</span>}
+                        </p>
+                        {group.unread && <span aria-label="Unread" className={`h-2 w-2 shrink-0 rounded-full ${isTrip ? 'bg-[#2563EB]' : 'bg-sky-400'}`} />}
+                      </button>
+                      {/* A sibling of the row's button, so removing never opens the notification. */}
+                      <button
+                        type="button"
+                        aria-label={`Remove notification: ${who}${text}`}
+                        data-notification-remove
+                        onClick={() => void deleteNotifications(group.ids)}
+                        className="mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#6B7280] transition-colors hover:bg-white/[0.06] hover:text-zinc-200 active:bg-white/[0.1]"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
