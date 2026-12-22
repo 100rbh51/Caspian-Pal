@@ -7,6 +7,8 @@ import { APP_FRAME } from './appFrame';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 
 const PERSON_COLUMNS = 'id,username,full_name,avatar_url,blocked_users';
+// A group holds up to 50 people, you included (the database enforces the same limit).
+const MAX_OTHER_MEMBERS = 49;
 const nameOf = (person) => person?.full_name || (person?.username ? `@${person.username}` : 'Traveller');
 
 export default function CreateGroupSheet({ supabase, userId, candidates, blockedIds, busy = false, onClose, onCreate }) {
@@ -55,7 +57,8 @@ export default function CreateGroupSheet({ supabase, userId, candidates, blocked
 
   const selectedIds = new Set(selected.map((person) => person.id));
   const toggle = (person) => setSelected((current) => (
-    current.some((item) => item.id === person.id) ? current.filter((item) => item.id !== person.id) : [...current, person]
+    current.some((item) => item.id === person.id) ? current.filter((item) => item.id !== person.id)
+      : current.length >= MAX_OTHER_MEMBERS ? current : [...current, person]
   ));
   const submit = (event) => {
     event.preventDefault();

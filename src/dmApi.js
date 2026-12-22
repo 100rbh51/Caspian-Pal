@@ -8,7 +8,7 @@
 // Anything else is sent; the database's insert policy stays the final judge, and its exact
 // error is shown if it refuses.
 
-import { isNetworkError } from './userMessages';
+import { errorReason, isNetworkError } from './userMessages';
 
 /** The SQL file that sets up (or repairs) direct messages in Supabase. */
 export const DM_FIX_MIGRATION = 'supabase/migrations/20261224000000_dm_one_shot_fix.sql';
@@ -135,6 +135,50 @@ async function sharesTrip(supabase, userId, targetId) {
   if (!tripIds.length) return false;
   const shared = await settle(supabase.from('trip_members').select('trip_id').eq('user_id', targetId).in('trip_id', tripIds).limit(1));
   return shared.error ? true : (shared.data || []).length > 0;
+}
+
+// Codes PostgREST and Postgres return when a database function is not installed yet.
+const MISSING_FUNCTION_CODES = ['PGRST202', '42883'];
+const MISSING_SCHEMA_CODES = ['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'];
+
+/**
+ * Creates a group chat with you as admin and memberIds as members; resolves to { groupId, error, migrationPending }.
+ *
+ * Uses caspian_create_group_chat (one step, all or nothing). Until that migration is applied it creates the
+ * group in two steps and never asks for the new row back: groups are readable by their members only, and you
+ * are not a member until the second step, so a read-back made the database refuse the whole insert.
+ */
+export async function createGroupChat(supabase, { userId, name, memberIds }) {
+  const viaFunction = await supabase.rpc('caspian_create_group_chat', { p_name: name, p_member_ids: memberIds });
+  if (!viaFunction.error) return { groupId: String(viaFunction.data || ''), error: null, migrationPending: false };
+  if (!MISSING_FUNCTION_CODES.includes(viaFunction.error.code)) {
+    return { groupId: '', error: viaFunction.error, migrationPending: false };
+  }
+  const groupId = newMessageId();
+  const created = await supabase.from('group_chats').insert({ id: groupId, name, created_by: userId });
+  if (created.error) return { groupId: '', error: created.error, migrationPending: true };
+  const joined = await supabase.from('group_members').insert([
+    { group_id: groupId, user_id: userId, role: 'admin' },
+    ...memberIds.map((id) => ({ group_id: groupId, user_id: id, role: 'member' }))
+  ]);
+  if (joined.error) {
+    // Don't leave an empty group behind (creators may delete their groups).
+    await supabase.from('group_chats').delete().eq('id', groupId);
+    return { groupId: '', error: joined.error, migrationPending: true };
+  }
+  return { groupId, error: null, migrationPending: false };
+}
+
+/** The banner text for a failed group create: the database's own words when they are meant for people. */
+export function groupCreateErrorText(error, migrationPending = false) {
+  const first = 'Group chat could not be created.';
+  const reason = errorReason(error);
+  if (reason !== 'Please try again.') return `${first} ${reason}`;
+  const code = error?.code || '';
+  if (migrationPending && (code === '42501' || MISSING_SCHEMA_CODES.includes(code))) {
+    return `${first} Group chats need a database update (error ${code}).`;
+  }
+  return code ? `${first} Please try again (error ${code}).` : `${first} Please try again.`;
 }
 
 /** A new message id (UUID v4), also where crypto.randomUUID is missing (plain-http pages). */

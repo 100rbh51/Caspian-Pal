@@ -15,7 +15,7 @@ import { setAccountBlocked } from './blockActions';
 import { toMs } from './chatReadState';
 import {
   buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertMessageRow,
-  confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
+  confirmMessage, createGroupChat, groupCreateErrorText, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
   CATCH_UP_INTERVAL_MS, DM_MESSAGE_COLUMNS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages
 } from './dmApi';
 import { OFFLINE_REASON, userError } from './userMessages';
@@ -1496,24 +1496,23 @@ export default function MessagesSection({
     if (!memberIds.length || !userId) return;
     setSending(true);
     setError('');
+    const name = String(groupName || '').trim();
     try {
-      const { data: group, error: groupError } = await supabase.from('group_chats')
-        .insert({ name: String(groupName || '').trim(), created_by: userId })
-        .select('id,name,created_by,created_at').single();
-      if (groupError) throw groupError;
-      const { error: membersError } = await supabase.from('group_members').insert([
-        { group_id: group.id, user_id: userId, role: 'admin' },
-        ...memberIds.map((id) => ({ group_id: group.id, user_id: id, role: 'member' }))
-      ]);
-      if (membersError) throw membersError;
+      const { groupId, error: createError, migrationPending } = await createGroupChat(supabase, { userId, name, memberIds });
+      if (createError) {
+        console.error('Group creation error:', formatSupabaseError(createError), createError.details || '', createError.hint || '',
+          migrationPending ? '(run supabase/migrations/20261231000000_fix_group_chat_create.sql)' : '');
+        onToastRef.current?.(groupCreateErrorText(createError, migrationPending), 'err');
+        return;
+      }
       setGroupComposerOpen(false);
       setTab('Groups');
-      onToastRef.current?.(groupName ? `Group “${String(groupName).trim()}” created.` : 'Group created.');
+      onToastRef.current?.(name ? `Group “${name}” created.` : 'Group created.');
       await loadInbox();
-      openGroupChat(group.id);
+      openGroupChat(groupId);
     } catch (createError) {
-      console.error('Group creation error:', createError.message);
-      onToastRef.current?.(userError('Group chat could not be created.', createError), 'err');
+      console.error('Group creation error:', formatSupabaseError(createError));
+      onToastRef.current?.(groupCreateErrorText(createError), 'err');
     } finally {
       setSending(false);
     }
