@@ -2634,16 +2634,28 @@ export default function MessagesSection({
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
 
-  const visibleThreads = useMemo(() => threads.filter((thread) => (
-    `${thread.profile?.username || ''} ${thread.profile?.full_name || ''}`.toLowerCase().includes(search.toLowerCase())
-  )), [search, threads]);
   // Primary: deleted chats stay gone until a newer message arrives; pinned chats come first, the
-  // latest pin on top, then everything else newest first.
-  const primaryThreads = useMemo(() => visibleThreads
+  // latest pin on top, then everything else newest first. Requests are kept apart (see below).
+  const primaryChats = useMemo(() => threads
     .filter((thread) => toMs(thread.created_at) > (inbox.cleared[`user:${thread.partnerId}`] || 0))
     .map((thread, index) => ({ thread, index, pinnedAt: inbox.pinned[`user:${thread.partnerId}`] || 0 }))
     .sort((first, second) => second.pinnedAt - first.pinnedAt || first.index - second.index)
-    .map(({ thread }) => thread), [inbox, visibleThreads]);
+    .map(({ thread }) => thread), [inbox, threads]);
+  const primaryThreads = useMemo(() => primaryChats.filter((thread) => (
+    `${thread.profile?.username || ''} ${thread.profile?.full_name || ''}`.toLowerCase().includes(search.toLowerCase())
+  )), [primaryChats, search]);
+  // The quick-chat strip above the search: only people you have a Primary chat with, in the same order,
+  // with their note or the green online ring when they share them. Deleting the chat drops them too.
+  const quickChats = useMemo(() => {
+    const notes = new Map(activeNotes.map((profile) => [profile.id, profile]));
+    const online = new Set(onlinePals.map((profile) => profile.id));
+    return primaryChats.map((thread) => ({
+      id: thread.partnerId,
+      profile: thread.profile || notes.get(thread.partnerId) || null,
+      note: notes.get(thread.partnerId)?.profile_note || '',
+      online: online.has(thread.partnerId)
+    }));
+  }, [activeNotes, onlinePals, primaryChats]);
   const visibleGroups = useMemo(() => groups.filter((group) => (
     `${group.name} ${group.members.map((member) => member.profile?.username || '').join(' ')}`.toLowerCase().includes(search.toLowerCase())
   )), [groups, search]);
@@ -2803,20 +2815,17 @@ export default function MessagesSection({
 
       {!activeUserId && !activeGroupId && (
         <>
-          {(activeNotes.length > 0 || onlinePals.length > 0) && (
-            <div className="flex shrink-0 gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3">
-              {activeNotes.map((profile) => (
-                <button key={`note-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-16 shrink-0 text-center">
-                  <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-sky-400 bg-zinc-800 text-sm font-semibold">
-                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
-                  </span><span className="mt-1 block truncate text-[10px]">{profile.profile_note}</span><span className="block truncate text-[10px] text-cp-faint">@{profile.username}</span>
-                </button>
-              ))}
-              {onlinePals.filter((profile) => !activeNotes.some((note) => note.id === profile.id)).map((profile) => (
-                <button key={`online-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-14 shrink-0 text-center">
-                  <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-emerald-500 bg-zinc-800 text-sm font-semibold">
-                    {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
-                  </span><span className="mt-1 block truncate text-[10px] text-zinc-400">@{profile.username}</span>
+          {quickChats.length > 0 && (
+            <div data-quick-chats="" role="group" aria-label="Your chats" className="flex shrink-0 items-start gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3">
+              {quickChats.map(({ id, profile, note, online }) => (
+                <button key={id} type="button" data-quick-chat={id} onClick={() => openDirectChat(id)} className="w-16 shrink-0 text-center">
+                  <span className={`relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold ${note ? 'border border-sky-400' : online ? 'border-2 border-emerald-500' : 'border border-zinc-800'}`}>
+                    {profile?.avatar_url
+                      ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      : (profile?.username || profile?.full_name || '?').slice(0, 1).toUpperCase()}
+                  </span>
+                  {note && <span className="mt-1 block truncate text-[10px]">{note}</span>}
+                  <span className={`block truncate text-[10px] ${note ? 'text-cp-faint' : 'mt-1 text-zinc-400'}`}>{profileLabel(profile)}</span>
                 </button>
               ))}
             </div>
