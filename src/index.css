@@ -393,11 +393,19 @@
   }
   .cp-drop-in { animation: cpDropIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
+  /* Bottom action sheets: rise from the bottom edge. */
+  @keyframes cpSheetUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  .cp-sheet-up { animation: cpSheetUp 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
   @media (prefers-reduced-motion: reduce) {
     .cp-fade-in,
     .cp-pop-in,
     .cp-slide-in,
     .cp-drop-in,
+    .cp-sheet-up,
     .cp-heart-tap { animation: none; }
   }
 }

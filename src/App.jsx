@@ -24,6 +24,7 @@ import { OFFLINE_REASON, userError } from './userMessages';
 import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
 import LiveBanner from './LiveBanner';
 import { useChatAlerts } from './useChatAlerts';
+import { useChatInboxPrefs } from './chatInboxPrefs';
 import {
   CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications,
   registerPushNotifications, showSystemNotification
@@ -2110,25 +2111,38 @@ export default function App() {
     if (!inBackground) setLiveAlert({ ...alert, tag: alert.isRequest ? 'Message request' : 'now' });
   }, []);
 
-  const { unreadByChat, unreadChatCount } = useChatAlerts({
+  // Pinned, muted, marked-unread and deleted chats (this device, this account).
+  const chatInbox = useChatInboxPrefs(currentUser?.id || '');
+  const { unreadByChat: newMessagesByChat, markRead: markChatRead } = useChatAlerts({
     supabase,
     userId: screen === 'dashboard' ? currentUser?.id || '' : '',
     openChatKey: openChatOnScreen,
     readReceipts: privacyProfile ? privacyProfile.privacy_settings?.read_receipts !== false : null,
     blockedIds: privacyProfile?.blocked_users || [],
     mutedIds: privacyProfile?.muted_users || [],
+    mutedChats: chatInbox.muted,
     alertsOn: !notificationPrefsLive.paused && notificationPrefsLive.direct_messages !== false,
     refreshKey: networkRefreshKey,
     onAlert: handleChatAlert
   });
+  // Chats marked unread by hand count like chats with new messages, on the rows and the tab badge.
+  const unreadByChat = useMemo(() => {
+    if (!chatInbox.unread.size) return newMessagesByChat;
+    const merged = { ...newMessagesByChat };
+    chatInbox.unread.forEach((chatKey) => { merged[chatKey] = Math.max(1, merged[chatKey] || 0); });
+    return merged;
+  }, [chatInbox.unread, newMessagesByChat]);
+  const unreadChatCount = Object.keys(unreadByChat).length;
 
-  // A chat on screen needs no banner or phone notification of its own.
+  // A chat on screen needs no banner or phone notification of its own, and is no longer unread.
+  const { setUnread: setChatUnread } = chatInbox;
   useEffect(() => {
     if (!openChatOnScreen) return;
     clearSystemNotification(openChatOnScreen);
+    setChatUnread(openChatOnScreen, false);
     // oxlint-disable-next-line react/set-state-in-effect -- the banner for the chat just opened goes away.
     setLiveAlert((current) => (current?.chatKey === openChatOnScreen ? null : current));
-  }, [openChatOnScreen]);
+  }, [openChatOnScreen, setChatUnread]);
 
   // New activity: trip requests and answers get a banner in the app; with the app in the
   // background, every kind the person has notifications on for goes to the phone.
@@ -3895,6 +3909,9 @@ export default function App() {
                               onActiveChatChange={setActiveChatKey}
                               unreadByChat={unreadByChat}
                               initialReadReceipts={privacyProfile ? privacyProfile.privacy_settings?.read_receipts !== false : null}
+                              chatInbox={chatInbox}
+                              onMarkChatRead={markChatRead}
+                              onPrivacyUpdated={applyProfileRow}
                             />
                           </Suspense>
                         </div>

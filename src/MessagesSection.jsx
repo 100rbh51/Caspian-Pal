@@ -3,12 +3,16 @@ import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, Camera, Check, CheckCheck, ChevronLeft, ChevronRight, Copy, CornerUpLeft, EyeOff, ImagePlus, ListChecks,
-  MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound, Users, Video, WifiOff, X
+  ArrowLeft, Ban, Bell, BellOff, Camera, Check, CheckCheck, ChevronLeft, ChevronRight, CircleDot, Copy, CornerUpLeft, EyeOff,
+  ImagePlus, ListChecks, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound,
+  Users, Video, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
-import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
+import { BlockConfirm, EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
+import { ui } from './travelTheme';
+import { setAccountBlocked } from './blockActions';
+import { toMs } from './chatReadState';
 import {
   buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertMessageRow,
   confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
@@ -452,6 +456,197 @@ function MessageActionsOverlay({
   );
 }
 
+// Without the app's inbox settings (pinned, muted, unread, deleted chats) nothing is changed.
+const NO_INBOX = Object.freeze({
+  pinned: {}, muted: new Set(), unread: new Set(), cleared: {},
+  setPinned: () => {}, setMuted: () => {}, setUnread: () => {}, clearChat: () => {}
+});
+
+// One conversation in the inbox. A tap opens it at once; holding it (or a right-click, or the •••
+// that shows on hover with a mouse) opens its actions instead.
+const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unread, pinned, muted, onOpen, onActions }) {
+  const pressRef = useRef(null);
+  const longPressedRef = useRef(false);
+  useEffect(() => () => window.clearTimeout(pressRef.current?.timer), []);
+
+  const cancelPress = () => {
+    if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    pressRef.current = null;
+  };
+  const openActions = () => {
+    cancelPress();
+    onActions(thread.partnerId);
+  };
+  const startPress = (event) => {
+    longPressedRef.current = false;
+    cancelPress();
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    pressRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      timer: window.setTimeout(() => {
+        pressRef.current = null;
+        longPressedRef.current = true;
+        onActions(thread.partnerId);
+      }, LONG_PRESS_MS)
+    };
+  };
+  // Scrolling the list is not a hold.
+  const movePress = (event) => {
+    const press = pressRef.current;
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > LONG_PRESS_SLOP_PX) cancelPress();
+  };
+  const profile = thread.profile;
+  const handle = profileLabel(profile);
+
+  return (
+    <div data-chat-row={thread.partnerId} className="group flex items-center transition-colors hover:bg-white/5">
+      <button
+        type="button"
+        onClick={(event) => {
+          // The click that ends a hold must not also open the chat.
+          if (longPressedRef.current) {
+            longPressedRef.current = false;
+            event.preventDefault();
+            return;
+          }
+          onOpen(thread.partnerId);
+        }}
+        onPointerDown={startPress}
+        onPointerMove={movePress}
+        onPointerUp={cancelPress}
+        onPointerCancel={cancelPress}
+        onPointerLeave={cancelPress}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          // A hold on Android fires this too, after the actions are already open.
+          if (!longPressedRef.current) openActions();
+        }}
+        className="flex min-w-0 flex-1 select-none items-center gap-3 py-3 pl-4 pr-3 text-left [-webkit-touch-callout:none]"
+      >
+        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 font-semibold">
+          {profile?.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" /> : profile?.username?.slice(0, 1).toUpperCase()}
+          {online && <i className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{handle}</span>
+          <span className="block truncate text-xs text-[#8A8A8A]">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span>
+        </span>
+        {(muted || pinned) && (
+          <span className="flex shrink-0 items-center gap-1.5 text-zinc-500">
+            {muted && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" data-row-badge="muted" />}
+            {pinned && <Pin size={14} strokeWidth={2} role="img" aria-label="Pinned" data-row-badge="pinned" className="rotate-45" />}
+          </span>
+        )}
+        {unread && <span aria-label="Unread" data-row-badge="unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
+      </button>
+      <button
+        type="button"
+        aria-label={`Chat options for ${handle}`}
+        aria-haspopup="dialog"
+        onClick={openActions}
+        className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex"
+      >
+        <MoreHorizontal size={18} />
+      </button>
+    </div>
+  );
+});
+
+// A conversation's actions in a bottom sheet with the person at the top: from holding a chat in
+// the inbox, and (straight to the confirmation) for Block and Delete chat in the open chat's menu.
+function ChatActionsSheet({
+  profile, view, busy, pinned, muted, unread, onView, onTogglePin, onToggleMute, onToggleUnread, onDelete, onBlock, onClose
+}) {
+  // Whether the press now ending started inside the sheet: the release that ends the hold which
+  // opened it lands on the backdrop and must not close it again.
+  const pressedInsideRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape') onCloseRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const ignoreStrayClick = (event) => {
+    const pressedInside = pressedInsideRef.current;
+    pressedInsideRef.current = false;
+    if (event.detail === 0 || pressedInside) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const handle = profileLabel(profile);
+  const title = view === 'delete' ? `Delete chat with ${handle}?` : view === 'block' ? `Block ${handle}?` : handle;
+  const action = (label, Icon, onSelect, { danger = false } = {}) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onSelect}
+      className={`flex w-full items-center gap-3.5 px-5 py-3.5 text-left text-[15px] transition-colors hover:bg-white/[0.05] active:bg-white/10 ${danger ? 'font-semibold text-rose-400' : 'text-zinc-100'}`}
+    >
+      <Icon size={20} strokeWidth={1.9} aria-hidden className={danger ? 'text-rose-400' : 'text-zinc-300'} />
+      <span>{label}</span>
+    </button>
+  );
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[150] flex items-end justify-center"
+      onContextMenu={(event) => event.preventDefault()}
+      onPointerDownCapture={() => { pressedInsideRef.current = true; }}
+      onClickCapture={ignoreStrayClick}
+    >
+      <div data-sheet-backdrop="true" className="cp-fade-in absolute inset-0 bg-black/60" onClick={() => { if (!busy) onClose(); }} />
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        data-chat-actions={view}
+        className="cp-sheet-up relative w-full max-w-lg overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-[#111622] text-[#F3F4F6] shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
+      >
+        <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
+        {view === 'menu' ? (
+          <>
+            <header className="flex items-center gap-3 border-b border-white/[0.06] px-5 pb-3.5 pt-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold">
+                {profile?.avatar_url ? <img src={profile.avatar_url} alt="" decoding="async" className="h-full w-full object-cover" /> : (profile?.username || profile?.full_name || '?').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold">{handle}</span>
+                {profile?.full_name && profile?.username && <span className="block truncate text-xs text-zinc-400">{profile.full_name}</span>}
+              </span>
+            </header>
+            <div role="menu" aria-label={`Chat with ${handle}`} className="py-1">
+              {action(pinned ? 'Unpin chat' : 'Pin chat', pinned ? PinOff : Pin, onTogglePin)}
+              {action(muted ? 'Unmute notifications' : 'Mute notifications', muted ? Bell : BellOff, onToggleMute)}
+              {action(unread ? 'Mark as read' : 'Mark as unread', unread ? CheckCheck : CircleDot, onToggleUnread)}
+              {action('Block', Ban, () => onView('block'))}
+              {action('Delete chat', Trash2, () => onView('delete'), { danger: true })}
+            </div>
+          </>
+        ) : (
+          <div className="px-5 pt-3">
+            <h2 className="m-0 break-words text-lg font-bold leading-snug tracking-[-0.02em]">{title}</h2>
+            {view === 'delete' ? (
+              <div className="space-y-4 pb-2 pt-2">
+                <p className="text-sm leading-relaxed text-[#D1D5DB]">This clears the conversation from your inbox.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={onClose} className={`${ui.secondary} h-11 text-sm`}>Cancel</button>
+                  <button type="button" onClick={onDelete} className={`${ui.danger} h-11 text-sm`}><Trash2 size={16} aria-hidden />Delete chat</button>
+                </div>
+              </div>
+            ) : (
+              <BlockConfirm busy={busy} onCancel={onClose} onConfirm={onBlock} unblockFrom="their profile or Settings → Blocked users" />
+            )}
+          </div>
+        )}
+      </section>
+    </div>,
+    document.body
+  );
+}
+
 export default function MessagesSection({
   currentUser,
   supabase,
@@ -471,7 +666,13 @@ export default function MessagesSection({
   // Unread messages per chat key, counted by the app (see useChatAlerts). Null: use read_at alone.
   unreadByChat = null,
   // Your read receipts setting if the app already knows it (true/false), else null.
-  initialReadReceipts = null
+  initialReadReceipts = null,
+  // Pinned, muted, marked-unread and deleted chats (see useChatInboxPrefs).
+  chatInbox = null,
+  // Marks a chat's new messages read (the app's unread counts).
+  onMarkChatRead = null,
+  // Your saved profile row after a change here (blocking someone).
+  onPrivacyUpdated = null
 }) {
   const [threads, setThreads] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -505,6 +706,9 @@ export default function MessagesSection({
   // The held message whose actions are open: { id, anchor } (anchor is its bubble on screen).
   const [actionMenu, setActionMenu] = useState(null);
   const [threadMenuOpen, setThreadMenuOpen] = useState(false);
+  // The conversation whose actions sheet is open: { partnerId, view: 'menu' | 'delete' | 'block' }.
+  const [chatSheet, setChatSheet] = useState(null);
+  const [chatSheetBusy, setChatSheetBusy] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState('');
   const [replyMessage, setReplyMessage] = useState(null);
   const [editingMessageId, setEditingMessageId] = useState('');
@@ -585,6 +789,7 @@ export default function MessagesSection({
   const [chatPrefs, setChatPrefs] = useState(() => loadChatPrefs(userId));
   if (chatPrefs.userId !== userId) setChatPrefs(loadChatPrefs(userId));
   const hiddenIds = useMemo(() => new Set(chatPrefs.hidden), [chatPrefs.hidden]);
+  const inbox = chatInbox || NO_INBOX;
 
   useEffect(() => { onToastRef.current = onToast; });
   useEffect(() => { onThreadOpenChangeRef.current = onThreadOpenChange; });
@@ -1198,6 +1403,53 @@ export default function MessagesSection({
     setBlockedIds(blocked);
     await deleteRequest(request);
   }, [deleteRequest, supabase, userId]);
+
+  // ---- Chat actions: pin, mute, mark unread, block and delete (the inbox sheet and the ••• menu)
+  const openChatSheet = useCallback((partnerId) => setChatSheet({ partnerId, view: 'menu' }), []);
+  const toast = (text, type) => onToastRef.current?.(text, type);
+
+  const setChatMuted = (chatKey, on, name) => {
+    inbox.setMuted(chatKey, on);
+    toast(on ? `Notifications muted for ${name}.` : `Notifications on for ${name}.`);
+  };
+
+  // Gone from the inbox and the chat; anything they send later starts the chat afresh. Kept as the
+  // time of the newest message (server time), so a new message never hides behind this device's clock.
+  const deleteChat = (partnerId) => {
+    const chatKey = `user:${partnerId}`;
+    const isOpen = activeUserId === partnerId && !activeGroupId;
+    let upTo = toMs(threads.find((thread) => thread.partnerId === partnerId)?.created_at);
+    if (isOpen) messages.forEach((message) => { if (!message.localStatus) upTo = Math.max(upTo, toMs(message.created_at)); });
+    inbox.clearChat(chatKey, upTo);
+    onMarkChatRead?.(chatKey);
+    setChatSheet(null);
+    if (isOpen) closeConversation();
+    toast('Chat deleted.');
+  };
+
+  const blockChatPartner = async (partnerId, profile) => {
+    if (!userId || chatSheetBusy) return;
+    const handle = profileLabel(profile);
+    setChatSheetBusy(true);
+    const { updated, restored, error: blockError } = await setAccountBlocked(supabase, { userId, targetId: partnerId, blocking: true });
+    setChatSheetBusy(false);
+    setChatSheet(null);
+    if (blockError) {
+      if (restored) onPrivacyUpdated?.(restored);
+      console.error('Block from chat error:', formatSupabaseError(blockError));
+      toast(userError(`Could not block ${handle}.`, blockError), 'err');
+      return;
+    }
+    onPrivacyUpdated?.(updated);
+    const chatKey = `user:${partnerId}`;
+    inbox.setPinned(chatKey, false);
+    inbox.setUnread(chatKey, false);
+    setBlockedIds((previous) => (previous.includes(partnerId) ? previous : [...previous, partnerId]));
+    setThreads((previous) => previous.filter((thread) => thread.partnerId !== partnerId));
+    if (activeUserId === partnerId) closeConversation();
+    toast(`${handle} blocked.`);
+    void loadInbox();
+  };
 
   const createGroup = useCallback(async () => {
     const memberIds = [...new Set(selectedGroupMembers.filter((id) => id !== userId))];
@@ -1933,19 +2185,21 @@ export default function MessagesSection({
     if (typeof onActiveChatChangeRef.current === 'function') onActiveChatChangeRef.current('');
   }, []);
 
-  // Android back: closes an open menu first, then the chat (back to the inbox).
+  // Android back: closes the chat actions sheet or an open menu first, then the chat (back to the inbox).
+  const chatSheetOpen = Boolean(chatSheet);
   useEffect(() => {
     backActionRef.current = () => {
-      if (actionMenu) setActionMenu(null);
+      if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
+      else if (actionMenu) setActionMenu(null);
       else if (threadMenuOpen) setThreadMenuOpen(false);
-      else closeConversation();
+      else if (conversationOpen) closeConversation();
     };
   });
   useEffect(() => {
-    if (!conversationOpen || !Capacitor.isNativePlatform()) return undefined;
+    if (!(conversationOpen || chatSheetOpen) || !Capacitor.isNativePlatform()) return undefined;
     const listener = CapApp.addListener('backButton', () => backActionRef.current?.());
     return () => { void listener.then((handle) => handle.remove()); };
-  }, [conversationOpen]);
+  }, [chatSheetOpen, conversationOpen]);
 
   useEffect(() => {
     if (!activeUserId && !activeGroupId) {
@@ -2189,6 +2443,13 @@ export default function MessagesSection({
   const visibleThreads = useMemo(() => threads.filter((thread) => (
     `${thread.profile?.username || ''} ${thread.profile?.full_name || ''}`.toLowerCase().includes(search.toLowerCase())
   )), [search, threads]);
+  // Primary: deleted chats stay gone until a newer message arrives; pinned chats come first, the
+  // latest pin on top, then everything else newest first.
+  const primaryThreads = useMemo(() => visibleThreads
+    .filter((thread) => toMs(thread.created_at) > (inbox.cleared[`user:${thread.partnerId}`] || 0))
+    .map((thread, index) => ({ thread, index, pinnedAt: inbox.pinned[`user:${thread.partnerId}`] || 0 }))
+    .sort((first, second) => second.pinnedAt - first.pinnedAt || first.index - second.index)
+    .map(({ thread }) => thread), [inbox, visibleThreads]);
   const visibleGroups = useMemo(() => groups.filter((group) => (
     `${group.name} ${group.members.map((member) => member.profile?.username || '').join(' ')}`.toLowerCase().includes(search.toLowerCase())
   )), [groups, search]);
@@ -2200,15 +2461,20 @@ export default function MessagesSection({
   )), [profileResults, selectedGroupMembers]);
   const currentUsername = currentUser?.username || currentUser?.user_metadata?.username || '';
 
-  // The open chat as you see it: without messages you deleted for yourself.
+  // The open chat as you see it: without messages you deleted for yourself, nor anything from
+  // before you deleted the chat (a message still sending is always new).
+  const clearedUpTo = activeGroupId ? 0 : inbox.cleared[`user:${activeUserId}`] || 0;
   const visibleMessages = useMemo(() => (
-    hiddenIds.size ? messages.filter((message) => !hiddenIds.has(message.id)) : messages
-  ), [hiddenIds, messages]);
+    hiddenIds.size || clearedUpTo
+      ? messages.filter((message) => !hiddenIds.has(message.id)
+        && !(clearedUpTo && !message.localStatus && toMs(message.created_at) <= clearedUpTo))
+      : messages
+  ), [clearedUpTo, hiddenIds, messages]);
   const activePinIds = chatPrefs.pins[activeChatKey];
   const pinnedIds = useMemo(() => new Set(activePinIds || []), [activePinIds]);
   const pinnedMessages = (activePinIds || [])
     .map((id) => messagesById.get(id))
-    .filter((message) => message && !hiddenIds.has(message.id));
+    .filter((message) => message && !hiddenIds.has(message.id) && !(clearedUpTo && toMs(message.created_at) <= clearedUpTo));
   const latestPin = pinnedMessages[pinnedMessages.length - 1] || null;
   const menuMessage = actionMenu && !hiddenIds.has(actionMenu.id) ? messagesById.get(actionMenu.id) || null : null;
   const menuMine = menuMessage?.sender_id === userId;
@@ -2369,20 +2635,26 @@ export default function MessagesSection({
                 <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{requests.length}</span>
               </button>
             )}
-            {tab === 'Primary' && visibleThreads.map((thread) => (
-              <button key={thread.partnerId} onClick={() => openDirectChat(thread.partnerId)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
-                <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 font-semibold">
-                  {thread.profile?.avatar_url ? <img src={thread.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : thread.profile?.username?.slice(0, 1).toUpperCase()}
-                  {onlinePals.some((profile) => profile.id === thread.partnerId) && <i className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
-                </span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(thread.profile)}</span><span className="block truncate text-xs text-[#8A8A8A]">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span></span>
-                {(unreadByChat ? unreadByChat[`user:${thread.partnerId}`] > 0 : thread.unread) && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
-              </button>
-            ))}
+            {tab === 'Primary' && primaryThreads.map((thread) => {
+              const chatKey = `user:${thread.partnerId}`;
+              return (
+                <InboxThreadRow
+                  key={thread.partnerId}
+                  thread={thread}
+                  online={onlinePals.some((profile) => profile.id === thread.partnerId)}
+                  unread={unreadByChat ? unreadByChat[chatKey] > 0 : thread.unread}
+                  pinned={Boolean(inbox.pinned[chatKey])}
+                  muted={inbox.muted.has(chatKey)}
+                  onOpen={openDirectChat}
+                  onActions={openChatSheet}
+                />
+              );
+            })}
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-[#8A8A8A]">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
+                {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
                 {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
               </button>
             ))}
@@ -2400,7 +2672,7 @@ export default function MessagesSection({
               </article>
             ))}
             {loading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={6} /></SkeletonGroup>}
-            {!loading && inboxError && (tab === 'Primary' ? visibleThreads : tab === 'Groups' ? visibleGroups : visibleRequests).length === 0 && (
+            {!loading && inboxError && (tab === 'Primary' ? primaryThreads : tab === 'Groups' ? visibleGroups : visibleRequests).length === 0 && (
               <EmptyState
                 icon={MessageCircle}
                 title="Couldn't load messages"
@@ -2418,7 +2690,7 @@ export default function MessagesSection({
                 onAction={() => void loadInbox({ mode: 'explicit' })}
               />
             )}
-            {!loading && !inboxError && !inboxWaiting && tab === 'Primary' && visibleThreads.length === 0 && (
+            {!loading && !inboxError && !inboxWaiting && tab === 'Primary' && primaryThreads.length === 0 && (
               <EmptyState
                 icon={MessageCircle}
                 title="No messages yet"
@@ -2471,10 +2743,33 @@ export default function MessagesSection({
                           <span>View profile</span><UserRound size={18} strokeWidth={1.9} className="text-zinc-300" />
                         </button>
                       )}
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={inbox.muted.has(activeChatKey)}
+                        onClick={() => {
+                          setThreadMenuOpen(false);
+                          setChatMuted(activeChatKey, !inbox.muted.has(activeChatKey), isGroupChat ? chatTitle : profileLabel(activeProfile));
+                        }}
+                        className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]"
+                      >
+                        <span>Mute notifications</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${inbox.muted.has(activeChatKey) ? 'bg-[#2563EB] text-white' : 'bg-zinc-800 text-zinc-400'}`}>{inbox.muted.has(activeChatKey) ? 'On' : 'Off'}</span>
+                      </button>
                       <button type="button" role="menuitemcheckbox" aria-checked={vanishMode} onClick={() => { setVanishMode((value) => !value); setThreadMenuOpen(false); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
                         <span>Vanish mode</span>
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${vanishMode ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>{vanishMode ? 'On' : 'Off'}</span>
                       </button>
+                      {!isGroupChat && (
+                        <>
+                          <button type="button" role="menuitem" onClick={() => { setThreadMenuOpen(false); setChatSheet({ partnerId: activeUserId, view: 'block' }); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                            <span>Block</span><Ban size={18} strokeWidth={1.9} className="text-zinc-300" />
+                          </button>
+                          <button type="button" role="menuitem" onClick={() => { setThreadMenuOpen(false); setChatSheet({ partnerId: activeUserId, view: 'delete' }); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] font-semibold text-rose-400 hover:bg-white/[0.06]">
+                            <span>Delete chat</span><Trash2 size={18} strokeWidth={1.9} className="text-rose-400" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -2644,6 +2939,47 @@ export default function MessagesSection({
             onClose={closeMessageActions}
           />
         )}
+        {chatSheet && (() => {
+          const { partnerId, view } = chatSheet;
+          const chatKey = `user:${partnerId}`;
+          const thread = threads.find((item) => item.partnerId === partnerId) || null;
+          const profile = thread?.profile || profiles.find((item) => item.id === partnerId) || null;
+          const unread = unreadByChat ? unreadByChat[chatKey] > 0 : Boolean(thread?.unread);
+          const closeSheet = () => { if (!chatSheetBusy) setChatSheet(null); };
+          return (
+            <ChatActionsSheet
+              profile={profile}
+              view={view}
+              busy={chatSheetBusy}
+              pinned={Boolean(inbox.pinned[chatKey])}
+              muted={inbox.muted.has(chatKey)}
+              unread={unread}
+              onView={(next) => setChatSheet({ partnerId, view: next })}
+              onTogglePin={() => {
+                const on = !inbox.pinned[chatKey];
+                inbox.setPinned(chatKey, on);
+                setChatSheet(null);
+                toast(on ? 'Chat pinned.' : 'Chat unpinned.');
+              }}
+              onToggleMute={() => {
+                setChatSheet(null);
+                setChatMuted(chatKey, !inbox.muted.has(chatKey), profileLabel(profile));
+              }}
+              onToggleUnread={() => {
+                setChatSheet(null);
+                if (unread) {
+                  inbox.setUnread(chatKey, false);
+                  onMarkChatRead?.(chatKey);
+                } else {
+                  inbox.setUnread(chatKey, true);
+                }
+              }}
+              onDelete={() => deleteChat(partnerId)}
+              onBlock={() => void blockChatPartner(partnerId, profile)}
+              onClose={closeSheet}
+            />
+          );
+        })()}
       </div>
       {callError && !activeCall && <p role="alert" className="shrink-0 px-4 py-1 text-center text-xs text-rose-300">{callError}</p>}
     </section>

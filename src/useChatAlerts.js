@@ -39,6 +39,8 @@ export function useChatAlerts({
   readReceipts = null,
   blockedIds = [],
   mutedIds = [],
+  // Chat keys muted from the inbox or the chat menu: still counted as unread, but no alert.
+  mutedChats = null,
   alertsOn = true,
   refreshKey = 0,
   onAlert = null
@@ -69,6 +71,7 @@ export function useChatAlerts({
       readReceipts,
       blocked: new Set(blockedIds),
       muted: new Set(mutedIds),
+      mutedChats: mutedChats instanceof Set ? mutedChats : new Set(mutedChats || []),
       alertsOn,
       onAlert
     };
@@ -170,8 +173,8 @@ export function useChatAlerts({
   }, [supabase]);
 
   const announce = useCallback(async (row, receivedAt) => {
-    const { alertsOn: on, muted, onAlert: report } = optionsRef.current;
-    if (!on || muted?.has(row.sender_id) || typeof report !== 'function') return;
+    const { alertsOn: on, muted, mutedChats: quiet, onAlert: report } = optionsRef.current;
+    if (!on || muted?.has(row.sender_id) || quiet?.has(chatKeyFor(row)) || typeof report !== 'function') return;
     const [sender, group] = await Promise.all([
       profileFor(row.sender_id).catch(() => null),
       row.group_id ? groupFor(row.group_id).catch(() => null) : null

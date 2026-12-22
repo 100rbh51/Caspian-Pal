@@ -1,7 +1,7 @@
 // Small shared UI pieces for trips, the journey tracker and travel profiles.
 // Colours follow the Caspian dark theme tokens defined in index.css.
 import React, { useState } from 'react';
-import { BadgeCheck, BedDouble, Car, Mountain, Plus, Star, Utensils, X } from 'lucide-react';
+import { BadgeCheck, Ban, BedDouble, Car, Mountain, Plus, Star, Utensils, X } from 'lucide-react';
 import { mergeClasses, ui } from './travelTheme';
 import { costSplitOf } from './tripUtils';
 
@@ -167,6 +167,19 @@ export const StarInput = ({ value = 0, onChange, disabled = false, label }) => (
         <Star size={22} className={score <= value ? 'fill-[#3B82F6] text-[#3B82F6]' : 'text-[#3A3A3A]'} />
       </button>
     ))}
+  </div>
+);
+
+// "Block @name?" body, shared by profiles and chats. `unblockFrom` says where to undo it.
+export const BlockConfirm = ({ busy = false, onCancel, onConfirm, unblockFrom = 'this profile or Settings → Blocked users' }) => (
+  <div className="space-y-4 pb-2 pt-1">
+    <p className="text-sm leading-relaxed text-[#D1D5DB]">
+      They won't be able to see your profile, posts, Reels or trips, and you won't see theirs. They aren't told you blocked them. You can unblock any time from {unblockFrom}.
+    </p>
+    <div className="grid grid-cols-2 gap-2">
+      <button type="button" disabled={busy} onClick={onCancel} className={`${ui.secondary} h-11 text-sm`}>Cancel</button>
+      <button type="button" disabled={busy} onClick={onConfirm} className={`${ui.danger} h-11 text-sm`}><Ban size={16} aria-hidden />{busy ? 'Blocking…' : 'Block'}</button>
+    </div>
   </div>
 );
 

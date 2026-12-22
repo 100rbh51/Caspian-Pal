@@ -6,9 +6,10 @@ import {
 import { supabase as defaultSupabase } from './supabase';
 import { TRIP_COLUMNS, formatDateRange, formatINR, isMissingSchemaError, spotsLeft, todayIST, tripTiming } from './tripUtils';
 import {
-  EmptyState, GridSkeleton, ListRowSkeleton, ProfileSkeleton, RatingSummary, Sheet, Skeleton, SkeletonGroup, StatusPill,
+  BlockConfirm, EmptyState, GridSkeleton, ListRowSkeleton, ProfileSkeleton, RatingSummary, Sheet, Skeleton, SkeletonGroup, StatusPill,
   TagList, TravellerAvatar, TripCodeBadge, VerifiedBadge
 } from './travelUi';
+import { setAccountBlocked } from './blockActions';
 import { ui } from './travelTheme';
 import { messageAllowed } from './discoverApi';
 import ReportSheet from './ReportSheet';
@@ -269,22 +270,10 @@ const PublicProfileSection = ({
     setBlockBusy(true);
     setError('');
     try {
-      const { data: own, error: ownError } = await supabase.from('profiles').select('blocked_users').eq('id', userId).single();
-      if (ownError) throw ownError;
-      const previousIds = Array.isArray(own?.blocked_users) ? own.blocked_users : [];
-      const nextIds = blocking ? [...new Set([...previousIds, profileId])] : previousIds.filter((id) => id !== profileId);
-      const { data: updated, error: updateError } = await supabase.from('profiles')
-        .update({ blocked_users: nextIds }).eq('id', userId).select('*').single();
-      if (updateError) throw updateError;
-      const result = blocking
-        ? await supabase.from('blocked_users').insert({ user_id: userId, blocked_user_id: profileId })
-        : await supabase.from('blocked_users').delete().eq('user_id', userId).eq('blocked_user_id', profileId);
-      // An existing block row (23505) is fine; anything else rolls the profile list back.
-      if (result.error && result.error.code !== '23505') {
-        const { data: restored } = await supabase.from('profiles')
-          .update({ blocked_users: previousIds }).eq('id', userId).select('*').single();
+      const { updated, restored, error: blockError } = await setAccountBlocked(supabase, { userId, targetId: profileId, blocking });
+      if (blockError) {
         if (restored && typeof onPrivacyUpdated === 'function') onPrivacyUpdated(restored);
-        throw result.error;
+        throw blockError;
       }
       setBlockedOverride(blocking);
       if (typeof onPrivacyUpdated === 'function') onPrivacyUpdated(updated);
@@ -614,15 +603,7 @@ const PublicProfileSection = ({
       {menuOpen && profile && (
         <Sheet title={confirmBlock ? `Block ${handle}?` : handle} onClose={() => { setMenuOpen(false); setConfirmBlock(false); }} busy={blockBusy}>
           {confirmBlock ? (
-            <div className="space-y-4 pb-2 pt-1">
-              <p className="text-sm leading-relaxed text-[#D1D5DB]">
-                They won't be able to see your profile, posts, Reels or trips, and you won't see theirs. They aren't told you blocked them. You can unblock any time from this profile or Settings → Blocked users.
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={blockBusy} onClick={() => setConfirmBlock(false)} className={`${ui.secondary} h-11 text-sm`}>Cancel</button>
-                <button type="button" disabled={blockBusy} onClick={() => void toggleBlock()} className={`${ui.danger} h-11 text-sm`}><Ban size={16} aria-hidden />{blockBusy ? 'Blocking…' : 'Block'}</button>
-              </div>
-            </div>
+            <BlockConfirm busy={blockBusy} onCancel={() => setConfirmBlock(false)} onConfirm={() => void toggleBlock()} />
           ) : (
             <div className="space-y-2 pb-2 pt-1">
               <button type="button" onClick={() => { setMenuOpen(false); setReportOpen(true); }} className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-3 text-left transition hover:bg-white/[0.05] active:scale-[0.99]">
