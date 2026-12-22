@@ -1,5 +1,7 @@
 // New group chat: a name, then travellers ticked from your followers, people you follow and recent
 // chats (or anyone found by username). Opens as a bottom sheet inside the app frame.
+// With mode="add" it is Group info's "Add members": no name, and people already in the group
+// (existingIds, you included) are left out.
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Search, Users, X } from 'lucide-react';
@@ -8,10 +10,18 @@ import { TravellerAvatar, VerifiedBadge } from './travelUi';
 
 const PERSON_COLUMNS = 'id,username,full_name,avatar_url,blocked_users';
 // A group holds up to 50 people, you included (the database enforces the same limit).
-const MAX_OTHER_MEMBERS = 49;
+const MAX_PEOPLE = 50;
+// Stable default, so the search effect below does not re-run on every render.
+const NO_IDS = [];
 const nameOf = (person) => person?.full_name || (person?.username ? `@${person.username}` : 'Traveller');
 
-export default function CreateGroupSheet({ supabase, userId, candidates, blockedIds, busy = false, onClose, onCreate }) {
+export default function CreateGroupSheet({
+  supabase, userId, candidates, blockedIds, busy = false, onClose, onCreate, mode = 'create', existingIds = NO_IDS
+}) {
+  const adding = mode === 'add';
+  const title = adding ? 'Add members' : 'New group';
+  // Room left for others: the group's current members (you among them) or just you.
+  const room = Math.max(0, MAX_PEOPLE - (adding ? existingIds.length : 1));
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState([]);
@@ -39,40 +49,46 @@ export default function CreateGroupSheet({ supabase, userId, candidates, blocked
       if (queryError) console.warn('Group member search failed:', queryError.message);
       const rows = new Map();
       [...(byUsername.data || []), ...(byName.data || [])].forEach((person) => {
-        if (!blockedIds.includes(person.id) && !(person.blocked_users || []).includes(userId)) rows.set(person.id, person);
+        if (!blockedIds.includes(person.id) && !(person.blocked_users || []).includes(userId) && !existingIds.includes(person.id)) rows.set(person.id, person);
       });
       setFound({ term, rows: [...rows.values()] });
     }, 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [blockedIds, supabase, term, userId]);
+  }, [blockedIds, existingIds, supabase, term, userId]);
 
+  const available = useMemo(() => candidates.filter((person) => !existingIds.includes(person.id)), [candidates, existingIds]);
   const rows = useMemo(() => {
-    if (!term) return candidates;
+    if (!term) return available;
     const matches = (person) => `${person.username || ''} ${person.full_name || ''}`.toLowerCase().includes(term);
-    const local = candidates.filter(matches);
+    const local = available.filter(matches);
     const localIds = new Set(local.map((person) => person.id));
     const remote = found.term === term ? found.rows.filter((person) => !localIds.has(person.id)) : [];
     return [...local, ...remote];
-  }, [candidates, found, term]);
+  }, [available, found, term]);
 
   const selectedIds = new Set(selected.map((person) => person.id));
   const toggle = (person) => setSelected((current) => (
     current.some((item) => item.id === person.id) ? current.filter((item) => item.id !== person.id)
-      : current.length >= MAX_OTHER_MEMBERS ? current : [...current, person]
+      : current.length >= room ? current : [...current, person]
   ));
   const submit = (event) => {
     event.preventDefault();
     if (!selected.length || busy) return;
-    void onCreate(name.trim(), selected.map((person) => person.id));
+    void onCreate(adding ? '' : name.trim(), selected.map((person) => person.id), selected);
   };
+  const count = selected.length;
+  const submitLabel = busy ? (adding ? 'Adding…' : 'Creating…')
+    : !room ? 'This group is full (50 people)'
+      : !count ? 'Choose at least one traveller'
+        : adding ? `Add ${count} ${count === 1 ? 'traveller' : 'travellers'}` : `Create group (${count + 1} people)`;
 
   return createPortal(
-    <div className={`${APP_FRAME} z-[150] flex items-end`} data-create-group="">
+    <div className={`${APP_FRAME} z-[150] flex items-end`} data-create-group={mode}>
       <div className="cp-fade-in absolute inset-0 bg-black/60" onClick={() => { if (!busy) onClose(); }} />
       <form
         role="dialog"
         aria-modal="true"
-        aria-label="New group"
+        aria-label={title}
         onSubmit={submit}
         className="cp-sheet-up relative flex max-h-[88%] w-full flex-col overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
@@ -80,21 +96,23 @@ export default function CreateGroupSheet({ supabase, userId, candidates, blocked
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
         <header className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-2">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link"><Users size={18} /></span>
-          <h2 className="m-0 min-w-0 flex-1 text-lg font-bold tracking-[-0.02em]">New group</h2>
+          <h2 className="m-0 min-w-0 flex-1 text-lg font-bold tracking-[-0.02em]">{title}</h2>
           <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] active:scale-90"><X size={19} /></button>
         </header>
 
         <div className="shrink-0 space-y-2.5 px-4 pb-2">
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-cp-sub">Group name</span>
-            <input
-              value={name}
-              maxLength={60}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Spiti in March"
-              className="cp-input h-11 w-full rounded-xl px-3.5 text-sm"
-            />
-          </label>
+          {!adding && (
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-cp-sub">Group name</span>
+              <input
+                value={name}
+                maxLength={60}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="e.g. Spiti in March"
+                className="cp-input h-11 w-full rounded-xl px-3.5 text-sm"
+              />
+            </label>
+          )}
           <label className="relative block">
             <Search size={16} aria-hidden className="absolute left-3.5 top-3 text-cp-faint" />
             <input
@@ -119,7 +137,7 @@ export default function CreateGroupSheet({ supabase, userId, candidates, blocked
         </div>
 
         <div className="native-scrollbar-hidden min-h-[160px] flex-1 overflow-y-auto border-t border-white/[0.06]" role="group" aria-label="Choose travellers">
-          {!term && candidates.length > 0 && <p className="px-4 pb-1 pt-3 text-[13px] font-bold">Suggested</p>}
+          {!term && available.length > 0 && <p className="px-4 pb-1 pt-3 text-[13px] font-bold">Suggested</p>}
           {rows.map((person) => {
             const checked = selectedIds.has(person.id);
             return (
@@ -138,14 +156,16 @@ export default function CreateGroupSheet({ supabase, userId, candidates, blocked
           })}
           {!rows.length && (
             <p className="px-6 py-10 text-center text-sm text-cp-sub">
-              {term ? (term.length < 2 ? 'Keep typing a username.' : `No travellers match “${query.trim()}”.`) : 'Follow travellers or chat with them, and they’ll show up here. You can also search by username.'}
+              {term ? (term.length < 2 ? 'Keep typing a username.' : `No travellers match “${query.trim()}”.`)
+                : adding && candidates.length ? 'Everyone you follow or chat with is already in this group. Search by username to add someone else.'
+                  : 'Follow travellers or chat with them, and they’ll show up here. You can also search by username.'}
             </p>
           )}
         </div>
 
         <div className="shrink-0 border-t border-white/[0.06] px-4 pt-3">
-          <button type="submit" disabled={!selected.length || busy} className="flex h-11 w-full items-center justify-center rounded-full bg-[#2563EB] text-sm font-bold text-white transition active:scale-[0.98] disabled:opacity-45">
-            {busy ? 'Creating…' : selected.length ? `Create group (${selected.length + 1} people)` : 'Choose at least one traveller'}
+          <button type="submit" disabled={!count || busy} className="flex h-11 w-full items-center justify-center rounded-full bg-[#2563EB] text-sm font-bold text-white transition active:scale-[0.98] disabled:opacity-45">
+            {submitLabel}
           </button>
         </div>
       </form>

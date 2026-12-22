@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, Ban, Bell, BellOff, Camera, Check, CheckCheck, ChevronLeft, ChevronRight, CircleDot, Copy, CornerUpLeft, EyeOff,
-  ImagePlus, ListChecks, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound,
+  ImagePlus, Info, ListChecks, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound,
   Users, Video, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
@@ -15,13 +15,15 @@ import { setAccountBlocked } from './blockActions';
 import { toMs } from './chatReadState';
 import {
   buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertMessageRow,
-  confirmMessage, createGroupChat, groupCreateErrorText, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
+  confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
   CATCH_UP_INTERVAL_MS, DM_MESSAGE_COLUMNS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages
 } from './dmApi';
 import { OFFLINE_REASON, userError } from './userMessages';
 import { createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
 import useNow from './useNow';
 import CreateGroupSheet from './CreateGroupSheet';
+import GroupInfoScreen from './GroupInfoScreen';
+import { createGroupChat, groupCreateErrorText, selectGroupChats } from './groupApi';
 import { APP_FRAME } from './appFrame';
 
 const MEDIA_BUCKET = 'social-media';
@@ -721,6 +723,7 @@ export default function MessagesSection({
   const [editDraft, setEditDraft] = useState('');
   const [typingUserId, setTypingUserId] = useState('');
   const [groupComposerOpen, setGroupComposerOpen] = useState(false);
+  const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [mediaFile, setMediaFile] = useState(null);
   const [recording, setRecording] = useState(false);
   const [pendingCall, setPendingCall] = useState(null);
@@ -751,6 +754,7 @@ export default function MessagesSection({
   const hiddenIdsRef = useRef(new Set());
   const onThreadOpenChangeRef = useRef(onThreadOpenChange);
   const backActionRef = useRef(null);
+  const groupInfoBackRef = useRef(null);
   const fileInputRef = useRef(null);
   const recorderRef = useRef(null);
   const audioChunksRef = useRef([]);
@@ -967,7 +971,7 @@ export default function MessagesSection({
       try {
         if (groupIds.length) {
           const [groupResult, allMemberResult] = await Promise.all([
-            supabase.from('group_chats').select('id,name,created_by,created_at').in('id', groupIds),
+            selectGroupChats(supabase, groupIds),
             supabase.from('group_members').select('group_id,user_id,role').in('group_id', groupIds)
           ]);
           if (groupResult.error || allMemberResult.error) throw groupResult.error || allMemberResult.error;
@@ -1182,6 +1186,7 @@ export default function MessagesSection({
   const resetThreadUi = useCallback(() => {
     setActionMenu(null);
     setThreadMenuOpen(false);
+    setGroupInfoOpen(false);
     setReplyMessage(null);
     setEditingMessageId('');
     setEditDraft('');
@@ -2219,7 +2224,8 @@ export default function MessagesSection({
   const chatSheetOpen = Boolean(chatSheet);
   useEffect(() => {
     backActionRef.current = () => {
-      if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
+      if (groupInfoOpen) groupInfoBackRef.current?.();
+      else if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
       else if (actionMenu) setActionMenu(null);
       else if (threadMenuOpen) setThreadMenuOpen(false);
       else if (conversationOpen) closeConversation();
@@ -2693,8 +2699,8 @@ export default function MessagesSection({
               </button>
             )}
             {tab === 'Groups' && visibleGroups.map((group) => (
-              <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
+              <button key={group.id} data-group-row={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={20} />}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-cp-faint">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
                 {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
                 {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
@@ -2757,14 +2763,15 @@ export default function MessagesSection({
               <button type="button" aria-label="Back to inbox" onClick={closeConversation} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
               <button
                 type="button"
-                disabled={isGroupChat || typeof onOpenProfile !== 'function'}
-                onClick={() => onOpenProfile?.(activeUserId)}
-                aria-label={isGroupChat ? undefined : `Open ${profileLabel(activeProfile)} profile`}
+                disabled={isGroupChat ? !activeGroup : typeof onOpenProfile !== 'function'}
+                onClick={() => (isGroupChat ? setGroupInfoOpen(true) : onOpenProfile?.(activeUserId))}
+                aria-label={isGroupChat ? `${chatTitle}: group info` : `Open ${profileLabel(activeProfile)} profile`}
+                data-chat-header-target=""
                 className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left disabled:cursor-default"
               >
                 <span className="relative shrink-0">
                   <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold">
-                    {isGroupChat ? <Users size={17} /> : activeProfile?.avatar_url
+                    {isGroupChat ? (activeGroup?.avatar_url ? <img src={activeGroup.avatar_url} alt="" decoding="async" className="h-full w-full object-cover" /> : <Users size={17} />) : activeProfile?.avatar_url
                       ? <img src={activeProfile.avatar_url} alt="" decoding="async" className="h-full w-full object-cover" />
                       : (activeProfile?.username || activeProfile?.full_name || '?').slice(0, 1).toUpperCase()}
                   </span>
@@ -2784,6 +2791,11 @@ export default function MessagesSection({
                   <>
                     <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setThreadMenuOpen(false)} />
                     <div role="menu" aria-label="Chat options" className="cp-pop-in absolute right-0 top-full z-40 mt-1 w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: 'top right' }}>
+                      {isGroupChat && activeGroup && (
+                        <button type="button" role="menuitem" onClick={() => { setThreadMenuOpen(false); setGroupInfoOpen(true); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                          <span>Group info</span><Info size={18} strokeWidth={1.9} className="text-zinc-300" />
+                        </button>
+                      )}
                       {!isGroupChat && typeof onOpenProfile === 'function' && (
                         <button type="button" role="menuitem" onClick={() => { setThreadMenuOpen(false); onOpenProfile(activeUserId); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
                           <span>View profile</span><UserRound size={18} strokeWidth={1.9} className="text-zinc-300" />
@@ -3038,6 +3050,36 @@ export default function MessagesSection({
         })()}
       </div>
       {callError && !activeCall && <p role="alert" className="shrink-0 px-4 py-1 text-center text-xs text-rose-300">{callError}</p>}
+      {groupInfoOpen && isGroupChat && activeGroup && (
+        <GroupInfoScreen
+          key={activeGroup.id}
+          supabase={supabase}
+          userId={userId}
+          group={activeGroup}
+          title={chatTitle}
+          candidates={groupCandidates}
+          blockedIds={blockedIds}
+          muted={inbox.muted.has(activeChatKey)}
+          backRef={groupInfoBackRef}
+          onClose={() => setGroupInfoOpen(false)}
+          onToggleMute={() => setChatMuted(activeChatKey, !inbox.muted.has(activeChatKey), chatTitle)}
+          onOpenProfile={typeof onOpenProfile === 'function' ? (profileId) => { setGroupInfoOpen(false); onOpenProfile(profileId); } : null}
+          onGroupChanged={(change) => {
+            const groupId = activeGroup.id;
+            setGroups((previous) => previous.map((group) => (group.id === groupId ? change(group) : group)));
+            void loadInbox();
+          }}
+          onGone={(kind) => {
+            const groupId = activeGroup.id;
+            setGroups((previous) => previous.filter((group) => group.id !== groupId));
+            closeConversation();
+            setTab('Groups');
+            toast(kind === 'deleted' ? `“${chatTitle}” was deleted.` : `You left “${chatTitle}”.`);
+            void loadInbox();
+          }}
+          onToast={(text, type) => toast(text, type)}
+        />
+      )}
       {groupComposerOpen && (
         <CreateGroupSheet
           supabase={supabase}
