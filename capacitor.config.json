@@ -7,6 +7,10 @@
     "SystemBars": {
       "style": "DARK",
       "insetsHandling": "css"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_message",
+      "iconColor": "#2563EB"
     }
   }
 }

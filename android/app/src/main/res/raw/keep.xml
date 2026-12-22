@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification icons are picked by name at run time (src/systemNotifications.js), which the
+     release build's resource shrinker cannot see. Without this it removes them. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_message,@drawable/ic_stat_activity" />
