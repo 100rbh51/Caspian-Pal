@@ -8,6 +8,7 @@
 import { newMessageId } from './dmApi';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { errorReason } from './userMessages';
+import { WEBSITE_URL } from './privacyDefaults';
 
 export const GROUP_INFO_MIGRATION = 'supabase/migrations/20261231010000_group_info_features.sql';
 export const MAX_GROUP_PEOPLE = 50;
@@ -17,7 +18,13 @@ const MEDIA_BUCKET = 'social-media';
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 const BASE_COLUMNS = 'id,name,created_by,created_at';
-const INFO_COLUMNS = `${BASE_COLUMNS},avatar_url,description`;
+// Newest first: with group permissions, with photo and description only (an earlier version of the
+// group info migration), and without either (before it).
+const COLUMN_SETS = [
+  `${BASE_COLUMNS},avatar_url,description,admins_only_edit,admins_only_add`,
+  `${BASE_COLUMNS},avatar_url,description`,
+  BASE_COLUMNS
+];
 // Codes PostgREST and Postgres return when a database function or column is not there yet.
 const MISSING_FUNCTION_CODES = ['PGRST202', '42883'];
 const MISSING_SCHEMA_CODES = ['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'];
@@ -26,18 +33,15 @@ const isMissingColumn = (error) => Boolean(error) && ['42703', 'PGRST204'].inclu
 // An action the database quietly skipped (row-level security hides the row instead of refusing).
 const refused = (message) => new Error(message);
 
-let infoColumns = true;
-/** Whether group_chats has avatar_url and description (the group info migration is applied). */
-export const groupInfoColumnsReady = () => infoColumns;
+let columnSet = 0;
 
-/** Your groups by id, with photo and description once the database has them. */
+/** Your groups by id, with photo, description and permissions once the database has them. */
 export async function selectGroupChats(supabase, groupIds) {
-  if (infoColumns) {
-    const result = await supabase.from('group_chats').select(INFO_COLUMNS).in('id', groupIds);
-    if (!isMissingColumn(result.error)) return result;
-    infoColumns = false;
+  for (;;) {
+    const result = await supabase.from('group_chats').select(COLUMN_SETS[columnSet]).in('id', groupIds);
+    if (!isMissingColumn(result.error) || columnSet === COLUMN_SETS.length - 1) return result;
+    columnSet += 1;
   }
-  return supabase.from('group_chats').select(BASE_COLUMNS).in('id', groupIds);
 }
 
 /**
@@ -101,6 +105,25 @@ export function addGroupMembers(supabase, groupId, memberIds) {
         .insert(memberIds.map((id) => ({ group_id: groupId, user_id: id, role: 'member' })));
       return result.error ? result : { data: memberIds.length, error: null };
     });
+}
+
+/** Who may edit group info and add members: everyone (false) or admins only (true). Admins only. */
+export function setGroupPermissions(supabase, groupId, { adminsOnlyEdit, adminsOnlyAdd }) {
+  return callGroupFunction(supabase, 'caspian_set_group_permissions', {
+    p_group_id: groupId, p_admins_only_edit: Boolean(adminsOnlyEdit), p_admins_only_add: Boolean(adminsOnlyAdd)
+  });
+}
+
+/** Plain text about the group for the share sheet or the clipboard. */
+export function groupShareText({ title, description, members }) {
+  const handles = members.map((member) => member.profile?.username).filter(Boolean).map((username) => `@${username}`);
+  const people = members.length === 1 ? '1 traveller' : `${members.length} travellers`;
+  return [
+    `“${title}” on Caspian Pal`,
+    description || '',
+    `${people}${handles.length ? `: ${handles.slice(0, 8).join(', ')}${handles.length > 8 ? ' and more' : ''}` : ''}`,
+    `Join Caspian Pal and ask a member to add you: ${WEBSITE_URL}`
+  ].filter(Boolean).join('\n');
 }
 
 export function setGroupMemberRole(supabase, groupId, memberId, role) {

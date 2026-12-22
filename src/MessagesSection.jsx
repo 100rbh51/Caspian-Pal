@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, Ban, Bell, BellOff, Camera, Check, CheckCheck, ChevronLeft, ChevronRight, CircleDot, Copy, CornerUpLeft, EyeOff,
+  ArrowLeft, Ban, Bell, BellOff, Camera, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Copy, CornerUpLeft, EyeOff,
   ImagePlus, Info, ListChecks, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound,
   Users, Video, WifiOff, X
 } from 'lucide-react';
@@ -718,6 +718,9 @@ export default function MessagesSection({
   const [chatSheet, setChatSheet] = useState(null);
   const [chatSheetBusy, setChatSheetBusy] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState('');
+  // In-chat search: null when closed, else the typed text; the index counts back from the newest match.
+  const [chatSearch, setChatSearch] = useState(null);
+  const [chatSearchIndex, setChatSearchIndex] = useState(0);
   const [replyMessage, setReplyMessage] = useState(null);
   const [editingMessageId, setEditingMessageId] = useState('');
   const [editDraft, setEditDraft] = useState('');
@@ -1187,6 +1190,7 @@ export default function MessagesSection({
     setActionMenu(null);
     setThreadMenuOpen(false);
     setGroupInfoOpen(false);
+    setChatSearch(null);
     setReplyMessage(null);
     setEditingMessageId('');
     setEditDraft('');
@@ -2228,6 +2232,7 @@ export default function MessagesSection({
       else if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
       else if (actionMenu) setActionMenu(null);
       else if (threadMenuOpen) setThreadMenuOpen(false);
+      else if (chatSearch !== null) setChatSearch(null);
       else if (conversationOpen) closeConversation();
     };
   });
@@ -2518,14 +2523,43 @@ export default function MessagesSection({
   const currentUsername = currentUser?.username || currentUser?.user_metadata?.username || '';
 
   // The open chat as you see it: without messages you deleted for yourself, nor anything from
-  // before you deleted the chat (a message still sending is always new).
-  const clearedUpTo = activeGroupId ? 0 : inbox.cleared[`user:${activeUserId}`] || 0;
+  // before you deleted or cleared the chat (a message still sending is always new).
+  const clearedUpTo = inbox.cleared[activeChatKey] || 0;
   const visibleMessages = useMemo(() => (
     hiddenIds.size || clearedUpTo
       ? messages.filter((message) => !hiddenIds.has(message.id)
         && !(clearedUpTo && !message.localStatus && toMs(message.created_at) <= clearedUpTo))
       : messages
   ), [clearedUpTo, hiddenIds, messages]);
+  // Matches for the in-chat search, newest first (only messages loaded in this chat).
+  const findInChat = useCallback((value) => {
+    const term = String(value || '').trim().toLowerCase();
+    if (!term) return [];
+    return visibleMessages
+      .filter((message) => !message.localStatus && String(message.body || '').toLowerCase().includes(term))
+      .map((message) => message.id)
+      .reverse();
+  }, [visibleMessages]);
+  const chatSearchMatches = useMemo(() => findInChat(chatSearch), [chatSearch, findInChat]);
+  const chatSearchAt = Math.min(chatSearchIndex, Math.max(0, chatSearchMatches.length - 1));
+  const searchChat = (value) => {
+    setChatSearch(value);
+    setChatSearchIndex(0);
+    const found = findInChat(value);
+    if (found.length) jumpToMessage(found[0]);
+  };
+  const stepChatSearch = (step) => {
+    if (!chatSearchMatches.length) return;
+    const next = (chatSearchAt + step + chatSearchMatches.length) % chatSearchMatches.length;
+    setChatSearchIndex(next);
+    jumpToMessage(chatSearchMatches[next]);
+  };
+  const openChatSearch = () => {
+    setThreadMenuOpen(false);
+    setGroupInfoOpen(false);
+    setChatSearchIndex(0);
+    setChatSearch('');
+  };
   const activePinIds = chatPrefs.pins[activeChatKey];
   const pinnedIds = useMemo(() => new Set(activePinIds || []), [activePinIds]);
   const pinnedMessages = (activePinIds || [])
@@ -2701,7 +2735,7 @@ export default function MessagesSection({
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} data-group-row={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={20} />}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-cp-faint">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-cp-faint">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && toMs(group.lastMessage.created_at) > (inbox.cleared[`group:${group.id}`] || 0) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
                 {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
                 {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
               </button>
@@ -2801,6 +2835,9 @@ export default function MessagesSection({
                           <span>View profile</span><UserRound size={18} strokeWidth={1.9} className="text-zinc-300" />
                         </button>
                       )}
+                      <button type="button" role="menuitem" onClick={openChatSearch} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                        <span>Search</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" />
+                      </button>
                       <button
                         type="button"
                         role="menuitemcheckbox"
@@ -2833,6 +2870,29 @@ export default function MessagesSection({
                 )}
               </div>
             </header>
+            {chatSearch !== null && (
+              <div data-chat-search="" className="flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black py-1.5 pl-3.5 pr-1.5">
+                <Search size={16} aria-hidden className="shrink-0 text-zinc-500" />
+                <input
+                  autoFocus
+                  value={chatSearch}
+                  onChange={(event) => searchChat(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') { event.preventDefault(); stepChatSearch(1); }
+                    if (event.key === 'Escape') { event.preventDefault(); setChatSearch(null); }
+                  }}
+                  placeholder="Search in this chat"
+                  aria-label="Search in this chat"
+                  className="min-w-0 flex-1 bg-transparent px-1.5 py-1.5 text-sm text-white outline-none placeholder:text-zinc-500"
+                />
+                <span aria-live="polite" data-chat-search-count="" className="shrink-0 px-1 text-xs tabular-nums text-zinc-400">
+                  {chatSearchMatches.length ? `${chatSearchAt + 1} of ${chatSearchMatches.length}` : chatSearch.trim() ? 'No results' : ''}
+                </span>
+                <button type="button" aria-label="Older match" disabled={!chatSearchMatches.length} onClick={() => stepChatSearch(1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronUp size={18} /></button>
+                <button type="button" aria-label="Newer match" disabled={!chatSearchMatches.length} onClick={() => stepChatSearch(-1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronDown size={18} /></button>
+                <button type="button" aria-label="Close search" onClick={() => setChatSearch(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={17} /></button>
+              </div>
+            )}
             {latestPin && (
               <button type="button" onClick={() => jumpToMessage(latestPin.id)} className="flex shrink-0 items-center gap-2.5 border-b border-white/[0.06] bg-zinc-950 px-4 py-2 text-left">
                 <Pin size={14} className="shrink-0 text-sky-400" />
@@ -3060,7 +3120,23 @@ export default function MessagesSection({
           candidates={groupCandidates}
           blockedIds={blockedIds}
           muted={inbox.muted.has(activeChatKey)}
+          vanishMode={vanishMode}
           backRef={groupInfoBackRef}
+          onToggleVanish={() => {
+            const on = !vanishMode;
+            setVanishMode(on);
+            toast(on ? 'Disappearing messages on. They clear when you leave the chat.' : 'Disappearing messages off.');
+          }}
+          onSearch={openChatSearch}
+          onMessageMember={(profileId) => openDirectChat(profileId)}
+          onClearChat={() => {
+            const chatKey = activeChatKey;
+            let upTo = toMs(activeGroup.lastMessage?.created_at);
+            messages.forEach((message) => { if (!message.localStatus) upTo = Math.max(upTo, toMs(message.created_at)); });
+            inbox.clearChat(chatKey, upTo);
+            onMarkChatRead?.(chatKey);
+            toast('Chat cleared.');
+          }}
           onClose={() => setGroupInfoOpen(false)}
           onToggleMute={() => setChatMuted(activeChatKey, !inbox.muted.has(activeChatKey), chatTitle)}
           onOpenProfile={typeof onOpenProfile === 'function' ? (profileId) => { setGroupInfoOpen(false); onOpenProfile(profileId); } : null}
