@@ -4383,15 +4383,15 @@ export default function App() {
 
         {notificationOpen && (
           <div className="absolute inset-0 z-[70] bg-black/60" onClick={() => setNotificationOpen(false)}>
-            <section aria-label="Notifications" className="ml-auto flex h-full w-[88%] max-w-[360px] flex-col border-l border-zinc-800 bg-cp-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
-              <header className="safe-top-header flex items-center justify-between gap-3 border-b border-zinc-800 pb-3 pl-4 pr-2">
-                <h2 className="m-0 text-lg font-bold text-white">Notifications</h2>
-                <div className="flex items-center gap-1">
+            <section aria-label="Notifications" data-notifications-drawer="" className="ml-auto flex h-full w-[270px] max-w-[74%] flex-col overflow-hidden rounded-l-[24px] border-l border-zinc-800 bg-cp-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
+              <header className="safe-top-header flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 pl-4 pr-1.5">
+                <h2 className="m-0 min-w-0 truncate text-[17px] font-bold text-white">Notifications</h2>
+                <div className="flex shrink-0 items-center">
                   {notificationGroups.length > 0 && (
                     <button
                       type="button"
                       onClick={() => void deleteNotifications([], { clearAll: true })}
-                      className="rounded-full px-3 py-1.5 text-[13px] font-semibold text-cp-link-soft transition-colors hover:bg-white/[0.06] active:bg-white/[0.1]"
+                      className="rounded-full px-2.5 py-1.5 text-[13px] font-semibold text-cp-link-soft transition-colors hover:bg-white/[0.06] active:bg-white/[0.1]"
                     >
                       Clear all
                     </button>
@@ -4423,16 +4423,18 @@ export default function App() {
                   </div>
                 )}
                 {visibleFollowRequests.map((request) => (
-                  <div key={`follow-${request.follower_id}`} className="flex items-center gap-3 border-b border-zinc-900 px-4 py-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+                  <div key={`follow-${request.follower_id}`} data-follow-request="" className="flex items-start gap-3 border-b border-zinc-900 px-4 py-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
                       <AvatarImage src={request.profile?.avatar_url} initial={(request.profile?.username || 'M').slice(0, 1).toUpperCase()} />
                     </span>
                     <div className="min-w-0 flex-1 text-left">
                       <p className="text-[13px] text-zinc-200"><span className="font-bold text-white">@{request.profile?.username || request.profile?.full_name || 'Member'}</span> requested to follow you.</p>
                       <time className="text-[10px] text-cp-faint">{formatRelativeTimestamp(request.created_at)}</time>
+                      <div className="mt-2 flex gap-2">
+                        <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, true)} className="flex-1 rounded-lg bg-sky-500 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
+                        <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, false)} className="flex-1 rounded-lg border border-zinc-700 py-1.5 text-xs font-semibold disabled:opacity-50">Decline</button>
+                      </div>
                     </div>
-                    <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, true)} className="rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Approve</button>
-                    <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, false)} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50">Decline</button>
                   </div>
                 ))}
                 {!notificationLoading && notificationGroups.map((group) => {

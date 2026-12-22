@@ -25,7 +25,7 @@ const DrawerRow = ({ open, label, Icon, onClick }) => (
     type="button"
     tabIndex={open ? 0 : -1}
     onClick={onClick}
-    className="group flex w-full items-center gap-3 rounded-xl px-3 py-[9px] text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
+    className="group flex w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
   >
     <Icon size={19} strokeWidth={1.9} className="shrink-0 text-cp-ink transition group-active:scale-90" />
     <span className="min-w-0 flex-1 truncate text-[14.5px] font-semibold tracking-[-0.01em]">{label}</span>
@@ -118,11 +118,12 @@ function SideDrawer({
           </div>
         </div>
 
-        <nav aria-label="Menu" className="native-scrollbar-hidden relative min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+        {/* The rows spread over the full height between the profile header and the footer. */}
+        <nav aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden relative flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-1.5 py-1">
           {NAV_ITEMS.map(([key, label, Icon]) => (
             <DrawerRow key={key} open={open} label={label} Icon={Icon} onClick={() => onSelect(key)} />
           ))}
-          <div role="separator" className="mx-3 my-1.5 h-px bg-white/[0.08]" />
+          <div role="separator" className="mx-3 h-px shrink-0 bg-white/[0.08]" />
           {SUPPORT_ITEMS.map(([key, label, Icon]) => (
             <DrawerRow key={key} open={open} label={label} Icon={Icon} onClick={() => onSelect(key)} />
           ))}
@@ -146,7 +147,7 @@ function SideDrawer({
             type="button"
             tabIndex={open ? 0 : -1}
             onClick={() => setConfirmLogout(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-[9px] text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
           >
             <LogOut size={19} strokeWidth={1.9} className="shrink-0" />
             <span className="text-[14.5px] font-semibold">Log out</span>
