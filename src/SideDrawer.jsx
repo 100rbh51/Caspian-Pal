@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell, Bookmark, ChevronRight, Film, Headset, Info, LifeBuoy, LogOut, Luggage,
+  Bell, Bookmark, Film, Headset, Info, LifeBuoy, LogOut, Luggage,
   Settings, SlidersHorizontal, UserRound, Users, X
 } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
@@ -127,7 +127,6 @@ function SideDrawer({
                       {key === 'notifications' && unreadCount > 0 && (
                         <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2563EB] px-1.5 text-[10px] font-bold tabular-nums text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
                       )}
-                      <ChevronRight size={15} className="shrink-0 text-[#4B5563] transition group-hover:translate-x-0.5 group-hover:text-[#9CA3AF]" />
                     </button>
                   );
                 })}
