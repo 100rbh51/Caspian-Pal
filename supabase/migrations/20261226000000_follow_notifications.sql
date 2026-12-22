@@ -7,17 +7,25 @@
 -- Respects the recipient's "Pause all" and "New followers" settings and the follower's activity
 -- setting, like the like and comment notifications. Each person is notified about the same
 -- follower once, so unfollowing and following again does not notify again.
+--
+-- The two notification checks below are the same as in 20261228000000_story_likes.sql (they allow
+-- 'story_like' too, which needs notifications.story_id), so the two files can run in either order
+-- and running one never rejects rows the other allows. Safe to run more than once.
+
+alter table public.notifications
+  add column if not exists story_id uuid references public.stories(id) on delete cascade;
 
 alter table public.notifications drop constraint if exists notifications_type_check;
 alter table public.notifications drop constraint if exists notifications_target_present;
 
 alter table public.notifications
   add constraint notifications_type_check
-    check (type in ('like', 'comment', 'follow', 'trip_request', 'trip_request_accepted', 'trip_request_declined')),
+    check (type in ('like', 'comment', 'follow', 'story_like', 'trip_request', 'trip_request_accepted', 'trip_request_declined')),
   add constraint notifications_target_present
     check (
       (type in ('like', 'comment') and post_id is not null)
       or (type = 'follow' and actor_id is not null)
+      or (type = 'story_like' and story_id is not null)
       or (type in ('trip_request', 'trip_request_accepted', 'trip_request_declined') and trip_id is not null)
     );
 
