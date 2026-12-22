@@ -1,13 +1,12 @@
-// Community tab: the Global Travellers Lounge pinned on top, then the travel communities you are in
-// (communitiesApi.js). Communities are private: one shows here only once you created it or a member
-// added you, and there is no directory of other people's communities and no joining on your own.
-// Tapping one opens its chat (CommunityRoom.jsx). Until the communities migration runs, the Lounge
-// works and the rest explains it is on its way.
+// Community tab: the travel communities you are in (communitiesApi.js). Communities are private:
+// one shows here only once you created it or a member added you, and there is no directory of other
+// people's communities and no joining on your own. Tapping one opens its chat (CommunityRoom.jsx).
+// Until the communities migration runs, the tab explains it is on its way.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { Globe, Pin, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { Globe, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import {
@@ -152,7 +151,7 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
 }
 
 export default function CommunitiesSection({
-  supabase, currentUser, isVerified = false, typingIndicator = true, chatInbox, roomRequest = null, onOpenLounge, onRoomChange, onToast,
+  supabase, currentUser, isVerified = false, typingIndicator = true, chatInbox, roomRequest = null, onRoomChange, onToast,
   onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember
 }) {
   const userId = currentUser?.id || '';
@@ -305,14 +304,6 @@ export default function CommunitiesSection({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
-        <button type="button" data-lounge-card="" onClick={onOpenLounge} className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-2xl bg-cp-card px-3.5 py-3 text-left ring-1 ring-[#2563EB]/30 transition active:scale-[0.99]">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB] text-white"><Globe size={22} /></span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-sm font-bold text-cp-ink"><span className="truncate">Global Travellers Lounge</span><Pin size={12} aria-label="Pinned" className="shrink-0 rotate-45 text-cp-link" /></span>
-            <span className="block truncate text-xs text-cp-sub">Everyone on Caspian Pal · Live chat</span>
-          </span>
-        </button>
-
         {directory.missing ? (
           <p role="status" data-communities-pending="" className="mx-3 mt-1 rounded-2xl bg-white/[0.04] px-4 py-3 text-xs leading-relaxed text-cp-sub ring-1 ring-white/[0.06]">{COMMUNITIES_PENDING}</p>
         ) : (

@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
-  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard, Globe
+  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -20,14 +20,15 @@ import { buildDirectMessageRow, dmError, dmUnavailableText, formatSupabaseError,
 import SideDrawer from './SideDrawer';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
-import { OFFLINE_REASON, userError } from './userMessages';
-import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
+import { userError } from './userMessages';
+import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad } from './backgroundRetry';
 import LiveBanner from './LiveBanner';
 import { useChatAlerts } from './useChatAlerts';
 import { useChatInboxPrefs } from './chatInboxPrefs';
 import { playMessageChime, readDevicePrefs } from './devicePrefs';
 import { PRIVACY_POLICY_URL } from './privacyDefaults';
 import { APP_FRAME } from './appFrame';
+import MessagesNavIcon from './MessagesNavIcon';
 import {
   CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications,
   registerPushNotifications, showSystemNotification
@@ -61,17 +62,6 @@ const NATIVE_OAUTH_CALLBACK_URL = 'me.caspianpal.app://login-callback';
 const EMPTY_IDS = [];
 // Stories disappear 24 hours after they are shared.
 const storyExpiresAt = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-
-// Adds fetched community messages to the ones on screen, by id and in time order. Returns the same
-// array when nothing is new, so a quiet catch-up doesn't re-render or scroll the chat.
-const mergeCommunityMessages = (previous, fetched) => {
-  const known = new Set(previous.map((message) => message.id));
-  const added = fetched.filter((message) => !known.has(message.id));
-  if (!added.length) return previous;
-  return [...previous, ...added]
-    .sort((first, second) => new Date(first.created_at) - new Date(second.created_at))
-    .slice(-200);
-};
 
 // Supabase keeps a signed-in session in localStorage (sb-<project>-auth-token). Reading it before the
 // first render lets the app pick the right first screen instead of flashing a spinner.
@@ -328,7 +318,6 @@ const displayUsername = (preferred, fallback) =>
   String(preferred || '').trim() || String(fallback || '').trim() || 'Member';
 
 /* ---------- small shared pieces ---------- */
-const inputCls = 'w-full h-12 px-4 rounded-xl bg-cp-input border border-[#262626] text-[15px] text-slate-100 placeholder:text-cp-faint outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/25 transition';
 const AvatarImage = ({ src, initial = 'M', alt = '', className = 'h-full w-full object-cover' }) => {
   const [failedSrc, setFailedSrc] = useState('');
   if (!src || failedSrc === src) {
@@ -612,10 +601,8 @@ export default function App() {
   const [activeSafetyTrip, setActiveSafetyTrip] = useState(null);
   const [checkinBusy, setCheckinBusy] = useState(false);
   const onboardingCheckedFor = useRef('');
-  const [messages, setMessages] = useState([]);
   const [messageMode, setMessageMode] = useState('direct');
-  // Community tab: the Global Travellers Lounge chat, or a travel community's room, is open.
-  const [loungeOpen, setLoungeOpen] = useState(false);
+  // Community tab: a travel community's room is open.
   const [communityRoomOpen, setCommunityRoomOpen] = useState(false);
   // True while a DM or group chat is open; the chat then takes the whole screen.
   const [dmThreadOpen, setDmThreadOpen] = useState(false);
@@ -626,15 +613,6 @@ export default function App() {
   const [activeChatKey, setActiveChatKey] = useState('');
   // The new message (or trip request) banner at the top of the screen.
   const [liveAlert, setLiveAlert] = useState(null);
-  const [chatLoading, setChatLoading] = useState(false);
-  const [chatBusy, setChatBusy] = useState(false);
-  const [chatError, setChatError] = useState('');
-  // Community chat: nothing has loaded yet and quiet retries are waiting for the connection.
-  const [chatWaiting, setChatWaiting] = useState(false);
-  // Set while the community chat is open: Try again (a load that shows its error if it fails).
-  const communityRetryRef = useRef(null);
-  const [inputMessage, setInputMessage] = useState('');
-  const chatEnd = useRef(null);
   const feedScrollRef = useRef(null);
   const feedPageRef = useRef(0);
   const feedMorePendingRef = useRef(false);
@@ -1297,140 +1275,6 @@ export default function App() {
     }
   };
 
-  useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, tab]);
-
-  // Android back and Escape leave the Lounge for the communities list.
-  const loungeShowing = tab === 'message' && messageMode === 'community' && loungeOpen;
-  useEffect(() => {
-    if (!loungeShowing) return undefined;
-    const onKey = (event) => { if (event.key === 'Escape') setLoungeOpen(false); };
-    window.addEventListener('keydown', onKey);
-    const listener = Capacitor.isNativePlatform() ? CapApp.addListener('backButton', () => setLoungeOpen(false)) : null;
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      if (listener) void listener.then((handle) => handle.remove());
-    };
-  }, [loungeShowing]);
-
-  // Opening the community chat starts a fresh load: show the loading state and clear any old error.
-  const communityChatKey = screen === 'dashboard' && tab === 'message' && messageMode === 'community' && loungeOpen && currentUser?.id
-    ? currentUser.id
-    : '';
-  const [openedCommunityChatKey, setOpenedCommunityChatKey] = useState('');
-  if (communityChatKey !== openedCommunityChatKey) {
-    setOpenedCommunityChatKey(communityChatKey);
-    if (communityChatKey) {
-      setChatLoading(true);
-      setChatError('');
-      setChatWaiting(false);
-    }
-  }
-
-  useEffect(() => {
-    if (screen !== 'dashboard' || tab !== 'message' || messageMode !== 'community' || !currentUser?.id) return;
-
-    let active = true;
-    let loaded = false;
-    let joinedBefore = false;
-    const retry = createRetryPacer();
-
-    // explicit: the person tapped Try again, so a failure is shown. Every other load (opening the
-    // chat, reconnecting, coming back to the app, quiet retries) shows no error: it is retried
-    // once the network or the sign-in settles, and the messages on screen stay.
-    async function loadMessages({ explicit = false } = {}) {
-      if (explicit) {
-        setChatLoading(true);
-        setChatError('');
-      }
-      const startedAt = Date.now();
-      let failure = null;
-      let rows = [];
-      if (!(await readyToLoad(supabase))) {
-        failure = notReadyError();
-      } else {
-        const { data, error } = await supabase
-          .from('community_messages')
-          .select('id, user_id, sender_name, body, created_at')
-          .order('created_at', { ascending: false })
-          .limit(100);
-        failure = error;
-        rows = (data || []).reverse();
-      }
-      if (!active) return;
-
-      if (failure) {
-        if (explicit) {
-          console.error('Community chat load error:', failure.message);
-          setChatWaiting(false);
-          setChatLoading(false);
-          setChatError(userError('Could not load messages.', failure.notReady ? OFFLINE_REASON : failure));
-        } else {
-          console.warn('Community chat load failed, retrying quietly:', failure.message);
-          if (!loaded && showWaiting(retry, startedAt)) {
-            setChatLoading(false);
-            setChatWaiting(true);
-          }
-        }
-        retry.failed(() => { void loadMessages(); });
-        return;
-      }
-      retry.succeeded();
-      setChatLoading(false);
-      setChatWaiting(false);
-      setChatError((current) => (current.startsWith('Could not load messages.') ? '' : current));
-      // The first load of this visit shows the latest messages; later ones only add what's new.
-      setMessages((previous) => (loaded ? mergeCommunityMessages(previous, rows) : rows));
-      loaded = true;
-    }
-
-    communityRetryRef.current = () => { void loadMessages({ explicit: true }); };
-    loadMessages();
-
-    const channel = supabase
-      .channel('community-messages-live')
-      .on('postgres_changes', {
-        event: 'INSERT', schema: 'public', table: 'community_messages',
-      }, (payload) => {
-        if (!active) return;
-        setMessages((previous) => {
-          if (previous.some((message) => message.id === payload.new.id)) return previous;
-          return [...previous, payload.new];
-        });
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          // Rejoined after a dropped connection: fetch what was sent in the meantime.
-          if (joinedBefore) void loadMessages();
-          joinedBefore = true;
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          // Supabase rejoins by itself (and the catch-up above runs then), so nothing to show.
-          console.warn('Community chat live updates interrupted, reconnecting:', status);
-        }
-      });
-
-    // Back on screen: live updates may have paused while the app was in the background.
-    const catchUpWhenVisible = () => {
-      if (document.visibilityState === 'visible') void loadMessages();
-    };
-    document.addEventListener('visibilitychange', catchUpWhenVisible);
-    // Back online: quiet retries pause while offline, so load once the connection has settled.
-    let settleTimer = 0;
-    const catchUpWhenOnline = () => {
-      window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(() => { void loadMessages(); }, NETWORK_SETTLE_MS);
-    };
-    window.addEventListener('online', catchUpWhenOnline);
-
-    return () => {
-      active = false;
-      retry.cancel();
-      window.clearTimeout(settleTimer);
-      communityRetryRef.current = null;
-      document.removeEventListener('visibilitychange', catchUpWhenVisible);
-      window.removeEventListener('online', catchUpWhenOnline);
-      supabase.removeChannel(channel);
-    };
-  }, [screen, tab, messageMode, currentUser?.id]);
 
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
@@ -2076,7 +1920,6 @@ export default function App() {
     }
     if (!pending.opened) return;
     communityReturnRef.current = null;
-    setLoungeOpen(false);
     setMessageMode('community');
     setCommunityRoomRequest({ id: pending.communityId, key: Date.now() });
   }, []);
@@ -2475,35 +2318,6 @@ export default function App() {
     ...travellerProfile,
     blocked_users: tripBlockedKey ? tripBlockedKey.split(',') : []
   } : null), [travellerProfile, tripBlockedKey]);
-
-  const send = async () => {
-    const body = inputMessage.trim();
-    if (!body || chatBusy || !currentUser?.id) return;
-    if (body.length > 2000) {
-      showToast('Messages can be up to 2,000 characters.', 'err');
-      return;
-    }
-
-    setChatBusy(true);
-    setChatError('');
-    const { data, error } = await supabase
-      .from('community_messages')
-      .insert({ user_id: currentUser.id, sender_name: currentUser.name || 'Member', body })
-      .select('id, user_id, sender_name, body, created_at')
-      .single();
-    setChatBusy(false);
-
-    if (error) {
-      console.error('Community chat send error:', error.message);
-      setChatError('Your message could not be sent. Please try again.');
-      return;
-    }
-
-    setMessages((previous) => previous.some((message) => message.id === data.id)
-      ? previous
-      : [...previous, data]);
-    setInputMessage('');
-  };
 
   const initial = (currentUser?.name || 'C').charAt(0).toUpperCase();
   const resolvedAvatarUrl = privacyProfile?.avatar_url
@@ -3727,7 +3541,7 @@ export default function App() {
     { key: 'trips', label: 'Explore', Icon: Compass, badge: visibleTripPendingCount, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
     { key: 'reels', label: 'Reels', Icon: Clapperboard },
     // Chats with unread messages, not single messages: a chatty friend counts once.
-    { key: 'message', label: 'Messages', Icon: MessageCircle, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
+    { key: 'message', label: 'Messages', Icon: MessagesNavIcon, fillWhenActive: true, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
   ];
   const selectNavTab = (key) => {
     if (key === 'home') openFeedHome();
@@ -3735,11 +3549,11 @@ export default function App() {
     else setTab(key);
   };
   const activeNavIndex = navItems.findIndex((item) => item.key === tab);
-  // An open chat (a DM, a group, the Lounge or a travel community) hides the app header, the Messages
+  // An open chat (a DM, a group or a travel community) hides the app header, the Messages
   // mode switch and the tab bar, so the conversation has the whole screen.
   const chatFullScreen = tab === 'message' && (
     (messageMode === 'direct' && dmThreadOpen)
-    || (messageMode === 'community' && (loungeOpen || communityRoomOpen))
+    || (messageMode === 'community' && communityRoomOpen)
   );
   const feedActions = useMemo(() => {
     const call = (name) => (...args) => feedActionsRef.current?.[name]?.(...args);
@@ -4043,7 +3857,7 @@ export default function App() {
                 <div className={tab === 'message' ? `flex h-full flex-col ${chatFullScreen ? '' : 'pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]'}` : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
-                  <div className={chatFullScreen || (messageMode === 'community' && (loungeOpen || communityRoomOpen)) ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
+                  <div className={chatFullScreen || (messageMode === 'community' && communityRoomOpen) ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
                     <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Trip chats &amp; DMs</button>
                     <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Community</button>
                   </div>
@@ -4072,7 +3886,7 @@ export default function App() {
                             />
                           </Suspense>
                         </div>
-                  ) : !loungeOpen ? (
+                  ) : (
                     <Suspense fallback={TAB_FALLBACK}>
                       <CommunitiesSection
                         supabase={supabase}
@@ -4081,7 +3895,6 @@ export default function App() {
                         typingIndicator={privacyProfile?.privacy_settings?.typing_indicator !== false}
                         chatInbox={chatInbox}
                         roomRequest={communityRoomRequest}
-                        onOpenLounge={() => setLoungeOpen(true)}
                         onRoomChange={setCommunityRoomOpen}
                         onToast={showToast}
                         onOpenTrip={openTrip}
@@ -4090,50 +3903,6 @@ export default function App() {
                         onMessageMember={openDirectMessage}
                       />
                     </Suspense>
-                  ) : (
-                    <>
-                  <div data-lounge-room="" className="cp-chat-top flex shrink-0 items-center gap-2 border-b border-white/[0.08] px-2 pb-2">
-                    <button type="button" aria-label="Back to communities" onClick={() => setLoungeOpen(false)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-90"><ChevronLeft size={22} /></button>
-                    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB] text-white"><Globe size={18} /></span>
-                    <div className="min-w-0">
-                      <h4 className="truncate text-sm font-bold">Global Travellers Lounge</h4>
-                      <p className="truncate text-[11px] text-cp-sub">Everyone on Caspian Pal · Live updates</p>
-                    </div>
-                  </div>
-                  <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
-                    {chatLoading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={4} /></SkeletonGroup>}
-                    {!chatLoading && chatWaiting && messages.length === 0 && !chatError && (
-                      <div role="status" className="py-8 text-center">
-                        <p className="text-sm text-slate-400">Still connecting… Messages will show up as soon as the connection settles.</p>
-                        <button type="button" onClick={() => communityRetryRef.current?.()} className="mt-2 text-xs font-semibold text-cp-link-soft">Try again</button>
-                      </div>
-                    )}
-                    {!chatLoading && !chatWaiting && messages.length === 0 && !chatError && (
-                      <p className="text-center text-sm text-slate-400 py-8">No messages yet. Say hi to everyone here.</p>
-                    )}
-                    {messages.map((m) => {
-                      const mine = m.user_id === currentUser?.id;
-                      const time = m.created_at
-                        ? new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                        : '';
-                      return (
-                        <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                          <div className="max-w-[78%]">
-                            <div className={`px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed ${mine ? 'bg-[#2563EB] text-white rounded-br-md' : 'bg-cp-raised text-slate-100 rounded-bl-md'}`}>{m.body}</div>
-                            <p className={`text-[10px] text-cp-faint mt-1 ${mine ? 'text-right' : ''}`}>{mine ? 'You' : m.sender_name} · {time}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {chatError && <p role="alert" className="text-center text-xs text-rose-300 py-2">{chatError}</p>}
-                    <div ref={chatEnd} />
-                  </div>
-                  <div className="flex shrink-0 gap-2 border-t border-cp-raised px-3 pt-3" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
-                    <input value={inputMessage} maxLength={2000} onChange={(e) => setInputMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())}
-                      placeholder="Write a message" className={inputCls + ' h-11 text-sm'} />
-                    <button aria-label="Send" onClick={send} disabled={chatBusy || !inputMessage.trim()} className="w-11 h-11 shrink-0 rounded-xl bg-[#2563EB] text-white flex items-center justify-center disabled:opacity-50"><Send size={17} /></button>
-                  </div>
-                    </>
                   )}
                 </div>
                 </ErrorBoundary>
@@ -4237,7 +4006,7 @@ export default function App() {
               >
                 <span className="absolute -left-[27px] top-0 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.16]" />
               </span>
-              {navItems.map(({ key, label, Icon, badge = 0, badgeLabel }) => {
+              {navItems.map(({ key, label, Icon, fillWhenActive = false, badge = 0, badgeLabel }) => {
                 const active = tab === key;
                 return (
                   <button
@@ -4253,6 +4022,7 @@ export default function App() {
                       size={22}
                       strokeWidth={active ? 2.3 : 1.9}
                       className={`transition-transform duration-200 ${active ? 'scale-[1.21]' : ''}`}
+                      {...(fillWhenActive ? { filled: active } : null)}
                     />
                     <span aria-hidden="true" className="max-w-full truncate">{label}</span>
                     {badge > 0 && (

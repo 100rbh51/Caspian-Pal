@@ -15,7 +15,7 @@ import { ui } from './travelTheme';
 import CreateGroupSheet from './CreateGroupSheet';
 import { groupInfoApi } from './groupApi';
 
-const nameOf = (member) => member.profile?.full_name || (member.profile?.username ? `@${member.profile.username}` : 'Traveller');
+const nameOf = (member) => member.profile?.full_name || member.profile?.username || 'Traveller';
 const logError = (label, error) => console.error(`${label}:`, error?.code ? `${error.code}: ${error.message}` : error?.message || error, error?.details || '', error?.hint || '');
 const isAdminRole = (role) => role === 'admin' || role === 'owner';
 const createdOn = (value) => {
@@ -153,7 +153,7 @@ export default function GroupInfoScreen({
   }, [creatorInGroup, group.created_by, supabase]);
   const creatorUsername = creatorMember?.profile?.username || creatorProfile?.username || '';
   const createdDate = createdOn(group.created_at);
-  const createdBy = group.created_by === userId ? 'you' : creatorUsername ? `@${creatorUsername}` : '';
+  const createdBy = group.created_by === userId ? 'you' : creatorUsername || '';
   const footer = [createdBy ? `Created by ${createdBy}` : 'Created', createdDate].filter(Boolean).join(createdBy ? ' · ' : ' ');
 
   // Android back and Escape close the top layer first, then Group info.
@@ -263,7 +263,7 @@ export default function GroupInfoScreen({
       ...current,
       members: [...current.members, ...joined.map((person) => ({ group_id: group.id, user_id: person.id, role: 'member', profile: person }))]
     }));
-    toast(ids.length === 1 ? `${joined[0]?.username ? `@${joined[0].username}` : 'Traveller'} added to the ${noun}.` : `${ids.length} travellers added to the ${noun}.`);
+    toast(ids.length === 1 ? `${joined[0]?.username || 'Traveller'} added to the ${noun}.` : `${ids.length} travellers added to the ${noun}.`);
   };
 
   const changeRole = async (member, role) => {
@@ -494,7 +494,7 @@ export default function GroupInfoScreen({
                   <TravellerAvatar profile={member.profile} size="h-11 w-11" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-semibold text-cp-ink">{isMe ? 'You' : nameOf(member)}</span>
-                    {member.profile?.username && <span className="block truncate text-xs text-zinc-400">@{member.profile.username}</span>}
+                    {member.profile?.username && <span className="block truncate text-xs text-zinc-400">{member.profile.username}</span>}
                   </span>
                   {isAdminRole(member.role) && <span data-admin-pill="" className="shrink-0 rounded-full bg-[#2563EB]/15 px-2 py-0.5 text-[11px] font-semibold text-cp-link">{adminPill}</span>}
                 </>
@@ -642,13 +642,13 @@ export default function GroupInfoScreen({
             <TravellerAvatar profile={sheetMember.profile} size="h-11 w-11" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold">{nameOf(sheetMember)}</span>
-              {sheetMember.profile?.username && <span className="block truncate text-xs text-zinc-400">@{sheetMember.profile.username}</span>}
+              {sheetMember.profile?.username && <span className="block truncate text-xs text-zinc-400">{sheetMember.profile.username}</span>}
             </span>
             {isAdminRole(sheetMember.role) && <span className="shrink-0 rounded-full bg-[#2563EB]/15 px-2 py-0.5 text-[11px] font-semibold text-cp-link">{adminPill}</span>}
           </header>
           <div role="menu" aria-label={`${nameOf(sheetMember)} options`} className="py-1">
             {typeof onOpenProfile === 'function' && sheetAction('View profile', UserRound, () => { setMemberSheet(null); onOpenProfile(sheetMember.user_id); })}
-            {typeof onMessageMember === 'function' && sheetAction(`Message ${sheetMember.profile?.username ? `@${sheetMember.profile.username}` : nameOf(sheetMember)}`, MessageCircle, () => { setMemberSheet(null); onMessageMember(sheetMember.user_id); })}
+            {typeof onMessageMember === 'function' && sheetAction(`Message ${sheetMember.profile?.username || nameOf(sheetMember)}`, MessageCircle, () => { setMemberSheet(null); onMessageMember(sheetMember.user_id); })}
             {isAdmin && !isAdminRole(sheetMember.role) && sheetAction(`Make ${noun} admin`, ShieldCheck, () => void changeRole(sheetMember, 'admin'))}
             {isAdmin && isAdminRole(sheetMember.role) && !sheetMemberIsCreator && sheetAction(`Dismiss as ${noun} admin`, ShieldOff, () => void changeRole(sheetMember, 'member'))}
             {isAdmin && !sheetMemberIsCreator && sheetAction(`Remove from ${noun}`, UserMinus, () => { setMemberSheet(null); setConfirm({ kind: 'remove', member: sheetMember }); }, { danger: true })}

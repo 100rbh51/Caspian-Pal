@@ -216,12 +216,12 @@ export function useTypingSender(supabase, topic, self, enabled) {
   return { onDraft, stop };
 }
 
-/** "typing…" for a DM, "@kabir is typing…" or "2 people are typing…" for a group or community. */
+/** "typing…" for a DM, "kabir is typing…" or "2 people are typing…" for a group or community. */
 export function typingLabel(typers, { direct = false, nameOf = null } = {}) {
   if (!typers?.length) return '';
   if (direct) return 'typing…';
   if (typers.length > 1) return `${typers.length} people are typing…`;
   const [typer] = typers;
   const username = nameOf?.(typer.userId) || typer.username;
-  return username ? `@${username} is typing…` : 'Someone is typing…';
+  return username ? `${username} is typing…` : 'Someone is typing…';
 }

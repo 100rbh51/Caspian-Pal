@@ -111,7 +111,7 @@ async function insertGroupMessage(supabase, row) {
   return { ...result, asText: false, pendingUpdate };
 }
 
-const profileLabel = (profile) => profile?.username ? `@${profile.username}` : profile?.full_name || 'Conversation';
+const profileLabel = (profile) => profile?.username || profile?.full_name || 'Conversation';
 const getMediaType = (file) => (
   file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
 );
@@ -2772,8 +2772,8 @@ export default function MessagesSection({
     : '';
   const chatTitle = isGroupChat ? groupTitle || 'Group chat' : activeProfile?.full_name || profileLabel(activeProfile);
   const chatSubtitle = isGroupChat
-    ? [activeGroup ? `${activeGroup.members.length} ${activeGroup.members.length === 1 ? 'member' : 'members'}` : '', activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(', ')].filter(Boolean).join(' · ')
-    : [activeProfile?.full_name && activeProfile?.username ? `@${activeProfile.username}` : '', isOnlineVisible ? 'Active now' : ''].filter(Boolean).join(' · ');
+    ? [activeGroup ? `${activeGroup.members.length} ${activeGroup.members.length === 1 ? 'member' : 'members'}` : '', activeGroup?.members.map((member) => member.profile?.username || 'member').join(', ')].filter(Boolean).join(' · ')
+    : [activeProfile?.full_name && activeProfile?.username ? activeProfile.username : '', isOnlineVisible ? 'Active now' : ''].filter(Boolean).join(' · ');
   // Who is typing: in the open chat (header and the bubble at the end of the list), and in the
   // first Primary chats of the inbox, whose rows say "typing…" instead of the last message.
   const typingNow = useTypingWatch(supabase, [
@@ -2839,7 +2839,7 @@ export default function MessagesSection({
               {watchItems.filter((item) => `${item.caption || ''} ${item.username || ''} ${item.location || ''}`.toLowerCase().includes(watchSearch.toLowerCase())).map((item) => (
                 <button key={`${item.type}-${item.id}`} onClick={() => void selectWatchItem(item)} className="flex w-full items-center gap-3 border-b border-zinc-900 py-2 text-left">
                   {(item.coverUrl || item.mediaUrl) && <img src={item.coverUrl || item.mediaUrl} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded object-cover" />}
-                  <span className="min-w-0 flex-1 truncate text-sm">{item.type === 'reel' ? 'Reel' : 'Post'} · @{item.username || 'member'} · {item.caption}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm">{item.type === 'reel' ? 'Reel' : 'Post'} · {item.username || 'member'} · {item.caption}</span>
                 </button>
               ))}
             </div>
@@ -2853,7 +2853,7 @@ export default function MessagesSection({
           <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-zinc-800">{pendingCall.call_type === 'video' ? <Video /> : <Phone />}</div>
             <h2 className="mt-4 font-semibold">Incoming {pendingCall.call_type} call</h2>
-            <p className="mt-1 text-sm text-zinc-400">@{profiles.find((profile) => profile.id === pendingCall.from_id)?.username || 'Account'}</p>
+            <p className="mt-1 text-sm text-zinc-400">{profiles.find((profile) => profile.id === pendingCall.from_id)?.username || 'Account'}</p>
             <div className="mt-5 flex justify-center gap-3"><button onClick={() => void declineCall()} className="rounded-lg bg-zinc-800 px-5 py-2 text-sm">Decline</button><button onClick={() => void acceptCall()} className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold">Accept</button></div>
           </div>
         </div>
@@ -2861,7 +2861,7 @@ export default function MessagesSection({
 
       {!conversationOpen && (
         <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
-          <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-cp-faint">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
+          <div className="min-w-0"><h1 className="truncate text-lg font-bold">{currentUsername || 'Messages'}</h1><p className="text-[11px] text-cp-faint">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
         </header>
       )}
 

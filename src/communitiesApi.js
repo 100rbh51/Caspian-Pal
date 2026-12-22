@@ -1,6 +1,6 @@
 // Travel communities (supabase/migrations/20261230000000_travel_communities.sql): your communities
 // and each community's chat. Until that migration runs, every call reports `missing` so the
-// Community tab can show the Global Travellers Lounge alone instead of an error.
+// Community tab can say they are on their way instead of showing an error.
 //
 // Communities are private: you see one only once you are in it (you created it, or a member added
 // you from Community info through caspian_add_community_members). There is no directory and no
@@ -35,7 +35,7 @@ export const COMMUNITY_GROUP_NAME_MAX = 80;
 export const COMMUNITY_TAGS = ['Himalayas', 'Beaches', 'Solo travel', 'Backpacking', 'Road trips', 'Treks', 'Food trails', 'Spiritual', 'Women travellers', 'Budget'];
 export const COMMUNITY_GROUP_SUGGESTIONS = ['General', 'Weekend batch', 'Ride share', 'Stays and hostels', 'Photography'];
 
-export const COMMUNITIES_PENDING = 'Travel communities are almost ready. Until they switch on, the Global Travellers Lounge works as usual.';
+export const COMMUNITIES_PENDING = 'Travel communities are almost ready. Check back soon.';
 const UPDATE_NEEDED = 'Community chats need a database update';
 
 export const isMissingCommunities = (error) => isMissingSchemaError(error);

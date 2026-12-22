@@ -13,7 +13,7 @@ const PERSON_COLUMNS = 'id,username,full_name,avatar_url,blocked_users';
 const MAX_PEOPLE = 50;
 // Stable default, so the search effect below does not re-run on every render.
 const NO_IDS = [];
-const nameOf = (person) => person?.full_name || (person?.username ? `@${person.username}` : 'Traveller');
+const nameOf = (person) => person?.full_name || person?.username || 'Traveller';
 
 export default function CreateGroupSheet({
   supabase, userId, candidates, blockedIds, busy = false, onClose, onCreate, mode = 'create', existingIds = NO_IDS, maxPeople = MAX_PEOPLE
@@ -128,7 +128,7 @@ export default function CreateGroupSheet({
               {selected.map((person) => (
                 <button key={person.id} type="button" onClick={() => toggle(person)} aria-label={`Remove ${nameOf(person)}`} className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#2563EB]/15 py-1 pl-1 pr-2.5 text-xs font-semibold text-cp-ink">
                   <TravellerAvatar profile={person} size="h-6 w-6" />
-                  <span className="max-w-[96px] truncate">{person.username ? `@${person.username}` : nameOf(person)}</span>
+                  <span className="max-w-[96px] truncate">{person.username || nameOf(person)}</span>
                   <X size={12} aria-hidden />
                 </button>
               ))}
@@ -145,7 +145,7 @@ export default function CreateGroupSheet({
                 <TravellerAvatar profile={person} size="h-10 w-10" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{nameOf(person)}</span><VerifiedBadge verified={person.is_verified} size={13} /></span>
-                  <span className="block truncate text-xs text-cp-sub">{[person.username && `@${person.username}`, person.relation].filter(Boolean).join(' · ')}</span>
+                  <span className="block truncate text-xs text-cp-sub">{[person.username, person.relation].filter(Boolean).join(' · ')}</span>
                 </span>
                 <input type="checkbox" checked={checked} onChange={() => toggle(person)} className="peer sr-only" aria-label={`Add ${nameOf(person)}`} />
                 <span aria-hidden className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#2563EB]/50 ${checked ? 'border-[#2563EB] bg-[#2563EB]' : 'border-zinc-600'}`}>
