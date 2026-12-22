@@ -9,7 +9,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, ChevronDown, ChevronRight, ChevronUp, CornerUpLeft, Hash, Info, Loader2, LogOut, MoreHorizontal, Plus, Search,
-  ShieldCheck, Users, X
+  ShieldCheck, Users, Wallpaper, X
 } from 'lucide-react';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
@@ -33,6 +33,8 @@ import { startVoiceRecording } from './voiceRecorder';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import { communityTypingTopic, typingLabel, useTypingSender, useTypingWatch } from './typingLive';
 import TypingBubble from './TypingBubble';
+import ChatWallpaperSheet from './ChatWallpaperSheet';
+import { useChatWallpaper, wallpaperStyle, wallpaperSummary } from './chatWallpaper';
 import SwipeReplyIcon from './SwipeReplyIcon';
 import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 
@@ -305,6 +307,11 @@ export default function CommunityRoom({
   // Back on screen (app reopened, window focused, network back): sync at once, and after a pause
   // rebuild the live channel below (resumeKey), as the old connection may be dead without knowing it.
   const resumeKey = useLiveResume(refresh, supabase);
+
+  // This community's wallpaper (this device only; see chatWallpaper.js).
+  const wallpaperKey = `community:${communityId}`;
+  const [wallpaperOpen, setWallpaperOpen] = useState(false);
+  const { active: wallpaper, url: wallpaperUrl } = useChatWallpaper(userId, wallpaperKey);
 
   // "typing…" in this community, over its own broadcast topic (see typingLive.js): in the header
   // and as a bubble at the end of the chat. Typing indicators off in Privacy sends nothing.
@@ -697,6 +704,7 @@ export default function CommunityRoom({
       if (lightbox) { setLightbox(null); return; }
       if (createGroupOpen) { if (!createGroupBusy) setCreateGroupOpen(false); return; }
       if (sheet) { if (!richBusy) setSheet(null); return; }
+      if (wallpaperOpen) { setWallpaperOpen(false); return; }
       if (composerRef.current?.closePanel()) return;
       // Community info handles Escape itself; the back button goes through it.
       if (infoOpen) { if (!fromKeyboard) infoBackRef.current?.(); return; }
@@ -744,6 +752,7 @@ export default function CommunityRoom({
               <div role="menu" aria-label="Chat options" className="cp-pop-in absolute right-0 top-full z-40 mt-1 w-60 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: 'top right' }}>
                 <button type="button" role="menuitem" onClick={openInfo} className={menuRow}><span>Community info</span><Info size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
                 <button type="button" role="menuitem" onClick={openSearch} className={menuRow}><span>Search</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
+                <button type="button" role="menuitem" data-menu-wallpaper="" onClick={() => { setMenuOpen(false); setWallpaperOpen(true); }} className={menuRow}><span>Chat wallpaper</span><Wallpaper size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
                 <button type="button" role="menuitemcheckbox" aria-checked={muted} onClick={() => { setMenuOpen(false); toggleMute(); }} className={menuRow}>
                   <span>Mute notifications</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${muted ? 'bg-[#2563EB] text-white' : 'bg-zinc-800 text-zinc-400'}`}>{muted ? 'On' : 'Off'}</span>
@@ -795,7 +804,7 @@ export default function CommunityRoom({
       )}
       {vanishMode && <p className="m-0 shrink-0 bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Disappearing messages are on. They clear when you leave this chat.</p>}
 
-      <div ref={listRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
+      <div ref={listRef} data-message-list="true" data-wallpaper={wallpaper?.scope} style={wallpaperStyle(wallpaper, wallpaperUrl)} className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
         {community.description && (
           <p className="mx-auto max-w-[92%] rounded-2xl bg-white/[0.04] px-3.5 py-2.5 text-center text-xs leading-relaxed text-cp-sub">{community.description}</p>
         )}
@@ -885,6 +894,8 @@ export default function CommunityRoom({
           muted={muted}
           vanishMode={vanishMode}
           backRef={infoBackRef}
+          wallpaperLabel={wallpaperSummary(wallpaper)}
+          onOpenWallpaper={() => setWallpaperOpen(true)}
           extraSection={(
             <CommunityGroupsSection
               state={groups}
@@ -913,6 +924,9 @@ export default function CommunityRoom({
           }}
           onToast={toast}
         />
+      )}
+      {wallpaperOpen && (
+        <ChatWallpaperSheet userId={userId} chatKey={wallpaperKey} onClose={() => setWallpaperOpen(false)} onToast={toast} />
       )}
       {createGroupOpen && (
         <CreateCommunityGroupSheet

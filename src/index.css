@@ -613,3 +613,12 @@
 :root .border-\[\#262b3a\],
 :root .divide-zinc-800 > *,
 :root .divide-zinc-900 > * { border-color: var(--cp-border); }
+
+/* Chat wallpaper: names, times and notes that sit right on the photo turn light with a soft dark halo,
+   in both themes (the dim always darkens the photo), so they stay readable on any picture. Bubbles
+   and other filled surfaces keep their own text. */
+[data-message-list][data-wallpaper] { text-shadow: 0 1px 2px rgb(0 0 0 / 0.8), 0 0 6px rgb(0 0 0 / 0.45); }
+[data-message-list][data-wallpaper] :is([data-message-bubble], [data-typing-bubble], [class*='bg-']) { text-shadow: none; }
+[data-message-list][data-wallpaper] :is(.text-cp-faint, .text-cp-sub, .text-zinc-400, .text-zinc-500, .text-zinc-600, .text-slate-400, .text-slate-500):not([data-message-bubble] *, [data-typing-bubble] *, [data-message-list] [class*='bg-'], [data-message-list] [class*='bg-'] *) {
+  color: rgb(255 255 255 / 0.85);
+}

@@ -5,7 +5,7 @@ import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, Ban, Bell, BellOff, Camera, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Copy, CornerUpLeft, EyeOff,
   ImagePlus, Info, Maximize2, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
-  Users, Video, WifiOff, X
+  Users, Video, Wallpaper, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
@@ -40,6 +40,8 @@ import SwipeReplyIcon from './SwipeReplyIcon';
 import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 import { dmTypingTopic, groupTypingTopic, typingLabel, useTypingSender, useTypingWatch } from './typingLive';
 import TypingBubble from './TypingBubble';
+import ChatWallpaperSheet from './ChatWallpaperSheet';
+import { useChatWallpaper, wallpaperStyle, wallpaperSummary } from './chatWallpaper';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -824,6 +826,7 @@ export default function MessagesSection({
   const [editDraft, setEditDraft] = useState('');
   const [groupComposerOpen, setGroupComposerOpen] = useState(false);
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
+  const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const [mediaFile, setMediaFile] = useState(null);
   const [recording, setRecording] = useState(false);
   const [pendingCall, setPendingCall] = useState(null);
@@ -929,6 +932,8 @@ export default function MessagesSection({
   const activeThread = !activeGroupId && threadStatus.userId === activeUserId ? threadStatus : null;
   const sendBlocked = Boolean(activeThread && activeThread.canMessage === false);
   const activeChatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
+  // The open chat's wallpaper (this device only; see chatWallpaper.js).
+  const { active: chatWallpaper, url: chatWallpaperUrl } = useChatWallpaper(userId, activeUserId || activeGroupId ? activeChatKey : '');
   const chatFailure = sendFailure?.chatKey === activeChatKey ? sendFailure : null;
 
   // Loads the inbox. mode:
@@ -1322,6 +1327,7 @@ export default function MessagesSection({
     setActionMenu(null);
     setThreadMenuOpen(false);
     setGroupInfoOpen(false);
+    setWallpaperOpen(false);
     setChatSearch(null);
     setRichSheet(null);
     setLightbox(null);
@@ -2436,6 +2442,7 @@ export default function MessagesSection({
     backActionRef.current = () => {
       if (lightbox) setLightbox(null);
       else if (richSheet) { if (!richBusy) setRichSheet(null); }
+      else if (wallpaperOpen) setWallpaperOpen(false);
       else if (composerRef.current?.closePanel()) { /* the emoji panel closed */ }
       else if (groupInfoOpen) groupInfoBackRef.current?.();
       else if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
@@ -3046,6 +3053,9 @@ export default function MessagesSection({
                       <button type="button" role="menuitem" onClick={openChatSearch} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
                         <span>Search</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" />
                       </button>
+                      <button type="button" role="menuitem" data-menu-wallpaper="" onClick={() => { setThreadMenuOpen(false); setWallpaperOpen(true); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                        <span>Chat wallpaper</span><Wallpaper size={18} strokeWidth={1.9} className="text-zinc-300" />
+                      </button>
                       <button
                         type="button"
                         role="menuitemcheckbox"
@@ -3125,7 +3135,7 @@ export default function MessagesSection({
                 {chatFailure.help && <p className="mt-1 text-[11px] text-rose-50">{chatFailure.help}</p>}
               </div>
             )}
-            <div ref={messageListRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
+            <div ref={messageListRef} data-message-list="true" data-wallpaper={chatWallpaper?.scope} style={wallpaperStyle(chatWallpaper, chatWallpaperUrl)} className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
               {loadingMessages && visibleMessages.length === 0 && (
                 <SkeletonGroup label="Loading conversation" className="space-y-3">
                   <Skeleton className="h-10 w-3/5 rounded-2xl rounded-bl-md" />
@@ -3320,6 +3330,8 @@ export default function MessagesSection({
           muted={inbox.muted.has(activeChatKey)}
           vanishMode={vanishMode}
           backRef={groupInfoBackRef}
+          wallpaperLabel={wallpaperSummary(chatWallpaper)}
+          onOpenWallpaper={() => setWallpaperOpen(true)}
           onToggleVanish={() => {
             const on = !vanishMode;
             setVanishMode(on);
@@ -3353,6 +3365,9 @@ export default function MessagesSection({
           }}
           onToast={(text, type) => toast(text, type)}
         />
+      )}
+      {wallpaperOpen && conversationOpen && (
+        <ChatWallpaperSheet userId={userId} chatKey={activeChatKey} onClose={() => setWallpaperOpen(false)} onToast={(text) => toast(text)} />
       )}
       {richSheet === 'attach' && <AttachmentSheet onPick={pickAttachment} onClose={() => setRichSheet(null)} />}
       {richSheet === 'poll' && <PollBuilderSheet busy={richBusy} onSubmit={(poll) => void sendPoll(poll)} onClose={() => setRichSheet(null)} />}
