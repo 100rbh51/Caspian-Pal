@@ -31,6 +31,8 @@ import {
 import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
+import { communityTypingTopic, typingLabel, useTypingSender, useTypingWatch } from './typingLive';
+import TypingBubble from './TypingBubble';
 import SwipeReplyIcon from './SwipeReplyIcon';
 import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 
@@ -190,7 +192,7 @@ function CommunityGroupsSection({ state, busyId, onCreate, onOpen }) {
 }
 
 export default function CommunityRoom({
-  supabase, userId, community, chatInbox, onBack, onLeft, onDeleted, onCommunityChanged, onToast,
+  supabase, userId, username = '', typingIndicator = true, community, chatInbox, onBack, onLeft, onDeleted, onCommunityChanged, onToast,
   onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember
 }) {
   const communityId = community.id;
@@ -304,6 +306,19 @@ export default function CommunityRoom({
   // rebuild the live channel below (resumeKey), as the old connection may be dead without knowing it.
   const resumeKey = useLiveResume(refresh, supabase);
 
+  // "typing…" in this community, over its own broadcast topic (see typingLive.js): in the header
+  // and as a bubble at the end of the chat. Typing indicators off in Privacy sends nothing.
+  const typingTopic = communityTypingTopic(communityId);
+  const { onDraft: typingDraft, stop: stopTyping } = useTypingSender(supabase, typingTopic, { user_id: userId, username }, typingIndicator);
+  const typingNow = useTypingWatch(supabase, [typingTopic], userId);
+  const typers = typingNow[typingTopic] || [];
+  const typingText = typingLabel(typers);
+  const someoneTyping = typers.length > 0;
+  // The bubble comes into view when it appears, if you were reading the latest messages.
+  useEffect(() => {
+    if (someoneTyping) keepEndInView(listRef.current);
+  }, [someoneTyping]);
+
   useEffect(() => {
     const channel = supabase.channel(`community-room-${communityId}`)
       .on('postgres_changes', {
@@ -323,7 +338,7 @@ export default function CommunityRoom({
       // Joined, or rejoined after a drop: fetch what was posted before live updates resumed.
       .subscribe((state) => { if (state === 'SUBSCRIBED') void sync(); });
     // Safety net while the chat is on screen: if live updates are blocked or silently stop, new
-    // messages, voice notes and votes still appear within about 3 seconds.
+    // messages, voice notes and votes still appear within about 2.5 seconds.
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, ACTIVE_SYNC_MS);
     return () => {
       window.clearInterval(timer);
@@ -551,6 +566,7 @@ export default function CommunityRoom({
     event?.preventDefault();
     const body = draft.trim();
     if (sending || (!body && !pendingMedia)) return;
+    stopTyping();
     setSending(true);
     if (pendingMedia) {
       const sent = await sendAttachment(pendingMedia, body);
@@ -715,7 +731,9 @@ export default function CommunityRoom({
               <span className="truncate" data-chat-title="">{community.name}</span>
               {community.verified_only && <ShieldCheck size={14} aria-label="Verified travellers only" className="shrink-0 text-cp-link" />}
             </span>
-            <span className="block truncate text-xs leading-tight text-zinc-400">{subtitle}</span>
+            {typingText
+              ? <span data-chat-typing="true" className="cp-typing-text block truncate text-xs font-medium leading-tight text-cp-link-soft">{typingText}</span>
+              : <span className="block truncate text-xs leading-tight text-zinc-400">{subtitle}</span>}
           </span>
         </button>
         <div className="relative shrink-0">
@@ -809,6 +827,7 @@ export default function CommunityRoom({
             />
           );
         })}
+        {someoneTyping && <TypingBubble label={typingText} />}
         <div ref={endRef} />
       </div>
 
@@ -827,7 +846,11 @@ export default function CommunityRoom({
           ref={composerRef}
           inputRef={inputRef}
           value={draft}
-          onChange={setDraft}
+          onChange={(text) => {
+            setDraft(text);
+            typingDraft(text);
+          }}
+          onBlur={stopTyping}
           onSubmit={(event) => void send(event)}
           placeholder={recording ? 'Recording voice note…' : pendingMedia ? 'Add a caption…' : `Message ${community.name}`}
           canSend={hasContent}

@@ -152,7 +152,7 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
 }
 
 export default function CommunitiesSection({
-  supabase, currentUser, isVerified = false, chatInbox, roomRequest = null, onOpenLounge, onRoomChange, onToast,
+  supabase, currentUser, isVerified = false, typingIndicator = true, chatInbox, roomRequest = null, onOpenLounge, onRoomChange, onToast,
   onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember
 }) {
   const userId = currentUser?.id || '';
@@ -188,7 +188,17 @@ export default function CommunitiesSection({
     void load();
   }, [load]);
   // Back on screen: someone may have added you to a community meanwhile.
-  useLiveResume(load);
+  const resumeKey = useLiveResume(load, supabase);
+  // Added to a community while the list is open: it appears at once. Only your own membership
+  // rows reach you (the members table is readable by fellow members only).
+  useEffect(() => {
+    if (!supabase || !userId) return undefined;
+    const channel = supabase
+      .channel(`community-membership-${userId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'travel_community_members', filter: `user_id=eq.${userId}` }, () => { void load(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [load, resumeKey, supabase, userId]);
 
   useEffect(() => () => onRoomChange?.(false), [onRoomChange]);
 
@@ -243,6 +253,8 @@ export default function CommunitiesSection({
         key={room.id}
         supabase={supabase}
         userId={userId}
+        username={currentUser?.username || ''}
+        typingIndicator={typingIndicator}
         community={room}
         chatInbox={chatInbox}
         onBack={() => { setRoomId(''); void load(); }}

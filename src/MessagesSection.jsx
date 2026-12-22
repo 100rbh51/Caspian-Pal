@@ -38,6 +38,8 @@ import { startVoiceRecording } from './voiceRecorder';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import SwipeReplyIcon from './SwipeReplyIcon';
 import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
+import { dmTypingTopic, groupTypingTopic, typingLabel, useTypingSender, useTypingWatch } from './typingLive';
+import TypingBubble from './TypingBubble';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -53,6 +55,8 @@ const ALL_REACTIONS = new Set([...REACTIONS, ...MORE_REACTIONS]);
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 // Holding a message this long opens its actions; moving the finger further than this cancels.
 const LONG_PRESS_MS = 420;
+// How many Primary chats, from the top of the inbox, show 'typing…' on their row.
+const INBOX_TYPING_ROWS = 20;
 const LONG_PRESS_SLOP_PX = 8;
 // "Delete for you" and pins are kept on this device, per account.
 const HIDDEN_LIMIT = 1000;
@@ -559,7 +563,7 @@ const NO_INBOX = Object.freeze({
 
 // One conversation in the inbox. A tap opens it at once; holding it (or a right-click, or the •••
 // that shows on hover with a mouse) opens its actions instead.
-const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unread, pinned, muted, onOpen, onActions }) {
+const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unread, pinned, muted, typing, onOpen, onActions }) {
   const pressRef = useRef(null);
   const longPressedRef = useRef(false);
   useEffect(() => () => window.clearTimeout(pressRef.current?.timer), []);
@@ -625,7 +629,9 @@ const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unre
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{handle}</span>
-          <span className="block truncate text-xs text-cp-faint">{thread.shared_post_id && !thread.media_url ? 'Shared a post' : richSnippet(thread)}</span>
+          {typing
+            ? <span data-row-typing="true" className="cp-typing-text block truncate text-xs font-medium text-cp-link-soft">typing…</span>
+            : <span className="block truncate text-xs text-cp-faint">{thread.shared_post_id && !thread.media_url ? 'Shared a post' : richSnippet(thread)}</span>}
         </span>
         {(muted || pinned) && (
           <span className="flex shrink-0 items-center gap-1.5 text-zinc-500">
@@ -816,7 +822,6 @@ export default function MessagesSection({
   const [replyMessage, setReplyMessage] = useState(null);
   const [editingMessageId, setEditingMessageId] = useState('');
   const [editDraft, setEditDraft] = useState('');
-  const [typingUserId, setTypingUserId] = useState('');
   const [groupComposerOpen, setGroupComposerOpen] = useState(false);
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [mediaFile, setMediaFile] = useState(null);
@@ -863,11 +868,6 @@ export default function MessagesSection({
   const watchVideoRef = useRef(null);
   const rtcInboxRef = useRef(null);
   const pendingIceRef = useRef([]);
-  const typingChannelRef = useRef(null);
-  // Our own "stopped typing" timer, and the timer that hides the other person's indicator.
-  const typingTimeoutRef = useRef(null);
-  const remoteTypingTimeoutRef = useRef(null);
-  const typingSentAtRef = useRef(0);
   // Only the newest conversation load may update the screen (switching chats discards older ones).
   const conversationRequestRef = useRef(0);
   const loadedChatRef = useRef('');
@@ -1356,20 +1356,14 @@ export default function MessagesSection({
     setTab('Primary');
   }, [resetThreadUi]);
 
-  const sendTyping = useCallback((isTyping) => {
-    const channel = typingChannelRef.current;
-    if (!channel || !activeConversationKey || typingIndicatorRef.current === false) return;
-    // One "typing" ping every 1.5 s is enough (the other side shows it for 2.4 s) and keeps
-    // fast typing well inside Realtime's per-client message limit. "Stopped" always goes out.
-    const now = Date.now();
-    if (isTyping && now - typingSentAtRef.current < 1500) return;
-    typingSentAtRef.current = isTyping ? now : 0;
-    void channel.send({
-      type: 'broadcast',
-      event: 'typing',
-      payload: { user_id: userId, is_typing: isTyping }
-    });
-  }, [activeConversationKey, userId]);
+  // "typing…" for the open chat, over its own broadcast topic (see typingLive.js). What is sent is
+  // gated where the draft changes: typing indicators off, a request not yet accepted or a blocked
+  // chat send nothing.
+  const activeTypingTopic = activeGroupId ? groupTypingTopic(activeGroupId) : dmTypingTopic(userId, activeUserId);
+  const { onDraft: typingDraft, stop: stopTyping } = useTypingSender(supabase, activeTypingTopic, {
+    user_id: userId,
+    username: currentUser?.username || currentUser?.user_metadata?.username || ''
+  }, true);
 
   // `voice` ({ file, waveform }): a finished voice note, sent on its own; what is typed stays in the box.
   const sendMessage = useCallback(async (event, voice = null) => {
@@ -1415,7 +1409,7 @@ export default function MessagesSection({
         setViewOnce(false);
       }
       setReplyMessage(null);
-      sendTyping(false);
+      stopTyping();
     };
     try {
       if (asDocument) {
@@ -1518,7 +1512,7 @@ export default function MessagesSection({
     } finally {
       setSending(false);
     }
-  }, [activeGroupId, activeProfile, activeUserId, draft, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, threadStatus, userId, vanishMode, viewOnce]);
+  }, [activeGroupId, activeProfile, activeUserId, draft, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sharedPostId, sending, stopTyping, supabase, threadStatus, userId, vanishMode, viewOnce]);
 
   // Sends a "Not sent" message again with the same id, so it can never be saved twice.
   const retryMessage = useCallback(async (message) => {
@@ -2492,15 +2486,6 @@ export default function MessagesSection({
           void markConversationRead([row.id]);
         }
       })
-      .on('broadcast', { event: 'typing' }, ({ payload }) => {
-        if (payload?.user_id !== userId) {
-          setTypingUserId(payload?.is_typing ? payload.user_id : '');
-          if (payload?.is_typing) {
-            window.clearTimeout(remoteTypingTimeoutRef.current);
-            remoteTypingTimeoutRef.current = window.setTimeout(() => setTypingUserId(''), 2400);
-          }
-        }
-      })
       .subscribe((status, subscribeError) => {
         // Joined (or rejoined after a drop): fetch whatever was sent before live updates resumed.
         if (status === 'SUBSCRIBED') void catchUpConversation(activeUserId, activeGroupId);
@@ -2508,15 +2493,10 @@ export default function MessagesSection({
           console.warn(`Chat: live updates interrupted (${status}), reconnecting.`, subscribeError?.message || '');
         }
       });
-    typingChannelRef.current = conversationChannel;
     return () => {
-      sendTyping(false);
-      typingChannelRef.current = null;
-      window.clearTimeout(typingTimeoutRef.current);
-      window.clearTimeout(remoteTypingTimeoutRef.current);
       void supabase.removeChannel(conversationChannel);
     };
-  }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, catchUpConversation, loadConversation, markConversationRead, readReceiptsEnabled, resumeKey, sendTyping, supabase, userId]);
+  }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, catchUpConversation, loadConversation, markConversationRead, readReceiptsEnabled, resumeKey, supabase, userId]);
 
   // A failed load is retried the moment the sign-in is usable again: Supabase announces it when
   // the app wakes up and whenever it renews the token.
@@ -2531,7 +2511,7 @@ export default function MessagesSection({
   }, [inboxRetry, supabase, userId]);
 
   // Safety net while a chat is open and on screen: if live updates are blocked or silently stop,
-  // new messages, voice notes, votes and reactions still appear within about 3 seconds.
+  // new messages, voice notes, votes and reactions still appear within about 2.5 seconds.
   useEffect(() => {
     if (!userId || (!activeUserId && !activeGroupId)) return undefined;
     const timer = window.setInterval(() => {
@@ -2787,6 +2767,26 @@ export default function MessagesSection({
   const chatSubtitle = isGroupChat
     ? [activeGroup ? `${activeGroup.members.length} ${activeGroup.members.length === 1 ? 'member' : 'members'}` : '', activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(', ')].filter(Boolean).join(' · ')
     : [activeProfile?.full_name && activeProfile?.username ? `@${activeProfile.username}` : '', isOnlineVisible ? 'Active now' : ''].filter(Boolean).join(' · ');
+  // Who is typing: in the open chat (header and the bubble at the end of the list), and in the
+  // first Primary chats of the inbox, whose rows say "typing…" instead of the last message.
+  const typingNow = useTypingWatch(supabase, [
+    activeTypingTopic,
+    ...primaryChats.slice(0, INBOX_TYPING_ROWS).map((thread) => dmTypingTopic(userId, thread.partnerId))
+  ], userId);
+  const activeTypers = (typingNow[activeTypingTopic] || []).filter((typer) => !blockedIds.includes(typer.userId) && (
+    isGroupChat
+      ? !activeGroup || activeGroup.members.some((member) => member.user_id === typer.userId)
+      : typer.userId === activeUserId
+  ));
+  const typingText = typingLabel(activeTypers, {
+    direct: !isGroupChat,
+    nameOf: (id) => activeGroup?.members.find((member) => member.user_id === id)?.profile?.username || ''
+  });
+  const someoneTyping = activeTypers.length > 0;
+  // The bubble comes into view when it appears, if you were reading the latest messages.
+  useEffect(() => {
+    if (someoneTyping) keepEndInView(messageListRef.current);
+  }, [someoneTyping]);
   const replySender = replyMessage && replyMessage.sender_id !== userId
     ? profiles.find((profile) => profile.id === replyMessage.sender_id)
       || activeGroup?.members.find((member) => member.user_id === replyMessage.sender_id)?.profile
@@ -2928,6 +2928,7 @@ export default function MessagesSection({
                   unread={unreadByChat ? unreadByChat[chatKey] > 0 : thread.unread}
                   pinned={Boolean(inbox.pinned[chatKey])}
                   muted={inbox.muted.has(chatKey)}
+                  typing={Boolean(typingNow[dmTypingTopic(userId, thread.partnerId)]?.some((typer) => typer.userId === thread.partnerId))}
                   onOpen={openDirectChat}
                   onActions={openChatSheet}
                 />
@@ -3020,8 +3021,8 @@ export default function MessagesSection({
                 </span>
                 <span className="min-w-0">
                   <span data-chat-title="true" className="block truncate text-[15px] font-semibold leading-tight text-white">{chatTitle}</span>
-                  {typingUserId
-                    ? <span className="block text-xs leading-tight text-sky-400">typing…</span>
+                  {typingText
+                    ? <span data-chat-typing="true" className="cp-typing-text block truncate text-xs font-medium leading-tight text-cp-link-soft">{typingText}</span>
                     : chatSubtitle && <span data-chat-subtitle="true" className="block truncate text-xs leading-tight text-zinc-400">{chatSubtitle}</span>}
                 </span>
               </button>
@@ -3162,6 +3163,7 @@ export default function MessagesSection({
                   />
                 );
               })}
+              {someoneTyping && <TypingBubble label={isGroupChat ? typingText : `${chatTitle} is typing`} />}
               <div ref={scrollRef} />
             </div>
             <div className="cp-chat-bottom shrink-0 bg-black px-2 pt-1.5">
@@ -3211,10 +3213,9 @@ export default function MessagesSection({
                       return;
                     }
                     setDraft(text);
-                    sendTyping(true);
-                    window.clearTimeout(typingTimeoutRef.current);
-                    typingTimeoutRef.current = window.setTimeout(() => sendTyping(false), 1200);
+                    if (typingIndicatorRef.current !== false && !sendBlocked) typingDraft(text);
                   }}
+                  onBlur={stopTyping}
                   onSubmit={(event) => {
                     if (editingMessage) {
                       event.preventDefault();

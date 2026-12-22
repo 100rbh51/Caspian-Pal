@@ -4,7 +4,7 @@
 //
 // Communities are private: you see one only once you are in it (you created it, or a member added
 // you from Community info through caspian_add_community_members). There is no directory and no
-// joining on your own; 20261231040000_private_communities_and_realtime.sql makes the database
+// joining on your own; 20261231040000_realtime_typing_and_private_communities.sql makes the database
 // refuse both, and until it runs the app still lists only your own communities.
 //
 // Community info, admins, groups inside a community and rich messages (photos, videos, locations,

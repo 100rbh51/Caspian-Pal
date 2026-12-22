@@ -4078,6 +4078,7 @@ export default function App() {
                         supabase={supabase}
                         currentUser={currentUser}
                         isVerified={privacyProfile?.is_verified === true}
+                        typingIndicator={privacyProfile?.privacy_settings?.typing_indicator !== false}
                         chatInbox={chatInbox}
                         roomRequest={communityRoomRequest}
                         onOpenLounge={() => setLoungeOpen(true)}

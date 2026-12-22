@@ -7,7 +7,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 
 /** While a chat is open and on screen, it checks this often for new messages, votes and reactions. */
-export const ACTIVE_SYNC_MS = 3000;
+export const ACTIVE_SYNC_MS = 2500;
 
 /** How many of the newest messages on screen that check looks at for votes, reactions, edits and deletes. */
 export const RECENT_SYNC_COUNT = 30;

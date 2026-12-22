@@ -118,7 +118,8 @@ export default function ChatComposer({
   pendingExtra = null,
   onClearPending = null,
   onFile = null,
-  onOpenAttachments = null
+  onOpenAttachments = null,
+  onBlur = null
 }) {
   const ownInputRef = useRef(null);
   const inputRef = externalInputRef || ownInputRef;
@@ -236,6 +237,7 @@ export default function ChatComposer({
           }}
           onSelect={rememberCaret}
           onFocus={() => { if (emojiOpen) setEmojiOpen(false); }}
+          onBlur={onBlur || undefined}
           onPaste={handlePaste}
           placeholder={placeholder}
           className={`h-9 min-w-0 flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-500 ${editing || !onFile ? 'pl-3' : 'pl-1.5'}`}
