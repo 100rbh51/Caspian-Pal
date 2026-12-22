@@ -40,6 +40,37 @@ export const POPULAR_DESTINATIONS = [
 
 export const TRIP_COLUMNS = 'id,trip_code,creator_id,title,destination,origin_city,start_date,end_date,budget_per_person,max_companions,gender_preference,verified_only,description,status,budget_spent,companions_count,group_chat_id,created_at,updated_at';
 export const TRAVELLER_COLUMNS = 'id,username,full_name,avatar_url,is_verified,gender';
+
+// What companions share on a trip (trips.cost_split), shown as "Cab split", "Stay split", …
+export const COST_SPLIT_OPTIONS = [
+  { key: 'cab', label: 'Cab' },
+  { key: 'stay', label: 'Stay' },
+  { key: 'trek', label: 'Trek' },
+  { key: 'food', label: 'Food' }
+];
+export const costSplitOf = (trip) => COST_SPLIT_OPTIONS.filter((option) => (trip?.cost_split || []).includes(option.key));
+/** "cab", "cab & stay", "cab, stay & food" */
+export const costSplitPhrase = (trip) => {
+  const words = costSplitOf(trip).map((option) => option.label.toLowerCase());
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} & ${words.at(-1)}` : words[0] || '';
+};
+
+// trips.cost_split comes with the 20261225 migration. Until it is applied, a query asking for it
+// is retried once without it, and the tags stay hidden for the rest of the session.
+let costSplitColumn = true;
+export const costSplitSupported = () => costSplitColumn;
+export const isMissingCostSplit = (error) => isMissingSchemaError(error)
+  && /cost_split/i.test(`${error.message || ''} ${error.details || ''} ${error.hint || ''}`);
+export const markCostSplitMissing = () => { costSplitColumn = false; };
+/** Runs `build(columns)`, a trips query, with the cost-split column when the database has it. */
+export const selectTripsWithCostSplit = async (build) => {
+  if (costSplitColumn) {
+    const result = await build(`${TRIP_COLUMNS},cost_split`);
+    if (!isMissingCostSplit(result.error)) return result;
+    costSplitColumn = false;
+  }
+  return build(TRIP_COLUMNS);
+};
 export const TRAVEL_PROFILE_COLUMNS = 'id,username,full_name,avatar_url,bio,gender,is_verified,travel_interests,visited_places,blocked_users';
 
 const DAY_MS = 86_400_000;
@@ -126,18 +157,33 @@ export const suggestNextStage = (trip, today = todayIST()) => {
 
 // Client-side mirror of public.caspian_trip_join_block_code(), used only to explain
 // why the Request button is disabled. The database is the real gatekeeper.
-export const joinBlockReason = (trip, viewer, { isMember = false, today = todayIST() } = {}) => {
-  if (!viewer?.id) return 'Sign in to request to join this trip.';
-  if (trip.creator_id === viewer.id) return 'You are hosting this trip.';
-  if (isMember) return 'You are already on this trip.';
-  if (trip.status !== 'Planning') return 'This trip is no longer accepting companions.';
-  if (trip.start_date < today) return 'This trip has already started.';
-  if (spotsLeft(trip) === 0) return 'This trip is full.';
-  if (trip.gender_preference === 'Girls Only' && viewer.gender !== 'Female') return 'This trip is for girls only.';
-  if (trip.gender_preference === 'Boys Only' && viewer.gender !== 'Male') return 'This trip is for boys only.';
-  if (trip.verified_only && !viewer.is_verified) return 'Only verified members can request to join this trip.';
+const JOIN_BLOCK_MESSAGES = {
+  signed_out: 'Sign in to request to join this trip.',
+  own_trip: 'You are hosting this trip.',
+  member: 'You are already on this trip.',
+  closed: 'This trip is no longer accepting companions.',
+  started: 'This trip has already started.',
+  full: 'This trip is full.',
+  girls_only: 'This trip is for girls only.',
+  boys_only: 'This trip is for boys only.',
+  verified_only: 'Only verified members can request to join this trip.'
+};
+
+/** Why the viewer can't request to join (a key of JOIN_BLOCK_MESSAGES), or '' when they can. */
+export const joinBlockCode = (trip, viewer, { isMember = false, today = todayIST() } = {}) => {
+  if (!viewer?.id) return 'signed_out';
+  if (trip.creator_id === viewer.id) return 'own_trip';
+  if (isMember) return 'member';
+  if (trip.status !== 'Planning') return 'closed';
+  if (trip.start_date < today) return 'started';
+  if (spotsLeft(trip) === 0) return 'full';
+  if (trip.gender_preference === 'Girls Only' && viewer.gender !== 'Female') return 'girls_only';
+  if (trip.gender_preference === 'Boys Only' && viewer.gender !== 'Male') return 'boys_only';
+  if (trip.verified_only && !viewer.is_verified) return 'verified_only';
   return '';
 };
+
+export const joinBlockReason = (trip, viewer, options) => JOIN_BLOCK_MESSAGES[joinBlockCode(trip, viewer, options)] || '';
 
 export const hostGenderAllows = (hostGender, preference) => (
   preference === 'Girls Only' ? hostGender === 'Female'

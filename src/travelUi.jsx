@@ -1,8 +1,9 @@
 // Small shared UI pieces for trips, the journey tracker and travel profiles.
 // Colours follow the Caspian dark theme tokens defined in index.css.
 import React, { useState } from 'react';
-import { BadgeCheck, Plus, Star, X } from 'lucide-react';
+import { BadgeCheck, BedDouble, Car, Mountain, Plus, Star, Utensils, X } from 'lucide-react';
 import { mergeClasses, ui } from './travelTheme';
+import { costSplitOf } from './tripUtils';
 
 export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verified ? (
   <BadgeCheck size={size} className={`shrink-0 text-[#3B82F6] ${className}`} aria-label="Verified" role="img" />
@@ -30,12 +31,24 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
 export const StatusPill = ({ children, tone = 'neutral' }) => {
   const tones = {
     neutral: 'border-white/[0.08] bg-white/[0.04] text-[#9CA3AF]',
+    soft: 'border-white/[0.1] bg-white/[0.05] text-[#E5E7EB]',
     accent: 'border-[#2563EB]/40 bg-[#2563EB]/10 text-[#3B82F6]',
     good: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     bad: 'border-rose-500/30 bg-rose-500/10 text-rose-300'
   };
   return <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tones[tone] || tones.neutral}`}>{children}</span>;
 };
+
+const COST_SPLIT_ICONS = { cab: Car, stay: BedDouble, trek: Mountain, food: Utensils };
+export const CostSplitIcon = ({ splitKey, size = 11 }) => {
+  const Icon = COST_SPLIT_ICONS[splitKey];
+  return Icon ? <Icon size={size} aria-hidden className="shrink-0" /> : null;
+};
+
+// What the host shares with companions: "Cab split", "Stay split", …
+export const CostSplitTags = ({ trip }) => costSplitOf(trip).map((option) => (
+  <StatusPill key={option.key} tone="soft"><CostSplitIcon splitKey={option.key} size={10} />{option.label} split</StatusPill>
+));
 
 export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label }) => (
   <div role="group" aria-label={label} className="flex flex-wrap gap-2">
@@ -171,7 +184,7 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
     >
       <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
       <header className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-3">
-        <h2 id={labelledBy} className="m-0 min-w-0 truncate text-lg font-bold tracking-[-0.02em]">{title}</h2>
+        <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 break-words text-lg font-bold leading-snug tracking-[-0.02em]">{title}</h2>
         <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6] active:scale-90 disabled:opacity-40"><X size={18} /></button>
       </header>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-3">{children}</div>

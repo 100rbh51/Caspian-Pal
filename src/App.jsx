@@ -4066,7 +4066,6 @@ export default function App() {
               currentUser={currentUser}
               supabase={supabase}
               travellerProfile={travellerProfile}
-              defaultVerifiedOnly={privacyProfile?.privacy_settings?.trip_requests_from === 'verified'}
               onClose={() => setCreateTripOpen(false)}
               onCreated={() => {
                 setTripsReloadKey((key) => key + 1);

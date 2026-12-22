@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarDays, CheckCircle2, MapPin, Route, ShieldCheck, Users, Wallet } from 'lucide-react';
 import {
-  GENDER_PREFERENCES, POPULAR_DESTINATIONS, POPULAR_ORIGINS, TRIP_COLUMNS,
-  addDays, formatDateRange, formatINR, friendlyTripError, hostGenderAllows, todayIST, tripLengthDays
+  COST_SPLIT_OPTIONS, GENDER_PREFERENCES, POPULAR_DESTINATIONS, POPULAR_ORIGINS, TRIP_COLUMNS,
+  addDays, costSplitSupported, formatDateRange, formatINR, friendlyTripError, hostGenderAllows, isMissingCostSplit,
+  markCostSplitMissing, todayIST, tripLengthDays
 } from './tripUtils';
-import { Sheet } from './travelUi';
+import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
 
 const initialForm = () => {
@@ -18,14 +19,16 @@ const initialForm = () => {
     budget_per_person: '',
     max_companions: '3',
     gender_preference: 'Anyone',
+    // Off unless the host turns it on, so a new trip can be joined straight away.
     verified_only: false,
+    cost_split: [],
     description: ''
   };
 };
 
-export default function CreateTripSheet({ currentUser, supabase, travellerProfile, defaultVerifiedOnly = false, onClose, onCreated, onOpenTracker }) {
-  // Hosts who only accept verified members start with the verified-only filter on.
-  const [form, setForm] = useState(() => ({ ...initialForm(), verified_only: Boolean(defaultVerifiedOnly) }));
+export default function CreateTripSheet({ currentUser, supabase, travellerProfile, onClose, onCreated, onOpenTracker }) {
+  const [form, setForm] = useState(initialForm);
+  const [showCostSplit] = useState(costSplitSupported);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -37,8 +40,6 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
     setForm((previous) => {
       const next = { ...previous, [key]: value };
       if (key === 'start_date' && value && next.end_date < value) next.end_date = value;
-      // Suggest the safety filter whenever a gender-specific trip is chosen.
-      if (key === 'gender_preference' && value !== 'Anyone') next.verified_only = true;
       return next;
     });
     setErrors((previous) => ({ ...previous, [key]: undefined }));
@@ -74,7 +75,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
     if (busy || !currentUser?.id || !validate()) return;
     setBusy(true);
     setServerError('');
-    const { data, error } = await supabase.from('trips').insert({
+    const trip = {
       creator_id: currentUser.id,
       title: form.title.trim(),
       destination: form.destination.trim(),
@@ -86,7 +87,16 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
       gender_preference: form.gender_preference,
       verified_only: form.verified_only,
       description: form.description.trim()
-    }).select(TRIP_COLUMNS).single();
+    };
+    const insert = (withCostSplit) => supabase.from('trips')
+      .insert(withCostSplit ? { ...trip, cost_split: form.cost_split } : trip)
+      .select(withCostSplit ? `${TRIP_COLUMNS},cost_split` : TRIP_COLUMNS).single();
+    let { data, error } = await insert(costSplitSupported());
+    // The database doesn't have cost-split tags yet: post the trip without them.
+    if (isMissingCostSplit(error)) {
+      markCostSplitMissing();
+      ({ data, error } = await insert(false));
+    }
     setBusy(false);
     if (error) {
       setServerError(friendlyTripError(error, 'Could not create the trip. Please try again.'));
@@ -107,8 +117,9 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           <p className="mt-1.5 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-4 py-2 font-mono text-2xl font-black tabular-nums tracking-wide text-[#60A5FA] min-[380px]:text-3xl">{createdTrip.trip_code}</p>
           <p className="mt-3 text-sm font-semibold tracking-[-0.01em] text-[#F3F4F6]">{createdTrip.title}</p>
           <p className="mt-1 text-xs tabular-nums text-[#9CA3AF]">{createdTrip.destination} · {formatDateRange(createdTrip)} · {formatINR(createdTrip.budget_per_person)}/person</p>
+          {createdTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap justify-center gap-1.5"><CostSplitTags trip={createdTrip} /></div>}
           <p className="mt-4 max-w-xs text-xs leading-relaxed text-[#9CA3AF]">
-            Share the ID so friends can search for it. You will see join requests in Trips → Requests, and the trip chat opens when your first companion is accepted.
+            Share the ID so friends can search for it. Join requests show up in your notifications and in Explore → Requests, and the trip chat opens when your first companion is accepted.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 pb-2">
@@ -182,6 +193,31 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           </label>
         </div>
 
+        {showCostSplit && (
+          <fieldset>
+            <legend className={ui.label}>Splitting costs (optional)</legend>
+            <div className="mt-1 grid grid-cols-4 gap-2">
+              {COST_SPLIT_OPTIONS.map((option) => {
+                const selected = form.cost_split.includes(option.key);
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => update('cost_split', selected
+                      ? form.cost_split.filter((key) => key !== option.key)
+                      : COST_SPLIT_OPTIONS.map((item) => item.key).filter((key) => key === option.key || form.cost_split.includes(key)))}
+                    className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  >
+                    <CostSplitIcon splitKey={option.key} size={14} />{option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-[#9CA3AF]">What you'd like to share with companions. Shown on your trip card.</p>
+          </fieldset>
+        )}
+
         <fieldset>
           <legend className={ui.label}>Who can join</legend>
           <div className="mt-1 grid grid-cols-3 gap-2">
@@ -214,7 +250,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           <input type="checkbox" checked={form.verified_only} onChange={(event) => update('verified_only', event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" />
           <span>
             <span className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-[#3B82F6]" />Verified members only</span>
-            <span className="mt-0.5 block text-xs leading-relaxed text-[#9CA3AF]">Only members with a verified badge can send a join request. Recommended for Girls Only trips.</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-[#9CA3AF]">Only members with a verified badge can send a join request. Leave it off so anyone who fits the trip can ask to join straight away.</span>
           </span>
         </label>
 
