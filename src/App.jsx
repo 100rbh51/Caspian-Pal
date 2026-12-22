@@ -16,7 +16,7 @@ import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkele
 import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
 import { useFollowAction } from './followActions';
-import { dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, openDmThread } from './dmApi';
+import { buildDirectMessageRow, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, newMessageId, openDmThread } from './dmApi';
 import SideDrawer from './SideDrawer';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
@@ -232,8 +232,15 @@ const toStory = (row) => ({
   ...row,
   image: supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(row.media_path).data.publicUrl
 });
+// A story plays for 5 s, or for its music clip (5–90 s).
+const storyDurationMs = (story) => (story?.music_preview_url
+  ? Math.max(5, Math.min(90, Number(story.music_duration) || 5)) * 1000
+  : 5000);
+// A story like is a ❤️ row in story_reactions (the table that held the old emoji reactions).
+const STORY_LIKE_EMOJI = '\u2764\uFE0F';
+const STORY_REPLY_PREFIX = 'Replied to your story: ';
 const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
-const NOTIFICATION_PREF_KEYS = { like: 'likes', comment: 'comments', follow: 'new_followers', trip_request: 'trip_requests' };
+const NOTIFICATION_PREF_KEYS = { like: 'likes', story_like: 'likes', comment: 'comments', follow: 'new_followers', trip_request: 'trip_requests' };
 // Titles for activity on the phone's notification shade and the in-app banner.
 const ACTIVITY_TITLES = {
   trip_request: 'Trip join request',
@@ -241,6 +248,7 @@ const ACTIVITY_TITLES = {
   trip_request_declined: 'Trip request declined',
   follow: 'New follower',
   like: 'New like',
+  story_like: 'New like',
   comment: 'New comment'
 };
 // Repeats from one person read as one row in the panel: their likes within a day become
@@ -504,6 +512,10 @@ export default function App() {
   const [storyViewerIndex, setStoryViewerIndex] = useState(null);
   const [storyReply, setStoryReply] = useState('');
   const [storyReplyBusy, setStoryReplyBusy] = useState(false);
+  const [storyReplyFocused, setStoryReplyFocused] = useState(false);
+  const [likedStoryIds, setLikedStoryIds] = useState([]);
+  // Which story's heart last filled, and a counter so every new like replays the pop.
+  const [storyLikePop, setStoryLikePop] = useState({ id: '', n: 0 });
   const [feedPosts, setFeedPosts] = useState([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
@@ -608,6 +620,14 @@ export default function App() {
   const storyFileRef = useRef(null);
   const postFileRef = useRef(null);
   const pendingLikeIds = useRef(new Set());
+  // Story likes being saved: storyId -> { want, saved, running }. Taps change `want` at once; one
+  // save at a time per story brings the database to the last tap.
+  const storyLikeSyncRef = useRef(new Map());
+  const storyReplyInputRef = useRef(null);
+  // Set when a tap on the story lands while the reply box is focused: it closes the keyboard only.
+  const storyTapClosesKeyboardRef = useRef(false);
+  // How much of the open story is left to play, so a pause resumes rather than restarts.
+  const storyClockRef = useRef({ index: null, remaining: 0 });
   const pendingSaveIds = useRef(new Set());
   const pendingReelLikeIds = useRef(new Set());
   const pendingReelSaveIds = useRef(new Set());
@@ -685,6 +705,7 @@ export default function App() {
       setFollowingUserIds(cached.followingUserIds);
       setPendingFollowUserIds(cached.pendingFollowUserIds);
       setViewedStoryIds(cached.viewedStoryIds);
+      setLikedStoryIds(cached.likedStoryIds || []);
       setFeedLoading(false);
     } else if (!silent) {
       setFeedLoading(true);
@@ -785,7 +806,7 @@ export default function App() {
     const storyIds = activeStories.map((story) => story.id);
     // Profiles, online status and story views only need what is loaded above, so they load together
     // (one round trip instead of three before the feed appears).
-    const [firstProfilesResult, onlineResult, viewsResult] = await Promise.all([
+    const [firstProfilesResult, onlineResult, viewsResult, storyLikesResult] = await Promise.all([
       profileUserIds.length
         ? loadFeedProfiles(`${FEED_PROFILE_COLUMNS}, is_verified, travel_interests, visited_places`)
         : emptyResult,
@@ -797,6 +818,9 @@ export default function App() {
         : emptyResult,
       storyIds.length
         ? supabase.from('story_views').select('story_id').eq('user_id', userId).in('story_id', storyIds)
+        : emptyResult,
+      storyIds.length
+        ? supabase.from('story_reactions').select('story_id').eq('user_id', userId).eq('emoji', STORY_LIKE_EMOJI).in('story_id', storyIds)
         : emptyResult
     ]);
     let profilesResult = firstProfilesResult;
@@ -898,6 +922,17 @@ export default function App() {
     const nextFollowingIds = (followsResult.data || []).map((follow) => follow.following_id);
     const nextPendingIds = (pendingFollowsResult.data || []).map((follow) => follow.following_id);
     const nextViewedStoryIds = (viewsResult.data || []).map((view) => view.story_id);
+    // Story hearts are an extra: if they fail to load, the feed still shows and the hearts keep
+    // what they had. Likes still being saved win over what the server had a moment ago.
+    if (storyLikesResult.error) console.warn('Story likes could not be loaded:', storyLikesResult.error.message);
+    const nextLikedStoryIds = storyLikesResult.error ? null : (() => {
+      const liked = new Set((storyLikesResult.data || []).map((row) => row.story_id));
+      storyLikeSyncRef.current.forEach((entry, storyId) => {
+        if (entry.want) liked.add(storyId);
+        else liked.delete(storyId);
+      });
+      return [...liked];
+    })();
     const nextStories = activeStories.filter((story) => {
       if (story.user_id === userId) return true;
       const owner = profilesById.get(story.user_id);
@@ -956,6 +991,7 @@ export default function App() {
       });
     }
     setViewedStoryIds(nextViewedStoryIds);
+    if (nextLikedStoryIds) setLikedStoryIds(nextLikedStoryIds);
     if (!page && !relatedError && !viewsResult.error) {
       feedRetry.succeeded();
       socialFeedCache.set(userId, {
@@ -971,7 +1007,8 @@ export default function App() {
         favoriteUserIds: nextFavoriteIds,
         followingUserIds: nextFollowingIds,
         pendingFollowUserIds: nextPendingIds,
-        viewedStoryIds: nextViewedStoryIds
+        viewedStoryIds: nextViewedStoryIds,
+        likedStoryIds: nextLikedStoryIds || socialFeedCache.get(userId)?.likedStoryIds || []
       });
     }
     if (relatedError || viewsResult.error) {
@@ -2033,13 +2070,20 @@ export default function App() {
       else openTripsView('mine');
     } else if (type === 'follow') {
       if (notification.actor_id) setSelectedProfileId(notification.actor_id);
+    } else if (type === 'story_like') {
+      // Your story is always first in the row; it may have expired since.
+      if (stories.some((story) => story.user_id === currentUser?.id)) {
+        setTab('home');
+        setStoryReply('');
+        setStoryViewerIndex(0);
+      }
     } else if (type === 'comment' && notification.post_id && feedPosts.some((post) => post.id === notification.post_id)) {
       setTab('home');
       void openCommentsRef.current?.(notification.post_id, 'post');
     } else if (notification.post_id) {
       openProfileTarget('posts');
     }
-  }, [closeOverlays, feedPosts, markNotificationsRead, openProfileTarget, openTrip, openTripsView]);
+  }, [closeOverlays, currentUser?.id, feedPosts, markNotificationsRead, openProfileTarget, openTrip, openTripsView, stories]);
 
   // ---- New messages: unread counts, banners and phone notifications --------------------------
   const notificationPrefsLive = privacyProfile?.privacy_settings?.notifications || {};
@@ -2717,6 +2761,8 @@ export default function App() {
   };
 
   const advanceStory = () => {
+    // A draft belongs to the story it was typed on, so it never goes to the next person.
+    setStoryReply('');
     const nextIndex = storyViewerIndex + 1;
     if (nextIndex >= storyItems.length) {
       setStoryViewerIndex(null);
@@ -2910,47 +2956,92 @@ export default function App() {
     setCommentDraft('');
   };
 
-  const sendStoryReaction = async (emoji) => {
-    if (!activeStory?.storyId || activeStory.isOwn || !currentUser?.id) return;
-    const { error } = await supabase.from('story_reactions').upsert({
-      story_id: activeStory.storyId,
-      user_id: currentUser.id,
-      emoji
-    }, { onConflict: 'story_id,user_id' });
-    if (error) {
-      console.error('Story reaction save error:', error.message);
-      showToast(userError(`Reaction could not be saved.`, error), 'err');
-      return;
+  // Brings the database to the heart's last tap, one request at a time per story. If it is refused,
+  // the heart goes back to what is saved and a toast says why.
+  const saveStoryLike = async (storyId, entry) => {
+    const userId = currentUser?.id;
+    if (!userId) return;
+    entry.running = true;
+    while (entry.want !== entry.saved) {
+      const want = entry.want;
+      let error = null;
+      try {
+        ({ error } = want
+          ? await supabase.from('story_reactions').upsert(
+            { story_id: storyId, user_id: userId, emoji: STORY_LIKE_EMOJI },
+            { onConflict: 'story_id,user_id' }
+          )
+          : await supabase.from('story_reactions').delete()
+            .eq('story_id', storyId).eq('user_id', userId).eq('emoji', STORY_LIKE_EMOJI));
+        if (!error && !want) {
+          // A delete the database quietly refuses removes nothing and reports no error, so check.
+          const check = await supabase.from('story_reactions').select('story_id')
+            .eq('story_id', storyId).eq('user_id', userId).eq('emoji', STORY_LIKE_EMOJI).limit(1);
+          if (check.error) error = check.error;
+          else if (check.data?.length) error = new Error('Please try again.');
+        }
+      } catch (thrown) {
+        error = thrown;
+      }
+      if (error) {
+        storyLikeSyncRef.current.delete(storyId);
+        setLikedStoryIds((previous) => (entry.saved
+          ? [...new Set([...previous, storyId])]
+          : previous.filter((id) => id !== storyId)));
+        console.error('Story like save error:', error.message || error);
+        showToast(userError(want ? 'Like could not be saved.' : 'Like could not be removed.', error), 'err');
+        return;
+      }
+      entry.saved = want;
     }
-    showToast(`${emoji} reaction sent.`);
+    storyLikeSyncRef.current.delete(storyId);
   };
 
+  const toggleStoryLike = () => {
+    const storyId = activeStory?.storyId;
+    if (!storyId || activeStory.isOwn || !currentUser?.id) return;
+    const liked = likedStoryIds.includes(storyId);
+    setLikedStoryIds((previous) => (liked
+      ? previous.filter((id) => id !== storyId)
+      : [...new Set([...previous, storyId])]));
+    if (!liked) setStoryLikePop((previous) => ({ id: storyId, n: previous.n + 1 }));
+    const sync = storyLikeSyncRef.current;
+    const entry = sync.get(storyId) || { want: liked, saved: liked, running: false };
+    entry.want = !liked;
+    sync.set(storyId, entry);
+    if (!entry.running) void saveStoryLike(storyId, entry);
+  };
+
+  // A story reply is a direct message to the story's owner, so it lands in their chat with you.
   const sendStoryReply = async () => {
-    const body = storyReply.trim();
-    if (!body || body.length > 500 || !activeStory?.storyId || activeStory.isOwn || !currentUser?.id || storyReplyBusy) return;
+    const story = activeStory;
+    const text = storyReply.trim();
+    if (!text || text.length > 500 || !story?.storyId || story.isOwn || !story.user_id || !currentUser?.id || storyReplyBusy) return;
     setStoryReplyBusy(true);
-    const { profile, error: profileError } = await getCurrentProfile();
-    if (profileError) {
+    try {
+      const thread = await openDmThread(supabase, { userId: currentUser.id, targetId: story.user_id });
+      if (!thread.canMessage) {
+        throw dmError(thread.reason === 'blocked' ? 'DM_BLOCKED' : 'DM_NO_ONE',
+          dmUnavailableText(thread.reason, thread.other || { username: story.username }));
+      }
+      const { error } = await insertDirectMessage(supabase, buildDirectMessageRow({
+        id: newMessageId(),
+        senderId: currentUser.id,
+        recipientId: story.user_id,
+        body: `${STORY_REPLY_PREFIX}${text}`,
+        isRequest: thread.isRequest
+      }));
+      if (error) throw error;
+      // Keep anything typed while it was sending.
+      setStoryReply((current) => (current.trim() === text ? '' : current));
+      storyReplyInputRef.current?.blur();
+      showToast('Reply sent');
+    } catch (error) {
+      console.error('Story reply DM error:', formatSupabaseError(error), error);
+      showToast(userError('Reply could not be sent.', error), 'err');
+    } finally {
       setStoryReplyBusy(false);
-      showToast(userError(`Reply could not be sent.`, profileError), 'err');
-      return;
     }
-    const { error } = await supabase.from('story_replies').insert({
-      story_id: activeStory.storyId,
-      user_id: currentUser.id,
-      username: profile.username,
-      avatar_url: profile.avatar_url,
-      body
-    });
-    setStoryReplyBusy(false);
-    if (error) {
-      console.error('Story reply save error:', error.message);
-      showToast(userError(`Reply could not be saved.`, error), 'err');
-      return;
-    }
-    setStoryReply('');
-    setStoryViewerIndex(null);
-    showToast(`Reply sent to ${activeStory.username}.`);
   };
 
   const loadShareContacts = async () => {
@@ -3409,12 +3500,27 @@ export default function App() {
     setMediaEditorMode('');
   };
 
+  // Typing or sending a reply holds the story on screen; it then plays on from where it stopped.
+  // Re-runs for other reasons (the story marked viewed, a feed refresh) keep the time already played.
+  const storyPaused = storyReplyFocused || storyReplyBusy || storyReply.trim() !== '';
+  // The viewer can close with the reply box focused (back button, a notification), and no blur
+  // arrives then, so the next story would stay paused: clear it when the box goes away.
+  const attachStoryReplyInput = useCallback((node) => {
+    storyReplyInputRef.current = node;
+    if (!node) setStoryReplyFocused(false);
+  }, []);
   useEffect(() => {
-    if (storyViewerIndex === null) return undefined;
-    const activeStory = storyItems[storyViewerIndex];
-    const storyDuration = activeStory?.music_preview_url
-      ? Math.max(5, Math.min(90, Number(activeStory.music_duration) || 5)) * 1000
-      : 5000;
+    const clock = storyClockRef.current;
+    if (storyViewerIndex === null) {
+      clock.index = null;
+      return undefined;
+    }
+    if (clock.index !== storyViewerIndex) {
+      clock.index = storyViewerIndex;
+      clock.remaining = storyDurationMs(storyItems[storyViewerIndex]);
+    }
+    if (storyPaused) return undefined;
+    const startedAt = Date.now();
     const timer = setTimeout(() => {
       const nextIndex = storyViewerIndex + 1;
       if (nextIndex < storyItems.length) {
@@ -3423,9 +3529,12 @@ export default function App() {
       } else {
         setStoryViewerIndex(null);
       }
-    }, storyDuration);
-    return () => clearTimeout(timer);
-  }, [markStoryViewed, storyItems, storyViewerIndex]);
+    }, clock.remaining);
+    return () => {
+      clearTimeout(timer);
+      clock.remaining = Math.max(0, clock.remaining - (Date.now() - startedAt));
+    };
+  }, [markStoryViewed, storyItems, storyPaused, storyViewerIndex]);
 
   useEffect(() => () => {
     postPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -4262,7 +4371,13 @@ export default function App() {
               <div className="flex gap-1">
                 {storyItems.map((story, index) => (
                   <span key={story.id} className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/40">
-                    <span className={`block h-full bg-white ${index < storyViewerIndex ? 'w-full' : index === storyViewerIndex ? 'story-progress-current' : 'w-0'}`} />
+                    <span
+                      className={`block h-full bg-white ${index < storyViewerIndex ? 'w-full' : index === storyViewerIndex ? 'story-progress-current' : 'w-0'}`}
+                      data-story-progress={index === storyViewerIndex ? (storyPaused ? 'paused' : 'running') : undefined}
+                      style={index === storyViewerIndex
+                        ? { animationDuration: `${storyDurationMs(story)}ms`, animationPlayState: storyPaused ? 'paused' : 'running' }
+                        : undefined}
+                    />
                   </span>
                 ))}
               </div>
@@ -4287,15 +4402,51 @@ export default function App() {
                 autoPlay
                 className="absolute bottom-28 right-4 z-20"
               />}
-              <div className="flex-1" onClick={advanceStory} />
-              <div className="flex items-center justify-between gap-2 pb-3">
-                {['❤️', '🔥', '😂', '👏'].map((emoji) => (
-                  <button key={emoji} disabled={activeStory.isOwn} onClick={() => sendStoryReaction(emoji)} className="rounded-full bg-black/25 px-2 py-1 text-2xl transition active:scale-125 disabled:opacity-40">{emoji}</button>
-                ))}
-              </div>
-              <form onSubmit={(event) => { event.preventDefault(); sendStoryReply(); }} className="flex items-center gap-2">
-                <input value={storyReply} maxLength={500} onChange={(event) => setStoryReply(event.target.value)} placeholder="Reply to story…" disabled={activeStory.isOwn} className="h-11 min-w-0 flex-1 rounded-full border border-white/60 bg-black/20 px-4 text-sm text-white placeholder:text-white/80 outline-none disabled:opacity-50" />
-                <button aria-label="Send story reply" type="submit" disabled={storyReplyBusy || activeStory.isOwn || !storyReply.trim()} className="p-2 text-white disabled:opacity-40"><Send size={21} /></button>
+              <div
+                className="flex-1"
+                data-story-tap
+                onPointerDown={() => { storyTapClosesKeyboardRef.current = document.activeElement === storyReplyInputRef.current; }}
+                onClick={() => {
+                  // While typing, a tap on the story closes the keyboard instead of skipping ahead.
+                  if (storyTapClosesKeyboardRef.current) {
+                    storyTapClosesKeyboardRef.current = false;
+                    storyReplyInputRef.current?.blur();
+                    return;
+                  }
+                  advanceStory();
+                }}
+              />
+              <form onSubmit={(event) => { event.preventDefault(); void sendStoryReply(); }} className="flex items-center gap-1.5">
+                <input
+                  ref={attachStoryReplyInput}
+                  value={storyReply}
+                  maxLength={500}
+                  onChange={(event) => setStoryReply(event.target.value)}
+                  onFocus={() => setStoryReplyFocused(true)}
+                  onBlur={() => setStoryReplyFocused(false)}
+                  placeholder="Reply to story…"
+                  aria-label={activeStory.isOwn ? 'Reply to story' : `Reply to @${activeStory.username}'s story`}
+                  enterKeyHint="send"
+                  disabled={activeStory.isOwn}
+                  className="h-11 min-w-0 flex-1 rounded-full border border-white/60 bg-black/20 px-4 text-sm text-white placeholder:text-white/80 outline-none disabled:opacity-50"
+                />
+                {!activeStory.isOwn && (() => {
+                  const liked = likedStoryIds.includes(activeStory.storyId);
+                  const pops = liked && storyLikePop.id === activeStory.storyId;
+                  return (
+                    <button
+                      type="button"
+                      data-story-like
+                      aria-label={liked ? 'Unlike story' : 'Like story'}
+                      aria-pressed={liked}
+                      onClick={toggleStoryLike}
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-90 ${liked ? 'text-rose-500' : 'text-white'}`}
+                    >
+                      <Heart key={pops ? storyLikePop.n : 'still'} size={26} strokeWidth={1.9} fill={liked ? 'currentColor' : 'none'} className={pops ? 'cp-heart-tap' : undefined} />
+                    </button>
+                  );
+                })()}
+                <button aria-label="Send story reply" type="submit" disabled={storyReplyBusy || activeStory.isOwn || !storyReply.trim()} className="flex h-11 w-9 shrink-0 items-center justify-center text-white disabled:opacity-40"><Send size={21} /></button>
               </form>
             </div>
           </div>
