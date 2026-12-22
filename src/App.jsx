@@ -1476,11 +1476,15 @@ export default function App() {
     };
   }, [screen, currentUser?.id, feedRetry, fetchSocialData]);
 
+  // Online status. It follows the setting itself, not the profile object: every social refresh
+  // stores a new copy of the profile, and someone else's status change triggers one, so following
+  // the object made each status write answer the last one (two people online kept writing to each
+  // other and refreshing their feeds many times a second).
+  const showActivityStatus = privacyProfile ? privacyProfile.privacy_settings?.show_activity_status !== false : null;
   useEffect(() => {
-    if (screen !== 'dashboard' || !currentUser?.id || !privacyProfile) return undefined;
+    if (screen !== 'dashboard' || !currentUser?.id || showActivityStatus === null) return undefined;
     const userId = currentUser.id;
     const setOnline = async (isOnline) => {
-      if (privacyProfile.privacy_settings?.show_activity_status === false) return;
       const { error } = await supabase.from('user_activity_status').upsert({
         user_id: userId,
         is_online: isOnline,
@@ -1488,7 +1492,7 @@ export default function App() {
       }, { onConflict: 'user_id' });
       if (error) console.error('Activity status update error:', error.message);
     };
-    if (privacyProfile.privacy_settings?.show_activity_status === false) {
+    if (!showActivityStatus) {
       supabase.from('user_activity_status').delete().eq('user_id', userId)
         .then(({ error }) => { if (error) console.error('Activity status removal error:', error.message); });
       return undefined;
@@ -1505,7 +1509,7 @@ export default function App() {
       window.removeEventListener('pagehide', markOffline);
       void setOnline(false);
     };
-  }, [currentUser?.id, privacyProfile, screen]);
+  }, [currentUser?.id, screen, showActivityStatus]);
 
   useEffect(() => {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;

@@ -1,6 +1,8 @@
-// Community tab: the Global Travellers Lounge pinned on top, then travel communities to create,
-// join and chat in (communitiesApi.js). Tapping a community you joined opens its chat (CommunityRoom.jsx).
-// Until the communities migration runs, the Lounge works and the rest explains it is on its way.
+// Community tab: the Global Travellers Lounge pinned on top, then the travel communities you are in
+// (communitiesApi.js). Communities are private: one shows here only once you created it or a member
+// added you, and there is no directory of other people's communities and no joining on your own.
+// Tapping one opens its chat (CommunityRoom.jsx). Until the communities migration runs, the Lounge
+// works and the rest explains it is on its way.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
@@ -10,11 +12,11 @@ import { APP_FRAME } from './appFrame';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import {
   COMMUNITIES_PENDING, COMMUNITY_ABOUT_MAX, COMMUNITY_NAME_MAX, COMMUNITY_NAME_MIN, COMMUNITY_TAGS, COMMUNITY_TAG_MAX,
-  communityError, createCommunity, isMissingCommunities, joinCommunity, listCommunities
+  communityError, createCommunity, listCommunities
 } from './communitiesApi';
 import CommunityRoom, { CommunityIcon } from './CommunityRoom';
+import { useLiveResume } from './liveSync';
 
-const VERIFIED_ONLY = 'This community is for verified travellers only.';
 const membersLabel = (count) => `${count || 0} ${count === 1 ? 'member' : 'members'}`;
 
 // Android back and Escape close the top layer.
@@ -128,12 +130,13 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
             <ShieldCheck size={20} className="shrink-0 text-cp-link" />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">Verified travellers only</span>
-              <span className="block text-xs leading-snug text-cp-sub">{isVerified ? 'Only travellers with a verified profile can join.' : 'Only travellers with a verified profile can join. You stay in as the creator.'}</span>
+              <span className="block text-xs leading-snug text-cp-sub">{isVerified ? 'Only travellers with a verified profile can be added.' : 'Only travellers with a verified profile can be added. You stay in as the creator.'}</span>
             </span>
             <span aria-hidden className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${verifiedOnly ? 'bg-[#2563EB]' : 'bg-zinc-700'}`}>
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${verifiedOnly ? 'left-[22px]' : 'left-0.5'}`} />
             </span>
           </button>
+          <p data-private-note="" className="px-1 text-xs leading-snug text-cp-sub">Private. Only travellers you or other members add can see it and read its chat.</p>
           {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
         </div>
 
@@ -157,7 +160,6 @@ export default function CommunitiesSection({
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [joiningId, setJoiningId] = useState('');
   // Back from a group inside a community returns to that community's chat (roomRequest from App).
   const [roomId, setRoomId] = useState(() => roomRequest?.id || '');
   const [seenRequest, setSeenRequest] = useState(roomRequest?.key || 0);
@@ -182,9 +184,11 @@ export default function CommunitiesSection({
   }, [supabase, userId]);
 
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- opening the tab loads the directory.
+    // oxlint-disable-next-line react/set-state-in-effect -- opening the tab loads your communities.
     void load();
   }, [load]);
+  // Back on screen: someone may have added you to a community meanwhile.
+  useLiveResume(load);
 
   useEffect(() => () => onRoomChange?.(false), [onRoomChange]);
 
@@ -195,8 +199,6 @@ export default function CommunitiesSection({
   const filtered = useMemo(() => directory.communities.filter((community) => (
     !term || `${community.name} ${community.tag} ${community.description}`.toLowerCase().includes(term)
   )), [directory.communities, term]);
-  const joined = filtered.filter((community) => community.role);
-  const discover = filtered.filter((community) => !community.role);
 
   const handleCreate = async (fields) => {
     setCreating(true);
@@ -216,42 +218,14 @@ export default function CommunitiesSection({
     setCreateOpen(false);
     setQuery('');
     setRoomId(community.id);
-    toast(`${community.name} is live. Invite travellers to join.`);
+    toast(`${community.name} is live. Add travellers from Community info.`);
     return '';
   };
 
-  const join = async (community) => {
-    if (joiningId) return;
-    if (community.verified_only && !isVerified) {
-      toast(`${VERIFIED_ONLY} Get verified in Settings and privacy.`, 'err');
-      return;
-    }
-    setJoiningId(community.id);
-    const { error } = await joinCommunity(supabase, community.id);
-    setJoiningId('');
-    if (error) {
-      console.error('Join community error:', error);
-      toast(isMissingCommunities(error) ? COMMUNITIES_PENDING : communityError('Could not join.', error, VERIFIED_ONLY), 'err');
-      return;
-    }
-    setDirectory((previous) => ({
-      ...previous,
-      communities: previous.communities.map((item) => (item.id === community.id
-        ? { ...item, role: 'member', member_count: (item.member_count || 0) + 1 }
-        : item))
-    }));
-    toast(`You joined ${community.name}.`);
-    setRoomId(community.id);
-  };
-
+  // Left: the community is private, so it is gone from the list.
   const afterLeave = (communityId) => {
     setRoomId('');
-    setDirectory((previous) => ({
-      ...previous,
-      communities: previous.communities.map((item) => (item.id === communityId
-        ? { ...item, role: null, member_count: Math.max(0, (item.member_count || 1) - 1) }
-        : item))
-    }));
+    setDirectory((previous) => ({ ...previous, communities: previous.communities.filter((item) => item.id !== communityId) }));
   };
 
   const changeCommunity = (communityId, patch) => setDirectory((previous) => ({
@@ -284,42 +258,28 @@ export default function CommunitiesSection({
     );
   }
 
-  const row = (community) => {
-    const locked = community.verified_only && !isVerified && !community.role;
-    return (
-      <li key={community.id} data-community={community.name} className="flex items-center gap-3 px-4 py-3">
-        <button type="button" disabled={!community.role} onClick={() => setRoomId(community.id)} aria-label={community.role ? `Open ${community.name}` : undefined} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left transition active:scale-[0.99] disabled:cursor-default disabled:active:scale-100">
-          <CommunityIcon community={community} />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink">
-              <span className="truncate">{community.name}</span>
-              {community.verified_only && <ShieldCheck size={14} aria-label="Verified travellers only" className="shrink-0 text-cp-link" />}
-            </span>
-            <span className="block truncate text-xs text-cp-sub">{[community.tag, membersLabel(community.member_count)].filter(Boolean).join(' · ')}</span>
-            {community.description && <span className="line-clamp-1 block text-xs text-cp-faint">{community.description}</span>}
+  const row = (community) => (
+    <li key={community.id} data-community={community.name} className="flex items-center gap-3 px-4 py-3">
+      <button type="button" onClick={() => setRoomId(community.id)} aria-label={`Open ${community.name}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left transition active:scale-[0.99] disabled:cursor-default disabled:active:scale-100">
+        <CommunityIcon community={community} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink">
+            <span className="truncate">{community.name}</span>
+            {community.verified_only && <ShieldCheck size={14} aria-label="Verified travellers only" className="shrink-0 text-cp-link" />}
           </span>
-        </button>
-        {!community.role && (
-          <button
-            type="button"
-            disabled={joiningId === community.id}
-            aria-disabled={locked}
-            onClick={() => void join(community)}
-            className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition active:scale-95 disabled:opacity-50 ${locked ? 'bg-white/[0.05] text-cp-faint' : 'bg-[#2563EB] text-white'}`}
-          >
-            {joiningId === community.id ? 'Joining…' : locked ? 'Verified only' : 'Join'}
-          </button>
-        )}
-      </li>
-    );
-  };
+          <span className="block truncate text-xs text-cp-sub">{[community.tag, membersLabel(community.member_count)].filter(Boolean).join(' · ')}</span>
+          {community.description && <span className="line-clamp-1 block text-xs text-cp-faint">{community.description}</span>}
+        </span>
+      </button>
+    </li>
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-communities="">
       <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-1">
         <div className="min-w-0 flex-1">
           <h4 className="text-[15px] font-bold">Travel communities</h4>
-          <p className="truncate text-xs text-cp-sub">Chats by place or passion</p>
+          <p className="truncate text-xs text-cp-sub">Private, members only</p>
         </div>
         <button
           type="button"
@@ -345,10 +305,12 @@ export default function CommunitiesSection({
           <p role="status" data-communities-pending="" className="mx-3 mt-1 rounded-2xl bg-white/[0.04] px-4 py-3 text-xs leading-relaxed text-cp-sub ring-1 ring-white/[0.06]">{COMMUNITIES_PENDING}</p>
         ) : (
           <>
-            <label className="relative mx-3 mb-1 mt-1 block">
-              <Search size={16} aria-hidden className="absolute left-3.5 top-3 text-cp-faint" />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search communities" aria-label="Search communities" className="cp-input h-10 w-full rounded-full pl-10 pr-3.5 text-sm" />
-            </label>
+            {directory.communities.length > 0 && (
+              <label className="relative mx-3 mb-1 mt-1 block">
+                <Search size={16} aria-hidden className="absolute left-3.5 top-3 text-cp-faint" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your communities" aria-label="Search your communities" className="cp-input h-10 w-full rounded-full pl-10 pr-3.5 text-sm" />
+              </label>
+            )}
             {directory.status === 'loading' && <SkeletonGroup label="Loading communities"><ListRowSkeleton rows={4} /></SkeletonGroup>}
             {directory.status === 'error' && !directory.communities.length && (
               <div role="status" className="px-6 py-8 text-center">
@@ -356,21 +318,15 @@ export default function CommunitiesSection({
                 <button type="button" onClick={() => void load()} className="mt-2 text-xs font-semibold text-cp-link-soft">Try again</button>
               </div>
             )}
-            {joined.length > 0 && (
+            {filtered.length > 0 && (
               <>
                 <p className="px-4 pb-0.5 pt-3 text-[13px] font-bold">Your communities</p>
-                <ul className="m-0 list-none p-0">{joined.map(row)}</ul>
-              </>
-            )}
-            {discover.length > 0 && (
-              <>
-                <p className="px-4 pb-0.5 pt-3 text-[13px] font-bold">Discover</p>
-                <ul className="m-0 list-none p-0">{discover.map(row)}</ul>
+                <ul className="m-0 list-none p-0">{filtered.map(row)}</ul>
               </>
             )}
             {directory.status === 'ready' && !filtered.length && (
-              <div className="px-6 py-8 text-center">
-                <p className="text-sm text-cp-sub">{term ? `No communities match “${query.trim()}”.` : 'No travel communities yet. Start the first one for your favourite region.'}</p>
+              <div className="px-6 py-8 text-center" data-communities-empty="">
+                <p className="text-sm text-cp-sub">{term ? `None of your communities match “${query.trim()}”.` : 'You are not in a community yet. Communities are private: start one for your favourite region, or ask a member to add you.'}</p>
                 {!term && <button type="button" onClick={() => setCreateOpen(true)} className="mt-3 rounded-full bg-white/[0.07] px-4 py-2 text-xs font-bold text-cp-ink">Create community</button>}
               </div>
             )}

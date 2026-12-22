@@ -314,8 +314,43 @@ export function confirmMessage(previous, localId, saved) {
 export const DM_MESSAGE_COLUMNS = 'id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,waveform,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at';
 export const GROUP_MESSAGE_COLUMNS = 'id,group_id,sender_id,body,media_url,media_type,waveform,is_vanish,reply_to_id,reactions,edited_at,message_type,poll_options,poll_votes,created_at';
 
-/** While a chat is open and on screen, it also checks this often, in case live updates stop. */
-export const CATCH_UP_INTERVAL_MS = 6000;
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+// What can change on a message after it is sent (seen, opened, reactions, edits, votes): the open
+// chat's regular check reads only these for its newest messages, and whole rows only where they differ.
+export const DM_FRESH_FIELDS = 'id,read_at,viewed_at,reactions,edited_at';
+export const GROUP_FRESH_FIELDS = 'id,reactions,edited_at,poll_votes';
+
+/** Ids of the newest `count` saved messages on screen (not sending, not failed), oldest first. */
+export function recentSavedIds(messages, count) {
+  const ids = [];
+  for (let index = messages.length - 1; index >= 0 && ids.length < count; index -= 1) {
+    const message = messages[index];
+    if (message?.id && !message.localStatus) ids.unshift(message.id);
+  }
+  return ids;
+}
+
+/**
+ * Compares a narrow fetch of `ids` (the fields in `columns`) with what is on screen: `changed` are
+ * the ids to fetch again in full, `gone` the ones no longer on the server (deleted for everyone,
+ * or a disappearing message cleared).
+ */
+export function compareFreshFields(previous, ids, rows, columns) {
+  const fields = String(columns).split(',').filter((field) => field && field !== 'id');
+  const byId = new Map(previous.map((message) => [message.id, message]));
+  const fetched = new Map((rows || []).map((row) => [row?.id, row]));
+  const changed = [];
+  const gone = [];
+  for (const id of ids) {
+    const row = fetched.get(id);
+    const current = byId.get(id);
+    if (!current) continue;
+    if (!row) gone.push(id);
+    else if (fields.some((field) => !sameValue(current[field], row[field]))) changed.push(id);
+  }
+  return { changed, gone };
+}
 
 // created_at is when the sender's transaction started, so a row can be saved a moment after a
 // newer one; the catch-up looks this far back past the newest saved message.
@@ -331,7 +366,6 @@ export function catchUpSince(messages, marginMs = CATCH_UP_MARGIN_MS) {
 }
 
 const SAVED_FIELDS = ['body', 'read_at', 'viewed_at', 'edited_at', 'reactions', 'media_url', 'poll_votes'];
-const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * The fetched rows that change what is on screen: new ones, ones still shown as sending or

@@ -22,7 +22,7 @@ import {
   COMMUNITY_GROUP_NAME_MAX, COMMUNITY_GROUP_SUGGESTIONS, COMMUNITY_REPLIES_PENDING, clearCommunityVanish, communityError, communityInfoApi,
   communityInfoErrorText, communityRepliesReady, createCommunityGroup, joinCommunityGroup, leaveCommunity, listCommunityGroups,
   loadCommunityMembers, loadCommunityMessages, loadFollowCandidates, mergeCommunityMessage, removeCommunityMedia, sendCommunityMessage,
-  uploadCommunityMedia, voteCommunityPoll
+  syncCommunityMessages, uploadCommunityMedia, voteCommunityPoll
 } from './communitiesApi';
 import {
   documentInfo, locationBody, newPollOptions, nextPollChoice, pollOf, richKind, richSnippet, tripBody, tripMetadata, uploadChatDocument,
@@ -32,8 +32,11 @@ import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import SwipeReplyIcon from './SwipeReplyIcon';
+import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 
-const CATCH_UP_MS = 8000;
+// created_at is when the poster's transaction started, so a message can be saved a moment after a
+// newer one: the regular check looks this far back past the newest message on screen.
+const SYNC_MARGIN_MS = 60000;
 const NO_IDS = [];
 const membersLabel = (count) => `${count || 0} ${count === 1 ? 'member' : 'members'}`;
 const timeOf = (value) => (value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
@@ -193,6 +196,8 @@ export default function CommunityRoom({
   const communityId = community.id;
   const chatKey = `community:${communityId}`;
   const [messages, setMessages] = useState([]);
+  const messagesRef = useRef(messages);
+  useEffect(() => { messagesRef.current = messages; });
   const [status, setStatus] = useState('loading');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -246,9 +251,60 @@ export default function CommunityRoom({
     setStatus('ready');
   }, [communityId, supabase]);
 
+  // The open chat's regular check (and the one when live updates rejoin): new messages, and the
+  // votes and deletes of the newest ones on screen. Light, and one at a time; one stuck for over
+  // 10 s (a request lost while the phone slept) no longer holds up the next.
+  const syncBusyRef = useRef(0);
+  const sync = useCallback(async () => {
+    const startedAt = Date.now();
+    if (syncBusyRef.current && startedAt - syncBusyRef.current < 10000) return;
+    syncBusyRef.current = startedAt;
+    const onScreen = messagesRef.current;
+    let newest = 0;
+    for (const message of onScreen) newest = Math.max(newest, toMs(message.created_at));
+    const since = newest ? new Date(newest - SYNC_MARGIN_MS).toISOString() : '';
+    const ids = onScreen.slice(-RECENT_SYNC_COUNT).map((message) => message.id).filter(Boolean);
+    let result;
+    try {
+      result = await syncCommunityMessages(supabase, communityId, { since, ids });
+    } catch (syncError) {
+      result = { messages: [], fresh: null, error: syncError };
+    } finally {
+      if (syncBusyRef.current === startedAt) syncBusyRef.current = 0;
+    }
+    if (result.error) {
+      console.warn('Community chat check failed (will retry):', result.error?.message || result.error);
+      return;
+    }
+    const rows = result.messages;
+    const fetchedIds = new Set(rows.map((row) => row.id));
+    const fresh = result.fresh ? new Map(result.fresh.map((row) => [row.id, row])) : null;
+    const gone = fresh ? ids.filter((id) => !fresh.has(id) && !fetchedIds.has(id)) : [];
+    setMessages((previous) => {
+      let next = rows.reduce(mergeCommunityMessage, previous);
+      if (fresh) {
+        for (const row of fresh.values()) {
+          if (!fetchedIds.has(row.id) && next.some((item) => item.id === row.id)) next = mergeCommunityMessage(next, row);
+        }
+      }
+      return gone.length ? next.filter((item) => !gone.includes(item.id)) : next;
+    });
+    if (gone.length) setReplyTo((current) => (current && gone.includes(current.id) ? null : current));
+    setStatus('ready');
+  }, [communityId, supabase]);
+
+  // Opening a room loads its chat; leaving it clears disappearing messages, as in group chats.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- opening a room loads its chat.
     void refresh();
+    return () => { void clearCommunityVanish(supabase, communityId); };
+  }, [communityId, refresh, supabase]);
+
+  // Back on screen (app reopened, window focused, network back): sync at once, and after a pause
+  // rebuild the live channel below (resumeKey), as the old connection may be dead without knowing it.
+  const resumeKey = useLiveResume(refresh, supabase);
+
+  useEffect(() => {
     const channel = supabase.channel(`community-room-${communityId}`)
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'travel_community_messages', filter: `community_id=eq.${communityId}`
@@ -264,16 +320,16 @@ export default function CommunityRoom({
         setMessages((previous) => (previous.some((item) => item.id === removedId) ? previous.filter((item) => item.id !== removedId) : previous));
         setReplyTo((current) => (current?.id === removedId ? null : current));
       })
-      .subscribe();
-    // Safety net if live updates are blocked.
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, CATCH_UP_MS);
+      // Joined, or rejoined after a drop: fetch what was posted before live updates resumed.
+      .subscribe((state) => { if (state === 'SUBSCRIBED') void sync(); });
+    // Safety net while the chat is on screen: if live updates are blocked or silently stop, new
+    // messages, voice notes and votes still appear within about 3 seconds.
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, ACTIVE_SYNC_MS);
     return () => {
       window.clearInterval(timer);
       void supabase.removeChannel(channel);
-      // Leaving the chat clears disappearing messages, as in group chats.
-      void clearCommunityVanish(supabase, communityId);
     };
-  }, [communityId, refresh, supabase]);
+  }, [communityId, resumeKey, supabase, sync]);
 
   const visibleMessages = useMemo(() => (
     clearedUpTo ? messages.filter((message) => toMs(message.created_at) > clearedUpTo) : messages

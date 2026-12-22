@@ -16,7 +16,8 @@ import { toMs } from './chatReadState';
 import {
   buildDirectMessageRow, describeDmError, dmError, dmUnavailableText, formatSupabaseError, insertMessageRow,
   confirmMessage, mergeFetchedMessages, newMessageId, openDmThread, upsertMessages,
-  CATCH_UP_INTERVAL_MS, DM_MESSAGE_COLUMNS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages
+  DM_FRESH_FIELDS, DM_MESSAGE_COLUMNS, GROUP_FRESH_FIELDS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages, compareFreshFields,
+  recentSavedIds
 } from './dmApi';
 import { OFFLINE_REASON, userError } from './userMessages';
 import { createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
@@ -36,6 +37,7 @@ import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import SwipeReplyIcon from './SwipeReplyIcon';
+import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -1233,14 +1235,26 @@ export default function MessagesSection({
     }
   }, [blockedIds, loadInbox, markConversationRead, readReceiptsEnabled, reportError, supabase, userId]);
 
-  // Fetches what live updates missed (the moment a chat opens, a reconnect, the app coming
-  // back from the background, or live updates not arriving at all) and adds it by id. It never
-  // removes or reorders what is on screen, never shows loading, and only re-renders on change.
+  // Fetches what live updates missed (the moment a chat opens, a reconnect, the app coming back
+  // from the background, every few seconds while the chat is on screen, or live updates not
+  // arriving at all) and merges it by id: new messages, and for the newest ones on screen any vote,
+  // reaction, edit, seen or delete. It never reorders what is on screen, never shows loading, and
+  // only re-renders on change.
+  const catchUpBusyRef = useRef(0);
   const catchUpConversation = useCallback(async (partnerId, groupId = '') => {
     if (!userId || (!partnerId && !groupId)) return;
     const chatKey = groupId ? `group:${groupId}` : `user:${partnerId}`;
     if (openChatRef.current !== chatKey || loadedChatRef.current !== chatKey) return;
+    // One check at a time. One stuck for over 10 s (a request lost while the phone slept) no longer
+    // holds up the next.
+    const startedAt = Date.now();
+    if (catchUpBusyRef.current && startedAt - catchUpBusyRef.current < 10000) return;
+    catchUpBusyRef.current = startedAt;
+    const table = groupId ? 'group_messages' : 'direct_messages';
+    const selectMessages = groupId ? selectGroupMessages : selectDirectMessages;
     const since = catchUpSince(messagesRef.current);
+    const recentIds = recentSavedIds(messagesRef.current, RECENT_SYNC_COUNT);
+    const freshColumns = groupId ? GROUP_FRESH_FIELDS : dmRichColumns ? `${DM_FRESH_FIELDS},poll_votes` : DM_FRESH_FIELDS;
     const build = (columns) => {
       let query = groupId
         ? supabase.from('group_messages').select(columns).eq('group_id', groupId)
@@ -1250,10 +1264,16 @@ export default function MessagesSection({
       return query.order('created_at', { ascending: true }).limit(500);
     };
     let result;
+    let fresh = { data: null, error: null };
     try {
-      result = groupId ? await selectGroupMessages(build) : await selectDirectMessages(build);
+      [result, fresh] = await Promise.all([
+        selectMessages(build),
+        recentIds.length ? supabase.from(table).select(freshColumns).in('id', recentIds) : fresh
+      ]);
     } catch (catchUpError) {
       result = { data: null, error: catchUpError };
+    } finally {
+      if (catchUpBusyRef.current === startedAt) catchUpBusyRef.current = 0;
     }
     if (result.error) {
       console.warn('Message catch-up failed (will retry):', formatSupabaseError(result.error));
@@ -1267,6 +1287,24 @@ export default function MessagesSection({
       setError((current) => (current === stale ? '' : current));
     }
     const rows = (result.data || []).filter((row) => !groupId || !blockedIdsRef.current.includes(row.sender_id));
+    // The newest messages on screen: votes, reactions, edits and seen are fetched again in full
+    // where they differ; ones gone from the server are taken off screen. (Rows the fetch above
+    // brought are already up to date.)
+    if (fresh?.error) console.warn('Message check failed (will retry):', formatSupabaseError(fresh.error));
+    else if (recentIds.length && fresh?.data) {
+      const fetchedIds = new Set(rows.map((row) => row.id));
+      const compared = compareFreshFields(messagesRef.current, recentIds, fresh.data, freshColumns);
+      const gone = compared.gone.filter((id) => !fetchedIds.has(id));
+      const outdated = compared.changed.filter((id) => !fetchedIds.has(id));
+      if (gone.length) setMessages((previous) => previous.filter((message) => !gone.includes(message.id)));
+      if (outdated.length) {
+        void selectMessages((columns) => supabase.from(table).select(columns).in('id', outdated)).then((full) => {
+          if (full.error || openChatRef.current !== chatKey) return;
+          const updated = (full.data || []).filter((row) => !groupId || !blockedIdsRef.current.includes(row.sender_id));
+          setMessages((previous) => upsertMessages(previous, changedMessages(previous, updated)));
+        }, (refetchError) => console.warn('Message check failed (will retry):', formatSupabaseError(refetchError)));
+      }
+    }
     const changed = changedMessages(messagesRef.current, rows);
     if (!changed.length) return;
     const onScreen = new Set(messagesRef.current.map((message) => message.id));
@@ -2335,6 +2373,17 @@ export default function MessagesSection({
     void loadInbox();
   }, [initialGroupId, initialGroupKey, loadInbox, openGroupChat]);
 
+  // Back on screen (app reopened, tab shown, window focused, network back): live updates may have
+  // paused meanwhile, so the inbox and the open chat sync at once. After a pause the live channels
+  // below are rebuilt too (resumeKey), as the old connection may be dead without knowing it.
+  const syncOnWake = useCallback(() => {
+    void loadInbox();
+    const openChat = openChatRef.current;
+    if (openChat.startsWith('user:')) void catchUpConversation(openChat.slice(5));
+    else if (openChat.startsWith('group:')) void catchUpConversation('', openChat.slice(6));
+  }, [catchUpConversation, loadInbox]);
+  const resumeKey = useLiveResume(syncOnWake, supabase);
+
   useEffect(() => {
     let joinedBefore = false;
     const channel = supabase.channel(`messages-inbox-${userId}`)
@@ -2360,7 +2409,7 @@ export default function MessagesSection({
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [loadInbox, supabase, userId]);
+  }, [loadInbox, resumeKey, supabase, userId]);
 
   // Closing a chat clears its messages.
   const conversationOpen = Boolean(activeUserId || activeGroupId);
@@ -2415,6 +2464,7 @@ export default function MessagesSection({
     }
     // oxlint-disable-next-line react/set-state-in-effect -- intentional: opening a chat loads it and shows its loading state.
     void loadConversation(activeUserId, activeGroupId);
+    // Inserts, updates (votes, reactions, edits, seen) and deletes, merged by id.
     const conversationChannel = supabase.channel(`dm-room-${activeConversationKey}`)
       .on('postgres_changes', {
         event: '*',
@@ -2466,27 +2516,7 @@ export default function MessagesSection({
       window.clearTimeout(remoteTypingTimeoutRef.current);
       void supabase.removeChannel(conversationChannel);
     };
-  }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, catchUpConversation, loadConversation, markConversationRead, readReceiptsEnabled, sendTyping, supabase, userId]);
-
-  // Back on screen (app reopened, tab shown, window focused): live updates may have been
-  // paused while hidden, so refresh the inbox and the open chat.
-  useEffect(() => {
-    let lastRun = 0;
-    const refresh = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - lastRun < 2000) return;
-      lastRun = Date.now();
-      void loadInbox();
-      const openChat = openChatRef.current;
-      if (openChat.startsWith('user:')) void catchUpConversation(openChat.slice(5));
-      else if (openChat.startsWith('group:')) void catchUpConversation('', openChat.slice(6));
-    };
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('focus', refresh);
-    return () => {
-      document.removeEventListener('visibilitychange', refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [catchUpConversation, loadInbox]);
+  }, [activeConversationKey, activeGroupId, activeUserId, blockedIds, catchUpConversation, loadConversation, markConversationRead, readReceiptsEnabled, resumeKey, sendTyping, supabase, userId]);
 
   // A failed load is retried the moment the sign-in is usable again: Supabase announces it when
   // the app wakes up and whenever it renews the token.
@@ -2500,13 +2530,13 @@ export default function MessagesSection({
     return () => subscription.unsubscribe();
   }, [inboxRetry, supabase, userId]);
 
-  // Safety net while a chat is open and on screen: if live updates are blocked or silently
-  // stop, new messages still appear within a few seconds.
+  // Safety net while a chat is open and on screen: if live updates are blocked or silently stop,
+  // new messages, voice notes, votes and reactions still appear within about 3 seconds.
   useEffect(() => {
     if (!userId || (!activeUserId && !activeGroupId)) return undefined;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void catchUpConversation(activeUserId, activeGroupId);
-    }, CATCH_UP_INTERVAL_MS);
+    }, ACTIVE_SYNC_MS);
     return () => window.clearInterval(timer);
   }, [activeGroupId, activeUserId, catchUpConversation, userId]);
 

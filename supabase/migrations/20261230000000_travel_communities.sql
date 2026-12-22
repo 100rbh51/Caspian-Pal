@@ -1,12 +1,12 @@
--- Travel communities: the Community tab's directory of group chats around a place or an interest
--- ("Himalayan Treks", "Solo women in Kerala"), next to the Global Travellers Lounge.
+-- Travel communities: private group chats around a place or an interest ("Himalayan Treks", "Solo
+-- women in Kerala") in the Community tab, next to the Global Travellers Lounge.
 --
 --   * public.travel_communities: name, region or interest tag, short description, and an optional
---     verified-only rule. Every signed-in traveller can see the directory. Names are unique,
---     ignoring case and outer spaces.
---   * public.travel_community_members: who joined. The creator joins as owner automatically.
---     Joining a verified-only community needs a verified profile (profiles.is_verified).
---     Members can leave, except the owner, who can delete the community instead.
+--     verified-only rule. Private: only its members (and its creator) can see a community. There
+--     is no directory, and names don't have to be unique.
+--   * public.travel_community_members: who is in it. The creator joins as owner automatically;
+--     nobody joins on their own (members add people with caspian_add_community_members, from
+--     20261231020000). Members can leave, except the owner, who can delete the community instead.
 --   * public.travel_community_messages: the community's chat. Only members can read or post,
 --     and the sender name is taken from the poster's profile, never from the app.
 --
@@ -24,8 +24,6 @@ create table if not exists public.travel_communities (
   created_at timestamptz not null default now()
 );
 
-create unique index if not exists travel_communities_name_key
-  on public.travel_communities (lower(btrim(name)));
 create index if not exists travel_communities_popular_idx
   on public.travel_communities (member_count desc, created_at desc);
 
@@ -146,11 +144,19 @@ alter table public.travel_communities enable row level security;
 alter table public.travel_community_members enable row level security;
 alter table public.travel_community_messages enable row level security;
 
--- Directory
+-- Communities: members only (an earlier copy of this file let everyone browse them)
 drop policy if exists "Travellers can browse communities" on public.travel_communities;
-create policy "Travellers can browse communities"
+drop policy if exists "Members can see their communities" on public.travel_communities;
+create policy "Members can see their communities"
   on public.travel_communities for select to authenticated
-  using (true);
+  using (
+    created_by = auth.uid()
+    or exists (
+      select 1 from public.travel_community_members m
+       where m.community_id = travel_communities.id
+         and m.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "Travellers can create communities" on public.travel_communities;
 create policy "Travellers can create communities"
@@ -164,23 +170,23 @@ create policy "Owners can delete their communities"
 
 -- Members
 drop policy if exists "Travellers can see their memberships and fellow members" on public.travel_community_members;
-create policy "Travellers can see their memberships and fellow members"
+drop policy if exists "Members can see their fellow members" on public.travel_community_members;
+create policy "Members can see their fellow members"
   on public.travel_community_members for select to authenticated
   using (user_id = auth.uid() or public.caspian_is_community_member(community_id));
 
+-- Only the creator's own owner row (an earlier copy of this file let anyone join).
 drop policy if exists "Travellers can join communities" on public.travel_community_members;
-create policy "Travellers can join communities"
+drop policy if exists "Creators join their own communities as owner" on public.travel_community_members;
+create policy "Creators join their own communities as owner"
   on public.travel_community_members for insert to authenticated
   with check (
     user_id = auth.uid()
-    and role = 'member'
+    and role = 'owner'
     and exists (
       select 1 from public.travel_communities c
-      where c.id = community_id
-        and (
-          not c.verified_only
-          or exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_verified)
-        )
+       where c.id = travel_community_members.community_id
+         and c.created_by = auth.uid()
     )
   );
 

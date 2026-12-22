@@ -1,6 +1,11 @@
-// Travel communities (supabase/migrations/20261230000000_travel_communities.sql): the directory,
-// joining, and each community's chat. Until that migration runs, every call reports `missing`
-// so the Community tab can show the Global Travellers Lounge alone instead of an error.
+// Travel communities (supabase/migrations/20261230000000_travel_communities.sql): your communities
+// and each community's chat. Until that migration runs, every call reports `missing` so the
+// Community tab can show the Global Travellers Lounge alone instead of an error.
+//
+// Communities are private: you see one only once you are in it (you created it, or a member added
+// you from Community info through caspian_add_community_members). There is no directory and no
+// joining on your own; 20261231040000_private_communities_and_realtime.sql makes the database
+// refuse both, and until it runs the app still lists only your own communities.
 //
 // Community info, admins, groups inside a community and rich messages (photos, videos, locations,
 // polls, trips) come from 20261231020000_community_info_and_rich_messages.sql. Before it runs, the chat
@@ -73,18 +78,20 @@ async function selectCommunities(build) {
   }
 }
 
-/** Every community, most members first, with the ones you joined marked. */
+/** The communities you are in, most members first, each with your role in it. */
 export async function listCommunities(supabase, userId) {
-  const [list, mine] = await Promise.all([
-    selectCommunities((columns) => supabase.from('travel_communities').select(columns)
-      .order('member_count', { ascending: false }).order('created_at', { ascending: false }).limit(200)),
-    supabase.from('travel_community_members').select('community_id,role').eq('user_id', userId)
-  ]);
-  const error = list.error || mine.error;
-  if (error) return { communities: [], missing: isMissingCommunities(error), error };
+  const mine = await supabase.from('travel_community_members').select('community_id,role').eq('user_id', userId);
+  if (mine.error) return { communities: [], missing: isMissingCommunities(mine.error), error: mine.error };
   const roles = new Map((mine.data || []).map((row) => [row.community_id, row.role]));
+  if (!roles.size) return { communities: [], missing: false, error: null };
+  const list = await selectCommunities((columns) => supabase.from('travel_communities').select(columns)
+    .in('id', [...roles.keys()])
+    .order('member_count', { ascending: false }).order('created_at', { ascending: false }).limit(500));
+  if (list.error) return { communities: [], missing: isMissingCommunities(list.error), error: list.error };
   return {
-    communities: (list.data || []).map((community) => ({ ...community, role: roles.get(community.id) || null })),
+    communities: (list.data || [])
+      .filter((community) => roles.has(community.id))
+      .map((community) => ({ ...community, role: roles.get(community.id) })),
     missing: false,
     error: null
   };
@@ -106,13 +113,6 @@ export async function createCommunity(supabase, { name, tag, description, verifi
     missing: false,
     error: null
   };
-}
-
-export async function joinCommunity(supabase, communityId) {
-  const { error } = await supabase.from('travel_community_members').insert({ community_id: communityId });
-  // Joined already (another device): that's the outcome they wanted.
-  if (error?.code === '23505') return { error: null };
-  return { error };
 }
 
 export async function leaveCommunity(supabase, communityId, userId) {
@@ -143,6 +143,27 @@ export async function loadCommunityMessages(supabase, communityId) {
     if (replyColumn === null) replyColumn = true;
   }
   return { messages: (result.data || []).slice().reverse(), error: result.error };
+}
+
+/**
+ * The open chat's regular check, kept light: messages from `since` on (ISO time; the latest 150
+ * when empty), and for `ids` (the newest on screen) only their votes, to spot new votes and
+ * deleted messages. Resolves to { messages, fresh, error }; fresh is null when not checked.
+ */
+export async function syncCommunityMessages(supabase, communityId, { since = '', ids = [] } = {}) {
+  if (!since || richMessages === null || replyColumn === null) {
+    const { messages, error } = await loadCommunityMessages(supabase, communityId);
+    return { messages, fresh: null, error };
+  }
+  const [newer, fresh] = await Promise.all([
+    supabase.from('travel_community_messages').select(messageColumns()).eq('community_id', communityId).gte('created_at', since)
+      .order('created_at', { ascending: true }).limit(200),
+    ids.length
+      ? supabase.from('travel_community_messages').select(richMessages ? 'id,poll_votes' : 'id').in('id', ids)
+      : { data: null, error: null }
+  ]);
+  if (newer.error) return { messages: [], fresh: null, error: newer.error };
+  return { messages: newer.data || [], fresh: fresh.error ? null : fresh.data, error: null };
 }
 
 // Inserts a message and reads it back. A reply on a database without reply_to_id goes again without
@@ -336,7 +357,7 @@ export function communityShareText({ title, description, tag, total }) {
     `“${title}” on Caspian Pal`,
     description || '',
     [tag, `${total} ${total === 1 ? 'traveller' : 'travellers'}`].filter(Boolean).join(' · '),
-    `Find it in Messages, Community on Caspian Pal: ${WEBSITE_URL}`
+    `A private community: ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
   ].filter(Boolean).join('\n');
 }
 
