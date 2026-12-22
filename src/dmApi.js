@@ -155,7 +155,7 @@ export function newMessageId() {
  */
 export function buildDirectMessageRow({
   id, senderId, recipientId, body, sharedPostId = '', mediaUrl = '', mediaType = '', waveform = null,
-  viewOnce = false, vanish = false, replyToId = '', isRequest = false
+  viewOnce = false, vanish = false, replyToId = '', isRequest = false, messageType = '', metadata = null, pollOptions = null
 }) {
   const row = { sender_id: senderId, recipient_id: recipientId, body };
   if (id) row.id = id;
@@ -169,6 +169,10 @@ export function buildDirectMessageRow({
   if (vanish) row.is_vanish = true;
   if (replyToId) row.reply_to_id = replyToId;
   if (isRequest) row.is_request = true;
+  // Rich messages (20261231020000): a poll, location, trip or document.
+  if (messageType) row.message_type = messageType;
+  if (metadata && typeof metadata === 'object') row.metadata = metadata;
+  if (Array.isArray(pollOptions)) row.poll_options = pollOptions;
   return row;
 }
 
@@ -194,7 +198,7 @@ const REQUIRED_COLUMNS_BY_TABLE = {
  *     duplicate-id answer (23505) means the message is already saved.
  * Returns { data (saved row or null), error, dropped }.
  */
-export async function insertMessageRow(supabase, table, row, { returnRow = false } = {}) {
+export async function insertMessageRow(supabase, table, row, { returnRow = false, keep = [] } = {}) {
   const required = REQUIRED_COLUMNS_BY_TABLE[table] || REQUIRED_COLUMNS;
   const attempt = { ...row };
   const dropped = [];
@@ -209,7 +213,8 @@ export async function insertMessageRow(supabase, table, row, { returnRow = false
       && (retriedWithoutReadBack || /_pkey/.test(`${error.message || ''} ${error.details || ''}`));
     if (duplicateId) return { data: null, error: null, dropped };
     const column = missingColumnOf(error);
-    if (column && !required.has(column) && column in attempt) {
+    // Columns in `keep` are what the message is (a poll's options): without them it is not sent at all.
+    if (column && !required.has(column) && !keep.includes(column) && column in attempt) {
       console.warn(`${table}: column "${column}" is missing; sending without it.`);
       delete attempt[column];
       dropped.push(column);

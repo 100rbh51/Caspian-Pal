@@ -1,5 +1,5 @@
--- Community info, groups inside a community, and rich chat messages (photos and videos, locations,
--- polls and trips) in group chats and travel communities.
+-- Community info, groups inside a community, and rich chat messages (photos and videos, voice notes,
+-- documents, locations, polls and trips) in direct messages, group chats and travel communities.
 --
 --   * travel_communities gains a photo (avatar_url) and two permissions: admins_only_edit (on by
 --     default, so a public community is renamed by its admins) and admins_only_add. Members can be
@@ -11,16 +11,21 @@
 --     members, caspian_create_community_group and caspian_join_community_group start and join them.
 --     Leaving (or being removed from) a community also leaves its groups; deleting a community
 --     deletes its groups.
---   * Rich messages: group_messages gains metadata; travel_community_messages gains message_type,
---     metadata, media_url, media_type, poll_options, poll_votes and is_vanish. message_type is text,
---     media, poll, location or trip. A trip card is filled in from public.trips (you can share trips
---     you created or joined); locations and poll settings are cleaned up on insert.
---   * Votes go through caspian_vote_group_poll and caspian_vote_community_poll: one option, or several
---     in a multiple-choice poll, and nobody can change anyone else's vote.
+--   * Rich messages: group_messages gains metadata; direct_messages gains message_type, metadata,
+--     poll_options and poll_votes; travel_community_messages gains message_type, metadata, media_url,
+--     media_type, poll_options, poll_votes and is_vanish. message_type is text, media, poll, location,
+--     trip or file (a document: media_type 'file', with its name, size and type in metadata). A trip
+--     card is filled in from public.trips (you can share trips you created or joined); locations,
+--     documents, voice-note waveforms and poll settings are cleaned up on insert.
+--   * Documents (PDF, Word, Excel, PowerPoint, text, CSV, boarding passes, calendar files) can be
+--     uploaded to the social-media bucket, in your own messages folder like photos. Like every file
+--     in that bucket they are public to anyone who has the link.
+--   * Votes go through caspian_vote_dm_poll, caspian_vote_group_poll and caspian_vote_community_poll:
+--     one option, or several in a multiple-choice poll, and nobody can change anyone else's vote.
 --
 -- Run after 20261230000000_travel_communities.sql and the group chat migrations
 -- (20261231000000_fix_group_chat_create.sql, 20261231010000_group_info_features.sql).
--- Safe to run more than once.
+-- Safe to run more than once, also over an earlier copy of this file.
 
 -- ---------------------------------------------------------------------------------------------
 -- Community photo, permissions and admins
@@ -388,18 +393,37 @@ alter table public.travel_community_messages
   add column if not exists poll_votes jsonb not null default '{}'::jsonb,
   add column if not exists is_vanish boolean not null default false;
 
+-- Direct messages: photos, videos and voice notes keep using media_url, media_type and waveform.
+alter table public.direct_messages
+  add column if not exists message_type text not null default 'text',
+  add column if not exists metadata jsonb not null default '{}'::jsonb,
+  add column if not exists poll_options jsonb not null default '[]'::jsonb,
+  add column if not exists poll_votes jsonb not null default '{}'::jsonb;
+
 alter table public.group_messages drop constraint if exists group_messages_metadata_valid;
 alter table public.group_messages add constraint group_messages_metadata_valid
   check (jsonb_typeof(metadata) = 'object' and pg_column_size(metadata) <= 4096);
 
+alter table public.direct_messages drop constraint if exists direct_messages_rich_valid;
+alter table public.direct_messages add constraint direct_messages_rich_valid check (
+  message_type in ('text', 'media', 'poll', 'location', 'trip', 'file')
+  and jsonb_typeof(metadata) = 'object'
+  and pg_column_size(metadata) <= 4096
+  and jsonb_typeof(poll_votes) = 'object'
+  and jsonb_typeof(poll_options) = 'array'
+  and (message_type <> 'poll' or jsonb_array_length(poll_options) between 2 and 4)
+  and (message_type <> 'file' or coalesce(media_url ~* '^https?://' and char_length(media_url) <= 1000 and media_type = 'file', false))
+);
+
 alter table public.travel_community_messages drop constraint if exists travel_community_messages_rich_valid;
 alter table public.travel_community_messages add constraint travel_community_messages_rich_valid check (
-  message_type in ('text', 'media', 'poll', 'location', 'trip')
+  message_type in ('text', 'media', 'poll', 'location', 'trip', 'file')
   and jsonb_typeof(metadata) = 'object'
   and pg_column_size(metadata) <= 4096
   and jsonb_typeof(poll_votes) = 'object'
   and case
-    when message_type = 'media' then coalesce(media_url ~* '^https?://' and char_length(media_url) <= 1000 and media_type in ('image', 'video'), false)
+    when message_type = 'media' then coalesce(media_url ~* '^https?://' and char_length(media_url) <= 1000 and media_type in ('image', 'video', 'audio'), false)
+    when message_type = 'file' then coalesce(media_url ~* '^https?://' and char_length(media_url) <= 1000 and media_type = 'file', false)
     else media_url is null
   end
   and case
@@ -410,8 +434,9 @@ alter table public.travel_community_messages add constraint travel_community_mes
 );
 
 -- Cleans up what the app sent before a rich message is saved: a trip card is filled in from the trip
--- itself, a location keeps its coordinates and a short label, and a poll gets 2 to 4 options, no votes
--- yet and its single or multiple choice setting.
+-- itself, a location keeps its coordinates and a short label, a document keeps its name, size and type
+-- (and must be a file in this app's storage), a voice note keeps up to 64 waveform bars, and a poll gets
+-- 2 to 4 options, no votes yet and its single or multiple choice setting. Only polls have options.
 create or replace function public.caspian_rich_message_fill()
 returns trigger
 language plpgsql
@@ -424,6 +449,7 @@ declare
   lng numeric;
   accuracy numeric;
   options jsonb;
+  bars jsonb;
   trip_key text;
 begin
   if jsonb_typeof(new.metadata) is distinct from 'object' then
@@ -482,8 +508,32 @@ begin
     new.poll_options := options;
     new.poll_votes := '{}'::jsonb;
     new.metadata := jsonb_build_object('multiple', coalesce(new.metadata->'multiple' = 'true'::jsonb, false));
+  elsif new.message_type = 'file' then
+    if new.media_url is null or new.media_url !~* '^https?://' or char_length(new.media_url) > 1000
+      or position('/storage/v1/object/public/social-media/' in new.media_url) = 0 then
+      raise exception 'That document could not be shared.';
+    end if;
+    new.media_type := 'file';
+    new.metadata := jsonb_strip_nulls(jsonb_build_object(
+      'name', coalesce(nullif(left(btrim(regexp_replace(coalesce(new.metadata->>'name', ''), '[[:cntrl:]]', '', 'g')), 200), ''), 'Document'),
+      'size', case when jsonb_typeof(new.metadata->'size') = 'number'
+        then least(greatest(round((new.metadata->>'size')::numeric), 0), 104857600) end,
+      'mime', nullif(left(btrim(coalesce(new.metadata->>'mime', '')), 120), '')
+    ));
+  elsif new.message_type = 'media' and new.media_type = 'audio' then
+    select coalesce(jsonb_agg(to_jsonb(round(least(greatest((w.bar #>> '{}')::numeric, 0), 1), 3)) order by w.idx), '[]'::jsonb)
+      into bars
+      from jsonb_array_elements(case when jsonb_typeof(new.metadata->'waveform') = 'array' then new.metadata->'waveform' else '[]'::jsonb end)
+        with ordinality as w(bar, idx)
+      where jsonb_typeof(w.bar) = 'number'
+        and w.idx <= 64;
+    new.metadata := case when jsonb_array_length(bars) > 0 then jsonb_build_object('waveform', bars) else '{}'::jsonb end;
   else
     new.metadata := '{}'::jsonb;
+  end if;
+  if new.message_type is distinct from 'poll' then
+    new.poll_options := '[]'::jsonb;
+    new.poll_votes := '{}'::jsonb;
   end if;
   return new;
 end;
@@ -499,7 +549,12 @@ create trigger travel_community_messages_rich_fill
   before insert on public.travel_community_messages
   for each row execute function public.caspian_rich_message_fill();
 
--- Group chats accept locations and trips as well.
+drop trigger if exists direct_messages_rich_fill on public.direct_messages;
+create trigger direct_messages_rich_fill
+  before insert on public.direct_messages
+  for each row execute function public.caspian_rich_message_fill();
+
+-- Group chats accept locations, trips and documents as well.
 drop policy if exists "Group members can send messages" on public.group_messages;
 create policy "Group members can send messages"
   on public.group_messages for insert to authenticated
@@ -512,6 +567,7 @@ create policy "Group members can send messages"
       or (media_url is not null and message_type = 'media')
       or (message_type = 'location' and jsonb_typeof(metadata->'lat') = 'number' and jsonb_typeof(metadata->'lng') = 'number')
       or (message_type = 'trip' and jsonb_typeof(metadata->'trip_id') = 'string')
+      or (message_type = 'file' and media_url is not null)
     )
   );
 
@@ -545,6 +601,7 @@ begin
     or new.sender_id is distinct from old.sender_id
     or new.media_url is distinct from old.media_url
     or new.media_type is distinct from old.media_type
+    or new.waveform is distinct from old.waveform
     or new.is_vanish is distinct from old.is_vanish
     or new.reply_to_id is distinct from old.reply_to_id
     or new.message_type is distinct from old.message_type
@@ -668,6 +725,144 @@ begin
 end;
 $$;
 
+-- Direct messages, as in 20261224000000 (senders edit their own text within 15 minutes; recipients mark
+-- read unless read receipts are off, react and accept requests), and now: a poll, location, trip or
+-- document stays as sent, a voice note keeps its waveform, and a vote only changes the voter's own choice.
+create or replace function public.caspian_guard_direct_message_update()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is distinct from old.sender_id and auth.uid() is distinct from old.recipient_id then
+    raise exception 'Only direct message participants can update a message.';
+  end if;
+  if new.message_type is distinct from old.message_type
+    or new.metadata is distinct from old.metadata
+    or new.poll_options is distinct from old.poll_options
+    or new.waveform is distinct from old.waveform
+    or new.created_at is distinct from old.created_at then
+    raise exception 'Direct message fields cannot be changed.';
+  end if;
+  if new.poll_votes is distinct from old.poll_votes then
+    if old.message_type <> 'poll' then
+      raise exception 'Only poll messages can have votes.';
+    end if;
+    if public.caspian_poll_votes_without(new.poll_votes, auth.uid())
+      is distinct from public.caspian_poll_votes_without(old.poll_votes, auth.uid()) then
+      raise exception 'You can only change your own vote.';
+    end if;
+  end if;
+  if auth.uid() = old.sender_id then
+    if new.sender_id is distinct from old.sender_id
+      or new.recipient_id is distinct from old.recipient_id
+      or new.shared_post_id is distinct from old.shared_post_id
+      or new.media_url is distinct from old.media_url
+      or new.media_type is distinct from old.media_type
+      or new.is_view_once is distinct from old.is_view_once
+      or new.is_vanish is distinct from old.is_vanish
+      or new.reply_to_id is distinct from old.reply_to_id
+      or new.read_at is distinct from old.read_at
+      or new.viewed_at is distinct from old.viewed_at
+      or new.is_request is distinct from old.is_request then
+      raise exception 'Direct message fields cannot be changed by the sender.';
+    end if;
+    if new.body is distinct from old.body
+      and (old.created_at <= now() - interval '15 minutes' or new.edited_at is null) then
+      raise exception 'Direct messages can only be edited by their sender within 15 minutes.';
+    end if;
+    if new.edited_at is distinct from old.edited_at and new.body is not distinct from old.body then
+      raise exception 'A message can only be marked edited when its body changes.';
+    end if;
+  else
+    if new.read_at is distinct from old.read_at
+      and coalesce(
+        (select p.privacy_settings ->> 'read_receipts' from public.profiles p where p.id = auth.uid()),
+        'true'
+      ) = 'false' then
+      raise exception 'Read receipts are disabled for this account.';
+    end if;
+    if new.sender_id is distinct from old.sender_id
+      or new.recipient_id is distinct from old.recipient_id
+      or new.body is distinct from old.body
+      or new.shared_post_id is distinct from old.shared_post_id
+      or new.media_url is distinct from old.media_url
+      or new.media_type is distinct from old.media_type
+      or new.is_view_once is distinct from old.is_view_once
+      or new.is_vanish is distinct from old.is_vanish
+      or new.reply_to_id is distinct from old.reply_to_id
+      or new.edited_at is distinct from old.edited_at then
+      raise exception 'Direct message content can only be changed by its sender.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists caspian_guard_direct_message_update on public.direct_messages;
+create trigger caspian_guard_direct_message_update
+  before update on public.direct_messages
+  for each row execute function public.caspian_guard_direct_message_update();
+
+-- Votes in a direct-message poll: either person in the chat, unless one has blocked the other.
+create or replace function public.caspian_vote_dm_poll(p_message_id uuid, p_option_ids text[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  me uuid := auth.uid();
+  poll record;
+  chosen text[];
+  votes jsonb;
+  choice text;
+begin
+  if me is null then
+    raise exception 'Please sign in again to vote.';
+  end if;
+  select m.id, m.sender_id, m.recipient_id, m.message_type, m.poll_options, m.poll_votes, m.metadata
+    into poll
+    from public.direct_messages m
+    where m.id = p_message_id
+    for update;
+  if not found or me not in (poll.sender_id, poll.recipient_id)
+    or poll.message_type <> 'poll' or jsonb_typeof(poll.poll_options) <> 'array' then
+    raise exception 'This poll is no longer available.';
+  end if;
+  if public.caspian_blocked_with_me(case when me = poll.sender_id then poll.recipient_id else poll.sender_id end) then
+    raise exception 'You can not vote in this chat.';
+  end if;
+  select coalesce(array_agg(distinct c), '{}'::text[]) into chosen
+  from unnest(coalesce(p_option_ids, '{}'::text[])) as c
+  where c in (select o.item->>'id' from jsonb_array_elements(poll.poll_options) as o(item));
+  if cardinality(chosen) > 1 and not coalesce(poll.metadata->'multiple' = 'true'::jsonb, false) then
+    raise exception 'Pick one option in this poll.';
+  end if;
+  votes := public.caspian_poll_votes_without(poll.poll_votes, me);
+  foreach choice in array chosen loop
+    votes := jsonb_set(votes, array[choice], coalesce(votes->choice, '[]'::jsonb) || to_jsonb(me::text));
+  end loop;
+  update public.direct_messages set poll_votes = votes where id = p_message_id;
+  return votes;
+end;
+$$;
+
+-- Documents in the shared media bucket (photos, videos and voice notes stay allowed).
+update storage.buckets
+set allowed_mime_types = array(
+      select distinct allowed.mime
+      from unnest(coalesce(allowed_mime_types, '{}'::text[]) || array[
+        'application/pdf', 'text/plain', 'text/csv', 'text/calendar',
+        'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/vnd.apple.pkpass'
+      ]) as allowed(mime)
+    )
+where id = 'social-media' and allowed_mime_types is not null;
+
 -- Disappearing community messages: any member may clear them, as in group chats.
 drop policy if exists "Members can clear disappearing community messages" on public.travel_community_messages;
 create policy "Members can clear disappearing community messages"
@@ -684,6 +879,7 @@ grant insert (community_id, body, message_type, metadata, media_url, media_type,
 revoke all on function public.caspian_guard_group_community() from public, anon, authenticated;
 revoke all on function public.caspian_community_member_left() from public, anon, authenticated;
 revoke all on function public.caspian_rich_message_fill() from public, anon, authenticated;
+revoke all on function public.caspian_guard_direct_message_update() from public, anon, authenticated;
 
 revoke all on function public.caspian_is_community_admin(uuid) from public, anon;
 revoke all on function public.caspian_update_community(uuid, text, text, text) from public, anon;
@@ -697,6 +893,7 @@ revoke all on function public.caspian_join_community_group(uuid) from public, an
 revoke all on function public.caspian_poll_votes_without(jsonb, uuid) from public, anon;
 revoke all on function public.caspian_vote_group_poll(uuid, text[]) from public, anon;
 revoke all on function public.caspian_vote_community_poll(uuid, text[]) from public, anon;
+revoke all on function public.caspian_vote_dm_poll(uuid, text[]) from public, anon;
 
 grant execute on function public.caspian_is_community_admin(uuid) to authenticated;
 grant execute on function public.caspian_update_community(uuid, text, text, text) to authenticated;
@@ -710,5 +907,6 @@ grant execute on function public.caspian_join_community_group(uuid) to authentic
 grant execute on function public.caspian_poll_votes_without(jsonb, uuid) to authenticated;
 grant execute on function public.caspian_vote_group_poll(uuid, text[]) to authenticated;
 grant execute on function public.caspian_vote_community_poll(uuid, text[]) to authenticated;
+grant execute on function public.caspian_vote_dm_poll(uuid, text[]) to authenticated;
 
 notify pgrst, 'reload schema';

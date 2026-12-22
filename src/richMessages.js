@@ -1,12 +1,15 @@
-// Rich chat messages shared by group chats and travel communities: photos and videos, a current
-// location, live polls and trip cards (supabase/migrations/20261231020000_community_info_and_rich_messages.sql).
+// Rich chat messages shared by direct messages, group chats and travel communities: photos and videos,
+// voice notes, documents, a current location, live polls and trip cards
+// (supabase/migrations/20261231020000_community_info_and_rich_messages.sql).
 //
 // Every rich message also carries a plain body ("Location: Manali, Himachal Pradesh" and a maps link,
-// "Trip: Spiti Valley ..."), so inbox previews, search and older app versions still make sense of it,
-// and a location or trip can still be sent as text while the database update is pending.
+// "Trip: Spiti Valley ...", a document's name), so inbox previews, search and older app versions still
+// make sense of it, and a location or trip can still be sent as text while the database update is pending.
 
 import { newMessageId } from './dmApi';
 import { formatDateRange } from './tripUtils';
+
+const MEDIA_BUCKET = 'social-media';
 
 export const RICH_MIGRATION = 'supabase/migrations/20261231020000_community_info_and_rich_messages.sql';
 export const POLL_MIN_OPTIONS = 2;
@@ -203,6 +206,105 @@ export async function loadMyTrips(supabase, userId) {
   return { trips, error: trips.length ? null : hosted.error || memberships.error || joined.error || null };
 }
 
+// ----- Documents -----
+
+// Travel tickets, bookings and notes: what the Document picker offers and storage accepts.
+const DOCUMENT_TYPES = {
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  pkpass: 'application/vnd.apple.pkpass',
+  ics: 'text/calendar'
+};
+const DOCUMENT_MIMES = new Set(Object.values(DOCUMENT_TYPES));
+export const DOCUMENT_ACCEPT = [...Object.keys(DOCUMENT_TYPES).map((ext) => `.${ext}`), ...DOCUMENT_MIMES].join(',');
+export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+const FILE_NAME_MAX = 120;
+
+/** Photos, videos and voice notes are media; anything else picked to share is a document. */
+export const isMediaFile = (file) => /^(image|video|audio)\//.test(file?.type || '');
+
+const extensionOf = (name) => {
+  const match = /\.([a-z0-9]{1,8})$/i.exec(String(name || ''));
+  return match ? match[1].toLowerCase() : '';
+};
+
+/** "240 KB", "1.4 MB". */
+export function formatBytes(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size <= 0) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+/** A picked document's name, size and type, or the reason it can't be shared. */
+export function documentInfo(file) {
+  const name = String(file?.name || 'Document').trim().slice(-FILE_NAME_MAX) || 'Document';
+  const ext = extensionOf(name);
+  const mime = DOCUMENT_MIMES.has(file?.type) ? file.type : DOCUMENT_TYPES[ext] || '';
+  if (!file) return { error: 'Choose a document to share.' };
+  if (!mime) return { error: 'Share a PDF, document, spreadsheet, text file, boarding pass or calendar file.' };
+  if (file.size > MAX_DOCUMENT_BYTES) return { error: 'Documents must be 20 MB or smaller.' };
+  if (!file.size) return { error: 'This file is empty.' };
+  return { name, size: file.size, mime, ext, error: '' };
+}
+
+const storagePath = (userId, name) => `${userId}/messages/${newMessageId()}-${String(name || 'file').replace(/[^\w.-]/g, '_').slice(-80)}`;
+
+// Storage refuses a type its bucket doesn't list yet (documents, before the database update).
+const isTypeRefused = (error) => Boolean(error) && (/mime type|invalid_mime_type/i.test(`${error.message || ''} ${error.error || ''}`)
+  || String(error.statusCode || error.status || '') === '415');
+
+/**
+ * Uploads a document to your messages folder as it is (no compression). Resolves to
+ * { url, path, metadata: { name, size, mime } }; rejects with a sentence people can act on.
+ */
+export async function uploadChatDocument(supabase, userId, file) {
+  const info = documentInfo(file);
+  if (info.error) throw new Error(info.error);
+  const path = storagePath(userId, info.name);
+  const bucket = supabase.storage.from(MEDIA_BUCKET);
+  // A file goes up as a form whose type is the file's own, so a file the device left untyped (a boarding
+  // pass, a calendar file) gets the type that matches its extension.
+  const body = file.type === info.mime ? file : new File([file], info.name, { type: info.mime });
+  const { error } = await bucket.upload(path, body, { contentType: info.mime, upsert: false });
+  if (isTypeRefused(error)) {
+    throw Object.assign(new Error('Sharing documents needs a database update. Photos and videos still work.'), { pendingUpdate: true });
+  }
+  if (error) throw error;
+  return { url: bucket.getPublicUrl(path).data.publicUrl, path, metadata: { name: info.name, size: info.size, mime: info.mime } };
+}
+
+/** A shared document ({ url, name, size, mime, ext }), or null when the message isn't one. */
+export function fileOf(message) {
+  const url = safeWebUrl(message?.media_url);
+  if (!url || (message.message_type !== 'file' && message.media_type !== 'file')) return null;
+  const metadata = asObject(message.metadata);
+  let name = typeof metadata.name === 'string' ? metadata.name.trim() : '';
+  if (!name) {
+    // Before the database update the name lives in the file's path: <id>-<name>.
+    const last = decodeURIComponent(url.split('?')[0].split('/').pop() || '');
+    name = last.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/i, '') || 'Document';
+  }
+  return { url, name: name.slice(0, FILE_NAME_MAX), size: finite(metadata.size), mime: typeof metadata.mime === 'string' ? metadata.mime : '', ext: extensionOf(name) };
+}
+
+// ----- Voice notes -----
+
+/** A voice note's waveform (0 to 1 per bar): the waveform column, or metadata in communities. */
+export function waveformOf(message) {
+  const raw = Array.isArray(message?.waveform) ? message.waveform : asObject(message?.metadata).waveform;
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 64).map((value) => (typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0));
+}
+
 // ----- Any message -----
 
 /** What a message is, for picking how to draw it. */
@@ -211,6 +313,7 @@ export function richKind(message) {
   if (type === 'poll') return 'poll';
   if (type === 'location' && locationOf(message)) return 'location';
   if (type === 'trip' && tripOf(message)) return 'trip';
+  if (fileOf(message)) return 'file';
   if (message?.media_url && message.media_type === 'audio') return 'audio';
   if (message?.media_url && message.media_type === 'video') return 'video';
   if (message?.media_url && message.media_type === 'image') return 'image';
@@ -226,6 +329,7 @@ export function richSnippet(message) {
     return `Location: ${place.label || formatCoordinates(place.lat, place.lng)}`;
   }
   if (kind === 'trip') return `Trip: ${tripOf(message).title}`;
+  if (kind === 'file') return `File: ${fileOf(message).name}`;
   if (kind === 'audio') return 'Voice note';
   if (kind === 'video') return message.body && message.body !== 'Shared media' ? message.body : 'Video';
   if (kind === 'image') return message.body && message.body !== 'Shared media' ? message.body : 'Photo';

@@ -1,20 +1,21 @@
-// What group chats and travel communities share for rich messages: the + attachment sheet (Photo and
-// video, Current location, Create poll, Share trip), the poll builder, location and trip sheets, a
-// full-screen photo and video viewer, and the cards drawn inside chat bubbles (live poll, location
-// pin, trip preview). Sheets render into the body inside the app frame, like every other sheet.
+// What direct messages, group chats and travel communities share for rich messages: the attachment
+// grid (Gallery, Camera, Location, Poll, Share trip, Document), the poll builder, location and trip
+// sheets, a full-screen photo and video viewer, and the cards drawn inside chat bubbles (live poll,
+// location pin, trip preview, document, voice note). Sheets render into the body inside the app frame,
+// like every other sheet.
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  CalendarDays, ChartColumn, Check, ChevronRight, ExternalLink, Images, Loader2, LocateFixed, MapPin, Maximize2, Plane, Plus, X
+  CalendarDays, Camera, ChartColumn, Check, ChevronRight, Download, ExternalLink, FileText, Images, Loader2, MapPin, Maximize2, Plane, Plus, X
 } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ui } from './travelTheme';
 import {
-  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX, POLL_QUESTION_MAX, formatCoordinates, getCurrentLocation, loadMyTrips,
-  locationOf, mapsUrl, pollOf, pollTally, reverseGeocode, richKind, safeWebUrl, tripDates, tripOf
+  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX, POLL_QUESTION_MAX, fileOf, formatBytes, formatCoordinates, getCurrentLocation,
+  loadMyTrips, locationOf, mapsUrl, pollOf, pollTally, reverseGeocode, richKind, safeWebUrl, tripDates, tripOf, waveformOf
 } from './richMessages';
 
-const PLAIN_MEDIA_BODIES = new Set(['Shared media', 'Photo', 'Video']);
+const PLAIN_MEDIA_BODIES = new Set(['Shared media', 'Photo', 'Video', 'Voice note']);
 
 // Escape closes the sheet on top, and only that one (it is caught before the screens below see it).
 function useEscape(onEscape) {
@@ -52,33 +53,33 @@ export function BottomSheet({ label, busy = false, onClose, children, data = '' 
   );
 }
 
+// Solid colours (no gradients) so each kind is easy to spot.
 const ATTACHMENTS = [
-  { key: 'media', title: 'Photo & video', hint: 'From your gallery', Icon: Images },
-  { key: 'location', title: 'Current location', hint: 'Share where you are', Icon: LocateFixed },
-  { key: 'poll', title: 'Create poll', hint: 'Ask everyone to vote', Icon: ChartColumn },
-  { key: 'trip', title: 'Share trip', hint: 'One of your trips', Icon: Plane }
+  { key: 'gallery', title: 'Gallery', Icon: Images, tone: 'bg-[#7C3AED]' },
+  { key: 'camera', title: 'Camera', Icon: Camera, tone: 'bg-[#E11D48]' },
+  { key: 'location', title: 'Location', Icon: MapPin, tone: 'bg-[#059669]' },
+  { key: 'poll', title: 'Poll', Icon: ChartColumn, tone: 'bg-[#D97706]' },
+  { key: 'trip', title: 'Share trip', Icon: Plane, tone: 'bg-[#2563EB]' },
+  { key: 'document', title: 'Document', Icon: FileText, tone: 'bg-[#0891B2]' }
 ];
 
-/** The + button's sheet: four kinds of message to share. */
+/** The attachment grid: six kinds of thing to share, as round icon tiles. */
 export function AttachmentSheet({ onPick, onClose }) {
   return (
     <BottomSheet label="Share in chat" onClose={onClose} data="attach">
-      <div className="px-4 pb-2 pt-3">
+      <div className="px-4 pb-3 pt-3">
         <h2 className="m-0 px-1 text-lg font-bold tracking-[-0.02em]">Share</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
-          {ATTACHMENTS.map(({ key, title, hint, Icon }) => (
+        <div className="mt-4 grid grid-cols-3 gap-x-2 gap-y-4">
+          {ATTACHMENTS.map(({ key, title, Icon, tone }) => (
             <button
               key={key}
               type="button"
               data-attach={key}
               onClick={() => onPick(key)}
-              className="flex flex-col items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3.5 text-left transition active:scale-[0.97] hover:bg-white/[0.06]"
+              className="flex flex-col items-center gap-2 rounded-2xl py-1.5 transition active:scale-95"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2563EB] text-white"><Icon size={21} strokeWidth={2} aria-hidden /></span>
-              <span>
-                <span className="block text-[15px] font-semibold text-cp-ink">{title}</span>
-                <span className="block text-xs text-cp-sub">{hint}</span>
-              </span>
+              <span className={`flex h-14 w-14 items-center justify-center rounded-full ${tone} text-white shadow-[0_6px_16px_rgba(0,0,0,0.35)]`}><Icon size={24} strokeWidth={2} aria-hidden /></span>
+              <span className="text-[13px] font-semibold text-cp-ink">{title}</span>
             </button>
           ))}
         </div>
@@ -395,6 +396,51 @@ export function TripCard({ message, mine = false, onOpenTrip }) {
   );
 }
 
+/** A shared document: name, type and size; tap to open or download it. */
+export function FileCard({ message, mine = false }) {
+  const file = fileOf(message);
+  if (!file) return null;
+  const details = [file.ext ? file.ext.toUpperCase() : 'File', formatBytes(file.size)].filter(Boolean).join(' · ');
+  return (
+    <a
+      href={file.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      download={file.name}
+      data-file-card={file.name}
+      aria-label={`${file.name}, ${details}. Open or download`}
+      className={`-mx-1 -mt-0.5 flex w-60 max-w-[calc(100%+0.5rem)] items-center gap-3 rounded-2xl px-3 py-2.5 ${mine ? 'bg-black/20' : 'bg-black/30'}`}
+    >
+      <span aria-hidden className="relative flex h-11 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15">
+        <FileText size={20} />
+        {file.ext && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-black/60 px-1 text-[8px] font-bold uppercase leading-[12px] tracking-wide">{file.ext.slice(0, 4)}</span>}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-semibold leading-snug">{file.name}</span>
+        <span className="block text-[11px] opacity-75">{details}</span>
+      </span>
+      <Download size={18} aria-hidden className="shrink-0 opacity-90" />
+    </a>
+  );
+}
+
+/** A voice note: its waveform and a player. */
+export function VoiceNote({ message }) {
+  const url = safeWebUrl(message?.media_url);
+  const bars = waveformOf(message);
+  if (!url) return null;
+  return (
+    <div data-voice-note="">
+      {bars.length > 0 && (
+        <div aria-label="Voice note waveform" className="mb-1 flex h-6 items-center gap-[2px]">
+          {bars.map((height, index) => <span key={index} className="w-1 rounded-full bg-current/70" style={{ height: `${Math.max(3, Math.round(height * 24))}px` }} />)}
+        </div>
+      )}
+      <audio src={url} controls className="max-w-full" />
+    </div>
+  );
+}
+
 /** A live poll: tap to vote, with each option's votes and a bar for its share. */
 export function PollCard({ message, userId, mine = false, pending = false, onVote }) {
   const poll = pollOf(message);
@@ -436,13 +482,22 @@ export function PollCard({ message, userId, mine = false, pending = false, onVot
   );
 }
 
-/** A message's content in a bubble: text, photo, video, voice note, poll, location or trip. */
+/** A message's content in a bubble: text, photo, video, voice note, document, poll, location or trip. */
 export function RichMessageContent({ message, mine = false, userId, votePending = false, onVote, onOpenMedia, onOpenTrip }) {
   const kind = richKind(message);
   const caption = message.body && !PLAIN_MEDIA_BODIES.has(message.body) ? message.body : '';
   if (kind === 'poll') return <PollCard message={message} userId={userId} mine={mine} pending={votePending} onVote={onVote} />;
   if (kind === 'location') return <LocationCard message={message} mine={mine} />;
   if (kind === 'trip') return <TripCard message={message} mine={mine} onOpenTrip={onOpenTrip} />;
+  if (kind === 'file') {
+    const file = fileOf(message);
+    return (
+      <>
+        <FileCard message={message} mine={mine} />
+        {caption && caption !== file.name && <p className="m-0 mt-1.5 whitespace-pre-wrap break-words">{caption}</p>}
+      </>
+    );
+  }
   const url = safeWebUrl(message.media_url);
   if (kind === 'image' && url) {
     return (
@@ -465,6 +520,6 @@ export function RichMessageContent({ message, mine = false, userId, votePending 
       </>
     );
   }
-  if (kind === 'audio' && url) return <audio src={url} controls className="max-w-full" />;
+  if (kind === 'audio' && url) return <VoiceNote message={message} />;
   return <p className="m-0 whitespace-pre-wrap break-words">{message.body}</p>;
 }

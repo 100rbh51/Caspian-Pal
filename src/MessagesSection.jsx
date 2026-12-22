@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, Ban, Bell, BellOff, Camera, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Copy, CornerUpLeft, EyeOff,
-  ImagePlus, Info, Maximize2, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound,
+  ArrowLeft, Ban, Bell, BellOff, Camera, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Copy, CornerUpLeft, EyeOff,
+  ImagePlus, Info, Maximize2, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
   Users, Video, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
@@ -26,12 +26,14 @@ import GroupInfoScreen from './GroupInfoScreen';
 import { createGroupChat, groupCreateErrorText, selectGroupChats } from './groupApi';
 import { APP_FRAME } from './appFrame';
 import {
-  AttachmentSheet, LocationCard, LocationSheet, MediaLightbox, PollBuilderSheet, PollCard, TripCard, TripPickerSheet
+  AttachmentSheet, FileCard, LocationCard, LocationSheet, MediaLightbox, PollBuilderSheet, PollCard, TripCard, TripPickerSheet
 } from './RichMessageParts';
 import {
-  isMissingColumnError, isMissingFunctionError, locationBody, newPollOptions, nextPollChoice, pollOf, richKind, richSnippet, tripBody,
-  tripMetadata, votesWithChoice
+  documentInfo, fileOf, isMediaFile, isMissingColumnError, isMissingFunctionError, locationBody, newPollOptions, nextPollChoice,
+  pollOf, richKind, richSnippet, tripBody, tripMetadata, uploadChatDocument, votesWithChoice
 } from './richMessages';
+import ChatComposer from './ChatComposer';
+import { startVoiceRecording } from './voiceRecorder';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -67,6 +69,20 @@ async function selectGroupMessages(build) {
   return build(GROUP_MESSAGE_COLUMNS);
 }
 
+// Direct messages carry polls, locations, trips and documents after 20261231020000; before it those
+// columns are missing and messages load without them.
+const DM_RICH_COLUMNS = 'message_type,metadata,poll_options,poll_votes';
+const INBOX_DM_COLUMNS = 'id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at';
+let dmRichColumns = true;
+async function selectDirectMessages(build, base = DM_MESSAGE_COLUMNS, rich = DM_RICH_COLUMNS) {
+  if (dmRichColumns) {
+    const result = await build(`${base},${rich}`);
+    if (!isMissingColumnError(result.error)) return result;
+    dmRichColumns = false;
+  }
+  return build(base);
+}
+
 // Sends a group message. A location or trip that the database can't take yet (before 20261231020000:
 // no metadata column, so the insert rule refuses the type) goes out as text, its body says where.
 async function insertGroupMessage(supabase, row) {
@@ -77,6 +93,11 @@ async function insertGroupMessage(supabase, row) {
     const asText = await insertMessageRow(supabase, 'group_messages', { ...rest, message_type: 'text' }, { returnRow: true });
     return { ...asText, asText: !asText.error, pendingUpdate };
   }
+  if (result.error && result.error.code === '42501' && row.message_type === 'file') {
+    // An older insert rule only knows media: the document goes out as media (its media type says file).
+    const asMedia = await insertMessageRow(supabase, 'group_messages', { ...row, message_type: 'media' }, { returnRow: true });
+    return { ...asMedia, asText: false, pendingUpdate };
+  }
   return { ...result, asText: false, pendingUpdate };
 }
 
@@ -84,6 +105,8 @@ const profileLabel = (profile) => profile?.username ? `@${profile.username}` : p
 const getMediaType = (file) => (
   file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
 );
+// What a picked file is for the preview bar: a photo, video, voice note or document.
+const pendingKindOf = (file) => (isMediaFile(file) ? getMediaType(file) : 'document');
 
 // What a message is, in a word, when there is no text to show (reply bars, pins, previews).
 const mediaLabel = (message) => {
@@ -91,6 +114,7 @@ const mediaLabel = (message) => {
   if (message.message_type === 'poll') return 'Poll';
   if (message.message_type === 'location') return 'Location';
   if (message.message_type === 'trip') return 'Trip';
+  if (message.message_type === 'file' || message.media_type === 'file') return 'Document';
   if (message.media_type === 'audio') return 'Voice note';
   if (message.media_type === 'video') return 'Video';
   if (message.media_type === 'image') return 'Photo';
@@ -98,7 +122,7 @@ const mediaLabel = (message) => {
   return '';
 };
 const messageSnippet = (message) => (
-  ['poll', 'location', 'trip'].includes(message?.message_type) ? richSnippet(message)
+  ['poll', 'location', 'trip', 'file'].includes(richKind(message)) ? richSnippet(message)
     : message?.media_type === 'audio' ? 'Voice note' : message?.body || mediaLabel(message)
 );
 
@@ -272,6 +296,11 @@ const ChatMessage = React.memo(function ChatMessage({
             <LocationCard message={message} mine={mine} />
           ) : kind === 'trip' ? (
             <TripCard message={message} mine={mine} onOpenTrip={onOpenTrip} />
+          ) : kind === 'file' ? (
+            <>
+              <FileCard message={message} mine={mine} />
+              {message.body && message.body !== fileOf(message).name && <p className="mt-1.5 whitespace-pre-wrap break-words">{message.body}</p>}
+            </>
           ) : viewedOnce ? <p className="text-xs italic">Photo or video opened</p> : (
             <>
               {message.media_url && message.media_type === 'audio' && (
@@ -580,7 +609,7 @@ const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unre
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{handle}</span>
-          <span className="block truncate text-xs text-cp-faint">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span>
+          <span className="block truncate text-xs text-cp-faint">{thread.shared_post_id && !thread.media_url ? 'Shared a post' : richSnippet(thread)}</span>
         </span>
         {(muted || pinned) && (
           <span className="flex shrink-0 items-center gap-1.5 text-zinc-500">
@@ -750,7 +779,6 @@ export default function MessagesSection({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [blockedIds, setBlockedIds] = useState([]);
-  const [voiceWaveform, setVoiceWaveform] = useState([]);
   // Read receipts: true or false once your settings are known, null until then. While unknown no
   // read mark is sent (a chat opened straight from a notification would otherwise send one before
   // the setting has loaded); they are held and sent once it turns out receipts are on.
@@ -808,9 +836,8 @@ export default function MessagesSection({
   const onThreadOpenChangeRef = useRef(onThreadOpenChange);
   const backActionRef = useRef(null);
   const groupInfoBackRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const composerRef = useRef(null);
   const recorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
@@ -913,10 +940,10 @@ export default function MessagesSection({
     try {
       if (!(await readyToLoad(supabase))) throw notReadyError();
       const [messageResult, membershipResult, profileResult, followResult, ownResult, followerResult] = await Promise.all([
-        supabase.from('direct_messages')
-          .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
+        selectDirectMessages((columns) => supabase.from('direct_messages')
+          .select(columns)
           .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
-          .order('created_at', { ascending: false }).limit(800),
+          .order('created_at', { ascending: false }).limit(800), INBOX_DM_COLUMNS, 'message_type,metadata'),
         supabase.from('group_members').select('group_id,user_id,role').eq('user_id', userId),
         supabase.from('profiles')
           .select('id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users')
@@ -1164,10 +1191,10 @@ export default function MessagesSection({
         const rows = (data || []).filter((message) => !blockedIds.includes(message.sender_id));
         setMessages((previous) => mergeFetchedMessages(previous, rows));
       } else {
-        const { data, error: queryError } = await supabase.from('direct_messages')
-          .select(DM_MESSAGE_COLUMNS)
+        const { data, error: queryError } = await selectDirectMessages((columns) => supabase.from('direct_messages')
+          .select(columns)
           .or(`and(sender_id.eq.${userId},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${userId})`)
-          .order('created_at', { ascending: true }).limit(500);
+          .order('created_at', { ascending: true }).limit(500));
         if (!isCurrent()) return;
         if (queryError) throw queryError;
         const rows = data || [];
@@ -1210,7 +1237,7 @@ export default function MessagesSection({
     };
     let result;
     try {
-      result = groupId ? await selectGroupMessages(build) : await build(DM_MESSAGE_COLUMNS);
+      result = groupId ? await selectGroupMessages(build) : await selectDirectMessages(build);
     } catch (catchUpError) {
       result = { data: null, error: catchUpError };
     }
@@ -1292,10 +1319,14 @@ export default function MessagesSection({
     });
   }, [activeConversationKey, userId]);
 
-  const sendMessage = useCallback(async (event) => {
+  // `voice` ({ file, waveform }): a finished voice note, sent on its own; what is typed stays in the box.
+  const sendMessage = useCallback(async (event, voice = null) => {
     event?.preventDefault();
-    const body = draft.trim();
-    if ((!body && !mediaFile) || sending || !userId || (!activeUserId && !activeGroupId)) return;
+    const file = voice ? voice.file : mediaFile;
+    const body = voice ? 'Voice note' : draft.trim();
+    const waveformBars = voice ? voice.waveform || [] : [];
+    const postId = voice ? '' : sharedPostId;
+    if ((!body && !file) || (sending && !voice) || !userId || (!activeUserId && !activeGroupId)) return;
     if (body.length > 2000) {
       setError('Messages must be 2000 characters or fewer.');
       return;
@@ -1310,6 +1341,8 @@ export default function MessagesSection({
     let mediaUrl = '';
     const bucket = supabase.storage.from(MEDIA_BUCKET);
     let uploadedPath = '';
+    const asDocument = Boolean(file) && !isMediaFile(file);
+    let documentMeta = null;
     // Shows the message at once (marked "Sending…") and frees the composer. The copy keeps
     // its insert payload so a failed send can be retried with the same id (never twice).
     const showSending = (row) => {
@@ -1324,22 +1357,29 @@ export default function MessagesSection({
         }]));
       }
       shownOnScreen = true;
-      setDraft('');
-      setMediaFile(null);
-      setVoiceWaveform([]);
-      setViewOnce(false);
+      if (!voice) {
+        setDraft('');
+        setMediaFile(null);
+        setViewOnce(false);
+      }
       setReplyMessage(null);
       sendTyping(false);
     };
     try {
-      if (mediaFile) {
-        if (mediaFile.type.startsWith('video/') && mediaFile.size > MAX_VIDEO_BYTES) {
+      if (asDocument) {
+        // Documents go up as they are (no compression), to the same messages folder.
+        const uploaded = await uploadChatDocument(supabase, userId, file);
+        uploadedPath = uploaded.path;
+        mediaUrl = uploaded.url;
+        documentMeta = uploaded.metadata;
+      } else if (file) {
+        if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
           throw new Error('Please choose a video under 25 MB');
         }
-        if (!mediaFile.type.startsWith('video/') && mediaFile.size > MAX_UPLOAD_BYTES) {
+        if (!file.type.startsWith('video/') && file.size > MAX_UPLOAD_BYTES) {
           throw new Error('Media files must be 50 MB or smaller.');
         }
-        const uploadFile = await prepareMediaForUpload(mediaFile);
+        const uploadFile = await prepareMediaForUpload(file);
         uploadedPath = `${userId}/messages/${newMessageId()}-${uploadFile.name.replace(/[^\w.-]/g, '_')}`;
         const { error: uploadError } = await bucket.upload(uploadedPath, uploadFile, {
           contentType: uploadFile.type,
@@ -1356,14 +1396,15 @@ export default function MessagesSection({
           id: optimisticId,
           group_id: activeGroupId,
           sender_id: userId,
-          body: body || (mediaFile ? 'Shared media' : ''),
-          message_type: mediaFile ? 'media' : 'text'
+          body: body || (asDocument ? documentMeta.name : file ? 'Shared media' : ''),
+          message_type: asDocument ? 'file' : file ? 'media' : 'text'
         };
         if (mediaUrl) {
           row.media_url = mediaUrl;
-          row.media_type = getMediaType(mediaFile);
+          row.media_type = asDocument ? 'file' : getMediaType(file);
         }
-        if (mediaFile?.type.startsWith('audio/') && voiceWaveform.length) row.waveform = voiceWaveform;
+        if (documentMeta) row.metadata = documentMeta;
+        if (file?.type.startsWith('audio/') && waveformBars.length) row.waveform = waveformBars;
         if (vanishMode) row.is_vanish = true;
         if (replyMessage?.id) row.reply_to_id = replyMessage.id;
       } else {
@@ -1381,19 +1422,21 @@ export default function MessagesSection({
           id: optimisticId,
           senderId: userId,
           recipientId: activeUserId,
-          body: body || (mediaFile ? 'Shared media' : ''),
-          sharedPostId,
+          body: body || (asDocument ? documentMeta.name : file ? 'Shared media' : ''),
+          sharedPostId: postId,
           mediaUrl,
-          mediaType: mediaFile ? getMediaType(mediaFile) : '',
-          waveform: mediaFile?.type.startsWith('audio/') ? voiceWaveform : null,
-          viewOnce: Boolean(mediaFile && viewOnce),
+          mediaType: asDocument ? 'file' : file ? getMediaType(file) : '',
+          waveform: file?.type.startsWith('audio/') && waveformBars.length ? waveformBars : null,
+          viewOnce: Boolean(file && viewOnce && !asDocument && !voice),
+          messageType: asDocument ? 'file' : '',
+          metadata: documentMeta,
           vanish: vanishMode,
           replyToId: replyMessage?.id || '',
           isRequest
         });
       }
       showSending(row);
-      if (sharedPostId && !activeGroupId) onSharedPostConsumed();
+      if (postId && !activeGroupId) onSharedPostConsumed();
       // insert(...).select().single(): the saved row replaces the on-screen copy by id.
       const { data: saved, error: insertError, dropped } = activeGroupId
         ? await insertGroupMessage(supabase, row)
@@ -1423,7 +1466,7 @@ export default function MessagesSection({
     } finally {
       setSending(false);
     }
-  }, [activeGroupId, activeProfile, activeUserId, draft, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, threadStatus, userId, vanishMode, viewOnce, voiceWaveform]);
+  }, [activeGroupId, activeProfile, activeUserId, draft, loadInbox, mediaFile, messages, onSharedPostConsumed, replyMessage, sendTyping, sharedPostId, sending, supabase, threadStatus, userId, vanishMode, viewOnce]);
 
   // Sends a "Not sent" message again with the same id, so it can never be saved twice.
   const retryMessage = useCallback(async (message) => {
@@ -1583,19 +1626,56 @@ export default function MessagesSection({
     }
   }, [loadInbox, openGroupChat, supabase, userId]);
 
-  // A poll, location or trip from the + sheet. Resolves to true once it is sent.
-  const sendRichGroupMessage = useCallback(async (fields) => {
-    if (!activeGroupId || !userId || richBusy) return false;
-    const chatKey = `group:${activeGroupId}`;
-    const row = { id: newMessageId(), group_id: activeGroupId, sender_id: userId, ...fields };
-    if (vanishMode) row.is_vanish = true;
-    if (replyMessage?.id) row.reply_to_id = replyMessage.id;
+  // Whether a direct message can go to this person, and whether it lands in their requests.
+  const dmSendContext = useCallback(async () => {
+    const known = threadStatus.userId === activeUserId && threadStatus.status === 'ready'
+      ? threadStatus
+      : await openDmThread(supabase, { userId, targetId: activeUserId });
+    if (known.canMessage === false) {
+      throw dmError(known.reason === 'blocked' ? 'DM_BLOCKED' : 'DM_NO_ONE', dmUnavailableText(known.reason, activeProfile));
+    }
+    return { isRequest: Boolean(known.isRequest) && !messages.some((message) => message.sender_id === activeUserId) };
+  }, [activeProfile, activeUserId, messages, supabase, threadStatus, userId]);
+
+  // A poll, location or trip from the attachment grid, in a group or a direct chat. Resolves to true once sent.
+  const sendRichMessage = useCallback(async (fields) => {
+    if (!userId || richBusy || (!activeGroupId && !activeUserId)) return false;
+    const isGroup = Boolean(activeGroupId);
+    const chatKey = isGroup ? `group:${activeGroupId}` : `user:${activeUserId}`;
+    let row = null;
+    let outcome;
     setRichBusy(true);
-    const { data: saved, error: insertError, asText, pendingUpdate } = await insertGroupMessage(supabase, row);
-    setRichBusy(false);
+    try {
+      if (isGroup) {
+        row = { id: newMessageId(), group_id: activeGroupId, sender_id: userId, ...fields };
+        if (vanishMode) row.is_vanish = true;
+        if (replyMessage?.id) row.reply_to_id = replyMessage.id;
+        outcome = await insertGroupMessage(supabase, row);
+      } else {
+        const { isRequest } = await dmSendContext();
+        row = buildDirectMessageRow({
+          id: newMessageId(), senderId: userId, recipientId: activeUserId, body: fields.body, vanish: vanishMode,
+          replyToId: replyMessage?.id || '', isRequest, messageType: fields.message_type, metadata: fields.metadata, pollOptions: fields.poll_options
+        });
+        // A poll can't go out as plain text; a location or trip can (its body says where, with a link).
+        const keep = fields.message_type === 'poll' ? ['message_type', 'poll_options', 'metadata'] : [];
+        const inserted = await insertMessageRow(supabase, 'direct_messages', row, { returnRow: true, keep });
+        const pendingUpdate = inserted.dropped.includes('metadata') || inserted.dropped.includes('message_type') || isMissingColumnError(inserted.error);
+        outcome = { ...inserted, asText: !inserted.error && pendingUpdate, pendingUpdate };
+      }
+    } catch (sendError) {
+      outcome = { data: null, error: sendError, asText: false, pendingUpdate: false };
+    } finally {
+      setRichBusy(false);
+    }
+    const { data: saved, error: insertError, asText, pendingUpdate } = outcome;
     if (insertError) {
-      console.error('Group message send error:', formatSupabaseError(insertError), insertError);
-      onToastRef.current?.(userError(fields.message_type === 'poll' ? 'Poll not sent.' : 'Message not sent.', insertError), 'err');
+      console.error('Rich message send error:', formatSupabaseError(insertError), insertError);
+      const text = !isGroup && pendingUpdate && fields.message_type === 'poll'
+        ? 'Polls in direct messages need a database update.'
+        : String(insertError.code || '').startsWith('DM_') ? insertError.message
+          : userError(fields.message_type === 'poll' ? 'Poll not sent.' : 'Message not sent.', insertError);
+      onToastRef.current?.(text, 'err');
       return false;
     }
     setReplyMessage(null);
@@ -1604,31 +1684,31 @@ export default function MessagesSection({
       setMessages((previous) => upsertMessages(previous, [shown]));
     }
     if (asText) onToastRef.current?.('Sent as a text message. Location and trip cards need a database update.');
-    else if (pendingUpdate && fields.metadata?.multiple) onToastRef.current?.('Poll sent with one answer each. Multiple answers need a database update.');
+    else if (isGroup && pendingUpdate && fields.metadata?.multiple) onToastRef.current?.('Poll sent with one answer each. Multiple answers need a database update.');
     void loadInbox();
     return true;
-  }, [activeGroupId, loadInbox, replyMessage, richBusy, supabase, userId, vanishMode]);
+  }, [activeGroupId, activeUserId, dmSendContext, loadInbox, replyMessage, richBusy, supabase, userId, vanishMode]);
 
   const sendPoll = useCallback(async ({ question, options, multiple }) => {
-    const sent = await sendRichGroupMessage({
+    const sent = await sendRichMessage({
       body: question, message_type: 'poll', poll_options: newPollOptions(options), poll_votes: {}, metadata: { multiple }
     });
     if (sent) setRichSheet(null);
-  }, [sendRichGroupMessage]);
+  }, [sendRichMessage]);
   const sendLocation = useCallback(async (place) => {
-    const sent = await sendRichGroupMessage({
+    const sent = await sendRichMessage({
       body: locationBody(place), message_type: 'location',
       metadata: { lat: place.lat, lng: place.lng, label: place.label || '', accuracy: place.accuracy ?? null }
     });
     if (sent) setRichSheet(null);
-  }, [sendRichGroupMessage]);
+  }, [sendRichMessage]);
   const sendTrip = useCallback(async (trip) => {
-    const sent = await sendRichGroupMessage({ body: tripBody(trip), message_type: 'trip', metadata: tripMetadata(trip) });
+    const sent = await sendRichMessage({ body: tripBody(trip), message_type: 'trip', metadata: tripMetadata(trip) });
     if (sent) setRichSheet(null);
-  }, [sendRichGroupMessage]);
+  }, [sendRichMessage]);
   const pickAttachment = (kind) => {
     setRichSheet(null);
-    if (kind === 'media') fileInputRef.current?.click();
+    if (['gallery', 'camera', 'document'].includes(kind)) composerRef.current?.pick(kind);
     else setRichSheet(kind);
   };
 
@@ -1643,8 +1723,9 @@ export default function MessagesSection({
     votingRef.current = message.id;
     setVotingId(message.id);
     setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: nextVotes } : item)));
-    let { data: savedVotes, error: voteError } = await supabase.rpc('caspian_vote_group_poll', { p_message_id: message.id, p_option_ids: chosen });
-    if (isMissingFunctionError(voteError)) {
+    const inGroup = Boolean(message.group_id);
+    let { data: savedVotes, error: voteError } = await supabase.rpc(inGroup ? 'caspian_vote_group_poll' : 'caspian_vote_dm_poll', { p_message_id: message.id, p_option_ids: chosen });
+    if (inGroup && isMissingFunctionError(voteError)) {
       // Before 20261231020000: write the votes directly, as earlier versions did.
       const legacy = await supabase.from('group_messages').update({ poll_votes: nextVotes }).eq('id', message.id).eq('message_type', 'poll');
       voteError = legacy.error;
@@ -1654,7 +1735,7 @@ export default function MessagesSection({
     setVotingId('');
     if (voteError) {
       setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: before } : item)));
-      setError(userError('Poll vote could not be saved.', voteError));
+      setError(!inGroup && isMissingFunctionError(voteError) ? 'Votes in direct-message polls need a database update.' : userError('Poll vote could not be saved.', voteError));
       return;
     }
     if (savedVotes && typeof savedVotes === 'object') {
@@ -1845,23 +1926,26 @@ export default function MessagesSection({
     }
   }, [supabase, userId]);
 
-  const uploadMedia = useCallback(async (file, asVoiceNote = false, waveform = []) => {
+  const uploadMedia = useCallback(async (file) => {
     if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
       setMediaFile(null);
       setError('Please choose a video under 25 MB');
       return;
     }
+    if (!isMediaFile(file)) {
+      const { error: documentError } = documentInfo(file);
+      if (documentError) {
+        setError(documentError);
+        return;
+      }
+    }
     setError('');
     setMediaFile(file);
-    if (asVoiceNote) {
-      setDraft('Voice note');
-      setVoiceWaveform(waveform);
-      window.setTimeout(() => {
-        const submitButton = document.querySelector('[data-message-submit="true"]');
-        submitButton?.click();
-      }, 0);
-    }
   }, []);
+
+  // The recorder finishes after the chat may have re-rendered: it sends through the newest sendMessage.
+  const sendMessageRef = useRef(null);
+  useEffect(() => { sendMessageRef.current = sendMessage; }, [sendMessage]);
 
   const toggleRecording = useCallback(async () => {
     if (recording) {
@@ -1869,53 +1953,13 @@ export default function MessagesSection({
       setRecording(false);
       return;
     }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setError('Voice recording is not supported on this device.');
-      return;
-    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) audioChunksRef.current.push(event.data);
-      };
-      recorder.onstop = () => {
-        const voiceBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        const voiceNote = new File([voiceBlob], `voice-note-${Date.now()}.webm`, { type: voiceBlob.type });
-        stream.getTracks().forEach((track) => track.stop());
-        void voiceBlob.arrayBuffer().then(async (buffer) => {
-          const context = new window.AudioContext();
-          try {
-            const decoded = await context.decodeAudioData(buffer);
-            const samples = decoded.getChannelData(0);
-            const bins = 32;
-            const size = Math.max(1, Math.floor(samples.length / bins));
-            const waveform = Array.from({ length: bins }, (_, index) => {
-              const start = index * size;
-              let sum = 0;
-              for (let sample = start; sample < Math.min(start + size, samples.length); sample += 1) sum += samples[sample] ** 2;
-              return Math.max(0.12, Math.sqrt(sum / size));
-            });
-            void uploadMedia(voiceNote, true, waveform);
-          } catch (decodeError) {
-            console.error('Voice note waveform decode error:', decodeError.message);
-            void uploadMedia(voiceNote, true);
-          } finally {
-            await context.close();
-          }
-        }).catch((decodeError) => {
-          console.error('Voice note waveform read error:', decodeError.message);
-          void uploadMedia(voiceNote, true);
-        });
-      };
-      recorderRef.current = recorder;
-      recorder.start();
+      recorderRef.current = await startVoiceRecording({ onRecorded: (file, waveform) => void sendMessageRef.current?.(null, { file, waveform }) });
       setRecording(true);
     } catch (recordError) {
-      setError(`Microphone access failed. ${recordError.message}`);
+      setError(recordError.unsupported ? recordError.message : `Microphone access failed. ${recordError.message}`);
     }
-  }, [recording, uploadMedia]);
+  }, [recording]);
 
   const publishSignal = useCallback(async (targetId, payload) => {
     const channel = supabase.channel(`call-inbox-${targetId}`, { config: { private: true } });
@@ -2334,6 +2378,7 @@ export default function MessagesSection({
     backActionRef.current = () => {
       if (lightbox) setLightbox(null);
       else if (richSheet) { if (!richBusy) setRichSheet(null); }
+      else if (composerRef.current?.closePanel()) { /* the emoji panel closed */ }
       else if (groupInfoOpen) groupInfoBackRef.current?.();
       else if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
       else if (actionMenu) setActionMenu(null);
@@ -2581,7 +2626,9 @@ export default function MessagesSection({
   }, [activeCall]);
 
   useEffect(() => () => {
-    recorderRef.current?.stop();
+    // Leaving mid-recording throws the recording away.
+    sendMessageRef.current = null;
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
     pcRef.current?.close();
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -3084,7 +3131,6 @@ export default function MessagesSection({
                   <button type="button" onClick={cancelEdit} aria-label="Cancel editing" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
                 </div>
               )}
-              {mediaFile && !editingMessage && <div className="mb-1.5 flex items-center gap-2 rounded-2xl bg-zinc-900 px-3 py-2 text-xs text-zinc-300"><ImagePlus size={14} className="shrink-0" /><span className="min-w-0 truncate">{mediaFile.name}</span><button type="button" onClick={() => setMediaFile(null)} aria-label="Remove selected media" className="shrink-0 text-zinc-400"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex shrink-0 items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
               {openRequest ? (
                 <div data-request-bar="" role="group" aria-label="Message request" className="px-2 pb-1 pt-1.5">
                   <p className="px-2 text-center text-[13px] font-semibold text-white">{profileLabel(openRequest.profile)} wants to message you</p>
@@ -3100,8 +3146,20 @@ export default function MessagesSection({
                   {dmUnavailableText(activeThread.reason, activeProfile)}
                 </p>
               ) : (
-                <form
-                  data-chat-composer="true"
+                <ChatComposer
+                  ref={composerRef}
+                  inputRef={composerInputRef}
+                  value={editingMessage ? editDraft : draft}
+                  onChange={(text) => {
+                    if (editingMessage) {
+                      setEditDraft(text);
+                      return;
+                    }
+                    setDraft(text);
+                    sendTyping(true);
+                    window.clearTimeout(typingTimeoutRef.current);
+                    typingTimeoutRef.current = window.setTimeout(() => sendTyping(false), 1200);
+                  }}
                   onSubmit={(event) => {
                     if (editingMessage) {
                       event.preventDefault();
@@ -3110,46 +3168,21 @@ export default function MessagesSection({
                       void sendMessage(event);
                     }
                   }}
-                  className="flex min-h-[46px] items-center gap-1 rounded-full border border-white/[0.08] bg-zinc-900 py-1 pl-1 pr-1"
-                >
-                  <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadMedia(file); }} />
-                  {!editingMessage && (activeGroupId ? (
-                    <button type="button" aria-label="Attach" aria-haspopup="dialog" data-attach-button="" onClick={() => setRichSheet('attach')} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90"><Plus size={20} strokeWidth={2.4} /></button>
-                  ) : (
-                    <button type="button" aria-label="Add photo or video" onClick={() => fileInputRef.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90"><Camera size={18} /></button>
-                  ))}
-                  <input
-                    ref={composerInputRef}
-                    value={editingMessage ? editDraft : draft}
-                    maxLength={2000}
-                    aria-label={editingMessage ? 'Edit message' : 'Message'}
-                    onChange={(event) => {
-                      if (editingMessage) {
-                        setEditDraft(event.target.value);
-                        return;
-                      }
-                      setDraft(event.target.value);
-                      sendTyping(true);
-                      window.clearTimeout(typingTimeoutRef.current);
-                      typingTimeoutRef.current = window.setTimeout(() => sendTyping(false), 1200);
-                    }}
-                    placeholder={editingMessage ? 'Edit message…' : recording ? 'Recording voice note…' : 'Message…'}
-                    className={`h-9 min-w-0 flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-500 ${editingMessage ? 'pl-3' : 'pl-1.5'}`}
-                  />
-                  {!editingMessage && !composerHasContent && (
-                    <button type="button" aria-label={recording ? 'Stop voice note' : 'Record voice note'} onClick={() => void toggleRecording()} className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${recording ? 'bg-rose-600 text-white' : 'text-zinc-200 hover:bg-white/10'}`}><Mic size={20} /></button>
-                  )}
-                  {/* Always in the page (hidden while empty): a finished voice note submits through it. */}
-                  <button
-                    type="submit"
-                    data-message-submit={editingMessage ? undefined : 'true'}
-                    disabled={editingMessage ? !composerHasContent : sending || !composerHasContent}
-                    aria-label={editingMessage ? 'Save edit' : 'Send message'}
-                    className={`${composerHasContent ? 'flex' : 'hidden'} h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90 disabled:opacity-40`}
-                  >
-                    {editingMessage ? <Check size={18} /> : <Send size={17} />}
-                  </button>
-                </form>
+                  ariaLabel={editingMessage ? 'Edit message' : 'Message'}
+                  placeholder={editingMessage ? 'Edit message…' : recording ? 'Recording voice note…' : mediaFile ? 'Add a caption…' : 'Message…'}
+                  canSend={composerHasContent}
+                  sending={sending}
+                  editing={Boolean(editingMessage)}
+                  recording={recording}
+                  onToggleRecording={() => void toggleRecording()}
+                  pending={mediaFile ? { file: mediaFile, kind: pendingKindOf(mediaFile) } : null}
+                  pendingExtra={!activeGroupId && mediaFile && /^(image|video)\//.test(mediaFile.type) ? (
+                    <label className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-zinc-300"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>
+                  ) : null}
+                  onClearPending={() => { setMediaFile(null); setViewOnce(false); }}
+                  onFile={(picked) => void uploadMedia(picked)}
+                  onOpenAttachments={() => setRichSheet('attach')}
+                />
               )}
             </div>
           </section>
@@ -3162,7 +3195,7 @@ export default function MessagesSection({
             mine={menuMine}
             myReaction={Object.entries(menuMessage.reactions || {}).find(([, voters]) => (voters || []).includes(userId))?.[0] || ''}
             canCopy={Boolean(menuMessage.body) && menuMessage.media_type !== 'audio'}
-            canEdit={menuMine && Boolean(menuMessage.body) && !['poll', 'location', 'trip'].includes(menuMessage.message_type) && menuMessage.media_type !== 'audio' && now - new Date(menuMessage.created_at).getTime() <= EDIT_WINDOW_MS}
+            canEdit={menuMine && Boolean(menuMessage.body) && !['poll', 'location', 'trip', 'file'].includes(menuMessage.message_type) && !['audio', 'file'].includes(menuMessage.media_type) && now - new Date(menuMessage.created_at).getTime() <= EDIT_WINDOW_MS}
             canDeleteForEveryone={menuMine}
             pinned={pinnedIds.has(menuMessage.id)}
             timeLabel={formatMessageMoment(menuMessage.created_at, now)}
@@ -3265,10 +3298,10 @@ export default function MessagesSection({
           onToast={(text, type) => toast(text, type)}
         />
       )}
-      {richSheet === 'attach' && activeGroupId && <AttachmentSheet onPick={pickAttachment} onClose={() => setRichSheet(null)} />}
-      {richSheet === 'poll' && activeGroupId && <PollBuilderSheet busy={richBusy} onSubmit={(poll) => void sendPoll(poll)} onClose={() => setRichSheet(null)} />}
-      {richSheet === 'location' && activeGroupId && <LocationSheet busy={richBusy} onSend={(place) => void sendLocation(place)} onClose={() => setRichSheet(null)} />}
-      {richSheet === 'trip' && activeGroupId && <TripPickerSheet supabase={supabase} userId={userId} busy={richBusy} onPick={(trip) => void sendTrip(trip)} onClose={() => setRichSheet(null)} />}
+      {richSheet === 'attach' && <AttachmentSheet onPick={pickAttachment} onClose={() => setRichSheet(null)} />}
+      {richSheet === 'poll' && <PollBuilderSheet busy={richBusy} onSubmit={(poll) => void sendPoll(poll)} onClose={() => setRichSheet(null)} />}
+      {richSheet === 'location' && <LocationSheet busy={richBusy} onSend={(place) => void sendLocation(place)} onClose={() => setRichSheet(null)} />}
+      {richSheet === 'trip' && <TripPickerSheet supabase={supabase} userId={userId} busy={richBusy} onPick={(trip) => void sendTrip(trip)} onClose={() => setRichSheet(null)} />}
       {lightbox && <MediaLightbox media={lightbox} onClose={() => setLightbox(null)} />}
       {groupComposerOpen && (
         <CreateGroupSheet

@@ -1,13 +1,14 @@
 // A travel community's chat, full screen: a header that opens Community info, a ••• menu (info, search,
-// mute, disappearing messages, leave), in-chat search, rich messages (photos and videos, locations, live
-// polls, trips) and a composer with a + attachment sheet. Community info (GroupInfoScreen with
+// mute, disappearing messages, leave), in-chat search, rich messages (photos and videos, voice notes,
+// documents, locations, live polls, trips) and the shared chat composer (camera, paste a copied image,
+// attachment grid, emoji, mic or send). Community info (GroupInfoScreen with
 // communityInfoApi) adds the community's groups: create one, join one, or open its chat.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, ChevronDown, ChevronRight, ChevronUp, Hash, ImagePlus, Info, Loader2, LogOut, MoreHorizontal, Plus, Search,
-  Send, ShieldCheck, Users, X
+  ArrowLeft, ChevronDown, ChevronRight, ChevronUp, Hash, Info, Loader2, LogOut, MoreHorizontal, Plus, Search,
+  ShieldCheck, Users, X
 } from 'lucide-react';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
@@ -22,13 +23,17 @@ import {
   loadFollowCandidates, mergeCommunityMessage, removeCommunityMedia, sendCommunityMessage, uploadCommunityMedia, voteCommunityPoll
 } from './communitiesApi';
 import {
-  locationBody, newPollOptions, nextPollChoice, pollOf, tripBody, tripMetadata, votesWithChoice
+  documentInfo, locationBody, newPollOptions, nextPollChoice, pollOf, tripBody, tripMetadata, uploadChatDocument, votesWithChoice
 } from './richMessages';
+import ChatComposer from './ChatComposer';
+import { startVoiceRecording } from './voiceRecorder';
 
 const CATCH_UP_MS = 8000;
 const NO_IDS = [];
 const membersLabel = (count) => `${count || 0} ${count === 1 ? 'member' : 'members'}`;
 const timeOf = (value) => (value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+const NOT_SENT = { image: 'Photo not sent.', video: 'Video not sent.', audio: 'Voice note not sent.', document: 'Document not sent.' };
+const MEDIA_LABEL = { image: 'Photo', video: 'Video', audio: 'Voice note' };
 const logError = (label, error) => console.error(`${label}:`, error?.code ? `${error.code}: ${error.message}` : error?.message || error);
 
 /** The community's photo, or its initials on a blue tile. */
@@ -150,9 +155,12 @@ export default function CommunityRoom({
   const [groupBusyId, setGroupBusyId] = useState('');
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [createGroupBusy, setCreateGroupBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
   const listRef = useRef(null);
   const endRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const composerRef = useRef(null);
+  const recorderRef = useRef(null);
+  const leftRef = useRef(false);
   const infoBackRef = useRef(null);
   const highlightTimerRef = useRef(0);
   const toast = useCallback((text, type) => onToast?.(text, type), [onToast]);
@@ -210,8 +218,11 @@ export default function CommunityRoom({
     if (lastKey) endRef.current?.scrollIntoView({ block: 'end' });
   }, [lastKey]);
 
-  // The chosen photo or video shows as a thumbnail above the composer until it is sent.
-  useEffect(() => () => { if (pendingMedia?.preview) URL.revokeObjectURL(pendingMedia.preview); }, [pendingMedia]);
+  // Leaving mid-recording throws the recording away.
+  useEffect(() => () => {
+    leftRef.current = true;
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  }, []);
   useEffect(() => () => window.clearTimeout(highlightTimerRef.current), []);
 
   // ----- Search -----
@@ -360,27 +371,44 @@ export default function CommunityRoom({
     return true;
   };
 
+  // Uploads and posts a photo, video, voice note or document; resolves to true once sent.
+  const sendAttachment = async ({ file, kind, waveform = [] }, caption) => {
+    let uploaded = null;
+    try {
+      let result;
+      if (kind === 'document') {
+        uploaded = await uploadChatDocument(supabase, userId, file);
+        result = await sendCommunityMessage(supabase, communityId, caption || uploaded.metadata.name, {
+          type: 'file', mediaUrl: uploaded.url, metadata: uploaded.metadata, vanish: vanishMode
+        });
+      } else {
+        uploaded = await uploadCommunityMedia(supabase, userId, file);
+        const bars = uploaded.mediaType === 'audio' ? waveform.slice(0, 64).map((bar) => Math.round(bar * 1000) / 1000) : [];
+        result = await sendCommunityMessage(supabase, communityId, caption || MEDIA_LABEL[uploaded.mediaType] || 'Photo', {
+          type: 'media', mediaUrl: uploaded.url, mediaType: uploaded.mediaType, vanish: vanishMode, metadata: bars.length ? { waveform: bars } : {}
+        });
+      }
+      if (result.error) throw result.error;
+      setMessages((previous) => mergeCommunityMessage(previous, result.message));
+      return true;
+    } catch (error) {
+      if (uploaded?.path) await removeCommunityMedia(supabase, uploaded.path);
+      report(NOT_SENT[kind] || 'Not sent.', error);
+      return false;
+    }
+  };
+
   const send = async (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     const body = draft.trim();
     if (sending || (!body && !pendingMedia)) return;
     setSending(true);
     if (pendingMedia) {
-      let uploaded = null;
-      try {
-        uploaded = await uploadCommunityMedia(supabase, userId, pendingMedia.file);
-        const result = await sendCommunityMessage(supabase, communityId, body || (uploaded.mediaType === 'video' ? 'Video' : 'Photo'), {
-          type: 'media', mediaUrl: uploaded.url, mediaType: uploaded.mediaType, vanish: vanishMode
-        });
-        if (result.error) throw result.error;
-        setMessages((previous) => mergeCommunityMessage(previous, result.message));
+      const sent = await sendAttachment(pendingMedia, body);
+      setSending(false);
+      if (sent) {
         setPendingMedia(null);
         setDraft('');
-      } catch (error) {
-        if (uploaded?.path) await removeCommunityMedia(supabase, uploaded.path);
-        report(pendingMedia.file.type.startsWith('video/') ? 'Video not sent.' : 'Photo not sent.', error);
-      } finally {
-        setSending(false);
       }
       return;
     }
@@ -396,19 +424,38 @@ export default function CommunityRoom({
 
   const pickAttachment = (kind) => {
     setSheet(null);
-    if (kind === 'media') fileInputRef.current?.click();
+    if (['gallery', 'camera', 'document'].includes(kind)) composerRef.current?.pick(kind);
     else setSheet(kind);
   };
 
-  const chooseFile = (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-      toast('Choose a photo or a video.', 'err');
+  // A picked, taken or pasted file waits above the composer until it is sent.
+  const chooseFile = (file) => {
+    const kind = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'document';
+    if (kind === 'document') {
+      const { error } = documentInfo(file);
+      if (error) {
+        toast(error, 'err');
+        return;
+      }
+    }
+    setPendingMedia({ file, kind });
+  };
+
+  // A finished voice note is sent at once; the message being typed stays.
+  const toggleRecording = async () => {
+    if (recording) {
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+      setRecording(false);
       return;
     }
-    setPendingMedia({ file, preview: URL.createObjectURL(file), type: file.type.startsWith('video/') ? 'video' : 'image' });
+    try {
+      recorderRef.current = await startVoiceRecording({
+        onRecorded: (recorded, waveform) => { if (!leftRef.current) void sendAttachment({ file: recorded, kind: 'audio', waveform }, ''); }
+      });
+      setRecording(true);
+    } catch (error) {
+      toast(error.unsupported ? error.message : `Microphone access failed. ${error.message}`, 'err');
+    }
   };
 
   const sendLocation = async (place) => {
@@ -483,6 +530,7 @@ export default function CommunityRoom({
       if (lightbox) { setLightbox(null); return; }
       if (createGroupOpen) { if (!createGroupBusy) setCreateGroupOpen(false); return; }
       if (sheet) { if (!richBusy) setSheet(null); return; }
+      if (composerRef.current?.closePanel()) return;
       // Community info handles Escape itself; the back button goes through it.
       if (infoOpen) { if (!fromKeyboard) infoBackRef.current?.(); return; }
       if (menuOpen) { setMenuOpen(false); return; }
@@ -617,33 +665,21 @@ export default function CommunityRoom({
       </div>
 
       <div className="cp-chat-bottom shrink-0 bg-black px-2 pt-1.5">
-        {pendingMedia && (
-          <div data-pending-media={pendingMedia.type} className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-2.5 py-2 text-xs text-zinc-300">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-800">
-              {pendingMedia.type === 'image' ? <img src={pendingMedia.preview} alt="" className="h-full w-full object-cover" /> : <ImagePlus size={18} />}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-zinc-200">{pendingMedia.type === 'video' ? 'Video' : 'Photo'} ready to send</span>
-              <span className="block truncate text-zinc-500">{pendingMedia.file.name}</span>
-            </span>
-            <button type="button" disabled={sending} onClick={() => setPendingMedia(null)} aria-label="Remove selected media" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10"><X size={16} /></button>
-          </div>
-        )}
-        <form onSubmit={send} data-chat-composer="true" className="flex min-h-[46px] items-center gap-1 rounded-full border border-white/[0.08] bg-zinc-900 py-1 pl-1 pr-1">
-          <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" data-community-media-input="" onChange={chooseFile} />
-          <button type="button" aria-label="Attach" aria-haspopup="dialog" data-attach-button="" onClick={() => setSheet('attach')} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition-transform active:scale-90"><Plus size={20} strokeWidth={2.4} /></button>
-          <input
-            value={draft}
-            maxLength={2000}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={pendingMedia ? 'Add a caption…' : `Message ${community.name}`}
-            aria-label="Message"
-            className="h-9 min-w-0 flex-1 bg-transparent pl-1.5 text-[15px] text-white outline-none placeholder:text-zinc-500"
-          />
-          <button type="submit" aria-label="Send message" disabled={sending || !hasContent} className={`${hasContent ? 'flex' : 'hidden'} h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition-transform active:scale-90 disabled:opacity-40`}>
-            {sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
-          </button>
-        </form>
+        <ChatComposer
+          ref={composerRef}
+          value={draft}
+          onChange={setDraft}
+          onSubmit={(event) => void send(event)}
+          placeholder={recording ? 'Recording voice note…' : pendingMedia ? 'Add a caption…' : `Message ${community.name}`}
+          canSend={hasContent}
+          sending={sending}
+          recording={recording}
+          onToggleRecording={() => void toggleRecording()}
+          pending={pendingMedia}
+          onClearPending={() => setPendingMedia(null)}
+          onFile={chooseFile}
+          onOpenAttachments={() => setSheet('attach')}
+        />
       </div>
 
       {sheet === 'attach' && <AttachmentSheet onPick={pickAttachment} onClose={() => setSheet(null)} />}

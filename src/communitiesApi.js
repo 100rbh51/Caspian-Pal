@@ -132,20 +132,25 @@ export async function loadCommunityMessages(supabase, communityId) {
 
 const pendingError = (what) => Object.assign(new Error(`${what} in communities need a database update.`), { code: 'PGRST204', pendingUpdate: true });
 
+// What a rich message is called in a "needs a database update" message.
+const richWhat = (rich) => (
+  rich.vanish ? 'Disappearing messages' : rich.type === 'poll' ? 'Polls' : rich.type === 'file' ? 'Documents'
+    : rich.mediaType === 'audio' ? 'Voice notes' : 'Photos and videos'
+);
+
 /**
- * Sends a message. `rich` (optional): { type: 'media' | 'poll' | 'location' | 'trip', metadata, mediaUrl,
- * mediaType, pollOptions, vanish }. Before the rich-message update, locations and trips go out as text (their
- * body says where, with a link) and the rest is refused with a clear reason. Resolves to { message, error, asText }.
+ * Sends a message. `rich` (optional): { type: 'media' | 'file' | 'poll' | 'location' | 'trip', metadata,
+ * mediaUrl, mediaType (image, video or audio), pollOptions, vanish }. Before the rich-message update, locations
+ * and trips go out as text (their body says where, with a link) and the rest is refused with a clear reason;
+ * so are documents and voice notes while the database has the first version of that update.
+ * Resolves to { message, error, asText }.
  */
 export async function sendCommunityMessage(supabase, communityId, body, rich = null) {
   const base = { community_id: communityId, body: String(body || '').trim().slice(0, 2000) };
   const plain = () => supabase.from('travel_community_messages').insert(base).select(BASE_MESSAGE_COLUMNS).single();
   const textOnly = !rich || ['location', 'trip'].includes(rich.type);
   const fallback = async () => {
-    if (!textOnly) {
-      const what = rich.vanish ? 'Disappearing messages' : rich.type === 'poll' ? 'Polls' : 'Photos and videos';
-      return { message: null, error: pendingError(what), asText: false };
-    }
+    if (!textOnly) return { message: null, error: pendingError(richWhat(rich)), asText: false };
     if (rich?.vanish) return { message: null, error: pendingError('Disappearing messages'), asText: false };
     const { data, error } = await plain();
     return { message: data || null, error, asText: Boolean(rich) && !error };
@@ -162,9 +167,9 @@ export async function sendCommunityMessage(supabase, communityId, body, rich = n
     metadata: rich.metadata || {},
     is_vanish: Boolean(rich.vanish)
   };
-  if (rich.type === 'media') {
+  if (rich.type === 'media' || rich.type === 'file') {
     row.media_url = rich.mediaUrl;
-    row.media_type = rich.mediaType;
+    row.media_type = rich.type === 'file' ? 'file' : rich.mediaType;
   }
   if (rich.type === 'poll') row.poll_options = rich.pollOptions || [];
   const { data, error } = await supabase.from('travel_community_messages').insert(row).select(RICH_MESSAGE_COLUMNS).single();
@@ -173,21 +178,29 @@ export async function sendCommunityMessage(supabase, communityId, body, rich = n
     return fallback();
   }
   if (!error) richMessages = true;
+  // The first version of the update knows neither documents nor voice notes (its check refuses them).
+  if (error?.code === '23514' && (rich.type === 'file' || rich.mediaType === 'audio')) {
+    return { message: null, error: pendingError(richWhat(rich)), asText: false };
+  }
   return { message: data || null, error, asText: false };
 }
 
-/** Uploads a photo or video for a community message to your messages folder; resolves to { url, path, mediaType }. */
+/**
+ * Uploads a photo, video or voice note for a community message to your messages folder; resolves to
+ * { url, path, mediaType }. Voice notes go up as recorded.
+ */
 export async function uploadCommunityMedia(supabase, userId, file) {
   const isVideo = file?.type?.startsWith('video/');
-  if (!file || !(isVideo || file.type?.startsWith('image/'))) throw new Error('Choose a photo or a video.');
+  const isAudio = file?.type?.startsWith('audio/');
+  if (!file || !(isVideo || isAudio || file.type?.startsWith('image/'))) throw new Error('Choose a photo or a video.');
   if (isVideo && file.size > MAX_VIDEO_UPLOAD_BYTES) throw new Error('Please choose a video under 25 MB.');
   if (!isVideo && file.size > MAX_IMAGE_BYTES) throw new Error('Photos must be 50 MB or smaller.');
-  const upload = await prepareMediaForUpload(file);
+  const upload = isAudio ? file : await prepareMediaForUpload(file);
   const path = `${userId}/messages/${newMessageId()}-${String(upload.name || 'media').replace(/[^\w.-]/g, '_')}`;
   const bucket = supabase.storage.from(MEDIA_BUCKET);
   const { error } = await bucket.upload(path, upload, { contentType: upload.type, upsert: false });
   if (error) throw error;
-  return { url: bucket.getPublicUrl(path).data.publicUrl, path, mediaType: isVideo ? 'video' : 'image' };
+  return { url: bucket.getPublicUrl(path).data.publicUrl, path, mediaType: isVideo ? 'video' : isAudio ? 'audio' : 'image' };
 }
 
 export const removeCommunityMedia = (supabase, path) => removeUploadedPhoto(supabase, path);
