@@ -25,10 +25,10 @@ const DrawerRow = ({ open, label, Icon, onClick }) => (
     type="button"
     tabIndex={open ? 0 : -1}
     onClick={onClick}
-    className="group flex w-full items-center gap-3.5 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
+    className="group flex w-full items-center gap-3 rounded-xl px-3 py-[9px] text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
   >
-    <Icon size={20} strokeWidth={1.9} className="shrink-0 text-cp-ink transition group-active:scale-90" />
-    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">{label}</span>
+    <Icon size={19} strokeWidth={1.9} className="shrink-0 text-cp-ink transition group-active:scale-90" />
+    <span className="min-w-0 flex-1 truncate text-[14.5px] font-semibold tracking-[-0.01em]">{label}</span>
   </button>
 );
 
@@ -94,20 +94,20 @@ function SideDrawer({
         aria-modal="true"
         aria-label="Menu"
         data-side-drawer=""
-        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[330px] flex-col overflow-hidden rounded-r-[28px] border-r border-white/[0.08] bg-cp-card text-cp-ink shadow-[8px_0_24px_rgba(0,0,0,0.35)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 flex w-[270px] max-w-[74%] flex-col overflow-hidden rounded-r-[24px] border-r border-white/[0.08] bg-cp-card text-cp-ink shadow-[8px_0_24px_rgba(0,0,0,0.35)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
       >
-        <div className="relative shrink-0 px-5 pb-4" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
+        <div className="relative shrink-0 px-4 pb-3" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
           <div className="flex items-start justify-between gap-2">
             <button type="button" tabIndex={open ? 0 : -1} aria-label="My profile" onClick={() => onSelect('profile')} className="rounded-full transition-transform duration-150 active:scale-95">
-              <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-12 w-12" />
+              <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-11 w-11" />
             </button>
             <button type="button" tabIndex={open ? 0 : -1} aria-label="Close menu" onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={17} /></button>
           </div>
-          <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="mt-3 block max-w-full text-left">
-            <span className="flex items-center gap-1 text-[17px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
+          <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="mt-2.5 block max-w-full text-left">
+            <span className="flex items-center gap-1 text-[16px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
             {username && <span className="mt-0.5 block truncate text-sm text-cp-sub">@{username}</span>}
           </button>
-          <div className="mt-3 flex items-center gap-1.5 text-sm" data-drawer-counts="">
+          <div className="mt-2 flex items-center gap-1.5 text-[13px]" data-drawer-counts="">
             <button type="button" tabIndex={open ? 0 : -1} onClick={() => onOpenProfileCounter('following')} className="rounded-md hover:underline">
               <span className="font-bold tabular-nums text-cp-ink">{countLabel(counts.following)}</span> <span className="text-cp-sub">Following</span>
             </button>
@@ -118,17 +118,17 @@ function SideDrawer({
           </div>
         </div>
 
-        <nav aria-label="Menu" className="native-scrollbar-hidden relative min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <nav aria-label="Menu" className="native-scrollbar-hidden relative min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
           {NAV_ITEMS.map(([key, label, Icon]) => (
             <DrawerRow key={key} open={open} label={label} Icon={Icon} onClick={() => onSelect(key)} />
           ))}
-          <div role="separator" className="mx-3 my-2 h-px bg-white/[0.08]" />
+          <div role="separator" className="mx-3 my-1.5 h-px bg-white/[0.08]" />
           {SUPPORT_ITEMS.map(([key, label, Icon]) => (
             <DrawerRow key={key} open={open} label={label} Icon={Icon} onClick={() => onSelect(key)} />
           ))}
         </nav>
 
-        <div className="relative shrink-0 px-2 pt-2" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
+        <div className="relative shrink-0 px-1.5 pt-1.5" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
           <div className="px-3 pb-1">
             <button
               type="button"
@@ -137,24 +137,24 @@ function SideDrawer({
               title={lightTheme ? 'Dark mode' : 'Light mode'}
               data-theme-toggle={theme}
               onClick={toggleTheme}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.1] text-cp-ink transition duration-150 hover:bg-white/[0.06] active:scale-90"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.1] text-cp-ink transition duration-150 hover:bg-white/[0.06] active:scale-90"
             >
-              <ThemeIcon size={19} strokeWidth={1.9} />
+              <ThemeIcon size={18} strokeWidth={1.9} />
             </button>
           </div>
           <button
             type="button"
             tabIndex={open ? 0 : -1}
             onClick={() => setConfirmLogout(true)}
-            className="flex w-full items-center gap-3.5 rounded-xl px-3 py-2.5 text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-[9px] text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
           >
-            <LogOut size={20} strokeWidth={1.9} className="shrink-0" />
-            <span className="text-[15px] font-semibold">Log out</span>
+            <LogOut size={19} strokeWidth={1.9} className="shrink-0" />
+            <span className="text-[14.5px] font-semibold">Log out</span>
           </button>
         </div>
 
         {confirmLogout && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50 px-5 cp-fade-in">
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50 px-4 cp-fade-in">
             <section role="alertdialog" aria-modal="true" aria-labelledby="cp-logout-title" aria-describedby="cp-logout-text" className="w-full rounded-2xl border border-white/[0.08] bg-cp-card p-5 text-center shadow-[0_12px_32px_rgba(0,0,0,0.35)] cp-pop-in">
               <h2 id="cp-logout-title" className="text-base font-bold">Log out of Caspian Pal?</h2>
               <p id="cp-logout-text" className="mt-1.5 text-sm text-cp-sub">You can sign back in any time. Your trips and messages stay saved.</p>

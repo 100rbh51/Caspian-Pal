@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
-  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard
+  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard, Globe
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -27,6 +27,7 @@ import { useChatAlerts } from './useChatAlerts';
 import { useChatInboxPrefs } from './chatInboxPrefs';
 import { playMessageChime, readDevicePrefs } from './devicePrefs';
 import { PRIVACY_POLICY_URL } from './privacyDefaults';
+import { APP_FRAME } from './appFrame';
 import {
   CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications,
   registerPushNotifications, showSystemNotification
@@ -35,6 +36,7 @@ import {
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const ProfileSection = lazy(() => import('./ProfileSection'));
 const MessagesSection = lazy(() => import('./MessagesSection'));
+const CommunitiesSection = lazy(() => import('./CommunitiesSection'));
 const PublicProfileSection = lazy(() => import('./PublicProfileSection'));
 const SearchSection = lazy(() => import('./SearchSection'));
 const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
@@ -612,6 +614,9 @@ export default function App() {
   const onboardingCheckedFor = useRef('');
   const [messages, setMessages] = useState([]);
   const [messageMode, setMessageMode] = useState('direct');
+  // Community tab: the Global Travellers Lounge chat, or a travel community's room, is open.
+  const [loungeOpen, setLoungeOpen] = useState(false);
+  const [communityRoomOpen, setCommunityRoomOpen] = useState(false);
   // True while a DM or group chat is open; the chat then takes the whole screen.
   const [dmThreadOpen, setDmThreadOpen] = useState(false);
   // The chat open in Messages ('user:<id>' / 'group:<id>'), even while another tab is showing.
@@ -1291,8 +1296,21 @@ export default function App() {
 
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, tab]);
 
+  // Android back and Escape leave the Lounge for the communities list.
+  const loungeShowing = tab === 'message' && messageMode === 'community' && loungeOpen;
+  useEffect(() => {
+    if (!loungeShowing) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setLoungeOpen(false); };
+    window.addEventListener('keydown', onKey);
+    const listener = Capacitor.isNativePlatform() ? CapApp.addListener('backButton', () => setLoungeOpen(false)) : null;
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (listener) void listener.then((handle) => handle.remove());
+    };
+  }, [loungeShowing]);
+
   // Opening the community chat starts a fresh load: show the loading state and clear any old error.
-  const communityChatKey = screen === 'dashboard' && tab === 'message' && messageMode === 'community' && currentUser?.id
+  const communityChatKey = screen === 'dashboard' && tab === 'message' && messageMode === 'community' && loungeOpen && currentUser?.id
     ? currentUser.id
     : '';
   const [openedCommunityChatKey, setOpenedCommunityChatKey] = useState('');
@@ -3989,7 +4007,7 @@ export default function App() {
                 <div className={tab === 'message' ? `flex h-full flex-col ${chatFullScreen ? '' : 'pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]'}` : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
-                  <div className={chatFullScreen ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
+                  <div className={chatFullScreen || (messageMode === 'community' && (loungeOpen || communityRoomOpen)) ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
                     <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Trip chats &amp; DMs</button>
                     <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Community</button>
                   </div>
@@ -4017,11 +4035,26 @@ export default function App() {
                             />
                           </Suspense>
                         </div>
+                  ) : !loungeOpen ? (
+                    <Suspense fallback={TAB_FALLBACK}>
+                      <CommunitiesSection
+                        supabase={supabase}
+                        currentUser={currentUser}
+                        isVerified={privacyProfile?.is_verified === true}
+                        onOpenLounge={() => setLoungeOpen(true)}
+                        onRoomChange={setCommunityRoomOpen}
+                        onToast={showToast}
+                      />
+                    </Suspense>
                   ) : (
                     <>
-                  <div className="px-4 py-3 border-b border-white/[0.08]">
-                    <h4 className="font-bold text-sm">Community chat</h4>
-                    <p className="text-xs text-cp-sub">Shared chat · Live updates</p>
+                  <div data-lounge-room="" className="flex items-center gap-2 border-b border-white/[0.08] px-2 py-2">
+                    <button type="button" aria-label="Back to communities" onClick={() => setLoungeOpen(false)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-90"><ChevronLeft size={22} /></button>
+                    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB] text-white"><Globe size={18} /></span>
+                    <div className="min-w-0">
+                      <h4 className="truncate text-sm font-bold">Global Travellers Lounge</h4>
+                      <p className="truncate text-[11px] text-cp-sub">Everyone on Caspian Pal · Live updates</p>
+                    </div>
                   </div>
                   <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
                     {chatLoading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={4} /></SkeletonGroup>}
@@ -4192,7 +4225,7 @@ export default function App() {
         )}
 
         {mediaEditorMode && (
-          <Suspense fallback={<div className="cp-keep-dark fixed inset-0 z-[80] flex items-center justify-center bg-black text-sm text-zinc-400">Loading editor…</div>}>
+          <Suspense fallback={<div className={`cp-keep-dark ${APP_FRAME} z-[80] flex items-center justify-center bg-black text-sm text-zinc-400`}>Loading editor…</div>}>
             <MediaEditorStudio
               mode={mediaEditorMode}
               files={mediaEditorMode === 'story' ? storyFiles : postFiles}

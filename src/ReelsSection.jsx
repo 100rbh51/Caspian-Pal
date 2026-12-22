@@ -8,6 +8,7 @@ import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { userError } from './userMessages';
 import { useDevicePrefs } from './devicePrefs';
+import { APP_FRAME } from './appFrame';
 
 const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
 
@@ -2028,7 +2029,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
         </form>
       </main>
       {editorOpen && (
-        <Suspense fallback={<div className="cp-keep-dark fixed inset-0 z-[70] flex items-center justify-center bg-black text-sm text-zinc-400">Loading editor…</div>}>
+        <Suspense fallback={<div className={`cp-keep-dark ${APP_FRAME} z-[70] flex items-center justify-center bg-black text-sm text-zinc-400`}>Loading editor…</div>}>
           <MediaEditorStudio
             mode="reel"
             files={mediaFiles}

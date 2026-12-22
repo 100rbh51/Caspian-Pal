@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { userError } from './userMessages';
+import { APP_FRAME } from './appFrame';
 
 const CLIP_LENGTHS = [5, 15, 30, 60, 90];
 const ASPECT_RATIOS = {
@@ -416,7 +417,7 @@ export default function MediaEditorStudio({
   const previewFilter = videoFilter;
 
   return (
-    <div className="cp-keep-dark fixed inset-0 z-[110] flex flex-col bg-cp-bg text-white">
+    <div data-media-studio="" className={`cp-keep-dark ${APP_FRAME} z-[110] flex flex-col bg-cp-bg text-white`}>
       <header className="safe-top-header flex shrink-0 items-center justify-between border-b border-zinc-800 bg-black px-4 pb-3">
         <button type="button" aria-label="Close media editor" onClick={onClose} className="flex items-center gap-2 text-sm text-zinc-300"><ArrowLeft size={19} />Back</button>
         <h2 className="m-0 text-sm font-bold">Creative Studio · {mode}</h2>
@@ -568,9 +569,9 @@ export default function MediaEditorStudio({
           setClipDuration((current) => current <= duration ? current : CLIP_LENGTHS.filter((length) => length <= duration).pop() || Math.max(1, Math.floor(duration)));
         }
       }} className="hidden" />}
-      <footer className="flex shrink-0 items-center justify-between border-t border-zinc-800 px-4 py-3 text-[10px] text-cp-faint">
-        <span>{files.length} media item{files.length === 1 ? '' : 's'} · Edits are saved with your post</span>
-        <button type="button" onClick={onClose} className="rounded-lg bg-zinc-800 px-3 py-2 text-zinc-300">Cancel</button>
+      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800 px-4 pt-3 text-[10px] text-cp-faint" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
+        <span className="min-w-0">{files.length} media item{files.length === 1 ? '' : 's'} · Edits are saved with your post</span>
+        <button type="button" onClick={onClose} className="shrink-0 rounded-lg bg-zinc-800 px-3 py-2 text-zinc-300">Cancel</button>
       </footer>
     </div>
   );

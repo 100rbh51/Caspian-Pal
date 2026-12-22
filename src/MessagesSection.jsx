@@ -21,6 +21,8 @@ import {
 import { OFFLINE_REASON, userError } from './userMessages';
 import { createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
 import useNow from './useNow';
+import CreateGroupSheet from './CreateGroupSheet';
+import { APP_FRAME } from './appFrame';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -591,7 +593,7 @@ function ChatActionsSheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[150] flex items-end justify-center"
+      className={`${APP_FRAME} z-[150] flex items-end justify-center`}
       onContextMenu={(event) => event.preventDefault()}
       onPointerDownCapture={() => { pressedInsideRef.current = true; }}
       onClickCapture={ignoreStrayClick}
@@ -602,7 +604,7 @@ function ChatActionsSheet({
         aria-modal="true"
         aria-label={title}
         data-chat-actions={view}
-        className="cp-sheet-up relative w-full max-w-lg overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative w-full overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
@@ -687,8 +689,10 @@ export default function MessagesSection({
   const [activeGroupId, setActiveGroupId] = useState('');
   const [search, setSearch] = useState('');
   const [profileResults, setProfileResults] = useState([]);
-  const [selectedGroupMembers, setSelectedGroupMembers] = useState([]);
-  const [groupName, setGroupName] = useState('');
+  // Who you follow and who follows you (accepted), for message requests and group suggestions.
+  const [relations, setRelations] = useState({ following: [], followers: [] });
+  // Requests accepted on this device and not yet in the saved list (see acceptRequest).
+  const acceptedRef = useRef(new Set());
   const [draft, setDraft] = useState('');
   const [tab, setTab] = useState('Primary');
   const [loading, setLoading] = useState(true);
@@ -851,7 +855,7 @@ export default function MessagesSection({
     const startedAt = Date.now();
     try {
       if (!(await readyToLoad(supabase))) throw notReadyError();
-      const [messageResult, membershipResult, profileResult, followResult, ownResult] = await Promise.all([
+      const [messageResult, membershipResult, profileResult, followResult, ownResult, followerResult] = await Promise.all([
         supabase.from('direct_messages')
           .select('id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at')
           .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
@@ -862,7 +866,8 @@ export default function MessagesSection({
           .neq('id', userId).limit(500),
         supabase.from('follows').select('following_id,status').eq('follower_id', userId),
         supabase.from('profiles').select('username,privacy_settings,blocked_users,muted_users,hidden_words')
-          .eq('id', userId).maybeSingle()
+          .eq('id', userId).maybeSingle(),
+        supabase.from('follows').select('follower_id,status').eq('following_id', userId)
       ]);
       // Only the messages query is essential; anything else that fails just shows less.
       if (messageResult.error) throw messageResult.error;
@@ -870,7 +875,7 @@ export default function MessagesSection({
       inboxLoadedRef.current = true;
       setInboxError('');
       setInboxWaiting(false);
-      [['group memberships', membershipResult], ['profiles', profileResult], ['follows', followResult], ['your settings', ownResult]]
+      [['group memberships', membershipResult], ['profiles', profileResult], ['follows', followResult], ['your settings', ownResult], ['followers', followerResult]]
         .forEach(([label, result]) => { if (result.error) console.error(`Messages inbox: ${label} could not load:`, formatSupabaseError(result.error)); });
 
       const own = ownResult.data || {};
@@ -889,9 +894,12 @@ export default function MessagesSection({
 
       // The general list is capped at 500, so conversation partners outside it are loaded by id.
       const listedIds = new Set((profileResult.data || []).map((profile) => profile.id));
-      const partnerIds = [...new Set((messageResult.data || []).map((message) => (
-        message.sender_id === userId ? message.recipient_id : message.sender_id
-      )))].filter((id) => id && !listedIds.has(id));
+      // People you follow and your followers too, for the new-group suggestions.
+      const partnerIds = [...new Set([
+        ...(messageResult.data || []).map((message) => (message.sender_id === userId ? message.recipient_id : message.sender_id)),
+        ...(followResult.data || []).filter((follow) => follow.status === 'accepted').map((follow) => follow.following_id),
+        ...(followerResult.data || []).filter((follow) => follow.status === 'accepted').map((follow) => follow.follower_id)
+      ])].filter((id) => id && !listedIds.has(id));
       let partnerRows = [];
       if (partnerIds.length) {
         const partnerResult = await supabase.from('profiles')
@@ -914,10 +922,22 @@ export default function MessagesSection({
       const follows = new Set((followResult.data || [])
         .filter((follow) => follow.status === 'accepted')
         .map((follow) => follow.following_id));
+      const followers = new Set((followerResult.data || [])
+        .filter((follow) => follow.status === 'accepted')
+        .map((follow) => follow.follower_id));
+      setRelations({ following: [...follows], followers: [...followers] });
       const latestByUser = new Map();
       const incomingRequestsByUser = new Map();
       // Anyone you have written to is a conversation, not a request.
       const wroteTo = new Set((messageResult.data || []).filter((message) => message.sender_id === userId).map((message) => message.recipient_id));
+      // Message requests: chats from people you don't follow, who don't follow you, whom you haven't
+      // written to or accepted. If the follow lists couldn't load, only chats the sender's app marked
+      // as requests go there, so a bad connection never moves friends out of Primary.
+      const accepted = new Set([...(Array.isArray(own.privacy_settings?.accepted_requests) ? own.privacy_settings.accepted_requests : []), ...acceptedRef.current]);
+      const relationsKnown = !followResult.error && !followerResult.error;
+      const isRequestFrom = (message) => !follows.has(message.sender_id) && !followers.has(message.sender_id)
+        && !wroteTo.has(message.sender_id) && !accepted.has(message.sender_id)
+        && (message.is_request || relationsKnown);
       for (const message of messageResult.data || []) {
         // "Delete for you" hides a message from previews too; the next one stands in.
         if (hiddenIdsRef.current.has(message.id)) continue;
@@ -925,7 +945,7 @@ export default function MessagesSection({
         // Hidden only across a block; a profile that can't be read still shows its messages.
         if (!partnerId || hidden.has(partnerId) || blockedMe.has(partnerId)) continue;
         if (!profileMap.has(partnerId)) profileMap.set(partnerId, { id: partnerId, username: '', full_name: 'Traveller', avatar_url: '' });
-        if (message.recipient_id === userId && message.is_request && !follows.has(message.sender_id) && !wroteTo.has(message.sender_id)) {
+        if (message.recipient_id === userId && isRequestFrom(message)) {
           if (containsHiddenWord(message.body)) continue;
           if (!incomingRequestsByUser.has(partnerId)) incomingRequestsByUser.set(partnerId, { ...message, partnerId });
           continue;
@@ -1370,50 +1390,39 @@ export default function MessagesSection({
     setSendFailure(null);
   }, []);
 
+  // Accept: the chat moves to Primary at once and stays there on every device (the accepted list
+  // in profiles.privacy_settings). Their messages marked as requests are unmarked too.
   const acceptRequest = useCallback(async (request) => {
-    const { error: acceptError } = await supabase.from('direct_messages')
-      .update({ is_request: false }).eq('sender_id', request.sender_id)
-      .eq('recipient_id', userId).eq('is_request', true);
-    if (acceptError) {
-      setError(userError(`Could not accept message request.`, acceptError));
+    const partnerId = request?.partnerId;
+    if (!partnerId || !userId) return;
+    acceptedRef.current.add(partnerId);
+    setRequests((previous) => previous.filter((item) => item.partnerId !== partnerId));
+    setThreads((previous) => (previous.some((thread) => thread.partnerId === partnerId)
+      ? previous
+      : [{ ...request, unread: false }, ...previous].sort((first, second) => toMs(second.created_at) - toMs(first.created_at))));
+    setTab('Primary');
+    onToastRef.current?.(`You can now chat with ${profileLabel(request.profile)}.`);
+    const [flagResult, ownResult] = await Promise.all([
+      supabase.from('direct_messages').update({ is_request: false })
+        .eq('sender_id', partnerId).eq('recipient_id', userId).eq('is_request', true),
+      supabase.from('profiles').select('privacy_settings').eq('id', userId).maybeSingle()
+    ]);
+    if (flagResult.error) console.error('Accept request: messages could not be unmarked:', formatSupabaseError(flagResult.error));
+    if (ownResult.error) {
+      console.error('Accept request: settings could not load:', formatSupabaseError(ownResult.error));
       return;
     }
-    await loadInbox();
-    openDirectChat(request.partnerId);
-  }, [loadInbox, openDirectChat, supabase, userId]);
-
-  const deleteRequest = useCallback(async (request) => {
-    const { error: deleteError } = await supabase.from('direct_messages')
-      .delete().eq('sender_id', request.sender_id)
-      .eq('recipient_id', userId).eq('is_request', true);
-    if (deleteError) {
-      setError(userError(`Could not delete message request.`, deleteError));
+    const settings = ownResult.data?.privacy_settings || {};
+    const list = [...new Set([...(Array.isArray(settings.accepted_requests) ? settings.accepted_requests : []), partnerId])].slice(-500);
+    const { data: saved, error: saveError } = await supabase.from('profiles')
+      .update({ privacy_settings: { ...settings, accepted_requests: list } }).eq('id', userId).select('*').maybeSingle();
+    if (saveError) {
+      console.error('Accept request: could not be saved to the account:', formatSupabaseError(saveError));
       return;
     }
-    await loadInbox();
-  }, [loadInbox, supabase, userId]);
-
-  const blockRequest = useCallback(async (request) => {
-    const ownProfile = await supabase.from('profiles').select('blocked_users')
-      .eq('id', userId).maybeSingle();
-    if (ownProfile.error) {
-      setError(userError(`Could not load block settings.`, ownProfile.error));
-      return;
-    }
-    const blocked = [...new Set([...(ownProfile.data?.blocked_users || []), request.partnerId])];
-    const { error: blockError } = await supabase.from('profiles').update({ blocked_users: blocked }).eq('id', userId);
-    if (blockError) {
-      setError(userError(`Could not block this account.`, blockError));
-      return;
-    }
-    const { error: relationError } = await supabase.from('blocked_users')
-      .upsert({ user_id: userId, blocked_user_id: request.partnerId }, { onConflict: 'user_id,blocked_user_id' });
-    if (relationError) {
-      setError(userError(`Account blocked, but the block list could not be synchronized.`, relationError));
-    }
-    setBlockedIds(blocked);
-    await deleteRequest(request);
-  }, [deleteRequest, supabase, userId]);
+    // The app's copy of your profile is what later settings saves start from.
+    if (saved) onPrivacyUpdated?.(saved);
+  }, [onPrivacyUpdated, supabase, userId]);
 
   // ---- Chat actions: pin, mute, mark unread, block and delete (the inbox sheet and the ••• menu)
   const openChatSheet = useCallback((partnerId) => setChatSheet({ partnerId, view: 'menu' }), []);
@@ -1457,19 +1466,39 @@ export default function MessagesSection({
     inbox.setUnread(chatKey, false);
     setBlockedIds((previous) => (previous.includes(partnerId) ? previous : [...previous, partnerId]));
     setThreads((previous) => previous.filter((thread) => thread.partnerId !== partnerId));
+    setRequests((previous) => previous.filter((item) => item.partnerId !== partnerId));
     if (activeUserId === partnerId) closeConversation();
     toast(`${handle} blocked.`);
     void loadInbox();
   };
 
-  const createGroup = useCallback(async () => {
-    const memberIds = [...new Set(selectedGroupMembers.filter((id) => id !== userId))];
+  // Delete: gone from Requests on this device (their request-marked messages are deleted too). If they
+  // write again it comes back as a new request.
+  const deleteRequest = (request) => {
+    const partnerId = request?.partnerId;
+    if (!partnerId || !userId) return;
+    const chatKey = `user:${partnerId}`;
+    let upTo = toMs(request.created_at);
+    if (activeUserId === partnerId) messages.forEach((message) => { if (!message.localStatus) upTo = Math.max(upTo, toMs(message.created_at)); });
+    inbox.clearChat(chatKey, upTo);
+    onMarkChatRead?.(chatKey);
+    setRequests((previous) => previous.filter((item) => item.partnerId !== partnerId));
+    if (activeUserId === partnerId && !activeGroupId) closeConversation();
+    toast('Request deleted.');
+    void supabase.from('direct_messages').delete()
+      .eq('sender_id', partnerId).eq('recipient_id', userId).eq('is_request', true)
+      .then(({ error: deleteError }) => { if (deleteError) console.error('Delete request error:', formatSupabaseError(deleteError)); });
+  };
+
+  // groupName may be empty: the list then shows the members' names.
+  const createGroup = useCallback(async (groupName, chosenIds) => {
+    const memberIds = [...new Set((chosenIds || []).filter((id) => id && id !== userId))];
     if (!memberIds.length || !userId) return;
     setSending(true);
     setError('');
     try {
       const { data: group, error: groupError } = await supabase.from('group_chats')
-        .insert({ name: groupName.trim(), created_by: userId })
+        .insert({ name: String(groupName || '').trim(), created_by: userId })
         .select('id,name,created_by,created_at').single();
       if (groupError) throw groupError;
       const { error: membersError } = await supabase.from('group_members').insert([
@@ -1477,19 +1506,18 @@ export default function MessagesSection({
         ...memberIds.map((id) => ({ group_id: group.id, user_id: id, role: 'member' }))
       ]);
       if (membersError) throw membersError;
-      setSelectedGroupMembers([]);
-      setGroupName('');
       setGroupComposerOpen(false);
       setTab('Groups');
+      onToastRef.current?.(groupName ? `Group “${String(groupName).trim()}” created.` : 'Group created.');
       await loadInbox();
       openGroupChat(group.id);
     } catch (createError) {
       console.error('Group creation error:', createError.message);
-      setError(userError(`Group chat could not be created.`, createError));
+      onToastRef.current?.(userError('Group chat could not be created.', createError), 'err');
     } finally {
       setSending(false);
     }
-  }, [groupName, loadInbox, openGroupChat, selectedGroupMembers, supabase, userId]);
+  }, [loadInbox, openGroupChat, supabase, userId]);
 
   const sendPoll = useCallback(async (event) => {
     event?.preventDefault();
@@ -2058,14 +2086,6 @@ export default function MessagesSection({
     }
   }, [publishSignal]);
 
-  const startNewChat = useCallback(() => {
-    setActiveGroupId('');
-    setActiveUserId('');
-    setTab('Primary');
-    setGroupComposerOpen(false);
-    setSearch('');
-  }, []);
-
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
     void loadInbox({ mode: 'initial' });
@@ -2464,12 +2484,32 @@ export default function MessagesSection({
   const visibleGroups = useMemo(() => groups.filter((group) => (
     `${group.name} ${group.members.map((member) => member.profile?.username || '').join(' ')}`.toLowerCase().includes(search.toLowerCase())
   )), [groups, search]);
-  const visibleRequests = useMemo(() => requests.filter((request) => (
+  // Requests deleted on this device stay gone until that person writes again.
+  const pendingRequests = useMemo(() => requests.filter((request) => (
+    toMs(request.created_at) > (inbox.cleared[`user:${request.partnerId}`] || 0)
+  )), [inbox, requests]);
+  const visibleRequests = useMemo(() => pendingRequests.filter((request) => (
     `${request.profile?.username || ''} ${request.profile?.full_name || ''}`.toLowerCase().includes(search.toLowerCase())
-  )), [requests, search]);
-  const matchingProfiles = useMemo(() => profileResults.filter((profile) => (
-    !selectedGroupMembers.includes(profile.id)
-  )), [profileResults, selectedGroupMembers]);
+  )), [pendingRequests, search]);
+  const openRequest = !activeGroupId && activeUserId ? pendingRequests.find((request) => request.partnerId === activeUserId) : null;
+  // New group suggestions: recent chats, then people you follow, then your followers.
+  const groupCandidates = useMemo(() => {
+    const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+    threads.forEach((thread) => { if (thread.profile && !byId.has(thread.partnerId)) byId.set(thread.partnerId, thread.profile); });
+    const following = new Set(relations.following);
+    const followers = new Set(relations.followers);
+    const seen = new Set();
+    const list = [];
+    [...threads.map((thread) => thread.partnerId), ...relations.following, ...relations.followers].forEach((id) => {
+      const person = byId.get(id);
+      if (!id || seen.has(id) || id === userId || blockedIds.includes(id) || !person?.username) return;
+      seen.add(id);
+      const relation = following.has(id) && followers.has(id) ? 'You follow each other'
+        : followers.has(id) ? 'Follows you' : following.has(id) ? 'Following' : 'Recent chat';
+      list.push({ ...person, relation });
+    });
+    return list;
+  }, [blockedIds, profiles, relations, threads, userId]);
   const currentUsername = currentUser?.username || currentUser?.user_metadata?.username || '';
 
   // The open chat as you see it: without messages you deleted for yourself, nor anything from
@@ -2566,10 +2606,6 @@ export default function MessagesSection({
       {!conversationOpen && (
         <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
           <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-cp-faint">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
-          <div className="flex items-center gap-1">
-            <button aria-label="New chat" onClick={startNewChat} className="rounded-lg p-2 text-white"><Plus size={22} /></button>
-            <button aria-label="Create group chat" onClick={() => { startNewChat(); setTab('Groups'); setGroupComposerOpen(true); }} className="rounded-lg p-2 text-white"><Users size={20} /></button>
-          </div>
         </header>
       )}
 
@@ -2599,12 +2635,9 @@ export default function MessagesSection({
           </label>
           {search && profileResults.length > 0 && (
             <div className="max-h-44 shrink-0 overflow-y-auto border-b border-zinc-900">
-              {matchingProfiles.map((profile) => (
+              {profileResults.map((profile) => (
                 <div key={profile.id} className="flex items-center gap-2 px-4 py-2">
-                  {groupComposerOpen && <input type="checkbox" checked={selectedGroupMembers.includes(profile.id)} onChange={(event) => setSelectedGroupMembers((previous) => event.target.checked ? [...previous, profile.id] : previous.filter((id) => id !== profile.id))} aria-label={`Add @${profile.username} to group`} />}
-                  <button onClick={() => groupComposerOpen
-                    ? setSelectedGroupMembers((previous) => previous.includes(profile.id) ? previous.filter((id) => id !== profile.id) : [...previous, profile.id])
-                    : openDirectChat(profile.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                  <button onClick={() => openDirectChat(profile.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                     <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}</span>
                     <span className="truncate text-sm">{profileLabel(profile)}</span>
                   </button>
@@ -2613,19 +2646,12 @@ export default function MessagesSection({
             </div>
           )}
           {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-cp-faint">Search for a registered account to start a chat.</p>}
-          {groupComposerOpen && (
-            <div className="shrink-0 space-y-2 border-b border-zinc-900 p-3">
-              <input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="Group name (optional)" className="h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
-              <p className="text-xs text-cp-faint">Select accounts above to add them to the group.</p>
-              <button onClick={() => void createGroup()} disabled={sending || selectedGroupMembers.length === 0} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold disabled:opacity-40">Create group ({selectedGroupMembers.length})</button>
-            </div>
-          )}
           <div className="flex shrink-0 border-b border-zinc-900">
             {['Primary', 'Groups', 'Requests'].map((filter) => (
               <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}>
                 {filter}
-                {filter === 'Requests' && requests.length > 0 && (
-                  <span className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{requests.length}</span>
+                {filter === 'Requests' && pendingRequests.length > 0 && (
+                  <span data-requests-badge="" aria-label={`${pendingRequests.length} new`} className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{pendingRequests.length}</span>
                 )}
               </button>
             ))}
@@ -2636,14 +2662,14 @@ export default function MessagesSection({
       <div className="flex min-h-0 flex-1">
         {(!activeUserId && !activeGroupId) && (
           <aside className="min-h-0 w-full overflow-y-auto">
-            {tab === 'Primary' && requests.length > 0 && (
+            {tab === 'Primary' && pendingRequests.length > 0 && (
               <button type="button" onClick={() => setTab('Requests')} className="flex w-full items-center gap-3 border-b border-zinc-900 bg-rose-500/10 px-4 py-3 text-left">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-300"><MessageCircle size={20} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold text-white">Message requests</span>
-                  <span className="block truncate text-xs text-zinc-400">{requests.length === 1 ? '1 person wants to message you' : `${requests.length} people want to message you`}</span>
+                  <span className="block truncate text-xs text-zinc-400">{pendingRequests.length === 1 ? '1 person wants to message you' : `${pendingRequests.length} people want to message you`}</span>
                 </span>
-                <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{requests.length}</span>
+                <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{pendingRequests.length}</span>
               </button>
             )}
             {tab === 'Primary' && primaryThreads.map((thread) => {
@@ -2661,6 +2687,12 @@ export default function MessagesSection({
                 />
               );
             })}
+            {tab === 'Groups' && (
+              <button type="button" data-new-group="" onClick={() => setGroupComposerOpen(true)} className="flex w-full items-center gap-3 border-b border-zinc-900 px-4 py-3 text-left transition hover:bg-white/5 active:bg-white/[0.07]">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Plus size={22} strokeWidth={2.4} /></span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">New group</span><span className="block truncate text-xs text-cp-faint">Plan a trip together in one chat</span></span>
+              </button>
+            )}
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
@@ -2670,15 +2702,15 @@ export default function MessagesSection({
               </button>
             ))}
             {tab === 'Requests' && visibleRequests.map((request) => (
-              <article key={request.id} className="border-b border-zinc-900 px-4 py-3">
-                <div className="flex items-center gap-3">
+              <article key={request.id} data-request-row={request.profile?.username || request.partnerId} className="border-b border-zinc-900 px-4 py-3">
+                <button type="button" onClick={() => openDirectChat(request.partnerId)} aria-label={`Open request from ${profileLabel(request.profile)}`} className="flex w-full items-center gap-3 text-left">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{profileLabel(request.profile)}</p><p className="truncate text-xs text-cp-faint">{request.body}</p></div>
-                </div>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(request.profile)}</span><span className="block truncate text-xs text-cp-faint">{request.body || 'Sent you a message'}</span></span>
+                </button>
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => void acceptRequest(request)} className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-semibold">Accept</button>
-                  <button onClick={() => void deleteRequest(request)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold">Delete</button>
-                  <button onClick={() => void blockRequest(request)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold text-rose-300">Block</button>
+                  <button onClick={() => deleteRequest(request)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold">Delete</button>
+                  <button onClick={() => void blockChatPartner(request.partnerId, request.profile)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold text-rose-300">Block</button>
                 </div>
               </article>
             ))}
@@ -2710,9 +2742,13 @@ export default function MessagesSection({
                 onAction={() => document.getElementById('cp-inbox-search')?.focus()}
               />
             )}
-            {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-cp-faint">No group chats yet. Create a group to get started.</p>}
+            {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && (
+              <div className="px-6 py-10 text-center">
+                <p className="text-sm text-cp-faint">{search ? 'No groups match your search.' : 'No group chats yet. Start one for your next trip.'}</p>
+                <button type="button" onClick={() => setGroupComposerOpen(true)} className="mt-4 rounded-full bg-[#2563EB] px-5 py-2.5 text-xs font-bold text-white transition active:scale-95">Create group</button>
+              </div>
+            )}
             {!loading && !inboxError && !inboxWaiting && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-cp-faint">No message requests.</p>}
-            {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create group</button>}
           </aside>
         )}
 
@@ -2870,7 +2906,17 @@ export default function MessagesSection({
               )}
               {mediaFile && !editingMessage && <div className="mb-1.5 flex items-center gap-2 rounded-2xl bg-zinc-900 px-3 py-2 text-xs text-zinc-300"><ImagePlus size={14} className="shrink-0" /><span className="min-w-0 truncate">{mediaFile.name}</span><button type="button" onClick={() => setMediaFile(null)} aria-label="Remove selected media" className="shrink-0 text-zinc-400"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex shrink-0 items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
               {pollComposerOpen && activeGroupId && !editingMessage && <form onSubmit={sendPoll} className="mb-1.5 space-y-2 rounded-2xl bg-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded-lg bg-black/40 px-3 text-sm outline-none" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded-lg bg-black/40 px-3 text-sm outline-none" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}
-              {sendBlocked ? (
+              {openRequest ? (
+                <div data-request-bar="" role="group" aria-label="Message request" className="px-2 pb-1 pt-1.5">
+                  <p className="px-2 text-center text-[13px] font-semibold text-white">{profileLabel(openRequest.profile)} wants to message you</p>
+                  <p className="mt-0.5 px-2 text-center text-[11px] leading-snug text-zinc-400">Accept to reply and move this chat to Primary. Delete removes it from your requests.</p>
+                  <div className="mt-2.5 flex gap-2">
+                    <button type="button" onClick={() => void blockChatPartner(openRequest.partnerId, openRequest.profile)} className="h-10 flex-1 rounded-xl bg-zinc-900 text-xs font-bold text-rose-300 transition active:scale-95">Block</button>
+                    <button type="button" onClick={() => deleteRequest(openRequest)} className="h-10 flex-1 rounded-xl bg-zinc-900 text-xs font-bold text-white transition active:scale-95">Delete</button>
+                    <button type="button" onClick={() => void acceptRequest(openRequest)} className="h-10 flex-1 rounded-xl bg-[#2563EB] text-xs font-bold text-white transition active:scale-95">Accept</button>
+                  </div>
+                </div>
+              ) : sendBlocked ? (
                 <p role="status" className="px-4 py-3 text-center text-xs text-zinc-400">
                   {dmUnavailableText(activeThread.reason, activeProfile)}
                 </p>
@@ -2993,6 +3039,17 @@ export default function MessagesSection({
         })()}
       </div>
       {callError && !activeCall && <p role="alert" className="shrink-0 px-4 py-1 text-center text-xs text-rose-300">{callError}</p>}
+      {groupComposerOpen && (
+        <CreateGroupSheet
+          supabase={supabase}
+          userId={userId}
+          candidates={groupCandidates}
+          blockedIds={blockedIds}
+          busy={sending}
+          onClose={() => setGroupComposerOpen(false)}
+          onCreate={createGroup}
+        />
+      )}
     </section>
   );
 }
