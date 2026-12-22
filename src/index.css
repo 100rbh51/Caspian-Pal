@@ -347,6 +347,37 @@
   .reel-marquee {
     animation: reelMarquee 12s linear infinite alternate;
   }
+
+  /* Full-screen chat: the header and composer sit inside the system bars. */
+  .cp-chat-top {
+    padding-top: max(calc(0.375rem + var(--cp-safe-top)), 12px);
+  }
+  .cp-chat-bottom {
+    padding-bottom: max(var(--cp-safe-bottom), 8px);
+  }
+
+  /* Message actions: the backdrop fades, the emoji bar and menu pop in, the More view slides in. */
+  @keyframes cpFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes cpPopIn {
+    from { opacity: 0; transform: scale(0.9); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes cpSlideIn {
+    from { opacity: 0; transform: translateX(12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .cp-fade-in { animation: cpFadeIn 150ms ease-out both; }
+  .cp-pop-in { animation: cpPopIn 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .cp-slide-in { animation: cpSlideIn 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cp-fade-in,
+    .cp-pop-in,
+    .cp-slide-in { animation: none; }
+  }
 }
 
 /* Vertical stacks (space-y-*): the gap sits on top of each later item and takes precedence over

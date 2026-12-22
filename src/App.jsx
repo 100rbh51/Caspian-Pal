@@ -531,6 +531,8 @@ export default function App() {
   const onboardingCheckedFor = useRef('');
   const [messages, setMessages] = useState([]);
   const [messageMode, setMessageMode] = useState('direct');
+  // True while a DM or group chat is open; the chat then takes the whole screen.
+  const [dmThreadOpen, setDmThreadOpen] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -564,10 +566,14 @@ export default function App() {
   // Hiding your own activity status also hides everyone else's.
   const visibleOnlineUserIds = privacyProfile?.privacy_settings?.show_activity_status === false ? EMPTY_IDS : onlineUserIds;
 
+  // One timer for whichever toast is showing, so an older toast's timer never cuts a newer one short.
+  const toastTimerRef = useRef(null);
   const showToast = useCallback((text, type = 'ok') => {
     setToast({ text, type });
-    setTimeout(() => setToast(null), 2600);
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+  useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
   const replacePostFiles = (files) => {
     postPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -3148,6 +3154,8 @@ export default function App() {
     else setTab(key);
   };
   const activeNavIndex = navItems.findIndex((item) => item.key === tab);
+  // An open chat hides the app header, the Messages mode switch and the tab bar.
+  const chatFullScreen = tab === 'message' && messageMode === 'direct' && dmThreadOpen;
   const feedActions = useMemo(() => {
     const call = (name) => (...args) => feedActionsRef.current?.[name]?.(...args);
     return {
@@ -3180,8 +3188,11 @@ export default function App() {
           <div
             role={toast.type === 'ok' ? 'status' : 'alert'}
             aria-live={toast.type === 'ok' ? 'polite' : 'assertive'}
-            className={`absolute left-4 right-4 z-[200] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#111622] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}
-            style={{ top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem), calc(var(--safe-area-inset-top, 0px) + 0.5rem))' }}
+            className={`pointer-events-none absolute left-4 right-4 z-[200] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-[#111622] text-[#F3F4F6] [&>svg]:text-[#3B82F6]' : 'bg-rose-500 text-white'}`}
+            // In a full-screen chat it sits above the composer, clear of the chat header.
+            style={chatFullScreen
+              ? { bottom: 'calc(max(var(--cp-safe-bottom), 8px) + 4rem)' }
+              : { top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem), calc(var(--safe-area-inset-top, 0px) + 0.5rem))' }}
           >
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
           </div>
@@ -3207,7 +3218,7 @@ export default function App() {
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="cp-ambient relative flex h-full flex-col">
-            {tab !== 'profile' && (
+            {tab !== 'profile' && !chatFullScreen && (
               // On Home the frosted header floats over the feed so posts scroll beneath the glass.
               <header className={`cp-glass-header z-30 shrink-0 px-4 pb-1.5 ${tab === 'home' ? 'absolute inset-x-0 top-0' : 'relative'}`}>
                 {/* Equal side columns keep the title centred; the right one holds two 40px icon buttons. */}
@@ -3430,10 +3441,10 @@ export default function App() {
               )}
 
               {mountedTabs.message && (
-                <div className={tab === 'message' ? 'flex h-full flex-col pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
+                <div className={tab === 'message' ? `flex h-full flex-col ${chatFullScreen ? '' : 'pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]'}` : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
-                  <div className="grid grid-cols-2 gap-1 px-3 pb-2 pt-1">
+                  <div className={chatFullScreen ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
                     <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-[#111622] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-[#8A8A8A]'}`}>Trip chats &amp; DMs</button>
                     <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-[#111622] text-[#F3F4F6] ring-1 ring-white/[0.07]' : 'text-[#8A8A8A]'}`}>Community</button>
                   </div>
@@ -3449,6 +3460,8 @@ export default function App() {
                               initialGroupKey={messageGroupTarget.key}
                               refreshToken={networkRefreshKey}
                               onToast={showToast}
+                              onThreadOpenChange={setDmThreadOpen}
+                              onOpenProfile={setSelectedProfileId}
                             />
                           </Suspense>
                         </div>
@@ -3582,6 +3595,7 @@ export default function App() {
               )}
             </main>
 
+            {!chatFullScreen && (
             <nav aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 px-1 pt-1.5 will-change-transform sm:absolute">
               {/* Sliding blue pill behind the active icon. The track spans the nav, so a translate of
                   n% moves the pill to the centre of slot n; transform keeps the slide off the layout path. */}
@@ -3621,6 +3635,7 @@ export default function App() {
                 );
               })}
             </nav>
+            )}
           </div>
         )}
 

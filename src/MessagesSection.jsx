@@ -1,7 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, Camera, Check, CheckCheck, ChevronDown, ImagePlus,
-  MessageCircle, Mic, MoreHorizontal, Phone, Plus, Search, Send, Users, Video, WifiOff, X
+  ArrowLeft, Camera, Check, CheckCheck, ChevronLeft, ChevronRight, Copy, CornerUpLeft, EyeOff, ImagePlus, ListChecks,
+  MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Send, Trash2, UserRound, Users, Video, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
@@ -19,42 +22,202 @@ const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
+// The "+" in the reaction bar opens these as well.
+const MORE_REACTIONS = [
+  '🙏', '👏', '🥳', '😍', '🤩', '😎', '🤔', '😅',
+  '🙌', '💯', '✨', '🤝', '👀', '🥲', '😴', '😡',
+  '✈️', '🏔️', '🏖️', '🎒', '📍', '🚗', '☕', '🍕'
+];
+const ALL_REACTIONS = new Set([...REACTIONS, ...MORE_REACTIONS]);
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+// Holding a message this long opens its actions; moving the finger further than this cancels.
+const LONG_PRESS_MS = 420;
+const LONG_PRESS_SLOP_PX = 8;
+// "Delete for you" and pins are kept on this device, per account.
+const HIDDEN_LIMIT = 1000;
+const PIN_LIMIT = 3;
+const hiddenStorageKey = (id) => `caspian.dm.hidden.${id}`;
+const pinStorageKey = (id) => `caspian.dm.pins.${id}`;
 
 const profileLabel = (profile) => profile?.username ? `@${profile.username}` : profile?.full_name || 'Conversation';
 const getMediaType = (file) => (
   file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image'
 );
 
-// One chat bubble. Memoized so typing in the composer (or any other chat state change) does not
+// What a message is, in a word, when there is no text to show (reply bars, pins, previews).
+const mediaLabel = (message) => {
+  if (!message) return '';
+  if (message.message_type === 'poll') return 'Poll';
+  if (message.media_type === 'audio') return 'Voice note';
+  if (message.media_type === 'video') return 'Video';
+  if (message.media_type === 'image') return 'Photo';
+  if (message.shared_post_id) return 'Shared a post';
+  return '';
+};
+const messageSnippet = (message) => (
+  message?.media_type === 'audio' ? 'Voice note' : message?.body || mediaLabel(message)
+);
+
+// "Fri, 11:24 pm" within the week, "12 Dec, 11:24 pm" before that.
+function formatMessageMoment(value, now = Date.now()) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  if (now - date.getTime() < 6 * 86_400_000) return `${date.toLocaleDateString([], { weekday: 'short' })}, ${time}`;
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return `${date.toLocaleDateString([], { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })}, ${time}`;
+}
+
+function readStoredJson(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) ?? fallback : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeStoredJson(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch (storageError) {
+    console.warn('Chat preferences could not be saved on this device:', storageError);
+  }
+}
+function loadChatPrefs(userId) {
+  if (!userId) return { userId, hidden: [], pins: {} };
+  const hidden = readStoredJson(hiddenStorageKey(userId), []);
+  const pins = readStoredJson(pinStorageKey(userId), {});
+  return {
+    userId,
+    hidden: Array.isArray(hidden) ? hidden.filter((id) => typeof id === 'string') : [],
+    pins: pins && typeof pins === 'object' && !Array.isArray(pins) ? pins : {}
+  };
+}
+
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older WebViews: copy through a hidden text field.
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.appendChild(field);
+    field.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { copied = false; }
+    field.remove();
+    return copied;
+  }
+}
+
+/// One chat bubble. Memoized so typing in the composer (or any other chat state change) does not
 // re-render every message: a row only re-renders when its own message or row state changes.
+// Holding the bubble (or right-clicking it, or the hover button on desktop) opens its actions.
 const ChatMessage = React.memo(function ChatMessage({
   message,
   mine,
   reply,
-  canEdit,
-  isEditing,
-  editDraft,
-  actionsOpen,
+  replyIsMine,
+  editing,
+  pinned,
+  highlighted,
   readReceiptsEnabled,
   onVotePoll,
   onOpenImage,
   onVideoPlay,
-  onSubmitEdit,
   onRetry,
   onDiscard,
-  onReact,
-  onUnsend,
-  setActionMessageId,
-  setReplyMessage,
-  setEditingMessageId,
-  setEditDraft
+  onOpenActions,
+  onJumpToMessage
 }) {
   const viewedOnce = message.is_view_once && message.viewed_at && !mine;
+  const canAct = !message.localStatus;
+  const bubbleRef = useRef(null);
+  const pressRef = useRef(null);
+  const longPressedRef = useRef(false);
+
+  useEffect(() => () => window.clearTimeout(pressRef.current?.timer), []);
+
+  const cancelPress = () => {
+    if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    pressRef.current = null;
+  };
+  const openActions = () => {
+    cancelPress();
+    if (canAct && bubbleRef.current) onOpenActions(message, bubbleRef.current);
+  };
+  const startPress = (event) => {
+    longPressedRef.current = false;
+    cancelPress();
+    if (!canAct || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    pressRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      timer: window.setTimeout(() => {
+        pressRef.current = null;
+        longPressedRef.current = true;
+        openActions();
+      }, LONG_PRESS_MS)
+    };
+  };
+  const movePress = (event) => {
+    const press = pressRef.current;
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > LONG_PRESS_SLOP_PX) cancelPress();
+  };
+  // The click that ends a long press must not also open the photo or vote in the poll.
+  const swallowLongPressClick = (event) => {
+    if (!longPressedRef.current) return;
+    longPressedRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const reactionEntries = Object.entries(message.reactions || {}).filter(([, voters]) => voters?.length > 0);
+  const reactionTotal = reactionEntries.reduce((sum, [, voters]) => sum + voters.length, 0);
+  const replyLabel = mine
+    ? (replyIsMine ? 'You replied to yourself' : 'You replied')
+    : (replyIsMine ? 'Replied to you' : 'Replied');
+  const actionsButton = canAct && (
+    <button
+      type="button"
+      aria-label="Message actions"
+      onClick={openActions}
+      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex"
+    >
+      <MoreHorizontal size={16} />
+    </button>
+  );
+
   return (
-    <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-      <div className="max-w-[84%]">
-        {reply && <div className="mb-1 rounded-lg border-l-2 border-zinc-600 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400">{reply.body}</div>}
-        <div onContextMenu={(event) => { event.preventDefault(); setActionMessageId(message.id); }} className={`rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}`}>
+    <div data-message-id={message.id} className={`group flex items-center gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
+      {mine && actionsButton}
+      <div className={`flex min-w-0 max-w-[80%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
+        {reply && (
+          <button type="button" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 max-w-full text-left ${mine ? 'text-right' : ''}`}>
+            <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{replyLabel}</span>
+            <span className="line-clamp-2 block break-words rounded-2xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">{messageSnippet(reply)}</span>
+          </button>
+        )}
+        <div
+          ref={bubbleRef}
+          data-message-bubble="true"
+          onPointerDown={startPress}
+          onPointerMove={movePress}
+          onPointerUp={cancelPress}
+          onPointerCancel={cancelPress}
+          onPointerLeave={cancelPress}
+          onClickCapture={swallowLongPressClick}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            // A long press on Android fires this too, after the actions are already open.
+            if (!longPressedRef.current) openActions();
+          }}
+          className={`max-w-full select-none rounded-[20px] px-3 py-2 text-[15px] leading-snug [-webkit-touch-callout:none] ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}${editing ? ' ring-2 ring-amber-300/80' : ''}${highlighted ? ' ring-2 ring-sky-300' : ''}`}
+        >
           {message.message_type === 'poll' ? (
             <div className="min-w-48"><p className="mb-2 font-semibold">{message.body}</p>{(message.poll_options || []).map((option) => {
               const voters = message.poll_votes?.[option.id] || [];
@@ -68,22 +231,30 @@ const ChatMessage = React.memo(function ChatMessage({
                   <audio src={message.media_url} controls className="max-w-full" />
                 </div>
               )}
-              {message.media_url && message.media_type === 'image' && <button onClick={() => void onOpenImage(message)}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
+              {message.media_url && message.media_type === 'image' && <button onClick={() => void onOpenImage(message)}><img src={message.media_url} alt="Shared media" loading="lazy" decoding="async" draggable={false} className="max-h-64 max-w-full rounded-lg object-cover" /></button>}
               {message.media_url && message.media_type === 'video' && <video src={message.media_url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" onPlay={() => void onVideoPlay(message, mine)} />}
-              {!isEditing
-                ? message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                : <form onSubmit={(event) => { event.preventDefault(); void onSubmitEdit?.(message); }} className="flex gap-2"><input value={editDraft} onChange={(event) => setEditDraft(event.target.value)} className="min-w-0 rounded bg-black/20 px-2" /><button type="submit"><Check size={15} /></button></form>}
+              {message.body && message.media_type !== 'audio' && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
             </>
           )}
           {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
-          <div className={`mt-1 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-[#8A8A8A]'}`}>
-            {message.edited_at && <span>(edited)</span>}{message.is_vanish && <span>Vanish</span>}
+          <div className={`mt-0.5 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-[#8A8A8A]'}`}>
+            {pinned && <Pin size={9} aria-label="Pinned" />}
+            {message.edited_at && <span>Edited</span>}{message.is_vanish && <span>Vanish</span>}
             {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
             {mine && message.localStatus === 'sending' && <span>Sending…</span>}
             {mine && readReceiptsEnabled && message.read_at && <><CheckCheck size={11} />Seen</>}
           </div>
-          {Object.entries(message.reactions || {}).map(([emoji, voters]) => voters?.length > 0 && <span key={emoji} className="mr-1 rounded-full bg-black/20 px-1.5 py-0.5 text-[10px]">{emoji} {voters.length}</span>)}
         </div>
+        {reactionEntries.length > 0 && (
+          <span
+            role="img"
+            aria-label={`Reactions: ${reactionEntries.map(([emoji, voters]) => `${emoji} ${voters.length}`).join(', ')}`}
+            className={`relative -mt-1.5 inline-flex items-center gap-0.5 rounded-full border-2 border-black bg-zinc-800 px-1.5 py-0.5 text-[13px] leading-none ${mine ? 'mr-2' : 'ml-2'}`}
+          >
+            {reactionEntries.slice(0, 3).map(([emoji]) => <span key={emoji}>{emoji}</span>)}
+            {reactionTotal > 1 && <span className="ml-0.5 text-[10px] font-semibold text-zinc-300">{reactionTotal}</span>}
+          </span>
+        )}
         {mine && message.localStatus === 'failed' && (
           <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
             <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
@@ -91,20 +262,195 @@ const ChatMessage = React.memo(function ChatMessage({
             <button type="button" onClick={() => onDiscard(message.id)} className="px-1 text-zinc-400">Delete</button>
           </div>
         )}
-        {!message.localStatus && <button aria-label="Message actions" onClick={() => setActionMessageId((current) => current === message.id ? '' : message.id)} className={`mt-0.5 p-1 text-[#8A8A8A] ${mine ? 'ml-auto block' : ''}`}><MoreHorizontal size={14} /></button>}
-        {actionsOpen && (
-          <div className="mt-1 flex flex-wrap gap-1 rounded-lg bg-zinc-900 p-1">
-            <button onClick={() => setReplyMessage(message)} className="rounded px-2 py-1 text-[10px]">Reply</button>
-            {REACTIONS.map((emoji) => <button key={emoji} aria-label={`React ${emoji}`} onClick={() => void onReact(message, emoji)} className="rounded px-1.5 py-1 text-xs">{emoji}</button>)}
-            {canEdit && <button onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body); setActionMessageId(''); }} className="rounded px-2 py-1 text-[10px]">Edit</button>}
-            {mine && <button onClick={() => void onUnsend(message)} className="rounded px-2 py-1 text-[10px] text-rose-300">Unsend</button>}
-            <button onClick={() => setActionMessageId('')} aria-label="Close message actions" className="rounded px-2 py-1 text-[10px]"><X size={12} /></button>
-          </div>
-        )}
       </div>
+      {!mine && actionsButton}
     </div>
   );
 });
+
+// The held message's actions: a dimmed screen, a reaction bar above a copy of the message and a
+// menu below it, placed where the message is and kept inside the screen.
+function MessageActionsOverlay({
+  message,
+  anchor,
+  mine,
+  myReaction,
+  canCopy,
+  canEdit,
+  canDeleteForEveryone,
+  pinned,
+  timeLabel,
+  onReact,
+  onReply,
+  onCopy,
+  onEdit,
+  onTogglePin,
+  onDeleteForYou,
+  onDeleteForEveryone,
+  onClose
+}) {
+  const [view, setView] = useState('main');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [confirmEveryone, setConfirmEveryone] = useState(false);
+  const boxRef = useRef(null);
+  const columnRef = useRef(null);
+  const reactionsRef = useRef(null);
+  const previewRef = useRef(null);
+  // Whether the press now ending started inside this overlay (see ignoreStrayClick).
+  const pressedInsideRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  const textOnly = !message.media_url && message.message_type !== 'poll';
+
+  useEffect(() => { onCloseRef.current = onClose; });
+
+  const place = useCallback(() => {
+    const box = boxRef.current;
+    const column = columnRef.current;
+    if (!box || !column) return;
+    const bounds = box.getBoundingClientRect();
+    const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+    const margin = 8;
+    // A text copy wraps exactly like the message it stands in for.
+    if (textOnly && rect && previewRef.current) previewRef.current.style.width = `${Math.min(rect.width, bounds.width - margin * 2)}px`;
+    const above = (reactionsRef.current?.offsetHeight || 0) + 8;
+    const height = column.offsetHeight;
+    const wanted = rect ? rect.top - bounds.top - above : (bounds.height - height) / 2;
+    column.style.top = `${Math.round(Math.max(margin, Math.min(wanted, bounds.height - height - margin)))}px`;
+    if (mine) {
+      column.style.left = 'auto';
+      column.style.right = `${Math.round(Math.max(margin, rect ? bounds.right - rect.right : margin))}px`;
+    } else {
+      column.style.right = 'auto';
+      column.style.left = `${Math.round(Math.max(margin, rect ? rect.left - bounds.left : margin))}px`;
+    }
+    column.style.visibility = 'visible';
+  }, [anchor, mine, textOnly]);
+
+  useLayoutEffect(() => { place(); }, [place, view, pickerOpen, confirmEveryone]);
+
+  useEffect(() => {
+    columnRef.current?.focus({ preventScroll: true });
+    const onKey = (event) => { if (event.key === 'Escape') onCloseRef.current(); };
+    const viewport = window.visualViewport;
+    window.addEventListener('resize', place);
+    viewport?.addEventListener('resize', place);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', place);
+      viewport?.removeEventListener('resize', place);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [place]);
+
+  // Lifting the finger that opened the menu can fire a click on whatever is now under it (a menu
+  // row or the backdrop). Only clicks whose press began inside the overlay count; keyboard
+  // clicks (detail 0) always do.
+  const ignoreStrayClick = (event) => {
+    const pressedInside = pressedInsideRef.current;
+    pressedInsideRef.current = false;
+    if (event.detail === 0 || pressedInside) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const row = (label, Icon, onSelect, { danger = false } = {}) => (
+    <button
+      key={label}
+      type="button"
+      role="menuitem"
+      onClick={onSelect}
+      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[15px] transition-colors hover:bg-white/[0.06] active:bg-white/10 ${danger ? 'font-semibold text-rose-400' : 'text-zinc-100'}`}
+    >
+      <span>{label}</span>
+      <Icon size={18} strokeWidth={1.9} className={danger ? 'text-rose-400' : 'text-zinc-300'} />
+    </button>
+  );
+  const reactionButton = (emoji, size) => (
+    <button
+      key={emoji}
+      type="button"
+      aria-label={`React ${emoji}`}
+      aria-pressed={myReaction === emoji}
+      onClick={() => onReact(emoji)}
+      className={`flex ${size} items-center justify-center rounded-full leading-none transition-transform active:scale-90 ${myReaction === emoji ? 'bg-white/[0.18]' : 'hover:bg-white/10'}`}
+    >
+      {emoji}
+    </button>
+  );
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[210]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Message actions"
+      onContextMenu={(event) => event.preventDefault()}
+      onPointerDownCapture={() => { pressedInsideRef.current = true; }}
+      onClickCapture={ignoreStrayClick}
+    >
+      <div data-actions-backdrop="true" className="cp-fade-in absolute inset-0 bg-black/70" onClick={onClose} />
+      <div ref={boxRef} className="pointer-events-none absolute inset-x-0" style={{ top: 'var(--cp-safe-top)', bottom: 'var(--cp-safe-bottom)' }}>
+        <div
+          ref={columnRef}
+          tabIndex={-1}
+          className={`pointer-events-auto absolute flex max-w-[calc(100%-16px)] flex-col gap-2 outline-none ${mine ? 'items-end' : 'items-start'}`}
+          style={{ top: 0, left: 0, visibility: 'hidden' }}
+        >
+          <div ref={reactionsRef}>
+            {pickerOpen ? (
+              <div data-reaction-picker="true" className="cp-pop-in w-[296px] max-w-full rounded-3xl border border-white/10 bg-zinc-900 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'bottom right' : 'bottom left' }}>
+                <div className="mb-1 flex items-center justify-between pl-2">
+                  <p className="text-xs font-semibold text-zinc-400">All reactions</p>
+                  <button type="button" aria-label="Close all reactions" onClick={() => setPickerOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+                </div>
+                <div className="grid grid-cols-8 gap-0.5 text-[22px]">
+                  {[...REACTIONS, ...MORE_REACTIONS].map((emoji) => reactionButton(emoji, 'h-9 w-full'))}
+                </div>
+              </div>
+            ) : (
+              <div data-reaction-bar="true" className="cp-pop-in flex items-center gap-0.5 rounded-full border border-white/10 bg-zinc-900 p-1 text-[24px] shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'bottom right' : 'bottom left' }}>
+                {REACTIONS.map((emoji) => reactionButton(emoji, 'h-10 w-10'))}
+                <button type="button" aria-label="More reactions" onClick={() => setPickerOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700"><Plus size={20} /></button>
+              </div>
+            )}
+          </div>
+          <div
+            ref={previewRef}
+            aria-hidden="true"
+            data-message-preview="true"
+            className={`pointer-events-none max-h-[36vh] max-w-full overflow-hidden rounded-[20px] px-3 py-2 text-[15px] leading-snug shadow-[0_8px_30px_rgba(0,0,0,0.45)] ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}`}
+          >
+            {message.media_type === 'image' && message.media_url && !message.is_view_once && <img src={message.media_url} alt="" draggable={false} className="mb-1 max-h-40 rounded-lg object-cover" />}
+            {mediaLabel(message) && message.message_type !== 'poll' && message.media_type !== 'image' && <p className="text-xs font-medium opacity-80">{mediaLabel(message)}</p>}
+            {message.body && message.media_type !== 'audio' && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
+            <p className={`mt-0.5 text-[9px] ${mine ? 'text-right text-white/65' : 'text-[#8A8A8A]'}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+          </div>
+          {view === 'main' ? (
+            <div key="main" role="menu" aria-label="Message options" className="cp-pop-in w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'top right' : 'top left' }}>
+              {row('Reply', CornerUpLeft, onReply)}
+              {canCopy && row('Copy', Copy, onCopy)}
+              {canEdit && row('Edit', Pencil, onEdit)}
+              {row(pinned ? 'Unpin' : 'Pin', pinned ? PinOff : Pin, onTogglePin)}
+              {row('More', ChevronRight, () => setView('more'))}
+            </div>
+          ) : (
+            <div key="more" role="menu" aria-label="More options" className="cp-slide-in w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]">
+              <div className="flex items-center px-1.5 py-1.5">
+                <button type="button" aria-label="Back to message options" onClick={() => { setView('main'); setConfirmEveryone(false); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><ChevronLeft size={18} /></button>
+                <p className="flex-1 pr-8 text-center text-xs font-medium text-zinc-400">{timeLabel}</p>
+              </div>
+              {row('Delete for you', EyeOff, onDeleteForYou)}
+              {canDeleteForEveryone && row(confirmEveryone ? 'Tap again to confirm' : 'Delete for everyone', Trash2, () => {
+                if (confirmEveryone) onDeleteForEveryone();
+                else setConfirmEveryone(true);
+              }, { danger: true })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
 
 export default function MessagesSection({
   currentUser,
@@ -116,7 +462,9 @@ export default function MessagesSection({
   sharedPostId = '',
   onSharedPostConsumed = () => {},
   refreshToken = 0,
-  onToast = null
+  onToast = null,
+  onThreadOpenChange = null,
+  onOpenProfile = null
 }) {
   const [threads, setThreads] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -143,7 +491,10 @@ export default function MessagesSection({
   const [showActivityStatus, setShowActivityStatus] = useState(true);
   const [vanishMode, setVanishMode] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
-  const [actionMessageId, setActionMessageId] = useState('');
+  // The held message whose actions are open: { id, anchor } (anchor is its bubble on screen).
+  const [actionMenu, setActionMenu] = useState(null);
+  const [threadMenuOpen, setThreadMenuOpen] = useState(false);
+  const [highlightedMessageId, setHighlightedMessageId] = useState('');
   const [replyMessage, setReplyMessage] = useState(null);
   const [editingMessageId, setEditingMessageId] = useState('');
   const [editDraft, setEditDraft] = useState('');
@@ -173,6 +524,12 @@ export default function MessagesSection({
   const [inboxWaiting, setInboxWaiting] = useState(false);
 
   const scrollRef = useRef(null);
+  const messageListRef = useRef(null);
+  const composerInputRef = useRef(null);
+  const highlightTimerRef = useRef(null);
+  const hiddenIdsRef = useRef(new Set());
+  const onThreadOpenChangeRef = useRef(onThreadOpenChange);
+  const backActionRef = useRef(null);
   const fileInputRef = useRef(null);
   const recorderRef = useRef(null);
   const audioChunksRef = useRef([]);
@@ -213,12 +570,18 @@ export default function MessagesSection({
   // The "could not load this conversation" text, cleared once a quiet catch-up gets through.
   const conversationLoadErrorRef = useRef('');
   const userId = currentUser?.id || '';
+  // Messages you deleted for yourself and your pins, kept on this device for this account.
+  const [chatPrefs, setChatPrefs] = useState(() => loadChatPrefs(userId));
+  if (chatPrefs.userId !== userId) setChatPrefs(loadChatPrefs(userId));
+  const hiddenIds = useMemo(() => new Set(chatPrefs.hidden), [chatPrefs.hidden]);
 
   useEffect(() => { onToastRef.current = onToast; });
+  useEffect(() => { onThreadOpenChangeRef.current = onThreadOpenChange; });
   useEffect(() => {
     messagesRef.current = messages;
     blockedIdsRef.current = blockedIds;
     readReceiptsRef.current = readReceiptsEnabled;
+    hiddenIdsRef.current = hiddenIds;
   });
   // Errors show inline and as a toast, so a failed load or send is never silent.
   const reportError = useCallback((message) => {
@@ -326,6 +689,8 @@ export default function MessagesSection({
       // Anyone you have written to is a conversation, not a request.
       const wroteTo = new Set((messageResult.data || []).filter((message) => message.sender_id === userId).map((message) => message.recipient_id));
       for (const message of messageResult.data || []) {
+        // "Delete for you" hides a message from previews too; the next one stands in.
+        if (hiddenIdsRef.current.has(message.id)) continue;
         const partnerId = message.sender_id === userId ? message.recipient_id : message.sender_id;
         // Hidden only across a block; a profile that can't be read still shows its messages.
         if (!partnerId || hidden.has(partnerId) || blockedMe.has(partnerId)) continue;
@@ -550,7 +915,17 @@ export default function MessagesSection({
     if (changed.some((row) => !onScreen.has(row.id))) void loadInbox();
   }, [loadInbox, markConversationRead, supabase, userId]);
 
+  // Anything tied to the chat on screen: open menus, a reply or an edit in progress.
+  const resetThreadUi = useCallback(() => {
+    setActionMenu(null);
+    setThreadMenuOpen(false);
+    setReplyMessage(null);
+    setEditingMessageId('');
+    setEditDraft('');
+  }, []);
+
   const openDirectChat = useCallback((profileId) => {
+    resetThreadUi();
     setActiveGroupId('');
     setActiveUserId(profileId);
     setGroupComposerOpen(false);
@@ -558,14 +933,22 @@ export default function MessagesSection({
     setProfileResults([]);
     setDraft('');
     setError('');
-  }, []);
+  }, [resetThreadUi]);
 
   const openGroupChat = useCallback((groupId) => {
+    resetThreadUi();
     setActiveUserId('');
     setActiveGroupId(groupId);
     setDraft('');
     setError('');
-  }, []);
+  }, [resetThreadUi]);
+
+  const closeConversation = useCallback(() => {
+    resetThreadUi();
+    setActiveUserId('');
+    setActiveGroupId('');
+    setTab('Primary');
+  }, [resetThreadUi]);
 
   const sendTyping = useCallback((isTyping) => {
     const channel = typingChannelRef.current;
@@ -853,49 +1236,163 @@ export default function MessagesSection({
     else setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, poll_votes: nextVotes } : item)));
   }, [supabase, userId]);
 
+  // One reaction per person, as on Instagram: a new emoji replaces yours, the same one removes it.
+  // Shown at once; put back if it can't be saved.
   const updateReaction = useCallback(async (message, choice) => {
-    const reactions = { ...(message.reactions || {}) };
-    if (!REACTIONS.includes(choice)) return;
-    const voters = new Set(reactions[choice] || []);
-    if (voters.has(userId)) voters.delete(userId);
-    else voters.add(userId);
-    if (voters.size) reactions[choice] = [...voters];
-    else delete reactions[choice];
+    if (!ALL_REACTIONS.has(choice) || !userId) return;
+    const previousReactions = message.reactions || {};
+    const hadChoice = (previousReactions[choice] || []).includes(userId);
+    const reactions = {};
+    Object.entries(previousReactions).forEach(([emoji, voters]) => {
+      const others = (voters || []).filter((voter) => voter !== userId);
+      if (others.length) reactions[emoji] = others;
+    });
+    if (!hadChoice) reactions[choice] = [...(reactions[choice] || []), userId];
+    setActionMenu(null);
+    setError('');
+    setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, reactions } : item)));
     const table = activeGroupId ? 'group_messages' : 'direct_messages';
     const { error: reactionError } = await supabase.from(table)
       .update({ reactions }).eq('id', message.id);
-    if (reactionError) setError(userError(`Reaction could not be saved.`, reactionError));
-    else {
-      setActionMessageId('');
-      setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, reactions } : item)));
+    if (reactionError) {
+      console.error('Reaction could not be saved:', formatSupabaseError(reactionError));
+      setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, reactions: previousReactions } : item)));
+      reportError(userError('Reaction could not be saved.', reactionError));
     }
-  }, [activeGroupId, supabase, userId]);
+  }, [activeGroupId, reportError, supabase, userId]);
+
+  const cancelEdit = useCallback(() => {
+    setEditingMessageId('');
+    setEditDraft('');
+  }, []);
 
   const editMessage = useCallback(async (message) => {
     const body = editDraft.trim();
     if (!body || body.length > 2000) return;
+    if (body === message.body) {
+      cancelEdit();
+      return;
+    }
+    setError('');
     const table = activeGroupId ? 'group_messages' : 'direct_messages';
     const editedAt = new Date().toISOString();
     const { error: editError } = await supabase.from(table)
       .update({ body, edited_at: editedAt }).eq('id', message.id).eq('sender_id', userId);
-    if (editError) setError(userError(`Message could not be edited.`, editError));
-    else {
-      setEditingMessageId('');
-      setEditDraft('');
+    if (editError) {
+      console.error('Message could not be edited:', formatSupabaseError(editError));
+      reportError(userError('Message could not be edited.', editError));
+    } else {
+      cancelEdit();
       setMessages((previous) => previous.map((item) => (item.id === message.id ? { ...item, body, edited_at: editedAt } : item)));
     }
-  }, [activeGroupId, editDraft, supabase, userId]);
+  }, [activeGroupId, cancelEdit, editDraft, reportError, supabase, userId]);
 
-  const unsendMessage = useCallback(async (message) => {
-    const table = activeGroupId ? 'group_messages' : 'direct_messages';
-    const { error: deleteError } = await supabase.from(table)
-      .delete().eq('id', message.id).eq('sender_id', userId);
-    if (deleteError) setError(userError(`Message could not be unsent.`, deleteError));
-    else {
-      setActionMessageId('');
-      setMessages((previous) => previous.filter((item) => item.id !== message.id));
+  // A reply or edit that points at a message which just went away is dropped with it.
+  const forgetMessage = useCallback((messageId) => {
+    setReplyMessage((current) => (current?.id === messageId ? null : current));
+    if (editingMessageId === messageId) {
+      setEditingMessageId('');
+      setEditDraft('');
     }
-  }, [activeGroupId, supabase, userId]);
+  }, [editingMessageId]);
+
+  // Hidden on this device for this account only; the other person still sees it.
+  const deleteForYou = useCallback((message) => {
+    setActionMenu(null);
+    forgetMessage(message.id);
+    const nextHidden = new Set(hiddenIdsRef.current);
+    nextHidden.add(message.id);
+    hiddenIdsRef.current = nextHidden;
+    setChatPrefs((current) => {
+      if (!current.userId || current.hidden.includes(message.id)) return current;
+      const hidden = [...current.hidden, message.id].slice(-HIDDEN_LIMIT);
+      writeStoredJson(hiddenStorageKey(current.userId), hidden);
+      return { ...current, hidden };
+    });
+    onToastRef.current?.('Deleted for you. Others in the chat can still see it.');
+    void loadInbox();
+  }, [forgetMessage, loadInbox]);
+
+  // Unsends your message for everyone. Taken off the screen at once and put back if the delete fails
+  // or removes nothing (it was already gone, or the database refused it).
+  const deleteForEveryone = useCallback(async (message) => {
+    setActionMenu(null);
+    if (message.sender_id !== userId) return;
+    setError('');
+    forgetMessage(message.id);
+    setMessages((previous) => previous.filter((item) => item.id !== message.id));
+    const table = activeGroupId ? 'group_messages' : 'direct_messages';
+    const { error: deleteError, count } = await supabase.from(table)
+      .delete({ count: 'exact' }).eq('id', message.id).eq('sender_id', userId);
+    if (deleteError || count === 0) {
+      if (deleteError) console.error('Message could not be deleted for everyone:', formatSupabaseError(deleteError));
+      else console.error('Message could not be deleted for everyone: no row was deleted for id', message.id);
+      setMessages((previous) => upsertMessages(previous, [message]));
+      reportError(deleteError
+        ? userError('Message could not be deleted for everyone.', deleteError)
+        : 'Message could not be deleted for everyone. Please try again.');
+      return;
+    }
+    onToastRef.current?.('Message deleted for everyone.');
+    void loadInbox();
+  }, [activeGroupId, forgetMessage, loadInbox, reportError, supabase, userId]);
+
+  const togglePin = useCallback((chatKey, messageId, pinnedNow) => {
+    setActionMenu(null);
+    setChatPrefs((current) => {
+      if (!current.userId) return current;
+      const list = (current.pins[chatKey] || []).filter((id) => id !== messageId);
+      const nextList = pinnedNow ? [...list, messageId].slice(-PIN_LIMIT) : list;
+      const pins = { ...current.pins };
+      if (nextList.length) pins[chatKey] = nextList;
+      else delete pins[chatKey];
+      writeStoredJson(pinStorageKey(current.userId), pins);
+      return { ...current, pins };
+    });
+    onToastRef.current?.(pinnedNow ? 'Message pinned.' : 'Message unpinned.');
+  }, []);
+
+  const copyMessage = useCallback(async (message) => {
+    setActionMenu(null);
+    const copied = await copyToClipboard(message.body || '');
+    if (copied) onToastRef.current?.('Message copied.');
+    else reportError('Message could not be copied. Please try again.');
+  }, [reportError]);
+
+  const startReply = useCallback((message) => {
+    setActionMenu(null);
+    setEditingMessageId('');
+    setEditDraft('');
+    setReplyMessage(message);
+    window.setTimeout(() => composerInputRef.current?.focus(), 0);
+  }, []);
+
+  const startEdit = useCallback((message) => {
+    setActionMenu(null);
+    setReplyMessage(null);
+    setEditingMessageId(message.id);
+    setEditDraft(message.body || '');
+    window.setTimeout(() => composerInputRef.current?.focus(), 0);
+  }, []);
+
+  const openMessageActions = useCallback((message, anchor) => {
+    // Closes the keyboard so the menu has the whole screen.
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+    setThreadMenuOpen(false);
+    setActionMenu((current) => (current?.id === message.id ? current : { id: message.id, anchor }));
+  }, []);
+  const closeMessageActions = useCallback(() => setActionMenu(null), []);
+
+  // Scrolls to a message (a pin or the message a reply points at) and flashes it.
+  const jumpToMessage = useCallback((messageId) => {
+    const node = messageListRef.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (!node) return;
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setHighlightedMessageId(messageId);
+    window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => setHighlightedMessageId(''), 1400);
+  }, []);
+  useEffect(() => () => window.clearTimeout(highlightTimerRef.current), []);
 
   // Replies look up their parent by id instead of scanning the whole chat for every message.
   const messagesById = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
@@ -1307,9 +1804,9 @@ export default function MessagesSection({
       setActiveGroupId('');
       setActiveUserId(initialRecipientId);
       setDraft('');
-      setReplyMessage(null);
+      resetThreadUi();
     }
-  }, [initialRecipientId, initialRecipientKey]);
+  }, [initialRecipientId, initialRecipientKey, resetThreadUi]);
 
   // Open (or find) the 1-on-1 thread: loads the other person even if they are outside the
   // inbox's profile list, and learns up front whether you may send.
@@ -1393,6 +1890,28 @@ export default function MessagesSection({
   }
   // Edit permission depends on message age, so the open chat keeps a ticking clock.
   const now = useNow(30_000, conversationOpen);
+
+  // An open chat goes full screen: the app hides its header and tab bar while this is true.
+  useEffect(() => {
+    if (typeof onThreadOpenChangeRef.current === 'function') onThreadOpenChangeRef.current(conversationOpen);
+  }, [conversationOpen]);
+  useEffect(() => () => {
+    if (typeof onThreadOpenChangeRef.current === 'function') onThreadOpenChangeRef.current(false);
+  }, []);
+
+  // Android back: closes an open menu first, then the chat (back to the inbox).
+  useEffect(() => {
+    backActionRef.current = () => {
+      if (actionMenu) setActionMenu(null);
+      else if (threadMenuOpen) setThreadMenuOpen(false);
+      else closeConversation();
+    };
+  });
+  useEffect(() => {
+    if (!conversationOpen || !Capacitor.isNativePlatform()) return undefined;
+    const listener = CapApp.addListener('backButton', () => backActionRef.current?.());
+    return () => { void listener.then((handle) => handle.remove()); };
+  }, [conversationOpen]);
 
   useEffect(() => {
     if (!activeUserId && !activeGroupId) {
@@ -1647,6 +2166,36 @@ export default function MessagesSection({
   )), [profileResults, selectedGroupMembers]);
   const currentUsername = currentUser?.username || currentUser?.user_metadata?.username || '';
 
+  // The open chat as you see it: without messages you deleted for yourself.
+  const visibleMessages = useMemo(() => (
+    hiddenIds.size ? messages.filter((message) => !hiddenIds.has(message.id)) : messages
+  ), [hiddenIds, messages]);
+  const activePinIds = chatPrefs.pins[activeChatKey];
+  const pinnedIds = useMemo(() => new Set(activePinIds || []), [activePinIds]);
+  const pinnedMessages = (activePinIds || [])
+    .map((id) => messagesById.get(id))
+    .filter((message) => message && !hiddenIds.has(message.id));
+  const latestPin = pinnedMessages[pinnedMessages.length - 1] || null;
+  const menuMessage = actionMenu && !hiddenIds.has(actionMenu.id) ? messagesById.get(actionMenu.id) || null : null;
+  const menuMine = menuMessage?.sender_id === userId;
+  const editingMessage = editingMessageId ? messagesById.get(editingMessageId) || null : null;
+  const composerHasContent = editingMessage ? Boolean(editDraft.trim()) : Boolean(draft.trim() || mediaFile);
+  const groupTitle = activeGroup
+    ? activeGroup.name || activeGroup.members.map((member) => member.profile?.username).filter(Boolean).join(', ')
+    : '';
+  const chatTitle = isGroupChat ? groupTitle || 'Group chat' : activeProfile?.full_name || profileLabel(activeProfile);
+  const chatSubtitle = isGroupChat
+    ? [activeGroup ? `${activeGroup.members.length} members` : '', activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(', ')].filter(Boolean).join(' · ')
+    : [activeProfile?.full_name && activeProfile?.username ? `@${activeProfile.username}` : '', isOnlineVisible ? 'Active now' : ''].filter(Boolean).join(' · ');
+  const replySender = replyMessage && replyMessage.sender_id !== userId
+    ? profiles.find((profile) => profile.id === replyMessage.sender_id)
+      || activeGroup?.members.find((member) => member.user_id === replyMessage.sender_id)?.profile
+      || (isGroupChat ? null : activeProfile)
+    : null;
+  const replyTarget = !replyMessage ? ''
+    : replyMessage.sender_id === userId ? 'Replying to yourself'
+      : replySender ? `Replying to ${profileLabel(replySender)}` : 'Replying';
+
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
       {activeCall && (
@@ -1703,13 +2252,15 @@ export default function MessagesSection({
         </div>
       )}
 
-      <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
-        <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-[#8A8A8A]">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
-        <div className="flex items-center gap-1">
-          <button aria-label="New chat" onClick={startNewChat} className="rounded-lg p-2 text-white"><Plus size={22} /></button>
-          <button aria-label="Create group chat" onClick={() => { startNewChat(); setTab('Groups'); setGroupComposerOpen(true); }} className="rounded-lg p-2 text-white"><Users size={20} /></button>
-        </div>
-      </header>
+      {!conversationOpen && (
+        <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
+          <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-[#8A8A8A]">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
+          <div className="flex items-center gap-1">
+            <button aria-label="New chat" onClick={startNewChat} className="rounded-lg p-2 text-white"><Plus size={22} /></button>
+            <button aria-label="Create group chat" onClick={() => { startNewChat(); setTab('Groups'); setGroupComposerOpen(true); }} className="rounded-lg p-2 text-white"><Users size={20} /></button>
+          </div>
+        </header>
+      )}
 
       {!activeUserId && !activeGroupId && (
         <>
@@ -1797,7 +2348,7 @@ export default function MessagesSection({
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-[#8A8A8A]">{group.lastMessage?.body || `${group.members.length} members`}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-[#8A8A8A]">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
               </button>
             ))}
             {tab === 'Requests' && visibleRequests.map((request) => (
@@ -1847,16 +2398,63 @@ export default function MessagesSection({
           </aside>
         )}
 
-        {(activeUserId || activeGroupId) && (
-          <section className="flex min-h-0 w-full flex-col">
-            <header className="flex shrink-0 items-center gap-3 border-b border-zinc-900 px-3 py-2.5">
-              <button aria-label="Back to inbox" onClick={() => { setActiveUserId(''); setActiveGroupId(''); setTab('Primary'); }} className="-m-1 p-1"><ArrowLeft size={20} /></button>
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{activeGroup ? activeGroup.name || activeGroup.members.map((member) => member.profile?.username).filter(Boolean).join(', ') : profileLabel(activeProfile)}</p>{typingUserId ? <p className="text-[10px] text-sky-400">typing…</p> : isOnlineVisible && <p className="text-[10px] text-emerald-400">Active now</p>}</div>
+        {conversationOpen && (
+          <section aria-label="Conversation" className="flex min-h-0 w-full flex-col">
+            <header className="cp-chat-top relative z-20 flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black pb-2 pl-1 pr-1.5">
+              <button type="button" aria-label="Back to inbox" onClick={closeConversation} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
+              <button
+                type="button"
+                disabled={isGroupChat || typeof onOpenProfile !== 'function'}
+                onClick={() => onOpenProfile?.(activeUserId)}
+                aria-label={isGroupChat ? undefined : `Open ${profileLabel(activeProfile)} profile`}
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left disabled:cursor-default"
+              >
+                <span className="relative shrink-0">
+                  <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold">
+                    {isGroupChat ? <Users size={17} /> : activeProfile?.avatar_url
+                      ? <img src={activeProfile.avatar_url} alt="" decoding="async" className="h-full w-full object-cover" />
+                      : (activeProfile?.username || activeProfile?.full_name || '?').slice(0, 1).toUpperCase()}
+                  </span>
+                  {isOnlineVisible && <i className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
+                </span>
+                <span className="min-w-0">
+                  <span data-chat-title="true" className="block truncate text-[15px] font-semibold leading-tight text-white">{chatTitle}</span>
+                  {typingUserId
+                    ? <span className="block text-xs leading-tight text-sky-400">typing…</span>
+                    : chatSubtitle && <span data-chat-subtitle="true" className="block truncate text-xs leading-tight text-zinc-400">{chatSubtitle}</span>}
+                </span>
+              </button>
               {FEATURES.calls && !isGroupChat && <><button aria-label="Start audio call" onClick={() => void startCall('audio')} className="p-2"><Phone size={19} /></button><button aria-label="Start video call" onClick={() => void startCall('video')} className="p-2"><Video size={20} /></button></>}
-              <button aria-label="More chat options" onClick={() => setVanishMode((value) => !value)} className={`rounded-lg p-2 text-xs ${vanishMode ? 'bg-violet-600 text-white' : 'text-zinc-300'}`}><MoreHorizontal size={19} /></button>
+              <div className="relative shrink-0">
+                <button type="button" aria-label="More chat options" aria-haspopup="menu" aria-expanded={threadMenuOpen} onClick={() => setThreadMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${threadMenuOpen ? 'bg-white/10 text-white' : 'text-zinc-200'}`}><MoreHorizontal size={22} /></button>
+                {threadMenuOpen && (
+                  <>
+                    <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setThreadMenuOpen(false)} />
+                    <div role="menu" aria-label="Chat options" className="cp-pop-in absolute right-0 top-full z-40 mt-1 w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: 'top right' }}>
+                      {!isGroupChat && typeof onOpenProfile === 'function' && (
+                        <button type="button" role="menuitem" onClick={() => { setThreadMenuOpen(false); onOpenProfile(activeUserId); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                          <span>View profile</span><UserRound size={18} strokeWidth={1.9} className="text-zinc-300" />
+                        </button>
+                      )}
+                      <button type="button" role="menuitemcheckbox" aria-checked={vanishMode} onClick={() => { setVanishMode((value) => !value); setThreadMenuOpen(false); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                        <span>Vanish mode</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${vanishMode ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}>{vanishMode ? 'On' : 'Off'}</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </header>
-            {isGroupChat && <div className="border-b border-zinc-900 px-3 py-2 text-[10px] text-[#8A8A8A]">{activeGroup?.members.map((member) => `@${member.profile?.username || 'member'}`).join(' · ')}</div>}
-            {vanishMode && <p className="bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
+            {latestPin && (
+              <button type="button" onClick={() => jumpToMessage(latestPin.id)} className="flex shrink-0 items-center gap-2.5 border-b border-white/[0.06] bg-zinc-950 px-4 py-2 text-left">
+                <Pin size={14} className="shrink-0 text-sky-400" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11px] font-semibold text-sky-400">{pinnedMessages.length > 1 ? `${pinnedMessages.length} pinned messages` : 'Pinned message'}</span>
+                  <span className="block truncate text-xs text-zinc-300">{messageSnippet(latestPin)}</span>
+                </span>
+              </button>
+            )}
+            {vanishMode && <p className="shrink-0 bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
             {chatFailure && (
               <div role="alert" className="shrink-0 border-b border-rose-400 bg-rose-600 px-3 py-2.5 text-xs text-white">
                 <div className="flex items-start gap-2">
@@ -1871,65 +2469,145 @@ export default function MessagesSection({
                 {chatFailure.help && <p className="mt-1 text-[11px] text-rose-50">{chatFailure.help}</p>}
               </div>
             )}
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-              {loadingMessages && messages.length === 0 && (
+            <div ref={messageListRef} data-message-list="true" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3">
+              {loadingMessages && visibleMessages.length === 0 && (
                 <SkeletonGroup label="Loading conversation" className="space-y-3">
                   <Skeleton className="h-10 w-3/5 rounded-2xl rounded-bl-md" />
                   <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl rounded-br-md" />
                   <Skeleton className="h-14 w-2/3 rounded-2xl rounded-bl-md" />
                 </SkeletonGroup>
               )}
-              {!loadingMessages && messages.length === 0 && <EmptyState icon={MessageCircle} title="No messages yet" description="Say hi. Ask about dates, budget, or how they’re getting there." className="py-10" />}
-              {messages.map((message) => {
+              {!loadingMessages && visibleMessages.length === 0 && <EmptyState icon={MessageCircle} title="No messages yet" description="Say hi. Ask about dates, budget, or how they’re getting there." className="py-10" />}
+              {visibleMessages.map((message) => {
                 const mine = message.sender_id === userId;
-                const isEditing = editingMessageId === message.id;
+                const parent = message.reply_to_id ? messagesById.get(message.reply_to_id) : null;
+                const reply = parent && !hiddenIds.has(parent.id) ? parent : null;
                 return (
                   <ChatMessage
                     key={message.id}
                     message={message}
                     mine={mine}
-                    reply={message.reply_to_id ? messagesById.get(message.reply_to_id) || null : null}
-                    canEdit={mine && now - new Date(message.created_at).getTime() <= 15 * 60 * 1000}
-                    isEditing={isEditing}
-                    editDraft={isEditing ? editDraft : ''}
-                    actionsOpen={actionMessageId === message.id}
+                    reply={reply}
+                    replyIsMine={reply?.sender_id === userId}
+                    editing={editingMessageId === message.id}
+                    pinned={pinnedIds.has(message.id)}
+                    highlighted={highlightedMessageId === message.id}
                     readReceiptsEnabled={readReceiptsEnabled}
                     onVotePoll={votePoll}
                     onOpenImage={openMessageImage}
                     onVideoPlay={markVideoViewed}
-                    onSubmitEdit={isEditing ? editMessage : null}
                     onRetry={retryMessage}
                     onDiscard={discardMessage}
-                    onReact={updateReaction}
-                    onUnsend={unsendMessage}
-                    setActionMessageId={setActionMessageId}
-                    setReplyMessage={setReplyMessage}
-                    setEditingMessageId={setEditingMessageId}
-                    setEditDraft={setEditDraft}
+                    onOpenActions={openMessageActions}
+                    onJumpToMessage={jumpToMessage}
                   />
                 );
               })}
               <div ref={scrollRef} />
             </div>
-            {error && !chatFailure && <p role="alert" className="px-3 py-1 text-xs text-rose-300">{error}</p>}
-            {replyMessage && <div className="flex items-center gap-2 border-t border-zinc-900 px-3 py-2 text-xs text-zinc-400"><span className="min-w-0 flex-1 truncate">Replying to: {replyMessage.body}</span><button onClick={() => setReplyMessage(null)} aria-label="Cancel reply"><X size={15} /></button></div>}
-            {mediaFile && <div className="flex items-center gap-2 px-3 py-1 text-xs text-zinc-400"><ImagePlus size={14} />{mediaFile.name}<button onClick={() => setMediaFile(null)} aria-label="Remove selected media"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
-            {pollComposerOpen && activeGroupId && <form onSubmit={sendPoll} className="space-y-2 border-t border-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded bg-zinc-900 px-3 text-sm" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}
-            {sendBlocked ? (
-              <p role="status" className="shrink-0 border-t border-zinc-900 px-4 py-3.5 text-center text-xs text-zinc-400">
-                {dmUnavailableText(activeThread.reason, activeProfile)}
-              </p>
-            ) : (
-            <form onSubmit={sendMessage} className="flex shrink-0 items-center gap-1.5 border-t border-zinc-900 p-2">
-              <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadMedia(file); }} />
-              <button type="button" aria-label="Add photo or video" onClick={() => fileInputRef.current?.click()} className="p-2 text-zinc-300"><ImagePlus size={19} /></button>
-              <button type="button" aria-label={recording ? 'Stop voice note' : 'Record voice note'} onClick={() => void toggleRecording()} className={`p-2 ${recording ? 'text-rose-400' : 'text-zinc-300'}`}><Mic size={19} /></button>
-              {activeGroupId && <button type="button" aria-label="Create poll" onClick={() => setPollComposerOpen((value) => !value)} className="p-2 text-zinc-300"><ChevronDown size={18} /></button>}
-              <input value={draft} maxLength={2000} onChange={(event) => { setDraft(event.target.value); sendTyping(true); window.clearTimeout(typingTimeoutRef.current); typingTimeoutRef.current = window.setTimeout(() => sendTyping(false), 1200); }} placeholder={recording ? 'Recording voice note…' : 'Message…'} className="h-10 min-w-0 flex-1 rounded-full bg-zinc-900 px-4 text-sm outline-none focus:ring-1 focus:ring-zinc-700" />
-              <button type="submit" data-message-submit="true" disabled={sending || (!draft.trim() && !mediaFile)} aria-label="Send message" className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-600 disabled:opacity-40"><Send size={17} /></button>
-            </form>
-            )}
+            <div className="cp-chat-bottom shrink-0 bg-black px-2 pt-1.5">
+              {error && !chatFailure && <p role="alert" className="px-2 pb-1.5 text-xs text-rose-300">{error}</p>}
+              {replyMessage && !editingMessage && (
+                <div data-reply-bar="true" className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-3 py-2">
+                  <CornerUpLeft size={16} className="shrink-0 text-zinc-400" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-zinc-200">{replyTarget}</p>
+                    <p className="truncate text-xs text-zinc-400">{messageSnippet(replyMessage)}</p>
+                  </div>
+                  <button type="button" onClick={() => setReplyMessage(null)} aria-label="Cancel reply" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+                </div>
+              )}
+              {editingMessage && (
+                <div data-edit-bar="true" className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-3 py-2">
+                  <Pencil size={15} className="shrink-0 text-amber-300" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-zinc-200">Editing message</p>
+                    <p className="truncate text-xs text-zinc-400">{editingMessage.body}</p>
+                  </div>
+                  <button type="button" onClick={cancelEdit} aria-label="Cancel editing" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+                </div>
+              )}
+              {mediaFile && !editingMessage && <div className="mb-1.5 flex items-center gap-2 rounded-2xl bg-zinc-900 px-3 py-2 text-xs text-zinc-300"><ImagePlus size={14} className="shrink-0" /><span className="min-w-0 truncate">{mediaFile.name}</span><button type="button" onClick={() => setMediaFile(null)} aria-label="Remove selected media" className="shrink-0 text-zinc-400"><X size={14} /></button>{!activeGroupId && <label className="ml-auto flex shrink-0 items-center gap-1"><input type="checkbox" checked={viewOnce} onChange={(event) => setViewOnce(event.target.checked)} />View once</label>}</div>}
+              {pollComposerOpen && activeGroupId && !editingMessage && <form onSubmit={sendPoll} className="mb-1.5 space-y-2 rounded-2xl bg-zinc-900 p-3"><input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Ask a question" className="h-9 w-full rounded-lg bg-black/40 px-3 text-sm outline-none" />{pollOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setPollOptions((previous) => previous.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} className="h-9 w-full rounded-lg bg-black/40 px-3 text-sm outline-none" />)}{pollOptions.length < 4 && <button type="button" onClick={() => setPollOptions((previous) => [...previous, ''])} className="text-xs text-sky-400">Add option</button>}<button type="submit" className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold">Create poll</button></form>}
+              {sendBlocked ? (
+                <p role="status" className="px-4 py-3 text-center text-xs text-zinc-400">
+                  {dmUnavailableText(activeThread.reason, activeProfile)}
+                </p>
+              ) : (
+                <form
+                  data-chat-composer="true"
+                  onSubmit={(event) => {
+                    if (editingMessage) {
+                      event.preventDefault();
+                      void editMessage(editingMessage);
+                    } else {
+                      void sendMessage(event);
+                    }
+                  }}
+                  className="flex min-h-[46px] items-center gap-1 rounded-full border border-white/[0.08] bg-zinc-900 py-1 pl-1 pr-1"
+                >
+                  <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadMedia(file); }} />
+                  {!editingMessage && <button type="button" aria-label="Add photo or video" onClick={() => fileInputRef.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90"><Camera size={18} /></button>}
+                  <input
+                    ref={composerInputRef}
+                    value={editingMessage ? editDraft : draft}
+                    maxLength={2000}
+                    aria-label={editingMessage ? 'Edit message' : 'Message'}
+                    onChange={(event) => {
+                      if (editingMessage) {
+                        setEditDraft(event.target.value);
+                        return;
+                      }
+                      setDraft(event.target.value);
+                      sendTyping(true);
+                      window.clearTimeout(typingTimeoutRef.current);
+                      typingTimeoutRef.current = window.setTimeout(() => sendTyping(false), 1200);
+                    }}
+                    placeholder={editingMessage ? 'Edit message…' : recording ? 'Recording voice note…' : 'Message…'}
+                    className={`h-9 min-w-0 flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-500 ${editingMessage ? 'pl-3' : 'pl-1.5'}`}
+                  />
+                  {!editingMessage && !composerHasContent && (
+                    <>
+                      <button type="button" aria-label={recording ? 'Stop voice note' : 'Record voice note'} onClick={() => void toggleRecording()} className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${recording ? 'bg-rose-600 text-white' : 'text-zinc-200 hover:bg-white/10'}`}><Mic size={20} /></button>
+                      {activeGroupId && <button type="button" aria-label="Create poll" onClick={() => setPollComposerOpen((value) => !value)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-200 hover:bg-white/10"><ListChecks size={20} /></button>}
+                    </>
+                  )}
+                  {/* Always in the page (hidden while empty): a finished voice note submits through it. */}
+                  <button
+                    type="submit"
+                    data-message-submit={editingMessage ? undefined : 'true'}
+                    disabled={editingMessage ? !composerHasContent : sending || !composerHasContent}
+                    aria-label={editingMessage ? 'Save edit' : 'Send message'}
+                    className={`${composerHasContent ? 'flex' : 'hidden'} h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white transition-transform active:scale-90 disabled:opacity-40`}
+                  >
+                    {editingMessage ? <Check size={18} /> : <Send size={17} />}
+                  </button>
+                </form>
+              )}
+            </div>
           </section>
+        )}
+        {menuMessage && (
+          <MessageActionsOverlay
+            key={menuMessage.id}
+            message={menuMessage}
+            anchor={actionMenu.anchor}
+            mine={menuMine}
+            myReaction={Object.entries(menuMessage.reactions || {}).find(([, voters]) => (voters || []).includes(userId))?.[0] || ''}
+            canCopy={Boolean(menuMessage.body) && menuMessage.media_type !== 'audio'}
+            canEdit={menuMine && Boolean(menuMessage.body) && menuMessage.message_type !== 'poll' && menuMessage.media_type !== 'audio' && now - new Date(menuMessage.created_at).getTime() <= EDIT_WINDOW_MS}
+            canDeleteForEveryone={menuMine}
+            pinned={pinnedIds.has(menuMessage.id)}
+            timeLabel={formatMessageMoment(menuMessage.created_at, now)}
+            onReact={(emoji) => void updateReaction(menuMessage, emoji)}
+            onReply={() => startReply(menuMessage)}
+            onCopy={() => void copyMessage(menuMessage)}
+            onEdit={() => startEdit(menuMessage)}
+            onTogglePin={() => togglePin(activeChatKey, menuMessage.id, !pinnedIds.has(menuMessage.id))}
+            onDeleteForYou={() => deleteForYou(menuMessage)}
+            onDeleteForEveryone={() => void deleteForEveryone(menuMessage)}
+            onClose={closeMessageActions}
+          />
         )}
       </div>
       {callError && !activeCall && <p role="alert" className="shrink-0 px-4 py-1 text-center text-xs text-rose-300">{callError}</p>}
