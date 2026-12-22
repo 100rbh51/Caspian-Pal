@@ -373,10 +373,18 @@
   .cp-pop-in { animation: cpPopIn 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .cp-slide-in { animation: cpSlideIn 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
+  /* New message banner: drops in from the top. */
+  @keyframes cpDropIn {
+    from { opacity: 0; transform: translateY(-14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .cp-drop-in { animation: cpDropIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
   @media (prefers-reduced-motion: reduce) {
     .cp-fade-in,
     .cp-pop-in,
-    .cp-slide-in { animation: none; }
+    .cp-slide-in,
+    .cp-drop-in { animation: none; }
   }
 }
 

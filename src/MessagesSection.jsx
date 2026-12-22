@@ -464,7 +464,14 @@ export default function MessagesSection({
   refreshToken = 0,
   onToast = null,
   onThreadOpenChange = null,
-  onOpenProfile = null
+  onOpenProfile = null,
+  // 'user:<id>' or 'group:<id>' of the open chat, '' for the inbox. The app uses it to read the chat
+  // and to hold back alerts for it.
+  onActiveChatChange = null,
+  // Unread messages per chat key, counted by the app (see useChatAlerts). Null: use read_at alone.
+  unreadByChat = null,
+  // Your read receipts setting if the app already knows it (true/false), else null.
+  initialReadReceipts = null
 }) {
   const [threads, setThreads] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -487,7 +494,11 @@ export default function MessagesSection({
   const [error, setError] = useState('');
   const [blockedIds, setBlockedIds] = useState([]);
   const [voiceWaveform, setVoiceWaveform] = useState([]);
-  const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(true);
+  // Read receipts: true or false once your settings are known, null until then. While unknown no
+  // read mark is sent (a chat opened straight from a notification would otherwise send one before
+  // the setting has loaded); they are held and sent once it turns out receipts are on.
+  const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(initialReadReceipts);
+  const pendingReadIdsRef = useRef(new Set());
   const [showActivityStatus, setShowActivityStatus] = useState(true);
   const [vanishMode, setVanishMode] = useState(false);
   const [viewOnce, setViewOnce] = useState(false);
@@ -562,7 +573,7 @@ export default function MessagesSection({
   // Latest values for catch-up fetches, which must not restart the live subscriptions.
   const messagesRef = useRef([]);
   const blockedIdsRef = useRef([]);
-  const readReceiptsRef = useRef(true);
+  const readReceiptsRef = useRef(initialReadReceipts);
   // Quiet retries for a failed inbox load (see loadInbox), and whether it has loaded at least once.
   const loadInboxRef = useRef(null);
   const [inboxRetry] = useState(createRetryPacer);
@@ -577,6 +588,8 @@ export default function MessagesSection({
 
   useEffect(() => { onToastRef.current = onToast; });
   useEffect(() => { onThreadOpenChangeRef.current = onThreadOpenChange; });
+  const onActiveChatChangeRef = useRef(onActiveChatChange);
+  useEffect(() => { onActiveChatChangeRef.current = onActiveChatChange; });
   useEffect(() => {
     messagesRef.current = messages;
     blockedIdsRef.current = blockedIds;
@@ -649,7 +662,8 @@ export default function MessagesSection({
       const hidden = new Set(own.blocked_users || []);
       const hiddenWords = (own.hidden_words || []).map((word) => String(word).trim().toLowerCase()).filter(Boolean);
       const containsHiddenWord = (body) => hiddenWords.some((word) => String(body || '').toLowerCase().includes(word));
-      setReadReceiptsEnabled(own.privacy_settings?.read_receipts !== false);
+      // Only from a successful read: a failed one must not switch receipts on.
+      if (!ownResult.error && ownResult.data) setReadReceiptsEnabled(own.privacy_settings?.read_receipts !== false);
       setShowActivityStatus(own.privacy_settings?.show_activity_status !== false);
       // Keep the same array when nothing changed: a new one would re-create loadConversation,
       // whose effects reload the chat, which reloads the inbox -- an endless refetch loop.
@@ -804,6 +818,11 @@ export default function MessagesSection({
   // Marks messages sent to you as read (best-effort) and shows it on screen.
   const markConversationRead = useCallback(async (ids) => {
     if (!ids.length) return;
+    if (readReceiptsRef.current === null) {
+      ids.forEach((id) => pendingReadIdsRef.current.add(id));
+      return;
+    }
+    if (readReceiptsRef.current === false) return;
     const readAt = new Date().toISOString();
     const { error: readError } = await supabase.from('direct_messages')
       .update({ read_at: readAt }).eq('recipient_id', userId).in('id', ids);
@@ -815,6 +834,14 @@ export default function MessagesSection({
       ids.includes(message.id) ? { ...message, read_at: readAt } : message
     )));
   }, [supabase, userId]);
+  // The setting just loaded: send the held read marks, or drop them if receipts are off.
+  useEffect(() => {
+    if (readReceiptsEnabled === null || !pendingReadIdsRef.current.size) return;
+    const ids = [...pendingReadIdsRef.current];
+    pendingReadIdsRef.current.clear();
+    // oxlint-disable-next-line react/set-state-in-effect -- state only changes after the update is saved.
+    if (readReceiptsEnabled) void markConversationRead(ids);
+  }, [markConversationRead, readReceiptsEnabled]);
 
   // Opening a chat shows a skeleton; refreshing an open chat never does, and merges by id so
   // just-sent or just-received messages never vanish or jump (see dmApi.mergeFetchedMessages).
@@ -852,7 +879,7 @@ export default function MessagesSection({
         if (queryError) throw queryError;
         const rows = data || [];
         setMessages((previous) => mergeFetchedMessages(previous, rows));
-        if (readReceiptsEnabled) {
+        if (readReceiptsEnabled !== false) {
           await markConversationRead(rows.filter((message) => message.recipient_id === userId && !message.read_at).map((message) => message.id));
         }
       }
@@ -907,7 +934,7 @@ export default function MessagesSection({
     if (!changed.length) return;
     const onScreen = new Set(messagesRef.current.map((message) => message.id));
     setMessages((previous) => upsertMessages(previous, changedMessages(previous, rows)));
-    if (!groupId && readReceiptsRef.current) {
+    if (!groupId && readReceiptsRef.current !== false) {
       const unread = changed.filter((row) => row.recipient_id === userId && !row.read_at).map((row) => row.id);
       if (unread.length) void markConversationRead(unread);
     }
@@ -1898,6 +1925,13 @@ export default function MessagesSection({
   useEffect(() => () => {
     if (typeof onThreadOpenChangeRef.current === 'function') onThreadOpenChangeRef.current(false);
   }, []);
+  const openChatKey = activeGroupId ? `group:${activeGroupId}` : activeUserId ? `user:${activeUserId}` : '';
+  useEffect(() => {
+    if (typeof onActiveChatChangeRef.current === 'function') onActiveChatChangeRef.current(openChatKey);
+  }, [openChatKey]);
+  useEffect(() => () => {
+    if (typeof onActiveChatChangeRef.current === 'function') onActiveChatChangeRef.current('');
+  }, []);
 
   // Android back: closes an open menu first, then the chat (back to the inbox).
   useEffect(() => {
@@ -1943,7 +1977,7 @@ export default function MessagesSection({
             && [row?.sender_id, row?.recipient_id].includes(activeUserId);
         if (!belongs || !row.id) return;
         setMessages((previous) => upsertMessages(previous, [row]));
-        if (!activeGroupId && readReceiptsEnabled && row.recipient_id === userId && !row.read_at) {
+        if (!activeGroupId && readReceiptsEnabled !== false && row.recipient_id === userId && !row.read_at) {
           void markConversationRead([row.id]);
         }
       })
@@ -2342,13 +2376,14 @@ export default function MessagesSection({
                   {onlinePals.some((profile) => profile.id === thread.partnerId) && <i className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
                 </span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(thread.profile)}</span><span className="block truncate text-xs text-[#8A8A8A]">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span></span>
-                {thread.unread && <span className="h-2 w-2 rounded-full bg-sky-500" />}
+                {(unreadByChat ? unreadByChat[`user:${thread.partnerId}`] > 0 : thread.unread) && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
               </button>
             ))}
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-[#8A8A8A]">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
+                {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
               </button>
             ))}
             {tab === 'Requests' && visibleRequests.map((request) => (

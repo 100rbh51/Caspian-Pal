@@ -22,6 +22,12 @@ import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 import { OFFLINE_REASON, userError } from './userMessages';
 import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
+import LiveBanner from './LiveBanner';
+import { useChatAlerts } from './useChatAlerts';
+import {
+  CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications,
+  registerPushNotifications, showSystemNotification
+} from './systemNotifications';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const ProfileSection = lazy(() => import('./ProfileSection'));
@@ -227,7 +233,22 @@ const toStory = (row) => ({
   image: supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(row.media_path).data.publicUrl
 });
 const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
-const NOTIFICATION_PREF_KEYS = { like: 'likes', comment: 'comments', trip_request: 'trip_requests' };
+const NOTIFICATION_PREF_KEYS = { like: 'likes', comment: 'comments', follow: 'new_followers', trip_request: 'trip_requests' };
+// Titles for activity on the phone's notification shade and the in-app banner.
+const ACTIVITY_TITLES = {
+  trip_request: 'Trip join request',
+  trip_request_accepted: 'Trip request accepted',
+  trip_request_declined: 'Trip request declined',
+  follow: 'New follower',
+  like: 'New like',
+  comment: 'New comment'
+};
+// Trip notifications already name who they are about; the others read "@name liked your post".
+const activityText = (notification) => (
+  TRIP_NOTIFICATION_TYPES.has(notification?.type) || !notification?.actor_username
+    ? notification?.text || ''
+    : `@${notification.actor_username} ${notification.text || ''}`.trim()
+);
 const notificationAllowed = (notification, prefs) => {
   if (prefs.paused) return false;
   const key = NOTIFICATION_PREF_KEYS[notification.type];
@@ -533,6 +554,10 @@ export default function App() {
   const [messageMode, setMessageMode] = useState('direct');
   // True while a DM or group chat is open; the chat then takes the whole screen.
   const [dmThreadOpen, setDmThreadOpen] = useState(false);
+  // The chat open in Messages ('user:<id>' / 'group:<id>'), even while another tab is showing.
+  const [activeChatKey, setActiveChatKey] = useState('');
+  // The new message (or trip request) banner at the top of the screen.
+  const [liveAlert, setLiveAlert] = useState(null);
   const [chatLoading, setChatLoading] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -568,6 +593,8 @@ export default function App() {
 
   // One timer for whichever toast is showing, so an older toast's timer never cuts a newer one short.
   const toastTimerRef = useRef(null);
+  // Set further down: what to do with a notification that just arrived live.
+  const announceActivityRef = useRef(null);
   const showToast = useCallback((text, type = 'ok') => {
     setToast({ text, type });
     window.clearTimeout(toastTimerRef.current);
@@ -975,10 +1002,16 @@ export default function App() {
     return () => node.removeEventListener('scroll', checkNearBottom);
   }, [feedLoadingMore, feedPosts.length, feedReels.length, loadMoreFeed, screen, tab]);
 
-  const fetchNotifications = useCallback(async (userId) => {
+  // quiet: a background catch-up (reconnecting, back in the app). No loading rows, and a failure
+  // keeps the list on screen; the next catch-up or opening the panel tries again.
+  const fetchNotifications = useCallback(async (userId, { quiet = false } = {}) => {
     if (!userId) return [];
-    setNotificationLoading(true);
-    setNotificationError('');
+    if (quiet) {
+      if (!(await readyToLoad(supabase))) return [];
+    } else {
+      setNotificationLoading(true);
+      setNotificationError('');
+    }
     const loadRows = (columns) => supabase
       .from('notifications')
       .select(columns)
@@ -989,7 +1022,12 @@ export default function App() {
     let { data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id`);
     // Before the trip-notifications migration there are no trip columns.
     if (error && isMissingSchemaError(error)) ({ data, error } = await loadRows(baseColumns));
+    if (quiet && error) {
+      console.warn('Notifications could not be refreshed in the background:', error.message);
+      return [];
+    }
     setNotificationLoading(false);
+    if (quiet) setNotificationError('');
     if (error) {
       console.error('Notification load error:', error.message);
       setNotificationError(userError(`Could not load notifications.`, error));
@@ -1297,6 +1335,7 @@ export default function App() {
     if (screen !== 'dashboard' || !currentUser?.id) return undefined;
     const userId = currentUser.id;
     let active = true;
+    let joinedBefore = false;
     // oxlint-disable-next-line react/set-state-in-effect -- starts the notification load for this session.
     fetchNotifications(userId);
 
@@ -1308,13 +1347,12 @@ export default function App() {
         table: 'notifications',
         filter: `recipient_id=eq.${userId}`
       }, (payload) => {
-        if (!active) return;
+        if (!active || !payload.new?.id) return;
         setNotifications((previous) => [
           payload.new,
           ...previous.filter((notification) => notification.id !== payload.new.id)
         ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 50));
-        // Trip answers and join requests are worth a heads-up wherever you are in the app.
-        if (TRIP_NOTIFICATION_TYPES.has(payload.new?.type) && payload.new?.text) showToast(payload.new.text);
+        announceActivityRef.current?.(payload.new);
       })
       .on('postgres_changes', {
         event: 'UPDATE',
@@ -1328,17 +1366,34 @@ export default function App() {
         )));
       })
       .subscribe((status) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          // Supabase reconnects by itself, and the list is fetched again whenever it is opened.
+        if (status === 'SUBSCRIBED') {
+          // Rejoined after a dropped connection: anything sent meanwhile was never pushed.
+          if (joinedBefore) void fetchNotifications(userId, { quiet: true });
+          joinedBefore = true;
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          // Supabase reconnects by itself; the rejoin above catches up.
           console.warn('Notification realtime status:', status);
         }
       });
+    // Back in the app: a phone asleep in a pocket often drops live updates without saying so.
+    const catchUp = () => {
+      if (document.visibilityState === 'visible') void fetchNotifications(userId, { quiet: true });
+    };
+    document.addEventListener('visibilitychange', catchUp);
 
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', catchUp);
       supabase.removeChannel(channel);
     };
-  }, [screen, currentUser?.id, fetchNotifications, showToast]);
+  }, [screen, currentUser?.id, fetchNotifications]);
+
+  // Reconnected (the app's own settled "online" signal): catch up quietly.
+  useEffect(() => {
+    if (!networkRefreshKey || screen !== 'dashboard' || !currentUser?.id) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- a quiet catch-up; state only changes after the fetch.
+    void fetchNotifications(currentUser.id, { quiet: true });
+  }, [currentUser?.id, fetchNotifications, networkRefreshKey, screen]);
 
   useEffect(() => {
     if (!notificationOpen) return;
@@ -1850,14 +1905,164 @@ export default function App() {
     setTab('message');
   }, []);
 
-  // Join request → Explore → Requests (accept/decline in one tap); an answer → that trip.
-  const openTripNotification = useCallback((notification) => {
-    if (!notification.is_read) void markNotificationsRead([notification.id]);
+  // Sheets and panels that would cover a screen opened from a banner or a phone notification.
+  // Composers (post, story, trip) stay open so nothing typed is lost.
+  const closeOverlays = useCallback(() => {
     setNotificationOpen(false);
-    if (notification.type === 'trip_request') openTripsView('requests');
-    else if (notification.trip_id) openTrip(notification.trip_id);
-    else openTripsView('mine');
-  }, [markNotificationsRead, openTrip, openTripsView]);
+    setDrawerOpen(false);
+    setCompanionsOpen(false);
+    setConnectOpen(false);
+    setPreferencesOpen(false);
+    setInfoPage('');
+    setCreateChooserOpen(false);
+    setStoryViewerIndex(null);
+    setCommentPostId(null);
+    setSharePostId(null);
+    setShareReel(null);
+  }, []);
+
+  // A notification, wherever it is tapped (the panel, a banner, the phone's notification shade),
+  // is marked read and opens what it is about:
+  //   join request → Explore → Requests (accept/decline in one tap); an answer → that trip;
+  //   follow → that person's profile; comment → the post's comments; like → your posts.
+  const openCommentsRef = useRef(null);
+  const openNotificationTarget = useCallback((notification) => {
+    if (!notification?.type) return;
+    if (notification.id && !notification.is_read) void markNotificationsRead([notification.id]);
+    if (notification.id) clearSystemNotification(`notification:${notification.id}`);
+    closeOverlays();
+    const { type } = notification;
+    if (type === 'trip_request') openTripsView('requests');
+    else if (TRIP_NOTIFICATION_TYPES.has(type)) {
+      if (notification.trip_id) openTrip(notification.trip_id);
+      else openTripsView('mine');
+    } else if (type === 'follow') {
+      if (notification.actor_id) setSelectedProfileId(notification.actor_id);
+    } else if (type === 'comment' && notification.post_id && feedPosts.some((post) => post.id === notification.post_id)) {
+      setTab('home');
+      void openCommentsRef.current?.(notification.post_id, 'post');
+    } else if (notification.post_id) {
+      openProfileTarget('posts');
+    }
+  }, [closeOverlays, feedPosts, markNotificationsRead, openProfileTarget, openTrip, openTripsView]);
+
+  // ---- New messages: unread counts, banners and phone notifications --------------------------
+  const notificationPrefsLive = privacyProfile?.privacy_settings?.notifications || {};
+  const openChatOnScreen = tab === 'message' && messageMode === 'direct' ? activeChatKey : '';
+  const openChat = useCallback((chatKey) => {
+    if (!chatKey) return;
+    closeOverlays();
+    setLiveAlert(null);
+    if (chatKey.startsWith('group:')) openTripChat(chatKey.slice('group:'.length));
+    else if (chatKey.startsWith('user:')) openDirectMessage(chatKey.slice('user:'.length));
+  }, [closeOverlays, openDirectMessage, openTripChat]);
+
+  // In the app: a banner, plus a silent entry in the phone's notification shade.
+  // App in the background: a heads-up phone notification.
+  const handleChatAlert = useCallback((alert) => {
+    const inBackground = document.visibilityState === 'hidden';
+    void showSystemNotification({
+      key: alert.chatKey,
+      title: alert.title,
+      body: alert.isRequest ? `Message request: ${alert.body}` : alert.body,
+      channel: inBackground ? CHANNELS.messages : CHANNELS.quiet,
+      extra: { kind: 'chat', chatKey: alert.chatKey }
+    });
+    if (!inBackground) setLiveAlert({ ...alert, tag: alert.isRequest ? 'Message request' : 'now' });
+  }, []);
+
+  const { unreadByChat, unreadChatCount } = useChatAlerts({
+    supabase,
+    userId: screen === 'dashboard' ? currentUser?.id || '' : '',
+    openChatKey: openChatOnScreen,
+    readReceipts: privacyProfile ? privacyProfile.privacy_settings?.read_receipts !== false : null,
+    blockedIds: privacyProfile?.blocked_users || [],
+    mutedIds: privacyProfile?.muted_users || [],
+    alertsOn: !notificationPrefsLive.paused && notificationPrefsLive.direct_messages !== false,
+    refreshKey: networkRefreshKey,
+    onAlert: handleChatAlert
+  });
+
+  // A chat on screen needs no banner or phone notification of its own.
+  useEffect(() => {
+    if (!openChatOnScreen) return;
+    clearSystemNotification(openChatOnScreen);
+    // oxlint-disable-next-line react/set-state-in-effect -- the banner for the chat just opened goes away.
+    setLiveAlert((current) => (current?.chatKey === openChatOnScreen ? null : current));
+  }, [openChatOnScreen]);
+
+  // New activity: trip requests and answers get a banner in the app; with the app in the
+  // background, every kind the person has notifications on for goes to the phone.
+  useEffect(() => {
+    announceActivityRef.current = (notification) => {
+      const prefs = privacyProfileRef.current?.privacy_settings?.notifications || {};
+      if (!notificationAllowed(notification, prefs) || notification.actor_id === currentUser?.id) return;
+      const title = ACTIVITY_TITLES[notification.type] || 'Caspian';
+      const body = activityText(notification);
+      if (!body) return;
+      if (document.visibilityState === 'hidden') {
+        void showSystemNotification({
+          key: `notification:${notification.id}`,
+          title,
+          body,
+          channel: CHANNELS.activity,
+          extra: {
+            kind: 'notification',
+            id: notification.id,
+            type: notification.type,
+            trip_id: notification.trip_id || '',
+            post_id: notification.post_id || '',
+            actor_id: notification.actor_id || ''
+          }
+        });
+      } else if (TRIP_NOTIFICATION_TYPES.has(notification.type)) {
+        setLiveAlert({
+          id: notification.id,
+          chatKey: '',
+          kind: 'activity',
+          title,
+          body,
+          avatarUrl: notification.actor_avatar || '',
+          tag: 'now',
+          notification
+        });
+      }
+    };
+  });
+
+  // Tapping a phone notification (also one that started the app).
+  const notificationTapRef = useRef(null);
+  useEffect(() => {
+    notificationTapRef.current = (extra) => {
+      if (extra?.kind === 'chat') openChat(extra.chatKey);
+      else if (extra?.kind === 'notification') {
+        const known = notifications.find((notification) => notification.id === extra.id);
+        openNotificationTarget(known || { ...extra, is_read: false });
+      }
+    };
+  });
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id) return undefined;
+    const stopTaps = onSystemNotificationTap((extra) => notificationTapRef.current?.(extra));
+    // Ask for the phone's notification permission once, after the first screen has settled.
+    const permissionTimer = window.setTimeout(() => { void prepareSystemNotifications(); }, 1500);
+    let stopPush = () => {};
+    let cancelled = false;
+    void registerPushNotifications({
+      supabase,
+      userId: currentUser.id,
+      onOpen: (data) => notificationTapRef.current?.(data)
+    }).then((stop) => {
+      if (cancelled) stop();
+      else stopPush = stop;
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(permissionTimer);
+      stopTaps();
+      stopPush();
+    };
+  }, [currentUser?.id, screen]);
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
@@ -2573,6 +2778,8 @@ export default function App() {
     })));
     setCommentLoading(false);
   };
+  // For openNotificationTarget, which is defined above this.
+  useEffect(() => { openCommentsRef.current = openComments; });
 
   const submitComment = async () => {
     const text = commentDraft.trim();
@@ -3144,9 +3351,10 @@ export default function App() {
   const navItems = [
     { key: 'home', label: 'Home', Icon: Home },
     { key: 'search', label: 'Search', Icon: Search },
-    { key: 'trips', label: 'Explore', Icon: Compass, badge: visibleTripPendingCount },
+    { key: 'trips', label: 'Explore', Icon: Compass, badge: visibleTripPendingCount, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
     { key: 'reels', label: 'Reels', Icon: Clapperboard },
-    { key: 'message', label: 'Messages', Icon: MessageCircle }
+    // Chats with unread messages, not single messages: a chatty friend counts once.
+    { key: 'message', label: 'Messages', Icon: MessageCircle, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
   ];
   const selectNavTab = (key) => {
     if (key === 'home') openFeedHome();
@@ -3196,6 +3404,18 @@ export default function App() {
           >
             {toast.type === 'ok' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}{toast.text}
           </div>
+        )}
+
+        {screen === 'dashboard' && (
+          <LiveBanner
+            alert={liveAlert}
+            onDismiss={() => setLiveAlert(null)}
+            onOpen={(alert) => {
+              setLiveAlert(null);
+              if (alert.kind === 'activity') openNotificationTarget(alert.notification);
+              else openChat(alert.chatKey);
+            }}
+          />
         )}
 
         {oauthSignIn ? <LaunchSplash label="Signing you in..." /> : launchSplash && <LaunchSplash />}
@@ -3250,9 +3470,11 @@ export default function App() {
                       className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
                     >
                       <Heart size={22} strokeWidth={1.9} />
-                      {/* Same count as the avatar ring: unread notifications, follow requests and trip requests. */}
+                      {/* Unread notifications, follow requests and trip requests waiting for an answer. */}
                       {menuBadgeCount > 0 && (
-                        <span aria-hidden="true" className="absolute right-[7px] top-[8px] h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-[#0A0E17]" />
+                        <span aria-hidden="true" data-badge="notifications" className="absolute -right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none tabular-nums text-white ring-2 ring-[#0A0E17]">
+                          {menuBadgeCount > 9 ? '9+' : menuBadgeCount}
+                        </span>
                       )}
                     </button>
                     <button
@@ -3462,6 +3684,9 @@ export default function App() {
                               onToast={showToast}
                               onThreadOpenChange={setDmThreadOpen}
                               onOpenProfile={setSelectedProfileId}
+                              onActiveChatChange={setActiveChatKey}
+                              unreadByChat={unreadByChat}
+                              initialReadReceipts={privacyProfile ? privacyProfile.privacy_settings?.read_receipts !== false : null}
                             />
                           </Suspense>
                         </div>
@@ -3609,13 +3834,14 @@ export default function App() {
               >
                 <span className="absolute -left-[27px] top-0 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.16]" />
               </span>
-              {navItems.map(({ key, label, Icon, badge = 0 }) => {
+              {navItems.map(({ key, label, Icon, badge = 0, badgeLabel }) => {
                 const active = tab === key;
                 return (
                   <button
                     key={key}
                     type="button"
-                    aria-label={badge ? `${label}, ${badge} trip request${badge === 1 ? '' : 's'} waiting` : label}
+                    data-nav={key}
+                    aria-label={badge && badgeLabel ? `${label}, ${badgeLabel(badge)}` : label}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => selectNavTab(key)}
                     className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-transform duration-150 active:scale-90 ${active ? 'text-[#3B82F6]' : 'text-[#8A8A8A] hover:text-[#9CA3AF]'}`}
@@ -3627,7 +3853,7 @@ export default function App() {
                     />
                     <span aria-hidden="true" className="max-w-full truncate">{label}</span>
                     {badge > 0 && (
-                      <span aria-hidden="true" className="absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-[#0A0E17]">
+                      <span aria-hidden="true" data-badge={key} className={`absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full ${key === 'message' ? 'bg-rose-500' : 'bg-[#2563EB]'} px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-[#0A0E17]`}>
                         {badge > 9 ? '9+' : badge}
                       </span>
                     )}
@@ -3867,9 +4093,8 @@ export default function App() {
                       {!notification.is_read && <span aria-label="Unread" className={`h-2 w-2 shrink-0 rounded-full ${isTrip ? 'bg-[#2563EB]' : 'bg-sky-400'}`} />}
                     </>
                   );
-                  if (!isTrip) return <div key={notification.id} className={rowClass}>{body}</div>;
                   return (
-                    <button key={notification.id} type="button" onClick={() => openTripNotification(notification)} className={rowClass}>
+                    <button key={notification.id} type="button" data-notification-type={notification.type} onClick={() => openNotificationTarget(notification)} className={`${rowClass} hover:bg-white/[0.04]`}>
                       {body}
                     </button>
                   );
