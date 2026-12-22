@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell, Bookmark, ChevronRight, Film, Headset, Info, LifeBuoy, LogOut, Luggage, Route,
+  Bell, Bookmark, ChevronRight, Film, Headset, Info, LifeBuoy, LogOut, Luggage,
   Settings, SlidersHorizontal, UserRound, Users, X
 } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
@@ -10,7 +10,6 @@ const DRAWER_ITEMS = [
   ['trips', 'My trips', Luggage],
   ['reels', 'My Reels', Film],
   ['companions', 'Companions', Users],
-  ['journeys', 'Journey tracker', Route, 'CP-TRIP IDs'],
   ['saved', 'Saved trips and Reels', Bookmark],
   ['notifications', 'Notifications', Bell],
   ['preferences', 'Travel preferences', SlidersHorizontal],
@@ -20,9 +19,9 @@ const DRAWER_ITEMS = [
   ['contact', 'Contact us', Headset]
 ];
 
-// Grouped like a native settings list so the 12 destinations scan quickly.
+// Grouped like a native settings list so the destinations scan quickly.
 const DRAWER_GROUPS = [
-  ['Travel', ['profile', 'trips', 'reels', 'companions', 'journeys']],
+  ['Travel', ['profile', 'trips', 'reels', 'companions']],
   ['Activity', ['saved', 'notifications']],
   ['Preferences', ['preferences', 'settings']],
   ['Support', ['help', 'about', 'contact']]
@@ -112,7 +111,7 @@ function SideDrawer({
               {/* Flat rows straight on the drawer background: no card, border or dividers. */}
               <div>
                 {keys.map((key) => {
-                  const [, label, Icon, hint] = DRAWER_BY_KEY[key];
+                  const [, label, Icon] = DRAWER_BY_KEY[key];
                   return (
                     <button
                       key={key}
@@ -124,10 +123,7 @@ function SideDrawer({
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center text-[#60A5FA] transition group-active:scale-90">
                         <Icon size={17} />
                       </span>
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
-                        <span className="truncate">{label}</span>
-                        {hint && <span className="shrink-0 rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1 py-px font-mono text-[9px] font-bold text-[#3B82F6]">{hint}</span>}
-                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
                       {key === 'notifications' && unreadCount > 0 && (
                         <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2563EB] px-1.5 text-[10px] font-bold tabular-nums text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
                       )}

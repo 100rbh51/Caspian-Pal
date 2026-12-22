@@ -2168,7 +2168,6 @@ export default function App() {
       case 'trips': openTripsView('mine'); break;
       case 'reels': openProfileTarget('reels'); break;
       case 'companions': setCompanionsOpen(true); break;
-      case 'journeys': openProfileTarget('journeys'); break;
       case 'saved': openProfileTarget('saved'); break;
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
