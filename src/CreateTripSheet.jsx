@@ -8,8 +8,11 @@ import {
 import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
 
-const initialForm = () => {
+// defaults: Settings → Trips and Explore → New trip defaults ({ gender_preference, verified_only }).
+const initialForm = (defaults = {}, hostGender = '') => {
   const start = addDays(todayIST(), 7);
+  const preference = GENDER_PREFERENCES.includes(defaults.gender_preference) && hostGenderAllows(hostGender, defaults.gender_preference)
+    ? defaults.gender_preference : 'Anyone';
   return {
     title: '',
     destination: '',
@@ -18,16 +21,16 @@ const initialForm = () => {
     end_date: addDays(start, 3),
     budget_per_person: '',
     max_companions: '3',
-    gender_preference: 'Anyone',
+    gender_preference: preference,
     // Off unless the host turns it on, so a new trip can be joined straight away.
-    verified_only: false,
+    verified_only: defaults.verified_only === true,
     cost_split: [],
     description: ''
   };
 };
 
-export default function CreateTripSheet({ currentUser, supabase, travellerProfile, onClose, onCreated, onOpenTracker }) {
-  const [form, setForm] = useState(initialForm);
+export default function CreateTripSheet({ currentUser, supabase, travellerProfile, tripDefaults = null, onClose, onCreated, onOpenTracker }) {
+  const [form, setForm] = useState(() => initialForm(tripDefaults || {}, travellerProfile?.gender || ''));
   const [showCostSplit] = useState(costSplitSupported);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -113,12 +116,12 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-emerald-400">
             <CheckCircle2 size={26} strokeWidth={1.75} />
           </span>
-          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9CA3AF]">Your trip ID</p>
-          <p className="mt-1.5 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-4 py-2 font-mono text-2xl font-black tabular-nums tracking-wide text-[#60A5FA] min-[380px]:text-3xl">{createdTrip.trip_code}</p>
-          <p className="mt-3 text-sm font-semibold tracking-[-0.01em] text-[#F3F4F6]">{createdTrip.title}</p>
-          <p className="mt-1 text-xs tabular-nums text-[#9CA3AF]">{createdTrip.destination} · {formatDateRange(createdTrip)} · {formatINR(createdTrip.budget_per_person)}/person</p>
+          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-cp-sub">Your trip ID</p>
+          <p className="mt-1.5 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-4 py-2 font-mono text-2xl font-black tabular-nums tracking-wide text-cp-link-soft min-[380px]:text-3xl">{createdTrip.trip_code}</p>
+          <p className="mt-3 text-sm font-semibold tracking-[-0.01em] text-cp-ink">{createdTrip.title}</p>
+          <p className="mt-1 text-xs tabular-nums text-cp-sub">{createdTrip.destination} · {formatDateRange(createdTrip)} · {formatINR(createdTrip.budget_per_person)}/person</p>
           {createdTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap justify-center gap-1.5"><CostSplitTags trip={createdTrip} /></div>}
-          <p className="mt-4 max-w-xs text-xs leading-relaxed text-[#9CA3AF]">
+          <p className="mt-4 max-w-xs text-xs leading-relaxed text-cp-sub">
             Share the ID so friends can search for it. Join requests show up in your notifications and in Explore → Requests, and the trip chat opens when your first companion is accepted.
           </p>
         </div>
@@ -178,7 +181,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
             {errors.end_date && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.end_date}</span>}
           </label>
         </div>
-        {lengthLabel && <p className="-mt-2 text-xs text-[#9CA3AF]">{lengthLabel}</p>}
+        {lengthLabel && <p className="-mt-2 text-xs text-cp-sub">{lengthLabel}</p>}
 
         <div className="grid grid-cols-2 gap-3">
           <label className={ui.label}>
@@ -207,14 +210,14 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
                     onClick={() => update('cost_split', selected
                       ? form.cost_split.filter((key) => key !== option.key)
                       : COST_SPLIT_OPTIONS.map((item) => item.key).filter((key) => key === option.key || form.cost_split.includes(key)))}
-                    className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                    className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
                   >
                     <CostSplitIcon splitKey={option.key} size={14} />{option.label}
                   </button>
                 );
               })}
             </div>
-            <p className="mt-1.5 text-[11px] text-[#9CA3AF]">What you'd like to share with companions. Shown on your trip card.</p>
+            <p className="mt-1.5 text-[11px] text-cp-sub">What you'd like to share with companions. Shown on your trip card.</p>
           </fieldset>
         )}
 
@@ -231,14 +234,14 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
                   aria-pressed={selected}
                   disabled={!allowed}
                   onClick={() => update('gender_preference', preference)}
-                  className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
                 >
                   {preference}
                 </button>
               );
             })}
           </div>
-          <p className="mt-1.5 text-[11px] text-[#9CA3AF]">
+          <p className="mt-1.5 text-[11px] text-cp-sub">
             {errors.gender_preference
               || (hostGender
                 ? 'Girls Only trips are hosted by women and Boys Only trips by men.'
@@ -246,20 +249,20 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           </p>
         </fieldset>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.08] bg-[#171D2B] p-3 transition hover:border-white/[0.14]">
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.08] bg-cp-input p-3 transition hover:border-white/[0.14]">
           <input type="checkbox" checked={form.verified_only} onChange={(event) => update('verified_only', event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" />
           <span>
-            <span className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-[#3B82F6]" />Verified members only</span>
-            <span className="mt-0.5 block text-xs leading-relaxed text-[#9CA3AF]">Only members with a verified badge can send a join request. Leave it off so anyone who fits the trip can ask to join straight away.</span>
+            <span className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-cp-link" />Verified members only</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-cp-sub">Only members with a verified badge can send a join request. Leave it off so anyone who fits the trip can ask to join straight away.</span>
           </span>
         </label>
 
         <label className={ui.label}>
           Plan &amp; vibe (optional)
           <textarea rows={3} maxLength={1000} value={form.description} onChange={(event) => update('description', event.target.value)} placeholder="e.g. Leaving Delhi for Kasol Friday night, 2 seats open in the cab. Hostel stay, easy treks." className={`${ui.textarea} mt-1`} />
-          <span className="mt-1 block text-right text-[10px] font-normal text-[#8A8A8A]">{form.description.length}/1000</span>
+          <span className="mt-1 block text-right text-[10px] font-normal text-cp-faint">{form.description.length}/1000</span>
         </label>
-        <p className="text-[11px] leading-relaxed text-[#8A8A8A]">
+        <p className="text-[11px] leading-relaxed text-cp-faint">
           Your trip is shown with your profile. Live location is never shared; only you update the journey stages.
         </p>
       </form>

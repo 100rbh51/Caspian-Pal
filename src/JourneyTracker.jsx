@@ -168,11 +168,11 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
   };
 
   return (
-    <div className="cp-ambient absolute inset-0 z-[88] flex flex-col text-[#F3F4F6]">
+    <div className="cp-ambient absolute inset-0 z-[88] flex flex-col text-cp-ink">
       <header className="cp-glass-header relative z-10 flex shrink-0 items-center gap-3 px-3 pb-3">
-        <button type="button" aria-label="Close journey tracker" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#F3F4F6] transition-transform duration-150 hover:bg-white/[0.1] active:scale-90"><ArrowLeft size={20} /></button>
+        <button type="button" aria-label="Close journey tracker" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-ink transition-transform duration-150 hover:bg-white/[0.1] active:scale-90"><ArrowLeft size={20} /></button>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9CA3AF]">Caspian Journey</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cp-sub">Caspian Journey</p>
           <h1 className="m-0 truncate text-base font-bold tracking-[-0.02em]">{trip?.title || 'Journey tracker'}</h1>
         </div>
       </header>
@@ -190,9 +190,9 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
           </SkeletonGroup>
         )}
         {!loading && error && (
-          <div role="alert" className="mt-6 rounded-2xl border border-white/[0.08] bg-[#111622] p-5 text-center text-sm text-[#9CA3AF]">
+          <div role="alert" className="mt-6 rounded-2xl border border-white/[0.08] bg-cp-card p-5 text-center text-sm text-cp-sub">
             {error}
-            <button type="button" onClick={() => void load()} className="mx-auto mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#3B82F6]"><RefreshCw size={13} />Try again</button>
+            <button type="button" onClick={() => void load()} className="mx-auto mt-3 flex items-center gap-1.5 text-xs font-semibold text-cp-link"><RefreshCw size={13} />Try again</button>
           </div>
         )}
 
@@ -207,10 +207,10 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
                 <div className="mt-4 flex items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8A8A8A]">From</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-cp-faint">From</p>
                     <p className="truncate text-[17px] font-extrabold tracking-[-0.02em]">{trip.origin_city || 'Flexible'}</p>
                   </div>
-                  <div aria-hidden className="flex shrink-0 items-center gap-1 pt-3 text-[#3B82F6]">
+                  <div aria-hidden className="flex shrink-0 items-center gap-1 pt-3 text-cp-link">
                     <span className="h-1.5 w-1.5 rounded-full border border-[#2563EB]" />
                     <span className="w-5 border-t border-dashed border-[#2563EB]/50 min-[380px]:w-9" />
                     <Route size={15} />
@@ -218,7 +218,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                     <MapPin size={13} />
                   </div>
                   <div className="min-w-0 flex-1 text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8A8A8A]">To</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-cp-faint">To</p>
                     <p className="truncate text-[17px] font-extrabold tracking-[-0.02em]">{trip.destination}</p>
                   </div>
                 </div>
@@ -227,15 +227,15 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${timing.phase === 'live'
                     ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30'
                     : timing.phase === 'upcoming'
-                      ? 'bg-[#2563EB]/15 text-[#60A5FA] ring-1 ring-[#2563EB]/30'
-                      : 'bg-white/[0.06] text-[#D1D5DB] ring-1 ring-white/10'}`}
+                      ? 'bg-[#2563EB]/15 text-cp-link-soft ring-1 ring-[#2563EB]/30'
+                      : 'bg-white/[0.06] text-cp-ink-3 ring-1 ring-white/10'}`}
                   >
                     {timing.phase === 'done'
                       ? <Check size={12} strokeWidth={3} />
                       : <span className={`h-1.5 w-1.5 rounded-full ${timing.phase === 'live' ? 'cp-live-dot bg-emerald-400' : timing.phase === 'upcoming' ? 'cp-live-dot bg-[#2563EB]' : 'bg-slate-500'}`} />}
                     {timing.label}
                   </span>
-                  <span className="flex items-center gap-1 text-xs tabular-nums text-[#9CA3AF]"><CalendarDays size={12} />{formatDateRange(trip)} · {tripLengthDays(trip)}d</span>
+                  <span className="flex items-center gap-1 text-xs tabular-nums text-cp-sub"><CalendarDays size={12} />{formatDateRange(trip)} · {tripLengthDays(trip)}d</span>
                 </div>
 
                 <div className="mt-4 grid grid-cols-3 gap-2 text-center">
@@ -245,16 +245,16 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                     [`${currentIndex + 1}/5`, 'stage', false]
                   ].map(([value, label, accent]) => (
                     <div key={label} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2 py-2.5">
-                      <p className={`text-xl font-black leading-none tabular-nums tracking-[-0.02em] ${accent ? 'text-[#60A5FA]' : 'text-[#F3F4F6]'}`}>{value}</p>
-                      <p className="mt-1 text-[10px] font-medium text-[#9CA3AF]">{label}</p>
+                      <p className={`text-xl font-black leading-none tabular-nums tracking-[-0.02em] ${accent ? 'text-cp-link-soft' : 'text-cp-ink'}`}>{value}</p>
+                      <p className="mt-1 text-[10px] font-medium text-cp-sub">{label}</p>
                     </div>
                   ))}
                 </div>
 
                 <div aria-label="Budget" role="group" className="mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold"><Wallet size={14} className="text-[#3B82F6]" />Budget per person</p>
-                    <p className={`text-xs font-bold tabular-nums ${budgetTone === 'over' ? 'text-rose-300' : budgetTone === 'tight' ? 'text-[#60A5FA]' : 'text-[#9CA3AF]'}`}>{usedPercent}% used</p>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold"><Wallet size={14} className="text-cp-link" />Budget per person</p>
+                    <p className={`text-xs font-bold tabular-nums ${budgetTone === 'over' ? 'text-rose-300' : budgetTone === 'tight' ? 'text-cp-link-soft' : 'text-cp-sub'}`}>{usedPercent}% used</p>
                   </div>
                   <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/[0.08]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={budgetPercent} aria-label="Budget used">
                     <div
@@ -263,10 +263,10 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                     />
                   </div>
                   <div className="mt-2 flex items-baseline justify-between gap-2 text-xs tabular-nums">
-                    <span><span className="font-bold text-[#F3F4F6]">{formatINR(spent)}</span> <span className="text-[#9CA3AF]">spent</span></span>
-                    <span className="text-right text-[#9CA3AF]">of <span className="font-semibold text-[#D1D5DB]">{formatINR(plannedBudget)}</span> planned</span>
+                    <span><span className="font-bold text-cp-ink">{formatINR(spent)}</span> <span className="text-cp-sub">spent</span></span>
+                    <span className="text-right text-cp-sub">of <span className="font-semibold text-cp-ink-3">{formatINR(plannedBudget)}</span> planned</span>
                   </div>
-                  <p className={`mt-1 text-[11px] font-semibold tabular-nums ${overBudget ? 'text-rose-300' : 'text-[#8A8A8A]'}`}>
+                  <p className={`mt-1 text-[11px] font-semibold tabular-nums ${overBudget ? 'text-rose-300' : 'text-cp-faint'}`}>
                     {overBudget ? `${formatINR(spent - plannedBudget)} over budget` : `${formatINR(plannedBudget - spent)} left`}
                   </p>
                 </div>
@@ -277,9 +277,9 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
             {suggestion && suggestion.stage !== trip.status && (
               <section className="flex items-start gap-3 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] p-3.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[#60A5FA]"><Lightbulb size={16} /></span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link-soft"><Lightbulb size={16} /></span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-[#F3F4F6]">{suggestion.reason}</p>
+                  <p className="text-sm text-cp-ink">{suggestion.reason}</p>
                   <button type="button" disabled={Boolean(busy)} onClick={() => void postUpdate(suggestion.stage, '', null)} className={`${ui.primary} mt-2 h-9 px-3 text-xs`}>
                     {busy === 'stage' ? 'Updating…' : `Mark “${suggestion.stage}”`}
                   </button>
@@ -289,8 +289,8 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
 
             <section aria-label="Journey timeline" className={`${ui.card} p-4`}>
               <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><Route size={15} className="text-[#3B82F6]" />Journey</h2>
-                <span className="text-[11px] font-semibold tabular-nums text-[#9CA3AF]">{tripDone ? 'All stages done' : `Stage ${currentIndex + 1} of ${TRIP_STAGES.length}`}</span>
+                <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><Route size={15} className="text-cp-link" />Journey</h2>
+                <span className="text-[11px] font-semibold tabular-nums text-cp-sub">{tripDone ? 'All stages done' : `Stage ${currentIndex + 1} of ${TRIP_STAGES.length}`}</span>
               </div>
               <ol className="relative">
                 {TRIP_STAGES.map((stage, index) => {
@@ -314,28 +314,28 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                           ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/50'
                           : current
                             ? 'cp-beacon bg-[#2563EB] text-white'
-                            : 'border border-white/[0.1] bg-[#111622] text-[#8A8A8A]'}`}
+                            : 'border border-white/[0.1] bg-cp-card text-cp-faint'}`}
                       >
-                        {done ? <Check size={15} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-[#0A0E17]" /> : index + 1}
+                        {done ? <Check size={15} strokeWidth={3} /> : current ? <span className="h-2.5 w-2.5 rounded-full bg-cp-bg" /> : index + 1}
                       </span>
                       <div className="min-w-0 flex-1 pt-1">
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                          <p className={`flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] ${current ? 'text-[#60A5FA]' : reached ? 'text-[#F3F4F6]' : 'text-[#8A8A8A]'}`}>
+                          <p className={`flex items-center gap-1.5 text-sm font-semibold tracking-[-0.01em] ${current ? 'text-cp-link-soft' : reached ? 'text-cp-ink' : 'text-cp-faint'}`}>
                             {stage}
-                            {current && <span className="rounded-full bg-[#2563EB]/15 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-[#60A5FA]">Now</span>}
+                            {current && <span className="rounded-full bg-[#2563EB]/15 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-cp-link-soft">Now</span>}
                             <span className="sr-only">{done ? ' (done)' : current ? ' (current stage)' : ' (upcoming)'}</span>
                           </p>
-                          {reachedAt && <time className="text-[10px] tabular-nums text-[#9CA3AF]">{formatTimestamp(reachedAt)}</time>}
+                          {reachedAt && <time className="text-[10px] tabular-nums text-cp-sub">{formatTimestamp(reachedAt)}</time>}
                         </div>
-                        <p className={`mt-0.5 text-xs leading-relaxed ${reached ? 'text-[#9CA3AF]' : 'text-[#4B5563]'}`}>{STAGE_HINTS[stage]}</p>
+                        <p className={`mt-0.5 text-xs leading-relaxed ${reached ? 'text-cp-sub' : 'text-[#4B5563]'}`}>{STAGE_HINTS[stage]}</p>
                         {notes.length > 0 && (
                           <ul className="mt-2.5 space-y-2">
                             {notes.map((update) => (
                               <li key={update.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3">
-                                <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#E5E7EB]">{update.note}</p>
-                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] tabular-nums text-[#8A8A8A]">
+                                <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-cp-ink-2">{update.note}</p>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] tabular-nums text-cp-faint">
                                   <time>{formatTimestamp(update.created_at)}</time>
-                                  {update.budget_spent_snapshot > 0 && <span className="rounded-full bg-[#2563EB]/10 px-1.5 py-px font-semibold text-[#60A5FA]">{formatINR(update.budget_spent_snapshot)} spent</span>}
+                                  {update.budget_spent_snapshot > 0 && <span className="rounded-full bg-[#2563EB]/10 px-1.5 py-px font-semibold text-cp-link-soft">{formatINR(update.budget_spent_snapshot)} spent</span>}
                                 </div>
                               </li>
                             ))}
@@ -346,7 +346,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   );
                 })}
               </ol>
-              {!isCompanion && <p className="mt-3 text-[11px] text-[#9CA3AF]">Milestone notes are visible to the trip’s companions only.</p>}
+              {!isCompanion && <p className="mt-3 text-[11px] text-cp-sub">Milestone notes are visible to the trip’s companions only.</p>}
             </section>
 
             {isCreator && trip.status !== 'Trip Completed' && (
@@ -370,14 +370,14 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                   <input inputMode="numeric" value={budgetDraft} onChange={(event) => setBudgetDraft(event.target.value.replace(/\D/g, '').slice(0, 9))} className={`${ui.input} mt-1`} />
                 </label>
                 <button type="submit" disabled={Boolean(busy)} className={`${ui.primary} h-11 w-full text-sm`}><Send size={15} />{busy === 'stage' ? 'Posting…' : 'Post update'}</button>
-                <p className="text-[11px] text-[#8A8A8A]">Stages only move forward. Companions see every update; your live location is never shared.</p>
+                <p className="text-[11px] text-cp-faint">Stages only move forward. Companions see every update; your live location is never shared.</p>
               </form>
             )}
 
             {companionsToRate.length > 0 && (
               <section className={`${ui.card} space-y-3 p-4`} aria-label="Rate your companions">
-                <h2 className="flex items-center gap-1.5 text-sm font-bold"><Star size={15} className="text-[#3B82F6]" />How was travelling together?</h2>
-                <p className="text-xs text-[#9CA3AF]">Ratings are private. Only an average appears on profiles, helping future travellers trust each other.</p>
+                <h2 className="flex items-center gap-1.5 text-sm font-bold"><Star size={15} className="text-cp-link" />How was travelling together?</h2>
+                <p className="text-xs text-cp-sub">Ratings are private. Only an average appears on profiles, helping future travellers trust each other.</p>
                 {companionsToRate.map((member) => {
                   const profile = profiles[member.user_id];
                   const rated = myRatings[member.user_id];
@@ -388,7 +388,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                         <span className="truncate text-sm font-semibold">@{profile?.username || 'companion'}</span>
                       </span>
                       {rated
-                        ? <span className="text-xs text-[#9CA3AF]">Rated {rated}★</span>
+                        ? <span className="text-xs text-cp-sub">Rated {rated}★</span>
                         : <StarInput label={`Rate @${profile?.username || 'companion'}`} disabled={Boolean(busy)} onChange={(score) => void rateCompanion(member.user_id, score)} />}
                     </div>
                   );
@@ -399,7 +399,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
             {isCompanion && (
               <section className={`${ui.card} p-4`} aria-label="Companions">
                 <div className="mb-3 flex items-center justify-between">
-                  <h2 className="flex items-center gap-1.5 text-sm font-bold"><Users size={15} className="text-[#3B82F6]" />Companions</h2>
+                  <h2 className="flex items-center gap-1.5 text-sm font-bold"><Users size={15} className="text-cp-link" />Companions</h2>
                   <button type="button" disabled={!trip.group_chat_id} onClick={() => onOpenTripChat?.(trip.group_chat_id)} className={`${ui.secondary} h-8 px-3 text-xs`}>
                     <MessageCircle size={14} />Trip chat
                   </button>
@@ -414,7 +414,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                           <TravellerAvatar profile={profile} size="h-9 w-9" />
                           <span className="min-w-0">
                             <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">@{profile?.username || 'traveller'}</span><VerifiedBadge verified={profile?.is_verified} /></span>
-                            <span className="block text-[11px] text-[#9CA3AF]">{member.role === 'creator' ? 'Host' : `Joined ${formatTimestamp(member.joined_at)}`}</span>
+                            <span className="block text-[11px] text-cp-sub">{member.role === 'creator' ? 'Host' : `Joined ${formatTimestamp(member.joined_at)}`}</span>
                           </span>
                         </button>
                         {canRemove && (
@@ -426,7 +426,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                     );
                   })}
                 </ul>
-                {!trip.group_chat_id && <p className="mt-3 text-[11px] text-[#9CA3AF]">The trip chat opens when the first companion is accepted.</p>}
+                {!trip.group_chat_id && <p className="mt-3 text-[11px] text-cp-sub">The trip chat opens when the first companion is accepted.</p>}
                 {!isCreator && trip.status !== 'Trip Completed' && (
                   <button type="button" disabled={Boolean(busy)} onClick={() => void removeMember(userId)} className={`${ui.danger} mt-4 h-9 w-full text-xs`}>
                     <LogOut size={14} />{confirmRemoveId === userId ? 'Tap again to leave this trip' : 'Leave trip'}

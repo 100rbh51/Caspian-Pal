@@ -7,6 +7,7 @@ import { supabase } from './supabase';
 import { EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { userError } from './userMessages';
+import { useDevicePrefs } from './devicePrefs';
 
 const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
 
@@ -221,7 +222,9 @@ function ReelCard({
   }, [reel.media_type, scrollerRef]);
 
   const isActiveReel = visible && isTabActive && activeReelId === reel.id;
-  const loadMedia = near || visible;
+  // Data saver (Settings → Storage and data): only the Reel on screen loads.
+  const { dataSaver } = useDevicePrefs();
+  const loadMedia = dataSaver ? visible : near || visible;
 
   // Far-away reels drop their source; load() with no source frees the buffered video and its decoder.
   useEffect(() => {
@@ -304,7 +307,7 @@ function ReelCard({
               autoPlay={isActiveReel}
               muted={!isActiveReel || muted}
               playsInline
-              preload={isActiveReel ? 'auto' : loadMedia ? 'metadata' : 'none'}
+              preload={isActiveReel ? (dataSaver ? 'metadata' : 'auto') : loadMedia && !dataSaver ? 'metadata' : 'none'}
               onLoadedMetadata={(event) => {
                 if (trimStart > 0) event.currentTarget.currentTime = Math.min(trimStart, event.currentTarget.duration || trimStart);
                 event.currentTarget.playbackRate = Number(mediaEdits.speed) || 1;
@@ -380,7 +383,7 @@ function ReelCard({
             <MoreHorizontal size={27} />
           </button>
           {menuOpen && (
-            <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111622] py-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+            <div className="absolute bottom-0 right-10 z-30 w-52 overflow-hidden rounded-2xl border border-white/[0.08] bg-cp-card py-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
               {reel.author_privacy_settings?.allow_remix !== false && <button onClick={() => { setMenuOpen(false); onMore(reel, 'remix'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Remix / Stitch this Reel</button>}
               <button onClick={() => { setMenuOpen(false); onMore(reel, 'template'); }} className="w-full px-3 py-2.5 text-left text-xs text-white hover:bg-white/5">Use as Template</button>
               {reel.user_id === userId
@@ -403,7 +406,7 @@ function ReelCard({
 
       <div className="absolute bottom-5 left-3 right-[4.5rem] z-10 space-y-3 [text-shadow:0_1px_3px_rgba(0,0,0,0.65)]">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2333] text-xs font-bold ring-2 ring-white/80">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold ring-2 ring-white/80">
             {reel.author_avatar
               ? <img src={reel.author_avatar} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               : reel.author_username.slice(0, 1).toUpperCase()}
@@ -1020,12 +1023,12 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
   }, []);
 
   return (
-    <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
-      <header className="z-20 shrink-0 border-b border-white/[0.08] bg-[#0A0E17] px-3 pb-2 pt-2 will-change-transform">
+    <section className="cp-keep-dark relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
+      <header className="z-20 shrink-0 border-b border-white/[0.08] bg-cp-bg px-3 pb-2 pt-2 will-change-transform">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="m-0 text-lg font-bold text-white">Reels</h2>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-[#8A8A8A]">Topics</p>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-cp-faint">Topics</p>
           </div>
           <button aria-label="Open Reels creation studio" onClick={openStudio} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white active:scale-95">
             <Camera size={21} />
@@ -1122,7 +1125,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
 
       {commentsReel && (
         <div className="absolute inset-0 z-[70] flex items-end bg-black/70" onClick={() => setCommentsReel(null)}>
-          <section aria-label="Reel comments" className="flex max-h-[82%] w-full flex-col rounded-t-2xl bg-[#111622] pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+          <section aria-label="Reel comments" className="flex max-h-[82%] w-full flex-col rounded-t-2xl bg-cp-card pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
             <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
               <h3 className="m-0 text-sm font-bold text-white">Comments</h3>
@@ -1130,13 +1133,13 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
             </header>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
               {commentsLoading && <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={3} /></SkeletonGroup>}
-              {!commentsLoading && comments.length === 0 && !commentError && <p className="text-center text-sm text-[#8A8A8A]">No comments yet.</p>}
+              {!commentsLoading && comments.length === 0 && !commentError && <p className="text-center text-sm text-cp-faint">No comments yet.</p>}
               {comments.map((comment) => (
                 <div key={comment.id} className="flex gap-2.5">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold">
                     {comment.avatar_url ? <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" /> : comment.username.slice(0, 1).toUpperCase()}
                   </span>
-                  <p className="text-left text-[13px] leading-relaxed text-zinc-300"><span className="font-bold text-white">@{comment.username}</span><span className="ml-1.5 text-[10px] text-[#8A8A8A]">{relativeTime(comment.created_at)}</span><span className="ml-1.5">{comment.body}</span></p>
+                  <p className="text-left text-[13px] leading-relaxed text-zinc-300"><span className="font-bold text-white">@{comment.username}</span><span className="ml-1.5 text-[10px] text-cp-faint">{relativeTime(comment.created_at)}</span><span className="ml-1.5">{comment.body}</span></p>
                 </div>
               ))}
               {commentError && <p role="alert" className="text-xs text-rose-300">{commentError}</p>}
@@ -1145,7 +1148,7 @@ export default function ReelsSection({ currentUser, onShareToMessages = null, re
               <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold">
                 {currentUser?.avatar_url ? <img src={currentUser.avatar_url} alt="" className="h-full w-full object-cover" /> : (currentUser?.username || 'M').slice(0, 1).toUpperCase()}
               </span>
-              <input value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} maxLength={2000} placeholder="Add a comment…" className="h-10 min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-[#8A8A8A] outline-none" />
+              <input value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} maxLength={2000} placeholder="Add a comment…" className="h-10 min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-cp-faint outline-none" />
               <button type="submit" disabled={!commentDraft.trim() || commentsLoading} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
             </form>
           </section>
@@ -1809,12 +1812,12 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
   const videoPreviewUrl = videoSource ? mediaPreviews[0] : '';
 
   return (
-    <div className="absolute inset-0 z-[60] overflow-y-auto bg-[#0A0E17] text-white">
+    <div className="absolute inset-0 z-[60] overflow-y-auto bg-cp-bg text-white">
       <header className="safe-top-header sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-black px-3 pb-3 will-change-transform">
         <button aria-label="Close Reels studio" onClick={onClose} disabled={recording || uploading} className="p-1 disabled:opacity-40"><ArrowLeft size={21} /></button>
         <div className="text-center">
           <h2 className="m-0 text-sm font-bold">{sourceReel?.createMode === 'remix' ? 'Remix Reel' : sourceReel?.createMode === 'template' ? 'Use Reel Template' : 'Create Reel'}</h2>
-          <p className="m-0 text-[9px] text-[#8A8A8A]">Share something real</p>
+          <p className="m-0 text-[9px] text-cp-faint">Share something real</p>
         </div>
         <button form="reels-create-form" type="submit" disabled={!mediaFiles.length || uploading || recording} className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-bold disabled:opacity-40">
           {uploading ? 'Sharing…' : 'Share'}
@@ -1842,7 +1845,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
               <video ref={secondaryVideoRef} muted playsInline className="hidden" />
               {cameraActive
                 ? <canvas ref={compositeCanvasRef} width="360" height="640" className="h-full w-full object-cover" />
-                : <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-[#8A8A8A]"><Camera size={36} /><span>Start the camera to see the live preview.</span></div>}
+                : <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-cp-faint"><Camera size={36} /><span>Start the camera to see the live preview.</span></div>}
               {countdown !== null && <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-7xl font-black">{countdown}</span>}
               {recording && <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[10px] font-bold"><span className="h-2 w-2 animate-pulse rounded-full bg-white" />REC</span>}
             </div>
@@ -1877,7 +1880,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
                   : <button onClick={startRecording} disabled={!canRecord} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-rose-600 py-2.5 text-xs font-bold disabled:opacity-50"><span className="h-2.5 w-2.5 rounded-full bg-white" />Record Reel</button>}
               {cameraActive && !recording && <button onClick={stopCamera} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold">Stop camera</button>}
             </div>
-            <p className="text-[10px] leading-relaxed text-[#8A8A8A]">Camera recording uses the browser MediaRecorder and canvas preview. Green-screen keying works best with an evenly lit green background.</p>
+            <p className="text-[10px] leading-relaxed text-cp-faint">Camera recording uses the browser MediaRecorder and canvas preview. Green-screen keying works best with an evenly lit green background.</p>
           </section>
         )}
 
@@ -1945,7 +1948,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
                 <input value={overlayText} onChange={(event) => setOverlayText(event.target.value.slice(0, 60))} placeholder="Add text to your Reel" className="min-w-0 flex-1 rounded-lg bg-zinc-800 px-3 py-2 text-xs text-white outline-none" />
               </div>
             </label>
-            <p className="text-[10px] text-[#8A8A8A]">Drag anywhere on the preview to position the text overlay.</p>
+            <p className="text-[10px] text-cp-faint">Drag anywhere on the preview to position the text overlay.</p>
             <button type="button" onClick={playTextPreview} className="rounded-lg bg-zinc-800 px-3 py-2 text-[10px] font-semibold">Preview text-to-speech</button>
             <label className="block space-y-1 text-[10px] text-zinc-400">Audio / voiceover track name
               <input value={audioTrack} onChange={(event) => setAudioTrack(event.target.value.slice(0, 100))} placeholder="Original audio or track title" className="w-full rounded-lg bg-zinc-800 px-3 py-2.5 text-xs text-white outline-none" />
@@ -1994,7 +1997,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
 
           <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
             <h3 className="m-0 text-xs font-bold">Details</h3>
-            <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, 2200))} rows={3} placeholder="Write a caption…" className="w-full resize-y rounded-lg bg-zinc-800 px-3 py-2.5 text-left text-xs text-white outline-none placeholder:text-[#8A8A8A]" />
+            <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, 2200))} rows={3} placeholder="Write a caption…" className="w-full resize-y rounded-lg bg-zinc-800 px-3 py-2.5 text-left text-xs text-white outline-none placeholder:text-cp-faint" />
             <div className="grid grid-cols-2 gap-2">
               <label className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3"><Tag size={14} className="text-zinc-400" /><select value={topic} onChange={(event) => setTopic(event.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none">{TOPICS.filter((item) => item !== 'For You').map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
               <label className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3"><MapPin size={14} className="text-zinc-400" /><input value={location} onChange={(event) => setLocation(event.target.value.slice(0, 120))} placeholder="Location" className="h-10 min-w-0 flex-1 bg-transparent text-xs text-white outline-none" /></label>
@@ -2025,7 +2028,7 @@ function ReelsStudio({ userId, currentUser, sourceReel, onClose, onPublished }) 
         </form>
       </main>
       {editorOpen && (
-        <Suspense fallback={<div className="fixed inset-0 z-[70] flex items-center justify-center bg-black text-sm text-zinc-400">Loading editor…</div>}>
+        <Suspense fallback={<div className="cp-keep-dark fixed inset-0 z-[70] flex items-center justify-center bg-black text-sm text-zinc-400">Loading editor…</div>}>
           <MediaEditorStudio
             mode="reel"
             files={mediaFiles}

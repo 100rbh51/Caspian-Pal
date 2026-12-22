@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, Heart, Play, Volume2, VolumeX } from 'lucide-react';
+import { useDevicePrefs } from './devicePrefs';
 
 // A video plays once this much of it is on screen; only one feed video can pass that at a time.
 const AUTOPLAY_RATIO = 0.6;
@@ -90,8 +91,11 @@ export function FeedMedia({
 
   useEffect(() => () => window.clearTimeout(tapTimerRef.current), []);
 
-  const loadMedia = near || inView || manualPlay;
-  const shouldPlay = isVideo && (inView || manualPlay) && !paused && pageVisible && !userPaused;
+  // Data saver (Settings → Storage and data): videos wait for a tap and nothing loads ahead.
+  const { dataSaver } = useDevicePrefs();
+  const waitForTap = isVideo && dataSaver && !manualPlay;
+  const loadMedia = dataSaver ? inView || manualPlay : near || inView || manualPlay;
+  const shouldPlay = isVideo && (dataSaver ? manualPlay : inView || manualPlay) && !paused && pageVisible && !userPaused;
 
   // Far-away videos drop their source; load() with no source frees the buffered video and its decoder.
   useEffect(() => {
@@ -249,7 +253,7 @@ export function FeedMedia({
         </>
       )}
 
-      {isVideo && userPaused && !playing && (
+      {isVideo && (userPaused || waitForTap) && !playing && (
         <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/45 text-white"><Play size={30} fill="currentColor" /></span>
         </span>
@@ -279,7 +283,7 @@ export function FeedMedia({
 }
 
 function MediaUnavailable() {
-  return <span className="flex h-full w-full items-center justify-center text-xs text-[#8A8A8A]">Media unavailable</span>;
+  return <span className="flex h-full w-full items-center justify-center text-xs text-cp-faint">Media unavailable</span>;
 }
 
 /** Caption with the author's name, clamped to two lines until "more" is tapped. */
@@ -298,7 +302,7 @@ export function ExpandableCaption({ username, text, onOpenProfile = null }) {
         {body}
       </p>
       {clamped && (
-        <button type="button" onClick={() => setExpanded(true)} className="text-[13px] font-medium text-[#8A8A8A]">more</button>
+        <button type="button" onClick={() => setExpanded(true)} className="text-[13px] font-medium text-cp-faint">more</button>
       )}
     </div>
   );

@@ -6,11 +6,11 @@ import { mergeClasses, ui } from './travelTheme';
 import { costSplitOf } from './tripUtils';
 
 export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verified ? (
-  <BadgeCheck size={size} className={`shrink-0 text-[#3B82F6] ${className}`} aria-label="Verified" role="img" />
+  <BadgeCheck size={size} className={`shrink-0 text-cp-link ${className}`} aria-label="Verified" role="img" />
 ) : null);
 
 export const TripCodeBadge = ({ code, className = '' }) => (
-  <span className={mergeClasses('inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-[#3B82F6]', className)}>
+  <span className={mergeClasses('inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-cp-link', className)}>
     {code}
   </span>
 );
@@ -20,7 +20,7 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
   const src = profile?.avatar_url;
   const initial = (profile?.username || profile?.full_name || 'C').slice(0, 1).toUpperCase();
   return (
-    <span className={mergeClasses('flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#1C2333] text-xs font-bold text-[#F3F4F6]', `${size} ${className}`)}>
+    <span className={mergeClasses('flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-cp-ink', `${size} ${className}`)}>
       {src && failed !== src
         ? <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(src)} />
         : initial}
@@ -30,9 +30,9 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
 
 export const StatusPill = ({ children, tone = 'neutral' }) => {
   const tones = {
-    neutral: 'border-white/[0.08] bg-white/[0.04] text-[#9CA3AF]',
-    soft: 'border-white/[0.1] bg-white/[0.05] text-[#E5E7EB]',
-    accent: 'border-[#2563EB]/40 bg-[#2563EB]/10 text-[#3B82F6]',
+    neutral: 'border-white/[0.08] bg-white/[0.04] text-cp-sub',
+    soft: 'border-white/[0.1] bg-white/[0.05] text-cp-ink-2',
+    accent: 'border-[#2563EB]/40 bg-[#2563EB]/10 text-cp-link',
     good: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     bad: 'border-rose-500/30 bg-rose-500/10 text-rose-300'
   };
@@ -64,7 +64,7 @@ export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label
           onClick={() => onChange(selected ? value.filter((item) => item !== option) : [...value, option])}
           className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-40 ${selected
             ? 'border-[#2563EB] bg-[#2563EB] text-white'
-            : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+            : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
         >
           {option}
         </button>
@@ -106,9 +106,9 @@ export const PlacesInput = ({ value = [], onChange, max = 60, placeholder = 'Add
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((place) => (
-            <span key={place} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.08] bg-[#171D2B] py-1 pl-3 pr-1.5 text-xs text-[#F3F4F6]">
+            <span key={place} className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/[0.08] bg-cp-input py-1 pl-3 pr-1.5 text-xs text-cp-ink">
               <span className="truncate">{place}</span>
-              <button type="button" aria-label={`Remove ${place}`} onClick={() => onChange(value.filter((item) => item !== place))} className="shrink-0 rounded-full p-0.5 text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6]">
+              <button type="button" aria-label={`Remove ${place}`} onClick={() => onChange(value.filter((item) => item !== place))} className="shrink-0 rounded-full p-0.5 text-cp-sub transition hover:bg-white/10 hover:text-cp-ink">
                 <X size={12} />
               </button>
             </span>
@@ -125,8 +125,8 @@ export const TagList = ({ items = [], tone = 'neutral', icon: Icon = null, label
   const shown = items.slice(0, limit);
   const hidden = items.length - shown.length;
   const pill = `inline-flex max-w-full items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold ${tone === 'accent'
-    ? 'border-[#2563EB]/30 bg-[#2563EB]/10 text-[#60A5FA]'
-    : 'border-white/[0.08] bg-white/[0.04] text-[#E5E7EB]'}`;
+    ? 'border-[#2563EB]/30 bg-[#2563EB]/10 text-cp-link-soft'
+    : 'border-white/[0.08] bg-white/[0.04] text-cp-ink-2'}`;
   return (
     <ul aria-label={label || undefined} className="flex flex-wrap gap-1.5">
       {shown.map((item) => (
@@ -135,7 +135,7 @@ export const TagList = ({ items = [], tone = 'neutral', icon: Icon = null, label
           <span className="truncate">{item}</span>
         </li>
       ))}
-      {hidden > 0 && <li className="inline-flex items-center rounded-full border border-dashed border-white/[0.12] px-3 py-1 text-[11px] font-semibold tabular-nums text-[#9CA3AF]">+{hidden} more</li>}
+      {hidden > 0 && <li className="inline-flex items-center rounded-full border border-dashed border-white/[0.12] px-3 py-1 text-[11px] font-semibold tabular-nums text-cp-sub">+{hidden} more</li>}
     </ul>
   );
 };
@@ -144,8 +144,8 @@ export const RatingSummary = ({ stats, className = '' }) => {
   if (!stats) return null;
   const rating = stats.ratings_count > 0 ? Number(stats.average_rating).toFixed(1) : null;
   return (
-    <span className={`inline-flex items-center gap-1 text-[11px] tabular-nums text-[#9CA3AF] ${className}`}>
-      {rating && <><Star size={11} className="fill-[#3B82F6] text-[#3B82F6]" /><span className="font-semibold text-[#F3F4F6]">{rating}</span><span aria-hidden>·</span></>}
+    <span className={`inline-flex items-center gap-1 text-[11px] tabular-nums text-cp-sub ${className}`}>
+      {rating && <><Star size={11} className="fill-cp-link text-cp-link" /><span className="font-semibold text-cp-ink">{rating}</span><span aria-hidden>·</span></>}
       {stats.completed_trips || 0} trip{stats.completed_trips === 1 ? '' : 's'} done
     </span>
   );
@@ -164,16 +164,16 @@ export const StarInput = ({ value = 0, onChange, disabled = false, label }) => (
         onClick={() => onChange(score)}
         className="p-0.5 transition active:scale-90 disabled:opacity-60"
       >
-        <Star size={22} className={score <= value ? 'fill-[#3B82F6] text-[#3B82F6]' : 'text-[#3A3A3A]'} />
+        <Star size={22} className={score <= value ? 'fill-cp-link text-cp-link' : 'text-[#3A3A3A]'} />
       </button>
     ))}
   </div>
 );
 
 // "Block @name?" body, shared by profiles and chats. `unblockFrom` says where to undo it.
-export const BlockConfirm = ({ busy = false, onCancel, onConfirm, unblockFrom = 'this profile or Settings → Blocked users' }) => (
+export const BlockConfirm = ({ busy = false, onCancel, onConfirm, unblockFrom = 'this profile or Settings and privacy → Mute and block' }) => (
   <div className="space-y-4 pb-2 pt-1">
-    <p className="text-sm leading-relaxed text-[#D1D5DB]">
+    <p className="text-sm leading-relaxed text-cp-ink-3">
       They won't be able to see your profile, posts, Reels or trips, and you won't see theirs. They aren't told you blocked them. You can unblock any time from {unblockFrom}.
     </p>
     <div className="grid grid-cols-2 gap-2">
@@ -192,13 +192,13 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
       aria-label={labelledBy ? undefined : title}
       aria-labelledby={labelledBy}
       onClick={(event) => event.stopPropagation()}
-      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] border border-white/[0.08] bg-[#111622] text-[#F3F4F6] shadow-[0_-8px_24px_rgba(0,0,0,0.45)] sm:rounded-[20px]"
+      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)] sm:rounded-[20px]"
       style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
       <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
       <header className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-3">
         <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 break-words text-lg font-bold leading-snug tracking-[-0.02em]">{title}</h2>
-        <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] transition hover:bg-white/10 hover:text-[#F3F4F6] active:scale-90 disabled:opacity-40"><X size={18} /></button>
+        <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40"><X size={18} /></button>
       </header>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-3">{children}</div>
       {footer && <div className="shrink-0 border-t border-white/[0.08] px-5 pt-3">{footer}</div>}
@@ -308,12 +308,12 @@ export const ProfileSkeleton = () => (
 export const EmptyState = ({ icon: Icon, title, description = '', actionLabel = '', onAction = null, className = '' }) => (
   <div className={mergeClasses('flex flex-col items-center px-6 py-12 text-center', className)}>
     {Icon && (
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-[#9CA3AF]">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-cp-sub">
         <Icon size={24} strokeWidth={1.75} />
       </span>
     )}
-    <p className="mt-4 text-base font-semibold text-[#F3F4F6]">{title}</p>
-    {description && <p className="mt-1.5 max-w-[290px] text-sm leading-relaxed text-[#9CA3AF]">{description}</p>}
+    <p className="mt-4 text-base font-semibold text-cp-ink">{title}</p>
+    {description && <p className="mt-1.5 max-w-[290px] text-sm leading-relaxed text-cp-sub">{description}</p>}
     {actionLabel && typeof onAction === 'function' && (
       <button type="button" onClick={onAction} className={`${ui.primary} mt-5 h-11 px-6 text-sm`}>{actionLabel}</button>
     )}

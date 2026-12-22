@@ -113,6 +113,11 @@ export function useChatInboxPrefs(userId) {
     };
   }), [update]);
 
+  // Settings → Chat and messages: brings every deleted chat back (pins, mutes and unread marks stay).
+  const restoreCleared = useCallback(() => update((current) => (
+    Object.keys(current.cleared).length ? { ...current, cleared: {} } : current
+  )), [update]);
+
   return useMemo(() => ({
     pinned: prefs.pinned,
     muted: new Set(prefs.muted),
@@ -121,6 +126,7 @@ export function useChatInboxPrefs(userId) {
     setPinned,
     setMuted,
     setUnread,
-    clearChat
-  }), [clearChat, prefs, setMuted, setPinned, setUnread]);
+    clearChat,
+    restoreCleared
+  }), [clearChat, prefs, restoreCleared, setMuted, setPinned, setUnread]);
 }

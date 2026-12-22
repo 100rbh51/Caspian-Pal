@@ -25,6 +25,8 @@ export function dmUnavailableText(reason, profile) {
   const name = profile?.username ? `@${profile.username}` : 'This traveller';
   if (reason === 'blocked') return 'You can’t message this account.';
   if (reason === 'no_one') return `${name} isn’t accepting messages.`;
+  if (reason === 'verified') return `${name} only accepts messages from verified travellers.`;
+  if (reason === 'companions') return `${name} only accepts messages from trip companions.`;
   return `You can’t message ${name} right now.`;
 }
 
@@ -76,13 +78,15 @@ export function describeDmError(error) {
 
 /**
  * Opens the 1-on-1 chat with targetId using plain table reads (all best-effort).
- * Returns { canMessage, reason ('blocked' | 'no_one' | null), isRequest, other, profileError }.
- * canMessage is false only for a block or "No one"; when unsure it is true.
+ * Returns { canMessage, reason ('blocked' | 'no_one' | 'verified' | 'companions' | null), isRequest, other, profileError }.
+ * canMessage is false for a block, "No one", or a "Verified travellers only" / "Trip companions only"
+ * rule you don't meet (checked by caspian_dm_can_send once 20261229000000_message_request_rules.sql
+ * has run); when unsure it is true. A reply is always allowed.
  */
 export async function openDmThread(supabase, { userId, targetId }) {
   const [targetResult, ownResult, blockResult, theirFollow, theirMessage] = await Promise.all([
     settle(supabase.from('profiles').select(DM_PROFILE_COLUMNS).eq('id', targetId).maybeSingle()),
-    settle(supabase.from('profiles').select('blocked_users').eq('id', userId).maybeSingle()),
+    settle(supabase.from('profiles').select('blocked_users,is_verified').eq('id', userId).maybeSingle()),
     settle(supabase.from('blocked_users').select('user_id')
       .or(`and(user_id.eq.${userId},blocked_user_id.eq.${targetId}),and(user_id.eq.${targetId},blocked_user_id.eq.${userId})`)
       .limit(1)),
@@ -105,7 +109,9 @@ export async function openDmThread(supabase, { userId, targetId }) {
     || (ownResult.data?.blocked_users || []).includes(targetId)
     || found(blockResult);
   const rule = target?.privacy_settings?.who_can_message || 'everyone';
-  const reason = blocked ? 'blocked' : rule === 'no_one' && !theyWrote ? 'no_one' : null;
+  let reason = blocked ? 'blocked' : rule === 'no_one' && !theyWrote ? 'no_one' : null;
+  if (!reason && !theyWrote && rule === 'verified' && ownResult.data && ownResult.data.is_verified !== true) reason = 'verified';
+  if (!reason && !theyWrote && rule === 'companions' && !(await sharesTrip(supabase, userId, targetId))) reason = 'companions';
 
   const theyFollow = found(theirFollow);
   // Messages go straight to the recipient's Primary inbox. Only someone who accepts messages
@@ -119,6 +125,16 @@ export async function openDmThread(supabase, { userId, targetId }) {
     other: blocked ? null : target,
     profileError: target ? null : profileError || dmError('P0002', 'This account could not be found.')
   };
+}
+
+// Whether two people are on the same trip (host or member). Unsure counts as yes: the database decides.
+async function sharesTrip(supabase, userId, targetId) {
+  const mine = await settle(supabase.from('trip_members').select('trip_id').eq('user_id', userId).limit(500));
+  if (mine.error) return true;
+  const tripIds = (mine.data || []).map((row) => row.trip_id);
+  if (!tripIds.length) return false;
+  const shared = await settle(supabase.from('trip_members').select('trip_id').eq('user_id', targetId).in('trip_id', tripIds).limit(1));
+  return shared.error ? true : (shared.data || []).length > 0;
 }
 
 /** A new message id (UUID v4), also where crypto.randomUUID is missing (plain-http pages). */

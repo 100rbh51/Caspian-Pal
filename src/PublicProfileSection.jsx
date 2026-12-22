@@ -55,13 +55,13 @@ function ProfileTripCard({ trip, cta, onOpen }) {
         <TripCodeBadge code={trip.trip_code} />
         <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
       </div>
-      <h3 className="mt-2.5 truncate text-[17px] font-extrabold tracking-[-0.02em] text-[#F3F4F6]">{trip.destination}</h3>
-      <p className="truncate text-xs text-[#9CA3AF]">{trip.origin_city ? `${trip.origin_city} → ${trip.destination} · ` : ''}{trip.title}</p>
-      <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums text-[#9CA3AF]">
+      <h3 className="mt-2.5 truncate text-[17px] font-extrabold tracking-[-0.02em] text-cp-ink">{trip.destination}</h3>
+      <p className="truncate text-xs text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ${trip.destination} · ` : ''}{trip.title}</p>
+      <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums text-cp-sub">
         <span className="flex items-center gap-1"><CalendarDays size={12} aria-hidden />{formatDateRange(trip)}</span>
         <span className="flex items-center gap-1"><Wallet size={12} aria-hidden />{formatINR(trip.budget_per_person)}/person</span>
         {trip.status === 'Planning' && (
-          <span className="flex items-center gap-1 font-semibold text-[#60A5FA]"><Users size={12} aria-hidden />{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>
+          <span className="flex items-center gap-1 font-semibold text-cp-link-soft"><Users size={12} aria-hidden />{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>
         )}
       </div>
       {trip.status === 'Planning' && (
@@ -70,7 +70,7 @@ function ProfileTripCard({ trip, cta, onOpen }) {
         </span>
       )}
       <div className="mt-3 flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-[11px] text-[#8A8A8A]">{timing.label}</span>
+        <span className="min-w-0 truncate text-[11px] text-cp-faint">{timing.label}</span>
         {cta && (
           <button type="button" onClick={() => onOpen(trip.id)} className={`${isRequest ? ui.primary : ui.secondary} h-9 shrink-0 px-3.5 text-xs`}>
             {cta === 'Requested' && <Clock3 size={13} aria-hidden />}
@@ -263,7 +263,7 @@ const PublicProfileSection = ({
     }
   }, [busy, isFollowing, isOwnProfile, isPending, profile, profileId, supabase, userId]);
 
-  // Same two-step write as Settings → Blocked users: the profile list (client filtering) + blocked_users (RLS).
+  // Same two-step write as Settings and privacy → Mute and block: the profile list (client filtering) + blocked_users (RLS).
   const toggleBlock = useCallback(async () => {
     if (!userId || !profileId || isOwnProfile || blockBusy) return;
     const blocking = !viewerBlockedThem;
@@ -385,7 +385,7 @@ const PublicProfileSection = ({
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {reels.map((reel) => (
-            <button key={reel.id} type="button" onClick={() => setViewer({ type: 'reel', item: reel, slide: 0 })} aria-label={`Open Reel${reel.caption ? `: ${reel.caption.slice(0, 60)}` : ''}`} className="group relative aspect-[9/16] overflow-hidden bg-[#111622]">
+            <button key={reel.id} type="button" onClick={() => setViewer({ type: 'reel', item: reel, slide: 0 })} aria-label={`Open Reel${reel.caption ? `: ${reel.caption.slice(0, 60)}` : ''}`} className="group relative aspect-[9/16] overflow-hidden bg-cp-card">
               {reel.coverUrl
                 ? <img src={reel.coverUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                 : reel.tileUrl && reel.isVideo
@@ -407,7 +407,7 @@ const PublicProfileSection = ({
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {posts.map((post) => (
-            <button key={post.id} type="button" onClick={() => setViewer({ type: 'post', item: post, slide: 0 })} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-[#111622]">
+            <button key={post.id} type="button" onClick={() => setViewer({ type: 'post', item: post, slide: 0 })} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-cp-card">
               {post.tileUrl
                 ? <img src={post.tileUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                 : <span className="flex h-full items-center justify-center text-[#4B5563]"><Grid3X3 size={22} /></span>}
@@ -427,17 +427,17 @@ const PublicProfileSection = ({
       <div className="space-y-6 px-4 py-4">
         {upcomingTrips.length > 0 && (
           <section aria-label="Upcoming trips">
-            <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9CA3AF]">Upcoming · {upcomingTrips.length}</h3>
+            <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-cp-sub">Upcoming · {upcomingTrips.length}</h3>
             <div className="space-y-3">{renderTrips(upcomingTrips)}</div>
           </section>
         )}
         {pastTrips.length > 0 && (
           <section aria-label="Past trips">
-            <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9CA3AF]">Past trips · {pastTrips.length}</h3>
+            <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-cp-sub">Past trips · {pastTrips.length}</h3>
             <div className="space-y-3">{renderTrips(pastTrips)}</div>
           </section>
         )}
-        <p className="text-center text-[11px] text-[#8A8A8A]">Shows trips {handle} hosts. Live trips are visible to companions only.</p>
+        <p className="text-center text-[11px] text-cp-faint">Shows trips {handle} hosts. Live trips are visible to companions only.</p>
       </div>
     );
   };
@@ -447,7 +447,7 @@ const PublicProfileSection = ({
   const viewerIsVideo = viewer?.type === 'reel' && viewer.item.isVideo;
 
   return (
-    <section className="cp-ambient flex h-full min-h-0 flex-col overflow-y-auto text-[#F3F4F6]">
+    <section className="cp-ambient flex h-full min-h-0 flex-col overflow-y-auto text-cp-ink">
       <header className="cp-glass-header sticky top-0 z-20 shrink-0 px-3 pb-2.5">
         <div className="mx-auto flex w-full max-w-lg items-center gap-2">
           <button type="button" onClick={() => onClose?.()} aria-label="Close profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] transition-transform duration-150 hover:bg-white/[0.1] active:scale-90">
@@ -458,7 +458,7 @@ const PublicProfileSection = ({
             <VerifiedBadge verified={Boolean(profile?.is_verified) && !isBlocked} size={15} />
           </span>
           {!isOwnProfile && profile && (
-            <button type="button" onClick={() => { setConfirmBlock(false); setMenuOpen(true); }} aria-label={`More options for ${handle}`} aria-haspopup="dialog" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] transition hover:bg-white/[0.06] hover:text-[#F3F4F6] active:scale-90">
+            <button type="button" onClick={() => { setConfirmBlock(false); setMenuOpen(true); }} aria-label={`More options for ${handle}`} aria-haspopup="dialog" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90">
               <MoreHorizontal size={20} />
             </button>
           )}
@@ -489,9 +489,9 @@ const PublicProfileSection = ({
                         className="rounded-xl py-1.5 transition hover:bg-white/[0.04] active:scale-95 disabled:cursor-default disabled:hover:bg-transparent disabled:active:scale-100"
                       >
                         <span className="flex items-center justify-center gap-0.5 text-lg font-extrabold tabular-nums tracking-[-0.02em]">
-                          {key === 'trips' && tripsPrivate ? <Lock size={14} className="text-[#9CA3AF]" aria-hidden /> : compactCount(value)}
+                          {key === 'trips' && tripsPrivate ? <Lock size={14} className="text-cp-sub" aria-hidden /> : compactCount(value)}
                         </span>
-                        <span className="block text-xs text-[#9CA3AF]">{label}</span>
+                        <span className="block text-xs text-cp-sub">{label}</span>
                       </button>
                     ))}
                   </div>
@@ -503,16 +503,16 @@ const PublicProfileSection = ({
                   <span className="truncate">{profile?.full_name || username || 'Caspian traveller'}</span>
                   <VerifiedBadge verified={Boolean(profile?.is_verified) && !isBlocked} size={16} />
                 </h1>
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#9CA3AF]">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-cp-sub">
                   <span className="truncate">@{username || 'member'}</span>
-                  {followsYou && !isBlocked && <span className="rounded-full bg-white/[0.06] px-2 py-px text-[10px] font-semibold text-[#D1D5DB]">Follows you</span>}
+                  {followsYou && !isBlocked && <span className="rounded-full bg-white/[0.06] px-2 py-px text-[10px] font-semibold text-cp-ink-3">Follows you</span>}
                 </p>
                 {!isBlocked && (travelStats ? (
                   <span className="mt-1.5 inline-flex rounded-full bg-white/[0.05] px-2 py-0.5"><RatingSummary stats={travelStats} /></span>
                 ) : tripsPrivate && (
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2 py-0.5 text-[11px] text-[#9CA3AF]"><Lock size={11} aria-hidden />Trips are private</span>
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2 py-0.5 text-[11px] text-cp-sub"><Lock size={11} aria-hidden />Trips are private</span>
                 ))}
-                {!isBlocked && profile?.category && <p className="mt-1.5 text-xs font-semibold text-[#9CA3AF]">{profile.category}</p>}
+                {!isBlocked && profile?.category && <p className="mt-1.5 text-xs font-semibold text-cp-sub">{profile.category}</p>}
               </div>
 
               {!isOwnProfile && !isBlocked && (
@@ -529,9 +529,9 @@ const PublicProfileSection = ({
                 </div>
               )}
 
-              {!isBlocked && profile?.bio && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-[#E5E7EB]">{profile.bio}</p>}
+              {!isBlocked && profile?.bio && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-cp-ink-2">{profile.bio}</p>}
               {website && (
-                <a href={website.href} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex max-w-full items-center gap-1 text-sm font-semibold text-[#60A5FA]">
+                <a href={website.href} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex max-w-full items-center gap-1 text-sm font-semibold text-cp-link-soft">
                   <span className="truncate">{website.label}</span><ExternalLink size={13} aria-hidden className="shrink-0" />
                 </a>
               )}
@@ -539,13 +539,13 @@ const PublicProfileSection = ({
                 <div className="mt-4 space-y-3">
                   {interests.length > 0 && (
                     <div>
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">Travel interests</p>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cp-faint">Travel interests</p>
                       <TagList items={interests} tone="accent" label="Travel interests" />
                     </div>
                   )}
                   {places.length > 0 && (
                     <div>
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">Been to</p>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cp-faint">Been to</p>
                       <TagList items={places} icon={MapPin} label="Places visited" limit={12} />
                     </div>
                   )}
@@ -584,7 +584,7 @@ const PublicProfileSection = ({
                         role="tab"
                         aria-selected={selected}
                         onClick={() => setActiveTab(key)}
-                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-[#60A5FA] ring-1 ring-[#2563EB]/30' : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'}`}
+                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
                       >
                         <Icon size={15} strokeWidth={selected ? 2.2 : 1.8} aria-hidden />
                         <span className="truncate">{label}</span>
@@ -609,8 +609,8 @@ const PublicProfileSection = ({
               <button type="button" onClick={() => { setMenuOpen(false); setReportOpen(true); }} className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-3 text-left transition hover:bg-white/[0.05] active:scale-[0.99]">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-300"><Flag size={17} aria-hidden /></span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-[#F3F4F6]">Report {handle}</span>
-                  <span className="block text-xs text-[#9CA3AF]">Our team reviews every report. They aren't told who reported them.</span>
+                  <span className="block text-sm font-semibold text-cp-ink">Report {handle}</span>
+                  <span className="block text-xs text-cp-sub">Our team reviews every report. They aren't told who reported them.</span>
                 </span>
               </button>
               <button
@@ -622,7 +622,7 @@ const PublicProfileSection = ({
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-300"><Ban size={17} aria-hidden /></span>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-rose-300">{viewerBlockedThem ? (blockBusy ? 'Unblocking…' : `Unblock ${handle}`) : `Block ${handle}`}</span>
-                  <span className="block text-xs text-[#9CA3AF]">{viewerBlockedThem ? 'Let them see your content again.' : 'Stop seeing each other’s content.'}</span>
+                  <span className="block text-xs text-cp-sub">{viewerBlockedThem ? 'Let them see your content again.' : 'Stop seeing each other’s content.'}</span>
                 </span>
               </button>
             </div>
@@ -649,8 +649,8 @@ const PublicProfileSection = ({
                   >
                     <TravellerAvatar profile={person} size="h-11 w-11" className="text-sm" />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1 text-sm font-semibold text-[#F3F4F6]"><span className="truncate">{person.full_name || `@${person.username}`}</span><VerifiedBadge verified={person.is_verified} size={13} /></span>
-                      <span className="block truncate text-xs text-[#9CA3AF]">@{person.username}{person.id === userId ? ' · You' : ''}</span>
+                      <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink"><span className="truncate">{person.full_name || `@${person.username}`}</span><VerifiedBadge verified={person.is_verified} size={13} /></span>
+                      <span className="block truncate text-xs text-cp-sub">@{person.username}{person.id === userId ? ' · You' : ''}</span>
                     </span>
                     {typeof onOpenProfile === 'function' && person.id !== profileId && <ChevronRight size={16} className="shrink-0 text-[#4B5563]" aria-hidden />}
                   </button>
@@ -666,14 +666,14 @@ const PublicProfileSection = ({
           <header className="cp-glass-header flex shrink-0 items-center gap-3 px-4 pb-3">
             <button type="button" aria-label="Close" onClick={() => setViewer(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] transition active:scale-90"><X size={18} /></button>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{handle}</span>
-            {viewer.type === 'reel' && <Film size={18} className="text-[#9CA3AF]" aria-hidden />}
+            {viewer.type === 'reel' && <Film size={18} className="text-cp-sub" aria-hidden />}
           </header>
           <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
             {viewerIsVideo && viewerUrl ? (
               <video key={viewerUrl} src={viewerUrl} poster={viewer.item.coverUrl || undefined} controls autoPlay playsInline className="max-h-full max-w-full" />
             ) : viewerUrl ? (
               <img src={viewerUrl} alt={viewer.item.caption || ''} decoding="async" className="max-h-full max-w-full object-contain" />
-            ) : <p className="text-sm text-[#9CA3AF]">Media unavailable.</p>}
+            ) : <p className="text-sm text-cp-sub">Media unavailable.</p>}
             {!viewerIsVideo && viewerMedia.length > 1 && (
               <>
                 {viewer.slide > 0 && (
@@ -686,8 +686,8 @@ const PublicProfileSection = ({
             )}
           </div>
           <div className="mx-auto w-full max-w-lg shrink-0 space-y-1.5 px-4 pt-3" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }}>
-            {viewer.item.caption && <p className="line-clamp-4 whitespace-pre-wrap text-sm text-[#E5E7EB]">{viewer.item.caption}</p>}
-            <p className="flex flex-wrap items-center gap-x-3 text-xs tabular-nums text-[#9CA3AF]">
+            {viewer.item.caption && <p className="line-clamp-4 whitespace-pre-wrap text-sm text-cp-ink-2">{viewer.item.caption}</p>}
+            <p className="flex flex-wrap items-center gap-x-3 text-xs tabular-nums text-cp-sub">
               <span className="flex items-center gap-1"><Heart size={12} aria-hidden />{(Number(viewer.item.likes_count) || 0).toLocaleString('en-IN')}</span>
               <span className="flex items-center gap-1"><MessageCircle size={12} aria-hidden />{(Number(viewer.item.comments_count) || 0).toLocaleString('en-IN')}</span>
               {viewer.type === 'reel' && <span className="flex items-center gap-1"><Play size={12} aria-hidden />{(Number(viewer.item.views_count) || 0).toLocaleString('en-IN')} views</span>}

@@ -40,9 +40,13 @@ const serviceWorkerPlugin = () => ({
   }
 });
 
+const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorkerPlugin()],
   base: './',
+  // Shown at the foot of Settings and privacy.
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   build: {
     rolldownOptions: {
       output: {

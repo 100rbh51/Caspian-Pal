@@ -11,7 +11,7 @@ const REPORT_REASONS = [
 ];
 
 // Report a traveller (reportedUserId) or a trip (tripId). Reports are private to the
-// reporter and the Caspian Pal team, and show up in Settings → Safety & Trust → Report history.
+// reporter and the Caspian Pal team, and show up in Settings and privacy → Privacy and safety → Report history.
 export default function ReportSheet({ supabase, currentUser, reportedUserId = '', tripId = '', subject = '', onClose }) {
   const [reason, setReason] = useState(tripId && !reportedUserId ? 'Misleading trip' : 'Fake profile');
   const [details, setDetails] = useState('');
@@ -46,8 +46,8 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
       {sent ? (
         <div className="space-y-4 py-4 text-center">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-emerald-400"><CheckCircle2 size={26} strokeWidth={1.75} /></span>
-          <p className="text-sm leading-relaxed text-[#F3F4F6]">Thanks for telling us. Our team reviews every report. The person you reported is not told who reported them.</p>
-          <p className="text-xs text-[#9CA3AF]">If you feel unsafe right now, call 112 (India emergency) first.</p>
+          <p className="text-sm leading-relaxed text-cp-ink">Thanks for telling us. Our team reviews every report. The person you reported is not told who reported them.</p>
+          <p className="text-xs text-cp-sub">If you feel unsafe right now, call 112 (India emergency) first.</p>
           <button type="button" onClick={onClose} className={`${ui.primary} h-11 w-full text-sm`}>Done</button>
         </div>
       ) : (
@@ -61,7 +61,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
                   type="button"
                   aria-pressed={reason === option}
                   onClick={() => setReason(option)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${reason === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${reason === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
                 >
                   {option}
                 </button>
@@ -73,7 +73,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
           </label>
           {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
           <button type="submit" disabled={busy} className={`${ui.danger} h-11 w-full text-sm`}><Flag size={15} />{busy ? 'Sending…' : 'Send report'}</button>
-          <p className="text-[11px] leading-relaxed text-[#8A8A8A]">You can also block this person from their profile. In an emergency, call 112.</p>
+          <p className="text-[11px] leading-relaxed text-cp-faint">You can also block this person from their profile. In an emergency, call 112.</p>
         </form>
       )}
     </Sheet>

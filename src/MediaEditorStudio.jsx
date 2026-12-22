@@ -416,7 +416,7 @@ export default function MediaEditorStudio({
   const previewFilter = videoFilter;
 
   return (
-    <div className="fixed inset-0 z-[110] flex flex-col bg-[#0A0E17] text-white">
+    <div className="cp-keep-dark fixed inset-0 z-[110] flex flex-col bg-cp-bg text-white">
       <header className="safe-top-header flex shrink-0 items-center justify-between border-b border-zinc-800 bg-black px-4 pb-3">
         <button type="button" aria-label="Close media editor" onClick={onClose} className="flex items-center gap-2 text-sm text-zinc-300"><ArrowLeft size={19} />Back</button>
         <h2 className="m-0 text-sm font-bold">Creative Studio · {mode}</h2>
@@ -485,10 +485,10 @@ export default function MediaEditorStudio({
                   {selectedTrack.cover ? <img src={selectedTrack.cover} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-zinc-800"><Music2 size={19} /></span>}
                   <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{selectedTrack.title}</p><p className="truncate text-xs text-zinc-400">{selectedTrack.artist}</p></div>
                   <button type="button" aria-label={previewPlaying ? 'Pause preview' : 'Play preview'} onClick={() => setPreviewPlaying((value) => !value)} className="rounded-full bg-zinc-800 p-2">{previewPlaying ? <Pause size={17} /> : <Play size={17} />}</button>
-                  <button type="button" aria-label="Remove selected track" onClick={() => { setSelectedTrack(null); setPreviewPlaying(false); }} className="text-[#8A8A8A]"><X size={17} /></button>
+                  <button type="button" aria-label="Remove selected track" onClick={() => { setSelectedTrack(null); setPreviewPlaying(false); }} className="text-cp-faint"><X size={17} /></button>
                 </div>
                 <label className="mt-4 block text-[11px] text-zinc-400">Clip length · {clipDuration}s</label>
-                {!selectedTrack.file && <p className="mt-1 text-[10px] text-[#8A8A8A]">Apple provides 30-second previews; use My audio for clips up to 90 seconds.</p>}
+                {!selectedTrack.file && <p className="mt-1 text-[10px] text-cp-faint">Apple provides 30-second previews; use My audio for clips up to 90 seconds.</p>}
                 <div className="mt-1 flex flex-wrap gap-2">
                   {CLIP_LENGTHS.map((length) => <button key={length} type="button" disabled={length > clipSourceLength} onClick={() => { setClipDuration(length); setMusicStart((value) => Math.min(value, Math.max(0, clipSourceLength - length))); }} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35 ${clipDuration === length ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-300'}`}>{length}s</button>)}
                 </div>
@@ -501,7 +501,7 @@ export default function MediaEditorStudio({
                 <input aria-label="Added song volume" type="range" min="0" max="100" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} className="w-full accent-sky-500" />
               </div>
             )}
-            {searching && <p className="text-center text-xs text-[#8A8A8A]">Searching Apple Music previews…</p>}
+            {searching && <p className="text-center text-xs text-cp-faint">Searching Apple Music previews…</p>}
             {tracks.length > 0 && <div className="max-h-64 divide-y divide-zinc-800 overflow-y-auto rounded-xl border border-zinc-800">
               {tracks.map((track) => <button key={`${track.title}-${track.artist}-${track.previewUrl}`} type="button" onClick={() => chooseTrack(track)} className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-zinc-900">
                 <img src={track.cover} alt="" loading="lazy" decoding="async" className="h-11 w-11 rounded-md object-cover" />
@@ -509,7 +509,7 @@ export default function MediaEditorStudio({
                 <span className="rounded-full bg-zinc-800 p-2"><Play size={14} /></span>
               </button>)}
             </div>}
-            {!searching && search.trim() && tracks.length === 0 && !error && <p className="text-center text-xs text-[#8A8A8A]">No song previews found.</p>}
+            {!searching && search.trim() && tracks.length === 0 && !error && <p className="text-center text-xs text-cp-faint">No song previews found.</p>}
             {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
           </section>
         ) : (
@@ -549,11 +549,11 @@ export default function MediaEditorStudio({
                 <select value={font} onChange={(event) => setFont(event.target.value)} className="rounded-lg bg-zinc-900 px-3 py-2 text-xs"><option value="Arial">Classic</option><option value="Georgia">Serif</option><option value="Impact">Bold</option><option value="cursive">Handwritten</option></select>
               </div>
               <label className="flex items-center gap-2 text-[10px] text-zinc-400"><input type="checkbox" checked={pillBackground} onChange={(event) => setPillBackground(event.target.checked)} />Pill background</label>
-              <p className="text-[10px] text-[#8A8A8A]">Drag the overlay on the preview to position it.</p>
+              <p className="text-[10px] text-cp-faint">Drag the overlay on the preview to position it.</p>
             </section>
           </section>
         )}
-        {isVideo && !selectedTrack && <p className="mx-auto mt-3 max-w-xl text-[10px] text-[#8A8A8A]">Trim, speed and filter choices are saved with the Reel and applied during playback. Sound effect previews are synthesized in your browser.</p>}
+        {isVideo && !selectedTrack && <p className="mx-auto mt-3 max-w-xl text-[10px] text-cp-faint">Trim, speed and filter choices are saved with the Reel and applied during playback. Sound effect previews are synthesized in your browser.</p>}
       </main>
       {selectedTrack && <audio ref={audioRef} src={selectedTrack.previewUrl} onTimeUpdate={(event) => {
         const end = Math.min(event.currentTarget.duration || Infinity, musicStart + clipDuration);
@@ -568,7 +568,7 @@ export default function MediaEditorStudio({
           setClipDuration((current) => current <= duration ? current : CLIP_LENGTHS.filter((length) => length <= duration).pop() || Math.max(1, Math.floor(duration)));
         }
       }} className="hidden" />}
-      <footer className="flex shrink-0 items-center justify-between border-t border-zinc-800 px-4 py-3 text-[10px] text-[#8A8A8A]">
+      <footer className="flex shrink-0 items-center justify-between border-t border-zinc-800 px-4 py-3 text-[10px] text-cp-faint">
         <span>{files.length} media item{files.length === 1 ? '' : 's'} · Edits are saved with your post</span>
         <button type="button" onClick={onClose} className="rounded-lg bg-zinc-800 px-3 py-2 text-zinc-300">Cancel</button>
       </footer>

@@ -74,12 +74,12 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
   }, [load]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Companions" className="absolute inset-0 z-[87] flex flex-col bg-[#0A0E17] text-[#F3F4F6]">
+    <div role="dialog" aria-modal="true" aria-label="Companions" className="absolute inset-0 z-[87] flex flex-col bg-cp-bg text-cp-ink">
       <header className="safe-top-header flex shrink-0 items-center gap-3 px-4 pb-3">
         <button type="button" aria-label="Back" onClick={onClose} className="rounded-full p-1"><ArrowLeft size={21} /></button>
         <div className="min-w-0">
           <h1 className="m-0 text-lg font-bold">Companions</h1>
-          <p className="text-xs text-[#9CA3AF]">People you have shared a trip with</p>
+          <p className="text-xs text-cp-sub">People you have shared a trip with</p>
         </div>
       </header>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-1">
@@ -94,7 +94,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
           <div className="flex flex-col items-center px-6 py-14 text-center">
             <Users size={40} className="text-[#3A3A3A]" />
             <p className="mt-3 text-sm font-semibold">No companions yet</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Join or host a trip. Everyone you travel with will show up here.</p>
+            <p className="mt-1 text-xs text-cp-sub">Join or host a trip. Everyone you travel with will show up here.</p>
             {onExplore && <button type="button" onClick={onExplore} className={`${ui.primary} mt-4 h-10 px-4 text-sm`}>Explore trips</button>}
           </div>
         )}
@@ -107,7 +107,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
                     <TravellerAvatar profile={profile} size="h-11 w-11" />
                     <span className="min-w-0">
                       <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">@{profile.username || 'traveller'}</span><VerifiedBadge verified={profile.is_verified} /></span>
-                      {profile.full_name && <span className="block truncate text-xs text-[#9CA3AF]">{profile.full_name}</span>}
+                      {profile.full_name && <span className="block truncate text-xs text-cp-sub">{profile.full_name}</span>}
                       <RatingSummary stats={stats} />
                     </span>
                   </button>
@@ -118,9 +118,9 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
                   )}
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.08] pt-2.5">
-                  <span className="text-[11px] text-[#9CA3AF]">{trips.length} trip{trips.length === 1 ? '' : 's'} together:</span>
+                  <span className="text-[11px] text-cp-sub">{trips.length} trip{trips.length === 1 ? '' : 's'} together:</span>
                   {trips.slice(0, 4).map((trip) => <TripCodeBadge key={trip.id} code={trip.trip_code} />)}
-                  {trips.length > 4 && <span className="text-[11px] text-[#9CA3AF]">+{trips.length - 4}</span>}
+                  {trips.length > 4 && <span className="text-[11px] text-cp-sub">+{trips.length - 4}</span>}
                 </div>
               </li>
             ))}

@@ -39,9 +39,9 @@ const durationLabel = (trip) => {
 function TripRoute({ trip, className = '' }) {
   const region = tripRegion(trip.destination);
   return (
-    <p className={`flex min-w-0 items-center gap-1 text-[13px] text-[#9CA3AF] ${className}`}>
-      <MapPin size={13} aria-hidden className="shrink-0 text-[#3B82F6]" />
-      <span className="truncate"><span className="text-[#D1D5DB]">{routeLabel(trip)}</span>{region ? ` · ${region}` : ''}</span>
+    <p className={`flex min-w-0 items-center gap-1 text-[13px] text-cp-sub ${className}`}>
+      <MapPin size={13} aria-hidden className="shrink-0 text-cp-link" />
+      <span className="truncate"><span className="text-cp-ink-3">{routeLabel(trip)}</span>{region ? ` · ${region}` : ''}</span>
     </p>
   );
 }
@@ -65,9 +65,9 @@ const hasTripTags = (trip, pendingCount = 0) => pendingCount > 0 || trip.cost_sp
 function TripMetric({ icon: Icon, label, value, children = null }) {
   return (
     <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
-      <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#8A8A8A]"><Icon size={11} className="shrink-0" />{label}</p>
+      <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-cp-faint"><Icon size={11} className="shrink-0" />{label}</p>
       {/* Two lines, so a New Year trip still shows both years. */}
-      <p className="mt-0.5 line-clamp-2 break-words text-[13px] font-semibold leading-snug tabular-nums text-[#F3F4F6]">{value}</p>
+      <p className="mt-0.5 line-clamp-2 break-words text-[13px] font-semibold leading-snug tabular-nums text-cp-ink">{value}</p>
       {children}
     </div>
   );
@@ -100,14 +100,14 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
             {hasTripTags(trip, pendingCount) && <TripTags trip={trip} pendingCount={pendingCount} />}
           </div>
           {timing.phase !== 'ended' && (
-            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${timing.phase === 'live' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.06] text-[#D1D5DB]'}`}>
+            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${timing.phase === 'live' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.06] text-cp-ink-3'}`}>
               {timing.phase === 'live' && <span className="cp-live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />}
               {timing.label}
             </span>
           )}
         </div>
         <div className="px-4 pb-4">
-          <h3 className="line-clamp-2 break-words text-[19px] font-extrabold leading-tight tracking-[-0.02em] text-[#F3F4F6]">{trip.title}</h3>
+          <h3 className="line-clamp-2 break-words text-[19px] font-extrabold leading-tight tracking-[-0.02em] text-cp-ink">{trip.title}</h3>
           <TripRoute trip={trip} className="mt-1" />
 
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -128,10 +128,10 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
           <div className="mt-3.5 flex items-center gap-2.5">
             <TravellerAvatar profile={host} size="h-9 w-9" className="ring-1 ring-white/10" />
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 text-[13px] font-semibold text-[#F3F4F6]"><span className="truncate">@{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} size={13} /></span>
+              <span className="flex items-center gap-1 text-[13px] font-semibold text-cp-ink"><span className="truncate">@{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} size={13} /></span>
               {hostStats
                 ? <span className="mt-0.5 inline-flex rounded-full bg-white/[0.05] px-1.5 py-px"><RatingSummary stats={hostStats} /></span>
-                : <span className="block text-[11px] text-[#8A8A8A]">Host</span>}
+                : <span className="block text-[11px] text-cp-faint">Host</span>}
             </span>
             <button
               type="button"
@@ -139,7 +139,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
               className={`pointer-events-auto h-9 shrink-0 px-3.5 text-[13px] ${action === 'request' ? ui.primary : ui.secondary} ${action === 'sent' ? 'text-emerald-300' : ''}`}
             >
               {action === 'sent' && <Check size={14} />}
-              {action === 'verify' && <BadgeCheck size={14} className="text-[#3B82F6]" />}
+              {action === 'verify' && <BadgeCheck size={14} className="text-cp-link" />}
               {cta}
               {['manage', 'open', 'view'].includes(action) && <ChevronRight size={14} />}
             </button>
@@ -154,8 +154,8 @@ function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenPr
   return (
     <article className={`${ui.card} p-3.5`}>
       {trip && (
-        <p className="mb-2 truncate text-[11px] text-[#9CA3AF]">
-          <span className="font-semibold text-[#D1D5DB]">{trip.title}</span> · {routeLabel(trip)} · {formatDateRange(trip)}
+        <p className="mb-2 truncate text-[11px] text-cp-sub">
+          <span className="font-semibold text-cp-ink-3">{trip.title}</span> · {routeLabel(trip)} · {formatDateRange(trip)}
         </p>
       )}
       <div className="flex items-start gap-3">
@@ -163,14 +163,14 @@ function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenPr
           <TravellerAvatar profile={requester} size="h-11 w-11" />
         </button>
         <div className="min-w-0 flex-1">
-          <button type="button" onClick={() => onOpenProfile?.(request.requester_id)} className="flex max-w-full items-center gap-1 text-left text-sm font-semibold text-[#F3F4F6]">
+          <button type="button" onClick={() => onOpenProfile?.(request.requester_id)} className="flex max-w-full items-center gap-1 text-left text-sm font-semibold text-cp-ink">
             <span className="truncate">@{requester?.username || 'traveller'}</span><VerifiedBadge verified={requester?.is_verified} />
           </button>
-          <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-[#9CA3AF]">
+          <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-cp-sub">
             {requester?.gender && <span>{requester.gender}</span>}
             <RatingSummary stats={stats} />
           </p>
-          {request.intro_note && <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-[#F3F4F6]">“{request.intro_note}”</p>}
+          {request.intro_note && <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-cp-ink">“{request.intro_note}”</p>}
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -206,7 +206,7 @@ function JoinComposer({ trip, note, onNoteChange, busy, onSend }) {
               type="button"
               aria-pressed={selected}
               onClick={() => toggle(phrase)}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB]/15 text-[#60A5FA]' : 'border-white/[0.08] bg-[#171D2B] text-[#E5E7EB] hover:border-white/[0.16]'}`}
+              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-cp-input text-cp-ink-2 hover:border-white/[0.16]'}`}
             >
               {phrase}
             </button>
@@ -219,7 +219,7 @@ function JoinComposer({ trip, note, onNoteChange, busy, onSend }) {
       <button type="button" disabled={Boolean(busy)} onClick={onSend} className={`${ui.primary} h-12 w-full text-[15px]`}>
         <Send size={16} />{busy === 'request' ? 'Sending…' : 'Send request'}
       </button>
-      <p className="text-[11px] text-[#8A8A8A]">Meet in public places first and keep your plans in the trip chat.</p>
+      <p className="text-[11px] text-cp-faint">Meet in public places first and keep your plans in the trip chat.</p>
     </div>
   );
 }
@@ -228,7 +228,7 @@ function RequestSentPanel({ host, busy, onCancel }) {
   return (
     <div role="status" className={`${ui.card} p-3.5`}>
       <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-300"><CheckCircle2 size={16} />Request sent</p>
-      <p className="mt-1 text-xs leading-relaxed text-[#9CA3AF]">
+      <p className="mt-1 text-xs leading-relaxed text-cp-sub">
         {host?.username ? `@${host.username}` : 'The host'} will accept or decline it. You'll get a notification when they reply, and the trip chat opens once you're in.
       </p>
       <button type="button" disabled={Boolean(busy)} onClick={onCancel} className={`${ui.secondary} mt-3 h-9 w-full text-xs`}>{busy === 'withdraw' ? 'Cancelling…' : 'Cancel request'}</button>
@@ -239,8 +239,8 @@ function RequestSentPanel({ host, busy, onCancel }) {
 function VerifyToJoin({ text, onVerify }) {
   return (
     <div className={`${ui.card} p-3.5`}>
-      <p className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-[#3B82F6]" />Verified members only</p>
-      <p className="mt-1 text-xs leading-relaxed text-[#9CA3AF]">{text} Verification is free, and once your badge is approved you can send your request.</p>
+      <p className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-cp-link" />Verified members only</p>
+      <p className="mt-1 text-xs leading-relaxed text-cp-sub">{text} Verification is free, and once your badge is approved you can send your request.</p>
       <button type="button" onClick={onVerify} className={`${ui.primary} mt-3 h-10 w-full text-sm`}><BadgeCheck size={16} />Verify profile to join</button>
     </div>
   );
@@ -265,16 +265,16 @@ function JoinSection({ trip, host, viewer, isMember = false, myRequest, note, on
   }
   if (myRequest?.status === 'pending') return <RequestSentPanel host={host} busy={busy} onCancel={onWithdraw} />;
   if (myRequest?.status === 'rejected') {
-    return <p className={`${ui.card} p-3 text-xs text-[#9CA3AF]`}>Your request for this trip was not accepted. Explore other trips going your way.</p>;
+    return <p className={`${ui.card} p-3 text-xs text-cp-sub`}>Your request for this trip was not accepted. Explore other trips going your way.</p>;
   }
   const blockCode = joinBlockCode(trip, viewer);
   if (blockCode === 'verified_only') return <VerifyToJoin text={joinBlockReason(trip, viewer)} onVerify={onVerify} />;
-  if (blockCode) return <p className={`${ui.card} p-3 text-xs text-[#9CA3AF]`}>{joinBlockReason(trip, viewer)}</p>;
+  if (blockCode) return <p className={`${ui.card} p-3 text-xs text-cp-sub`}>{joinBlockReason(trip, viewer)}</p>;
   return <JoinComposer trip={trip} note={note} onNoteChange={onNoteChange} busy={busy} onSend={onRequest} />;
 }
 
-// Free profile verification, requested right from the trip (the same request as Settings →
-// Free safety verification). The team approves it; the badge then unlocks verified-only trips.
+// Free profile verification, requested right from the trip (the same request as Settings and
+// privacy → Security and access → Security). The team approves it; the badge then unlocks verified-only trips.
 function VerifySheet({ supabase, userId, verified, onClose }) {
   const [state, setState] = useState('loading');
   const [requests, setRequests] = useState([]);
@@ -332,10 +332,10 @@ function VerifySheet({ supabase, userId, verified, onClose }) {
     <Sheet title="Verify your profile" onClose={onClose} busy={busy}>
       <div className="space-y-4 pt-1">
         <div className={`flex items-start gap-3 rounded-2xl border p-4 ${done ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-white/[0.08] bg-white/[0.03]'}`}>
-          <BadgeCheck size={22} className={`shrink-0 ${done ? 'text-emerald-300' : 'text-[#3B82F6]'}`} />
+          <BadgeCheck size={22} className={`shrink-0 ${done ? 'text-emerald-300' : 'text-cp-link'}`} />
           <div className="min-w-0">
             <p className="text-sm font-semibold">{verified ? 'Your profile is verified' : pending ? 'Verification under review' : 'Get the free verified badge'}</p>
-            <p className="mt-1 text-xs leading-relaxed text-[#9CA3AF]">
+            <p className="mt-1 text-xs leading-relaxed text-cp-sub">
               {verified
                 ? 'You can request to join verified-only trips.'
                 : pending
@@ -344,11 +344,11 @@ function VerifySheet({ supabase, userId, verified, onClose }) {
             </p>
           </div>
         </div>
-        {state === 'loading' && !done && <p className="text-center text-sm text-[#8A8A8A]">Checking your verification status…</p>}
-        {state === 'missing' && <p className="text-center text-sm text-[#8A8A8A]">Verification isn't available right now. Please try again later.</p>}
+        {state === 'loading' && !done && <p className="text-center text-sm text-cp-faint">Checking your verification status…</p>}
+        {state === 'missing' && <p className="text-center text-sm text-cp-faint">Verification isn't available right now. Please try again later.</p>}
         {state === 'error' && (
-          <p className="text-center text-sm text-[#8A8A8A]">
-            Could not load your verification status. <button type="button" onClick={() => { setState('loading'); void load(); }} className="font-semibold text-[#3B82F6]">Try again</button>
+          <p className="text-center text-sm text-cp-faint">
+            Could not load your verification status. <button type="button" onClick={() => { setState('loading'); void load(); }} className="font-semibold text-cp-link">Try again</button>
           </p>
         )}
         {state === 'ready' && !done && (
@@ -359,7 +359,7 @@ function VerifySheet({ supabase, userId, verified, onClose }) {
             <label className={ui.label}>Anything we should know? (optional)
               <textarea rows={3} maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. I head to the hills most weekends from Delhi." className={`${ui.textarea} mt-1`} />
             </label>
-            <p className="text-[11px] leading-relaxed text-[#8A8A8A]">Tip: a clear face photo, your real name and a short bio speed up approval. We never ask for passwords or OTPs.</p>
+            <p className="text-[11px] leading-relaxed text-cp-faint">Tip: a clear face photo, your real name and a short bio speed up approval. We never ask for passwords or OTPs.</p>
             {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
             <button type="submit" disabled={busy} className={`${ui.primary} h-12 w-full text-[15px]`}>{busy ? 'Sending…' : 'Request free verification'}</button>
           </form>
@@ -903,7 +903,7 @@ export default function TripsSection({
 
   const renderTrips = (ids, emptyText) => {
     const rows = ids.map((id) => tripsById[id]).filter(Boolean);
-    if (!rows.length) return <p className="rounded-2xl border border-dashed border-white/[0.08] px-4 py-6 text-center text-sm text-[#9CA3AF]">{emptyText}</p>;
+    if (!rows.length) return <p className="rounded-2xl border border-dashed border-white/[0.08] px-4 py-6 text-center text-sm text-cp-sub">{emptyText}</p>;
     return (
       <div className="space-y-4">
         {rows.map((trip) => (
@@ -954,12 +954,12 @@ export default function TripsSection({
   const showTrending = view === 'explore' && !debouncedQuery && region === 'All' && !activeFilterCount && trendingDestinations.length > 1;
 
   return (
-    <section className="flex h-full min-h-0 flex-col bg-transparent text-[#F3F4F6]">
+    <section className="flex h-full min-h-0 flex-col bg-transparent text-cp-ink">
       <div className="shrink-0 px-4 pb-3 pt-2">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="m-0 text-[22px] font-extrabold tracking-[-0.02em]">Explore</h1>
-            <p className="truncate text-xs text-[#9CA3AF]">Open trips from travellers across India</p>
+            <p className="truncate text-xs text-cp-sub">Open trips from travellers across India</p>
           </div>
           <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-10 shrink-0 px-3.5 text-sm`}><Plus size={17} />Post a trip</button>
         </div>
@@ -971,7 +971,7 @@ export default function TripsSection({
               role="tab"
               aria-selected={view === key}
               onClick={() => setView(key)}
-              className={`truncate rounded-xl py-2 text-xs font-semibold tabular-nums transition duration-200 active:scale-95 ${view === key ? 'bg-[#2563EB] text-white' : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'}`}
+              className={`truncate rounded-xl py-2 text-xs font-semibold tabular-nums transition duration-200 active:scale-95 ${view === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
             >
               {label}{key === 'requests' && (incomingLoaded ? incoming.length : pendingCount) > 0 ? ` · ${incomingLoaded ? incoming.length : pendingCount}` : ''}
             </button>
@@ -981,9 +981,9 @@ export default function TripsSection({
           <>
             <div className="mt-3 flex gap-2">
               <label className="relative min-w-0 flex-1">
-                <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-[#8A8A8A]" />
+                <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-cp-faint" />
                 <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Destination or CP-TRIP-001" aria-label="Search trips by destination or trip ID" className={`${ui.input} pl-9 pr-9`} />
-                {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-2.5 top-3 text-[#9CA3AF]"><X size={17} /></button>}
+                {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-2.5 top-3 text-cp-sub"><X size={17} /></button>}
               </label>
               <button type="button" aria-label="Filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className={`${ui.secondary} relative h-11 w-11 shrink-0`}>
                 <SlidersHorizontal size={18} />
@@ -1005,7 +1005,7 @@ export default function TripsSection({
                   <input inputMode="numeric" value={maxBudget} placeholder="Any" onChange={(event) => setMaxBudget(event.target.value.replace(/\D/g, '').slice(0, 8))} className={`${ui.input} mt-1 px-2 text-xs`} />
                 </label>
                 {activeFilterCount > 0 && (
-                  <button type="button" onClick={() => { setOrigin(''); setFromDate(''); setMaxBudget(''); }} className="col-span-3 justify-self-start text-xs font-semibold text-[#3B82F6]">Clear filters</button>
+                  <button type="button" onClick={() => { setOrigin(''); setFromDate(''); setMaxBudget(''); }} className="col-span-3 justify-self-start text-xs font-semibold text-cp-link">Clear filters</button>
                 )}
               </div>
             )}
@@ -1016,7 +1016,7 @@ export default function TripsSection({
                   type="button"
                   aria-pressed={region === name}
                   onClick={() => setRegion(name)}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${region === name ? 'border-[#2563EB]/60 bg-[#2563EB]/15 text-[#60A5FA]' : 'border-white/[0.08] bg-white/[0.02] text-[#9CA3AF] hover:text-[#F3F4F6]'}`}
+                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${region === name ? 'border-[#2563EB]/60 bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-white/[0.02] text-cp-sub hover:text-cp-ink'}`}
                 >
                   {name}
                 </button>
@@ -1037,7 +1037,7 @@ export default function TripsSection({
 
         {showList && showTrending && (
           <section aria-label="Trending destinations" className="mb-4">
-            <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]"><Flame size={13} className="text-[#3B82F6]" />Trending destinations</h2>
+            <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cp-sub"><Flame size={13} className="text-cp-link" />Trending destinations</h2>
             <div className="native-scrollbar-hidden -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1">
               {trendingDestinations.map((place) => (
                 <button
@@ -1046,8 +1046,8 @@ export default function TripsSection({
                   onClick={() => setQuery(place.name)}
                   className={`${ui.card} min-w-[132px] shrink-0 snap-start overflow-hidden px-3.5 py-3 text-left transition-transform duration-150 active:scale-95`}
                 >
-                  <span className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><MapPin size={13} className="shrink-0 text-[#3B82F6]" /><span className="truncate">{place.name}</span></span>
-                  <span className="mt-0.5 block text-[11px] tabular-nums text-[#9CA3AF]">{place.count} open trip{place.count === 1 ? '' : 's'}</span>
+                  <span className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><MapPin size={13} className="shrink-0 text-cp-link" /><span className="truncate">{place.name}</span></span>
+                  <span className="mt-0.5 block text-[11px] tabular-nums text-cp-sub">{place.count} open trip{place.count === 1 ? '' : 's'}</span>
                 </button>
               ))}
             </div>
@@ -1069,16 +1069,16 @@ export default function TripsSection({
         {showList && view === 'mine' && (
           <div className="space-y-6">
             <section>
-              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]">Hosting</h2>
+              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-cp-sub">Hosting</h2>
               {renderTrips(mine.hosting, 'You are not hosting any trips yet.')}
             </section>
             <section>
-              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]">Joined</h2>
+              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-cp-sub">Joined</h2>
               {renderTrips(mine.joined, 'Trips you join will show up here.')}
             </section>
             {mine.requested.length > 0 && (
               <section>
-                <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]">Requests sent</h2>
+                <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-cp-sub">Requests sent</h2>
                 {renderTrips(mine.requested, '')}
               </section>
             )}
@@ -1153,11 +1153,11 @@ export default function TripsSection({
             <div className={`${ui.card} p-3.5`}>
               <p className="line-clamp-2 break-words text-[15px] font-bold leading-snug">{joinTrip.title}</p>
               <TripRoute trip={joinTrip} className="mt-1" />
-              <p className="mt-1.5 text-xs tabular-nums text-[#9CA3AF]">{formatDateRange(joinTrip)} · {durationLabel(joinTrip)} · {formatINR(joinTrip.budget_per_person)}/person</p>
+              <p className="mt-1.5 text-xs tabular-nums text-cp-sub">{formatDateRange(joinTrip)} · {durationLabel(joinTrip)} · {formatINR(joinTrip.budget_per_person)}/person</p>
               {joinTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5"><CostSplitTags trip={joinTrip} /></div>}
-              <p className="mt-2.5 flex items-center gap-1.5 text-xs text-[#9CA3AF]">
+              <p className="mt-2.5 flex items-center gap-1.5 text-xs text-cp-sub">
                 <TravellerAvatar profile={profiles[joinTrip.creator_id]} size="h-6 w-6" />
-                Hosted by <span className="font-semibold text-[#F3F4F6]">@{profiles[joinTrip.creator_id]?.username || 'traveller'}</span>
+                Hosted by <span className="font-semibold text-cp-ink">@{profiles[joinTrip.creator_id]?.username || 'traveller'}</span>
                 <VerifiedBadge verified={profiles[joinTrip.creator_id]?.is_verified} size={13} />
               </p>
             </div>
@@ -1176,7 +1176,7 @@ export default function TripsSection({
               onVerify={() => setVerifyOpen(true)}
             />
             <div className="flex items-center justify-between gap-3 pb-1">
-              <button type="button" disabled={Boolean(actionBusy)} onClick={() => openDetail(joinTrip.id)} className="text-xs font-semibold text-[#3B82F6] disabled:opacity-40">See trip details</button>
+              <button type="button" disabled={Boolean(actionBusy)} onClick={() => openDetail(joinTrip.id)} className="text-xs font-semibold text-cp-link disabled:opacity-40">See trip details</button>
               {myRequests[joinTrip.id]?.status === 'pending' && (
                 <button type="button" disabled={Boolean(actionBusy)} onClick={closeJoin} className={`${ui.secondary} h-9 px-5 text-xs`}>Done</button>
               )}
@@ -1224,7 +1224,7 @@ function TripDetail({
           {hasTripTags(trip) && <div className="flex flex-wrap items-center gap-1.5"><TripTags trip={trip} /></div>}
         </div>
         {onToggleSave && (
-          <button type="button" aria-pressed={saved} aria-label={saved ? 'Remove from saved trips' : 'Save trip'} onClick={onToggleSave} className={`-mt-1 shrink-0 rounded-full p-1.5 ${saved ? 'text-[#3B82F6]' : 'text-[#9CA3AF]'}`}>
+          <button type="button" aria-pressed={saved} aria-label={saved ? 'Remove from saved trips' : 'Save trip'} onClick={onToggleSave} className={`-mt-1 shrink-0 rounded-full p-1.5 ${saved ? 'text-cp-link' : 'text-cp-sub'}`}>
             <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
           </button>
         )}
@@ -1244,18 +1244,18 @@ function TripDetail({
           </span>
         </TripMetric>
       </div>
-      <p className="flex items-center gap-1.5 text-xs text-[#9CA3AF]"><Clock3 size={13} />{timing.label}</p>
+      <p className="flex items-center gap-1.5 text-xs text-cp-sub"><Clock3 size={13} />{timing.label}</p>
 
-      {trip.description && <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#F3F4F6]">{trip.description}</p>}
+      {trip.description && <p className="whitespace-pre-wrap text-sm leading-relaxed text-cp-ink">{trip.description}</p>}
 
       <button type="button" onClick={() => onOpenProfile?.(trip.creator_id)} className={`${ui.card} flex w-full items-center gap-3 p-3 text-left`}>
         <TravellerAvatar profile={host} size="h-11 w-11" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">Hosted by</span>
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-cp-sub">Hosted by</span>
           <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">@{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} /></span>
           <RatingSummary stats={hostStats} />
         </span>
-        <ChevronRight size={17} className="text-[#9CA3AF]" />
+        <ChevronRight size={17} className="text-cp-sub" />
       </button>
 
       <ActionError text={actionError} needsVerify={actionNeedsVerify} onVerify={onVerify} />
@@ -1264,14 +1264,14 @@ function TripDetail({
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onOpenJourney} className={`${ui.primary} h-11 text-sm`}><Route size={16} />Journey tracker</button>
           <button type="button" disabled={!trip.group_chat_id} onClick={onOpenChat} className={`${ui.secondary} h-11 text-sm`}><MessageCircle size={16} />Trip chat</button>
-          {!trip.group_chat_id && <p className="col-span-2 text-[11px] text-[#9CA3AF]">The trip chat opens automatically when the first companion is accepted.</p>}
+          {!trip.group_chat_id && <p className="col-span-2 text-[11px] text-cp-sub">The trip chat opens automatically when the first companion is accepted.</p>}
         </div>
       )}
 
       {isHost && trip.status === 'Planning' && (
         <section>
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]">Join requests ({requests.length})</h3>
-          {requests.length === 0 ? <p className="text-xs text-[#9CA3AF]">No pending requests for this trip.</p> : (
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-cp-sub">Join requests ({requests.length})</h3>
+          {requests.length === 0 ? <p className="text-xs text-cp-sub">No pending requests for this trip.</p> : (
             <div className="space-y-2">
               {requests.map((request) => (
                 <RequestRow
@@ -1325,7 +1325,7 @@ function TripDetail({
       <p className="text-center text-[11px] tabular-nums text-[#6B7280]">Trip ID {trip.trip_code}</p>
 
       {!isHost && onReport && (
-        <button type="button" onClick={onReport} className="flex w-full items-center justify-center gap-1.5 py-1 text-[11px] font-semibold text-[#8A8A8A] hover:text-rose-300">
+        <button type="button" onClick={onReport} className="flex w-full items-center justify-center gap-1.5 py-1 text-[11px] font-semibold text-cp-faint hover:text-rose-300">
           <Flag size={12} />Report this trip
         </button>
       )}

@@ -1,19 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BadgeCheck, Bookmark, Bug, Camera, Check, ChevronDown, ChevronLeft,
-  ChevronRight, CirclePlus, Clock3, Copy, Download, Eye, EyeOff, ExternalLink, FileText, Film, Flag, Grid3X3,
-  Heart, ImagePlus, LifeBuoy, Lock, LogOut, Luggage, Mail, MapPin, Menu, MessageCircle, Music2, Phone, Pin, Plus,
-  QrCode, RefreshCw, Repeat2, Route, Scale, Search, Settings, Share2, Shield, ShieldAlert, ShieldCheck, Tag, Trash2, Users, X
+  Activity, Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Film, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Repeat2, Route, Settings, Share2, Shield, Trash2, X
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
+import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
 import {
   TRAVEL_INTERESTS, TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, stageIndex, tripTiming
 } from './tripUtils';
 import { ChipToggleGroup, EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, VerifiedBadge } from './travelUi';
-import { FEATURES } from './featureFlags';
-import { PHONE_PATTERN, cleanPhone, fetchSafetySettings, saveSafetySettings } from './safetyApi';
 import { errorReason, isNetworkError, userError } from './userMessages';
 import useNow from './useNow';
 
@@ -22,142 +18,6 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const PROFILE_TAB_TARGETS = ['reels', 'trips', 'journeys', 'posts'];
 const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 const MAX_HIGHLIGHT_COVER_BYTES = 10 * 1024 * 1024;
-const DEFAULT_PRIVACY_SETTINGS = {
-  account_suggestions: true,
-  show_activity_status: true,
-  read_receipts: true,
-  hide_like_counts: false,
-  allow_remix: true,
-  allow_story_sharing: true,
-  allow_downloads: true,
-  who_can_message: 'everyone',
-  who_can_call: 'everyone',
-  limit_interactions: false,
-  limit_interactions_until: null,
-  activity_feed: true,
-  feed_topics: [],
-  daily_usage_reminder: 'off',
-  notifications: {
-    paused: false,
-    likes: true,
-    comments: true,
-    new_followers: true,
-    direct_messages: true,
-    trip_requests: true,
-    journey_updates: true
-  },
-  trips_private: false,
-  trip_requests_from: 'everyone',
-  tagging: 'everyone',
-  manual_tag_approval: false,
-  who_can_comment: 'everyone',
-  hide_story_from: []
-};
-
-const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
-// No separate terms page is hosted yet; the sign-in screen's "Terms & Privacy Policy" link
-// points at the same document. Swap this URL once a dedicated terms page is live.
-const TERMS_OF_SERVICE_URL = PRIVACY_POLICY_URL;
-
-// Settings & Privacy, organised into sections. Rows are either a page to open,
-// an inline toggle/select, or an action. Less-used options live under "More settings".
-const SETTINGS_GROUPS = [
-  {
-    title: 'Account',
-    rows: [
-      { page: 'personal-details', title: 'Name, username & bio', description: 'How travellers see you on Caspian', icon: Users },
-      { action: 'photo', title: 'Profile photo', description: 'Change the photo on your profile', icon: Camera },
-      { kind: 'google', title: 'Google account', icon: Mail }
-    ]
-  },
-  {
-    title: 'Privacy',
-    rows: [
-      { kind: 'toggle', key: 'is_private', title: 'Private profile', description: 'Only approved followers can see your posts, Reels and stories.', icon: Lock },
-      { kind: 'toggle', key: 'trips_private', title: 'Private trips', description: 'Hide your trip count and companion rating from other travellers.', icon: Route },
-      { kind: 'toggle', key: 'location_sharing', store: 'safety', title: 'Location sharing', description: 'Off by default. Caspian never tracks your live location. If a trip feature uses location later, it will only reach your trip companions while this is on.', icon: MapPin },
-      { kind: 'toggle', key: 'show_activity_status', title: 'Last seen', description: 'Let people you chat with see when you were last active.', icon: Eye },
-      { kind: 'select', key: 'who_can_message', title: 'Who can message me', icon: MessageCircle, options: [['everyone', 'Everyone'], ['people_you_follow', 'People you follow'], ['no_one', 'No one']] },
-      { kind: 'select', key: 'trip_requests_from', title: 'Who can send trip join requests', icon: Luggage, options: [['everyone', 'Everyone'], ['verified', 'Verified members only']] }
-    ]
-  },
-  {
-    title: 'Safety and trust',
-    rows: [
-      { page: 'blocked', title: 'Blocked users', description: 'Review and unblock accounts', icon: Shield },
-      { page: 'report-history', title: 'Report history', description: 'Reports you have sent and their status', icon: Flag },
-      { page: 'verification', title: 'Free safety verification', description: 'Request the verified badge travellers trust', icon: BadgeCheck },
-      { page: 'emergency-contact', title: 'Emergency contact', description: 'Private to you. Used by Safety check-in.', icon: Phone },
-      { kind: 'toggle', key: 'safety_checkin', store: 'safety', title: 'Safety check-in', description: 'During an active trip, Home asks once a day if you are okay, with one tap to call your emergency contact.', icon: ShieldCheck }
-    ]
-  },
-  {
-    title: 'Notifications',
-    rows: [
-      { kind: 'toggle', key: 'trip_requests', store: 'notifications', title: 'Trip requests', description: 'Join requests for trips you host', icon: Luggage },
-      { kind: 'toggle', key: 'new_followers', store: 'notifications', title: 'New followers', icon: Users },
-      { kind: 'toggle', key: 'likes', store: 'notifications', title: 'Likes', icon: Heart },
-      { kind: 'toggle', key: 'comments', store: 'notifications', title: 'Comments', icon: MessageCircle },
-      { kind: 'toggle', key: 'direct_messages', store: 'notifications', title: 'Messages', icon: MessageCircle },
-      { kind: 'toggle', key: 'journey_updates', store: 'notifications', title: 'Journey updates', description: 'When a host moves a trip you are on to the next stage', icon: Route }
-    ]
-  },
-  {
-    title: 'Content and data',
-    rows: [
-      { page: 'saved', title: 'Saved Reels & Trips', description: 'Everything you bookmarked', icon: Bookmark },
-      { page: 'export-data', title: 'Download data', description: 'Export a JSON copy of your account data', icon: Download },
-      { page: 'delete-account', title: 'Delete account', description: 'Permanently remove your Caspian account', icon: Trash2, danger: true }
-    ]
-  },
-  // `info` rows open the app's Help or Contact screen (with `topic` preselected);
-  // `href` rows open a hosted page in the browser.
-  {
-    title: 'Support and feedback',
-    rows: [
-      { info: 'contact', topic: 'Bug or problem', title: 'Bugs and suggestions', description: 'Report a problem or share an idea', icon: Bug },
-      { info: 'contact', topic: 'Safety concern', title: 'Safety and privacy', description: 'Tell our team about a safety or privacy concern', icon: ShieldAlert },
-      { info: 'help', title: 'Help centre', description: 'Answers to common questions', icon: LifeBuoy }
-    ]
-  },
-  {
-    title: 'More information',
-    rows: [
-      { href: PRIVACY_POLICY_URL, title: 'Privacy Policy', description: 'How Caspian collects and protects your data', icon: Lock },
-      { href: TERMS_OF_SERVICE_URL, title: 'Terms of Service', description: 'The rules for using Caspian', icon: FileText },
-      { page: 'privacy-center', title: 'Other legal', description: 'Child safety and community guidelines', icon: Scale },
-      { info: 'help', title: 'Safety centre', description: 'Travel safety tips and how to report', icon: ShieldCheck }
-    ]
-  }
-];
-
-const MORE_SETTINGS_ROWS = [
-  { page: 'security', title: 'Devices & sessions', description: 'Sign out of other devices', icon: Shield },
-  { page: 'messages-replies', title: 'Messages & read receipts', description: 'Read receipts and message controls', icon: MessageCircle },
-  { page: 'archive', title: 'Archive', description: 'Archived posts and expired stories', icon: Archive },
-  { page: 'activity', title: 'Your activity', description: 'Likes, comments and daily screen time', icon: Activity },
-  { page: 'time-management', title: 'Time management', description: 'Set a daily usage reminder', icon: Clock3 },
-  { page: 'close-friends', title: 'Close Friends', description: 'Who sees close-friends stories', icon: Users },
-  { page: 'story-location', title: 'Story visibility', description: 'Hide your stories from selected followers', icon: EyeOff },
-  { page: 'friends-activity', title: 'Activity sharing', description: 'Activity notifications and suggestions', icon: Activity },
-  { page: 'tags-mentions', title: 'Tags and mentions', description: 'Who can tag or mention you', icon: Tag },
-  { page: 'comments', title: 'Comments', description: 'Who can comment on your posts', icon: MessageCircle },
-  { page: 'sharing-reuse', title: 'Sharing and reuse', description: 'Remix, story resharing and downloads', icon: Repeat2 },
-  { page: 'restricted', title: 'Restricted accounts', description: 'People whose comments are limited', icon: Shield },
-  { page: 'hidden-words', title: 'Hidden words', description: 'Filter comments and message requests', icon: EyeOff },
-  { page: 'limit-interactions', title: 'Limit interactions', description: 'Temporarily limit comments and messages', icon: Shield },
-  { page: 'favorites', title: 'Favorites', description: 'Prioritise accounts you care about', icon: Heart },
-  { page: 'muted', title: 'Muted accounts', description: 'Hide posts without unfollowing', icon: EyeOff },
-  { page: 'content-preferences', title: 'Content preferences', description: 'Topics used for Home recommendations', icon: Settings },
-  { page: 'count-privacy', title: 'Like and view counts', description: 'Hide engagement totals', icon: Eye },
-  { page: 'privacy-center', title: 'Privacy centre', description: 'Policies and account status', icon: BadgeCheck }
-];
-
-const SETTINGS_PAGE_TITLES = Object.fromEntries(
-  [...SETTINGS_GROUPS.flatMap((group) => group.rows), ...MORE_SETTINGS_ROWS]
-    .filter((row) => row.page)
-    .map((row) => [row.page, row.title])
-);
 
 const getMediaUrl = (db, path) => {
   if (!path) return '';
@@ -187,16 +47,6 @@ const Avatar = ({ profile, size = 'h-10 w-10', ring = false, className = '' }) =
     </span>
   );
 };
-
-const SettingSwitch = ({ title, description = '', checked, disabled = false, onChange, icon: Icon = null }) => (
-  <button type="button" role="switch" disabled={disabled} onClick={onChange} aria-checked={Boolean(checked)} className="flex w-full items-center justify-between gap-4 py-3 text-left disabled:opacity-50">
-    <span className="flex min-w-0 items-start gap-3">
-      {Icon && <Icon size={18} className="mt-0.5 shrink-0 text-[#9CA3AF]" />}
-      <span className="min-w-0"><span className="block text-sm font-semibold">{title}</span>{description && <span className="mt-1 block text-xs text-[#8A8A8A]">{description}</span>}</span>
-    </span>
-    <span className={`h-6 w-11 shrink-0 rounded-full p-1 transition-colors ${checked ? 'bg-[#2563EB]' : 'bg-zinc-700'}`}><span className={`block h-4 w-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : ''}`} /></span>
-  </button>
-);
 
 // The fallback says what failed; a reason is added only when it helps (offline, or the app's own message).
 const formatError = (error, fallback) => {
@@ -233,8 +83,7 @@ const ProfileSection = ({
   onOpenTrips = null,
   onCreateTrip = null,
   onOpenProfile = null,
-  onSafetySettingsChanged = null,
-  onOpenInfoPage = null,
+  onOpenSettings = null,
   openRequest = null,
   refreshToken = 0
 }) => {
@@ -269,49 +118,21 @@ const ProfileSection = ({
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [controlPanel, setControlPanel] = useState('');
   // Screen time ("today") and the interaction limit depend on the clock, kept current while their panels are open.
-  const now = useNow(60_000, controlPanel === 'setting-detail' || controlPanel === 'activity');
+  const now = useNow(60_000, controlPanel === 'activity');
   const [membersPanel, setMembersPanel] = useState('');
   const [membersBusyId, setMembersBusyId] = useState('');
   const [followBusyId, setFollowBusyId] = useState('');
   const [pendingFollowIds, setPendingFollowIds] = useState([]);
   const [privacyBusy, setPrivacyBusy] = useState(false);
-  const [peopleManagerMode, setPeopleManagerMode] = useState('');
-  const [managerSearch, setManagerSearch] = useState('');
-  const [managerResults, setManagerResults] = useState([]);
-  const [managerList, setManagerList] = useState([]);
-  const [managerSearching, setManagerSearching] = useState(false);
   const [closeFriendsOpen, setCloseFriendsOpen] = useState(false);
   const [hideStoryOpen, setHideStoryOpen] = useState(false);
-  const [hiddenWordsDraft, setHiddenWordsDraft] = useState('');
-  const [sessionInfo, setSessionInfo] = useState(null);
-  const [securityLoading, setSecurityLoading] = useState(false);
-  const [settingsPage, setSettingsPage] = useState('');
-  const [settingsReturnPanel, setSettingsReturnPanel] = useState(false);
-  const [accountDisplayNameDraft, setAccountDisplayNameDraft] = useState('');
-  const [accountBioDraft, setAccountBioDraft] = useState('');
-  const [accountUsernameDraft, setAccountUsernameDraft] = useState('');
-  const [accountDetailsBusy, setAccountDetailsBusy] = useState(false);
-  const [exportingData, setExportingData] = useState(false);
   const [deleteAccountText, setDeleteAccountText] = useState('');
   const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [tripCount, setTripCount] = useState(null);
-  const [safetySettings, setSafetySettings] = useState(null);
-  const [safetyState, setSafetyState] = useState('idle');
-  const [safetyBusy, setSafetyBusy] = useState(false);
-  const [emergencyNameDraft, setEmergencyNameDraft] = useState('');
-  const [emergencyPhoneDraft, setEmergencyPhoneDraft] = useState('');
-  const [reportHistory, setReportHistory] = useState([]);
-  const [reportHistoryState, setReportHistoryState] = useState('idle');
-  const [verificationRequests, setVerificationRequests] = useState([]);
-  const [verificationState, setVerificationState] = useState('idle');
-  const [verificationNote, setVerificationNote] = useState('');
-  const [verificationBusy, setVerificationBusy] = useState(false);
   const [savedTrips, setSavedTrips] = useState([]);
   const [savedTripsState, setSavedTripsState] = useState('idle');
   const [activityTab, setActivityTab] = useState('likes');
-  const [favoriteIds, setFavoriteIds] = useState([]);
-  const [favoriteBusyId, setFavoriteBusyId] = useState('');
   const [profileDetail, setProfileDetail] = useState(null);
   const [detailComments, setDetailComments] = useState([]);
   const [detailComment, setDetailComment] = useState('');
@@ -551,7 +372,6 @@ const ProfileSection = ({
       setPendingFollowIds(nextPendingFollowIds);
       setDiscoverPeople(nextDiscoverPeople);
       setBlockedUsers(nextBlockedUsers);
-      setHiddenWordsDraft((currentProfile?.hidden_words || []).join('\n'));
       setError('');
 
       profileDataCache.set(userId, {
@@ -914,11 +734,6 @@ const ProfileSection = ({
     }
   }, [privacyBusy, profile, savePrivacyPatch, setMessage]);
 
-  const togglePrivacySetting = useCallback((key) => {
-    const currentSettings = { ...DEFAULT_PRIVACY_SETTINGS, ...(profile?.privacy_settings || {}) };
-    void updatePrivacySetting(key, !currentSettings[key]);
-  }, [profile?.privacy_settings, updatePrivacySetting]);
-
   const toggleHiddenStoryFrom = useCallback((targetId) => {
     const hiddenIds = Array.isArray(profile?.privacy_settings?.hide_story_from)
       ? profile.privacy_settings.hide_story_from : [];
@@ -944,55 +759,14 @@ const ProfileSection = ({
           throw relationResult.error;
         }
       }
-      if (field === (peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users')) {
-        setManagerList((rows) => hasId
-          ? rows.filter((row) => row.id !== targetId)
-          : [...rows, discoverPeople.find((row) => row.id === targetId)].filter(Boolean));
-      }
       setMessage(hasId ? 'Privacy list updated.' : 'User added to privacy list.');
     } catch (settingError) {
       setMessage(formatError(settingError, 'Could not update privacy list.'), true);
     } finally {
       setPrivacyBusy(false);
     }
-  }, [db, discoverPeople, peopleManagerMode, privacyBusy, profile, savePrivacyPatch, setMessage, userId]);
+  }, [db, privacyBusy, profile, savePrivacyPatch, setMessage, userId]);
 
-  const togglePrivate = useCallback(async () => {
-    if (!userId || !profile) return;
-    try {
-      const nextValue = !profile.is_private;
-      const data = await savePrivacyPatch({ is_private: nextValue });
-      setMessage(data.is_private ? 'Your account is private.' : 'Your account is public.');
-    } catch (updateError) {
-      setMessage(formatError(updateError, 'Could not update privacy.'), true);
-    }
-  }, [profile, savePrivacyPatch, setMessage, userId]);
-
-  const toggleLimitInteractions = useCallback(async () => {
-    if (privacyBusy) return;
-    const currentSettings = { ...DEFAULT_PRIVACY_SETTINGS, ...(profile?.privacy_settings || {}) };
-    const active = Boolean(currentSettings.limit_interactions)
-      && (!currentSettings.limit_interactions_until
-        || new Date(currentSettings.limit_interactions_until).getTime() > Date.now());
-    const nextActive = !active;
-    setPrivacyBusy(true);
-    try {
-      await savePrivacyPatch({
-        privacy_settings: {
-          ...currentSettings,
-          limit_interactions: nextActive,
-          limit_interactions_until: nextActive
-            ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-            : null
-        }
-      });
-      setMessage(nextActive ? 'Interactions are limited for the next 24 hours.' : 'Interaction limits are off.');
-    } catch (limitError) {
-      setMessage(formatError(limitError, 'Could not update interaction limits.'), true);
-    } finally {
-      setPrivacyBusy(false);
-    }
-  }, [privacyBusy, profile?.privacy_settings, savePrivacyPatch, setMessage]);
   const toggleBlocked = useCallback(async (target) => {
     if (!userId || !target?.id) return;
     const blocked = blockedUsers.some((row) => row.id === target.id);
@@ -1021,168 +795,6 @@ const ProfileSection = ({
       setMembersBusyId('');
     }
   }, [blockedUsers, db, profile, savePrivacyPatch, setMessage, userId]);
-
-  const searchManagedPeople = useCallback(async (event) => {
-    event?.preventDefault();
-    const term = managerSearch.trim().replace(/^@/, '');
-    if (!term || !db) {
-      setManagerResults([]);
-      return;
-    }
-    setManagerSearching(true);
-    try {
-      const { data, error: searchError } = await db.from('profiles')
-        .select('id,username,full_name,avatar_url,is_private')
-        .neq('id', userId || '')
-        .ilike('username', `%${term}%`)
-        .limit(30);
-      if (searchError) throw searchError;
-      setManagerResults(data || []);
-    } catch (searchError) {
-      setMessage(formatError(searchError, 'Could not search profiles.'), true);
-    } finally {
-      setManagerSearching(false);
-    }
-  }, [db, managerSearch, setMessage, userId]);
-
-  const toggleManagedPerson = useCallback(async (member) => {
-    if (!member?.id || !peopleManagerMode) return;
-    if (peopleManagerMode === 'blocked') {
-      await toggleBlocked(member);
-      return;
-    }
-    if (peopleManagerMode === 'favorites') {
-      setFavoriteBusyId(member.id);
-      const isFavorite = favoriteIds.includes(member.id);
-      try {
-        const result = isFavorite
-          ? await db.from('user_favorites').delete().eq('user_id', userId).eq('favorite_id', member.id)
-          : await db.from('user_favorites').insert({ user_id: userId, favorite_id: member.id });
-        if (result.error) throw result.error;
-        setFavoriteIds((ids) => isFavorite ? ids.filter((id) => id !== member.id) : [...ids, member.id]);
-        setManagerList((rows) => isFavorite ? rows.filter((row) => row.id !== member.id) : [...rows, member]);
-        setMessage(isFavorite ? 'Account removed from Favorites.' : 'Account added to Favorites.');
-      } catch (favoriteError) {
-        setMessage(formatError(favoriteError, 'Could not update Favorites.'), true);
-      } finally {
-        setFavoriteBusyId('');
-      }
-      return;
-    }
-    const field = peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
-    await toggleProfileId(field, member.id);
-  }, [db, favoriteIds, peopleManagerMode, setMessage, toggleBlocked, toggleProfileId, userId]);
-
-  const saveHiddenWords = useCallback(async (event) => {
-    event?.preventDefault();
-    if (privacyBusy) return;
-    const words = [...new Set(hiddenWordsDraft.split(/[\n,]/).map((word) => word.trim().toLowerCase()).filter(Boolean))].slice(0, 100);
-    setPrivacyBusy(true);
-    try {
-      await savePrivacyPatch({ hidden_words: words });
-      setMessage('Hidden words updated.');
-    } catch (saveError) {
-      setMessage(formatError(saveError, 'Could not save hidden words.'), true);
-    } finally {
-      setPrivacyBusy(false);
-    }
-  }, [hiddenWordsDraft, privacyBusy, savePrivacyPatch, setMessage]);
-
-  const saveAccountDetails = useCallback(async (event) => {
-    event?.preventDefault();
-    if (!userId || accountDetailsBusy) return;
-    const usernameValue = accountUsernameDraft.trim().replace(/^@/, '').toLowerCase();
-    const fullName = accountDisplayNameDraft.trim().slice(0, 100);
-    const bio = accountBioDraft.trim().slice(0, 150);
-    if (!/^[a-z0-9._]{3,30}$/.test(usernameValue)) {
-      setMessage('Username must be 3–30 characters using letters, numbers, periods, or underscores.', true);
-      return;
-    }
-    setAccountDetailsBusy(true);
-    try {
-      const { data: duplicate, error: usernameError } = await db.from('profiles')
-        .select('id').eq('username', usernameValue).neq('id', userId).limit(1).maybeSingle();
-      if (usernameError) throw usernameError;
-      if (duplicate) throw new Error('That username is already taken.');
-      const { data, error: profileError } = await db.from('profiles')
-        .update({ username: usernameValue, full_name: fullName || null, bio: bio || null })
-        .eq('id', userId).select('*').single();
-      if (profileError) throw profileError;
-      setProfile(data);
-      if (typeof onPrivacyUpdated === 'function') onPrivacyUpdated(data);
-      if (typeof onProfileUpdated === 'function') {
-        onProfileUpdated({ username: data.username, name: data.full_name, full_name: data.full_name });
-      }
-      setMessage('Account details updated.');
-    } catch (saveError) {
-      setMessage(formatError(saveError, 'Could not save personal details.'), true);
-    } finally {
-      setAccountDetailsBusy(false);
-    }
-  }, [accountBioDraft, accountDetailsBusy, accountDisplayNameDraft, accountUsernameDraft, db, onPrivacyUpdated, onProfileUpdated, setMessage, userId]);
-
-  const exportAccountData = useCallback(async () => {
-    if (!userId || exportingData) return;
-    setExportingData(true);
-    try {
-      const fetchAll = async (table, ownerField = 'user_id') => {
-        const rows = [];
-        for (let offset = 0; ; offset += 1000) {
-          const { data, error: queryError } = await db.from(table).select('*')
-            .eq(ownerField, userId).range(offset, offset + 999);
-          if (queryError) throw queryError;
-          rows.push(...(data || []));
-          if (!data || data.length < 1000) return rows;
-        }
-      };
-      // Travel tables may not exist yet on older databases, so they are optional in the export.
-      const fetchOptional = async (table, ownerField = 'user_id') => {
-        try {
-          return await fetchAll(table, ownerField);
-        } catch (optionalError) {
-          if (isMissingSchemaError(optionalError)) return [];
-          throw optionalError;
-        }
-      };
-      const [profileResult, postsData, reelsData, postComments, reelComments, hostedTrips, tripMemberships, tripRequests, savedTripRows, reportRows, safetyRows] = await Promise.all([
-        db.from('profiles').select('*').eq('id', userId).single(),
-        fetchAll('posts'),
-        fetchAll('reels'),
-        fetchAll('post_comments'),
-        fetchAll('reel_comments'),
-        fetchOptional('trips', 'creator_id'),
-        fetchOptional('trip_members'),
-        fetchOptional('trip_requests', 'requester_id'),
-        fetchOptional('saved_trips'),
-        fetchOptional('user_reports', 'reporter_id'),
-        fetchOptional('user_safety_settings')
-      ]);
-      if (profileResult.error) throw profileResult.error;
-      const backup = {
-        exported_at: new Date().toISOString(),
-        account: profileResult.data,
-        posts: postsData,
-        reels: reelsData,
-        comments: { posts: postComments, reels: reelComments },
-        trips: { hosted: hostedTrips, memberships: tripMemberships, join_requests: tripRequests, saved: savedTripRows },
-        safety: { reports_sent: reportRows, settings: safetyRows }
-      };
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `caspian-pal-data-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMessage('Your data has been downloaded.');
-    } catch (exportError) {
-      setMessage(formatError(exportError, 'Could not export your information.'), true);
-    } finally {
-      setExportingData(false);
-    }
-  }, [db, exportingData, setMessage, userId]);
 
   const deleteAccount = useCallback(async () => {
     if (deleteAccountText.trim() !== 'DELETE' || deleteAccountBusy) return;
@@ -1225,174 +837,6 @@ const ProfileSection = ({
     setMessage('Story restored to your profile for 24 hours.');
   }, [db, setMessage, userId]);
 
-  const loadSessionInfo = useCallback(async () => {
-    if (!db?.auth?.getSession) return;
-    setSecurityLoading(true);
-    try {
-      const { data, error: sessionError } = await db.auth.getSession();
-      if (sessionError) throw sessionError;
-      const session = data?.session;
-      const userAgent = navigator.userAgent || 'Unknown browser';
-      const browser = /Edg\//.test(userAgent) ? 'Microsoft Edge'
-        : /Chrome\//.test(userAgent) ? 'Google Chrome'
-          : /Firefox\//.test(userAgent) ? 'Mozilla Firefox'
-            : /Safari\//.test(userAgent) && !/Chrome\//.test(userAgent) ? 'Safari'
-              : 'Current browser';
-      setSessionInfo({
-        browser,
-        device: /Mobile|Android|iPhone|iPad/i.test(userAgent) ? 'Mobile device' : 'Desktop device',
-        expiresAt: session?.expires_at ? new Date(session.expires_at * 1000).toLocaleString() : 'Unavailable',
-        email: session?.user?.email || currentUser?.email || ''
-      });
-    } catch (sessionError) {
-      setMessage(formatError(sessionError, 'Could not load session information.'), true);
-    } finally {
-      setSecurityLoading(false);
-    }
-  }, [currentUser, db, setMessage]);
-
-  const signOutOtherSessions = useCallback(async () => {
-    if (!db?.auth?.signOut) return;
-    setSecurityLoading(true);
-    try {
-      const { error: signOutError } = await db.auth.signOut({ scope: 'others' });
-      if (signOutError) throw signOutError;
-      setMessage('Other sessions have been signed out.');
-      await loadSessionInfo();
-    } catch (signOutError) {
-      setMessage(formatError(signOutError, 'Could not sign out other sessions.'), true);
-    } finally {
-      setSecurityLoading(false);
-    }
-  }, [db, loadSessionInfo, setMessage]);
-
-  // ---- Safety & Trust (owner-only rows from the travel safety migration) ----
-  const loadSafetySettings = useCallback(async () => {
-    if (!userId || !db) return null;
-    setSafetyState((state) => (state === 'ready' ? state : 'loading'));
-    const { data, error: loadError } = await fetchSafetySettings(db, userId);
-    if (!mountedRef.current) return null;
-    if (loadError) {
-      setSafetyState(isMissingSchemaError(loadError) ? 'missing' : 'error');
-      return null;
-    }
-    setSafetySettings(data);
-    setEmergencyNameDraft(data.emergency_contact_name || '');
-    setEmergencyPhoneDraft(data.emergency_contact_phone || '');
-    setSafetyState('ready');
-    return data;
-  }, [db, userId]);
-
-  const saveSafetyPatch = useCallback(async (patch, successMessage = 'Safety setting updated.') => {
-    if (!userId || safetyBusy) return false;
-    if (safetyState === 'missing') {
-      setMessage('Safety settings need the latest database update first.', true);
-      return false;
-    }
-    setSafetyBusy(true);
-    try {
-      const { data, error: saveError } = await saveSafetySettings(db, userId, patch);
-      if (saveError) throw saveError;
-      setSafetySettings(data);
-      setEmergencyNameDraft(data.emergency_contact_name || '');
-      setEmergencyPhoneDraft(data.emergency_contact_phone || '');
-      setSafetyState('ready');
-      if (typeof onSafetySettingsChanged === 'function') onSafetySettingsChanged(data);
-      setMessage(successMessage);
-      return true;
-    } catch (saveError) {
-      setMessage(isMissingSchemaError(saveError)
-        ? 'Safety settings need the latest database update first.'
-        : formatError(saveError, 'Could not save this safety setting.'), true);
-      return false;
-    } finally {
-      setSafetyBusy(false);
-    }
-  }, [db, onSafetySettingsChanged, safetyBusy, safetyState, setMessage, userId]);
-
-  const saveEmergencyContact = useCallback(async (event) => {
-    event?.preventDefault();
-    const name = emergencyNameDraft.trim().slice(0, 60);
-    const phone = cleanPhone(emergencyPhoneDraft);
-    if (phone && !PHONE_PATTERN.test(phone)) {
-      setMessage('Enter a valid phone number with country code, e.g. +919876543210.', true);
-      return;
-    }
-    if (phone && !name) {
-      setMessage('Add a name for your emergency contact.', true);
-      return;
-    }
-    await saveSafetyPatch(
-      { emergency_contact_name: phone ? name : '', emergency_contact_phone: phone },
-      phone ? 'Emergency contact saved.' : 'Emergency contact removed.'
-    );
-  }, [emergencyNameDraft, emergencyPhoneDraft, saveSafetyPatch, setMessage]);
-
-  const loadReportHistory = useCallback(async () => {
-    if (!userId || !db) return;
-    setReportHistoryState((state) => (state === 'ready' ? state : 'loading'));
-    const { data, error: reportError } = await db.from('user_reports')
-      .select('id,reported_user_id,trip_id,reason,details,status,created_at')
-      .eq('reporter_id', userId).order('created_at', { ascending: false }).limit(50);
-    if (!mountedRef.current) return;
-    if (reportError) {
-      setReportHistoryState(isMissingSchemaError(reportError) ? 'missing' : 'error');
-      return;
-    }
-    const rows = data || [];
-    const personIds = [...new Set(rows.map((row) => row.reported_user_id).filter(Boolean))];
-    const tripIds = [...new Set(rows.map((row) => row.trip_id).filter(Boolean))];
-    const [peopleResult, tripResult] = await Promise.all([
-      personIds.length ? db.from('profiles').select('id,username').in('id', personIds) : Promise.resolve({ data: [] }),
-      tripIds.length ? db.from('trips').select('id,trip_code,title').in('id', tripIds) : Promise.resolve({ data: [] })
-    ]);
-    if (!mountedRef.current) return;
-    const people = new Map((peopleResult.data || []).map((person) => [person.id, person]));
-    const trips = new Map((tripResult.data || []).map((trip) => [trip.id, trip]));
-    setReportHistory(rows.map((row) => ({
-      ...row,
-      person: people.get(row.reported_user_id) || null,
-      trip: trips.get(row.trip_id) || null
-    })));
-    setReportHistoryState('ready');
-  }, [db, userId]);
-
-  const loadVerification = useCallback(async () => {
-    if (!userId || !db) return;
-    setVerificationState((state) => (state === 'ready' ? state : 'loading'));
-    const { data, error: loadError } = await db.from('verification_requests')
-      .select('id,note,status,created_at,reviewed_at').eq('user_id', userId)
-      .order('created_at', { ascending: false }).limit(5);
-    if (!mountedRef.current) return;
-    if (loadError) {
-      setVerificationState(isMissingSchemaError(loadError) ? 'missing' : 'error');
-      return;
-    }
-    setVerificationRequests(data || []);
-    setVerificationState('ready');
-  }, [db, userId]);
-
-  const requestVerification = useCallback(async (event) => {
-    event?.preventDefault();
-    if (!userId || verificationBusy) return;
-    setVerificationBusy(true);
-    try {
-      const { data, error: requestError } = await db.from('verification_requests')
-        .insert({ user_id: userId, note: verificationNote.trim().slice(0, 300) })
-        .select('id,note,status,created_at,reviewed_at').single();
-      if (requestError) throw requestError;
-      setVerificationRequests((rows) => [data, ...rows]);
-      setVerificationNote('');
-      setMessage('Verification request sent. Our team will review it soon.');
-    } catch (requestError) {
-      setMessage(isMissingSchemaError(requestError)
-        ? 'Verification is not set up on the server yet.'
-        : formatError(requestError, 'Could not send the verification request.'), true);
-    } finally {
-      setVerificationBusy(false);
-    }
-  }, [db, setMessage, userId, verificationBusy, verificationNote]);
-
   const loadSavedTrips = useCallback(async () => {
     if (!userId || !db) return;
     setSavedTripsState((state) => (state === 'ready' ? state : 'loading'));
@@ -1428,38 +872,6 @@ const ProfileSection = ({
     if (!mountedRef.current) return;
     setTripCount(countError ? null : count || 0);
   }, [db, userId]);
-
-  const openSettingsPage = useCallback((page) => {
-    setSettingsPage(page);
-    setSettingsReturnPanel(true);
-    setAccountMenuOpen(false);
-    setManagerSearch('');
-    if (['saved', 'archive', 'activity'].includes(page)) {
-      setControlPanel(page);
-      return;
-    }
-    if (['blocked', 'restricted', 'muted', 'favorites'].includes(page)) {
-      setPeopleManagerMode(page);
-      setManagerResults([]);
-      setManagerList([]);
-      setControlPanel('people');
-      return;
-    }
-    if (page === 'personal-details') {
-      setAccountDisplayNameDraft(profile?.full_name || currentUser?.name || currentUser?.full_name || '');
-      setAccountUsernameDraft(profile?.username || currentUser?.username || '');
-      setAccountBioDraft(profile?.bio || '');
-    }
-    if (page === 'security') void loadSessionInfo();
-    if (page === 'report-history') void loadReportHistory();
-    if (page === 'verification') void loadVerification();
-    if (page === 'emergency-contact') void loadSafetySettings();
-    if (page === 'delete-account') {
-      setDeleteAccountText('');
-      setDeleteConfirmOpen(false);
-    }
-    setControlPanel('setting-detail');
-  }, [currentUser, loadReportHistory, loadSafetySettings, loadSessionInfo, loadVerification, profile]);
 
   const updatePinnedPosts = useCallback(async (postId) => {
     if (!userId || !profile) return;
@@ -1743,7 +1155,7 @@ const ProfileSection = ({
         <Avatar profile={member} />
         <span className="min-w-0 flex-1 text-left">
           <span className="block truncate text-sm font-semibold text-white">{displayName}</span>
-          {member.full_name && <span className="block truncate text-xs text-[#8A8A8A]">{member.full_name}</span>}
+          {member.full_name && <span className="block truncate text-xs text-cp-faint">{member.full_name}</span>}
         </span>
       </>
     );
@@ -1766,7 +1178,7 @@ const ProfileSection = ({
               {isFollowing ? 'Following' : requestPending ? 'Requested' : 'Follow'}
             </button>}
         {/* Blocking lives on the public profile; only the Discover people list keeps this shortcut. */}
-        {kind === 'discover' && <button type="button" aria-label={isBlocked ? 'Unblock user' : 'Block user'} onClick={(event) => { event.stopPropagation(); void toggleBlocked(member); }} className="p-1 text-[#8A8A8A] hover:text-white"><Shield size={15} /></button>}
+        {kind === 'discover' && <button type="button" aria-label={isBlocked ? 'Unblock user' : 'Block user'} onClick={(event) => { event.stopPropagation(); void toggleBlocked(member); }} className="p-1 text-cp-faint hover:text-white"><Shield size={15} /></button>}
       </div>
     );
   }, [blockedUsers, followBusyId, followingIds, membersBusyId, onOpenProfile, openMemberProfile, pendingFollowIds, removeFollower, toggleBlocked, updateFollow]);
@@ -1853,13 +1265,6 @@ const ProfileSection = ({
     return () => window.clearTimeout(timer);
   }, [loadTripCount, refreshToken]);
 
-  // Privacy and Safety toggles read the owner-only safety row.
-  useEffect(() => {
-    if (controlPanel !== 'settings' || safetyState !== 'idle') return undefined;
-    const timer = window.setTimeout(() => { void loadSafetySettings(); }, 0);
-    return () => window.clearTimeout(timer);
-  }, [controlPanel, loadSafetySettings, safetyState]);
-
   useEffect(() => {
     if (controlPanel !== 'saved') return undefined;
     const timer = window.setTimeout(() => { void loadSavedTrips(); }, 0);
@@ -1877,9 +1282,8 @@ const ProfileSection = ({
       setControlPanel('');
       setMembersPanel('');
       setActiveTab(target);
-    } else if (target === 'settings' || target === 'saved') {
+    } else if (target === 'saved' || target === 'archive' || target === 'activity') {
       setMembersPanel('');
-      setSettingsReturnPanel(false);
       setControlPanel(target);
     } else if (target === 'followers' || target === 'following') {
       setControlPanel('');
@@ -1892,45 +1296,6 @@ const ProfileSection = ({
     const timer = window.setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
     return () => window.clearTimeout(timer);
   }, [openRequest]);
-
-  useEffect(() => {
-    if (controlPanel !== 'people' || !peopleManagerMode) return;
-    const field = peopleManagerMode === 'blocked'
-      ? 'blocked_users'
-      : peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
-    const ids = peopleManagerMode === 'blocked'
-      ? blockedUsers.map((member) => member.id)
-      : peopleManagerMode === 'favorites'
-        ? favoriteIds
-        : (Array.isArray(profile?.[field]) ? profile[field] : []);
-    if (!ids.length) return;
-    let active = true;
-    db.from('profiles').select('id,username,full_name,avatar_url,is_private').in('id', ids)
-      .then(({ data, error: listError }) => {
-        if (!active) return;
-        if (listError) {
-          setMessage(formatError(listError, 'Could not load managed accounts.'), true);
-          return;
-        }
-        setManagerList(data || []);
-      });
-    return () => { active = false; };
-  }, [blockedUsers, controlPanel, db, favoriteIds, peopleManagerMode, profile, setMessage]);
-
-  useEffect(() => {
-    if (controlPanel !== 'people' || peopleManagerMode !== 'favorites' || !userId) return undefined;
-    let active = true;
-    db.from('user_favorites').select('favorite_id').eq('user_id', userId)
-      .then(({ data, error: favoriteError }) => {
-        if (!active) return;
-        if (favoriteError) {
-          setMessage(formatError(favoriteError, 'Could not load Favorites.'), true);
-          return;
-        }
-        setFavoriteIds((data || []).map((row) => row.favorite_id));
-      });
-    return () => { active = false; };
-  }, [controlPanel, db, peopleManagerMode, setMessage, userId]);
 
   useEffect(() => {
     if (!profileLink) return undefined;
@@ -2059,129 +1424,12 @@ const ProfileSection = ({
     : membersPanel === 'following' ? followingRows
       : membersPanel === 'blocked' ? blockedUsers : discoverPeople;
   const privacySettings = { ...DEFAULT_PRIVACY_SETTINGS, ...(profile?.privacy_settings || {}) };
-  const managedField = peopleManagerMode === 'muted' ? 'muted_users' : 'restricted_users';
-  const managedIds = peopleManagerMode === 'blocked'
-    ? new Set(blockedUsers.map((member) => member.id))
-    : peopleManagerMode === 'favorites'
-      ? new Set(favoriteIds)
-      : new Set(Array.isArray(profile?.[managedField]) ? profile[managedField] : []);
   const todayKey = new Date(now).toISOString().slice(0, 10);
   const screenTimePrivacy = viewerProfile?.id === userId
     ? viewerProfile.privacy_settings || privacySettings
     : privacySettings;
   const todayScreenTime = Number(screenTimePrivacy.screen_time_by_day?.[todayKey]) || 0;
-  const notificationSettings = {
-    ...DEFAULT_PRIVACY_SETTINGS.notifications,
-    ...privacySettings.notifications
-  };
   const activeTrips = journeys.filter((trip) => trip.status !== 'Trip Completed');
-  const verified = Boolean(profile?.is_verified);
-  const pendingVerification = verificationRequests.find((row) => row.status === 'pending');
-  const safetyUnavailable = safetyState === 'missing';
-
-  const settingValue = (row) => {
-    if (row.store === 'safety') return Boolean(safetySettings?.[row.key]);
-    if (row.store === 'notifications') return notificationSettings[row.key] !== false;
-    if (row.key === 'is_private') return Boolean(profile?.is_private);
-    if (row.key === 'show_activity_status') return privacySettings.show_activity_status !== false;
-    return privacySettings[row.key] === true;
-  };
-
-  const toggleSettingRow = (row) => {
-    const next = !settingValue(row);
-    if (row.store === 'safety') {
-      void saveSafetyPatch({ [row.key]: next }, `${row.title} ${next ? 'turned on' : 'turned off'}.`);
-    } else if (row.store === 'notifications') {
-      void updatePrivacySetting('notifications', { ...notificationSettings, [row.key]: next });
-    } else if (row.key === 'is_private') {
-      void togglePrivate();
-    } else {
-      void updatePrivacySetting(row.key, next);
-    }
-  };
-
-  const renderSettingsRow = (row) => {
-    const Icon = row.icon;
-    if (row.kind === 'toggle' && row.store === 'safety' && safetyState === 'error') {
-      return (
-        <button key={`safety-${row.key}`} type="button" onClick={() => void loadSafetySettings()} className="flex w-full items-center gap-3 py-3 text-left">
-          <Icon size={18} className="shrink-0 text-[#9CA3AF]" />
-          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{row.title}</span><span className="mt-0.5 block text-xs text-rose-300">Could not load. Tap to try again.</span></span>
-          <RefreshCw size={16} className="shrink-0 text-[#8A8A8A]" />
-        </button>
-      );
-    }
-    if (row.kind === 'toggle') {
-      const busy = row.store === 'safety' ? safetyBusy || safetyState !== 'ready' : privacyBusy;
-      const description = row.store === 'safety' && safetyUnavailable
-        ? 'Needs the latest database update.'
-        : row.store === 'notifications' && notificationSettings.paused
-          ? 'All notifications are paused.'
-          : row.description;
-      return (
-        <SettingSwitch
-          key={`${row.store || 'privacy'}-${row.key}`}
-          icon={Icon}
-          title={row.title}
-          description={description}
-          checked={settingValue(row)}
-          disabled={busy || (row.store === 'notifications' && notificationSettings.paused)}
-          onChange={() => toggleSettingRow(row)}
-        />
-      );
-    }
-    if (row.kind === 'select') {
-      return (
-        <label key={row.key} className="flex items-center gap-3 py-3">
-          <Icon size={18} className="shrink-0 text-[#9CA3AF]" />
-          <span className="min-w-0 flex-1 text-sm font-semibold">{row.title}</span>
-          <select
-            value={privacySettings[row.key] || row.options[0][0]}
-            disabled={privacyBusy}
-            onChange={(event) => void updatePrivacySetting(row.key, event.target.value)}
-            className="h-9 max-w-[46%] rounded-lg border border-white/[0.08] bg-[#171D2B] px-2 text-xs text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40 disabled:opacity-50"
-          >
-            {row.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-      );
-    }
-    if (row.kind === 'google') {
-      return (
-        <div key="google" className="flex items-center gap-3 py-3">
-          <Icon size={18} className="shrink-0 text-[#9CA3AF]" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">Google email</span>
-            <span className="mt-0.5 block truncate text-xs text-zinc-400">{currentUser?.email || 'Signed in with Google'}</span>
-          </span>
-          <span className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-zinc-400">Google sign-in</span>
-        </div>
-      );
-    }
-    const onClick = row.action === 'photo' ? openEditor
-      : row.info ? () => onOpenInfoPage?.(row.info, row.topic)
-        : () => openSettingsPage(row.page);
-    // Same row markup for every kind; hosted pages are links so they open in the browser.
-    const RowElement = row.href ? 'a' : 'button';
-    const rowProps = row.href ? { href: row.href, target: '_blank', rel: 'noreferrer' } : { type: 'button', onClick };
-    return (
-      <RowElement key={row.page || row.action || row.title} {...rowProps} className="flex w-full items-center gap-3 py-3 text-left">
-        <Icon size={18} className={`shrink-0 ${row.danger ? 'text-rose-400' : 'text-[#9CA3AF]'}`} />
-        <span className="min-w-0 flex-1">
-          <span className={`block text-sm font-semibold ${row.danger ? 'text-rose-300' : ''}`}>{row.title}</span>
-          {row.description && <span className="mt-0.5 block text-xs text-[#8A8A8A]">{row.description}</span>}
-        </span>
-        {row.page === 'verification' && verified && <VerifiedBadge verified size={15} />}
-        <ChevronRight size={17} className="shrink-0 text-zinc-600" />
-      </RowElement>
-    );
-  };
-  const limitInteractionsActive = Boolean(privacySettings.limit_interactions)
-    && (!privacySettings.limit_interactions_until
-      || new Date(privacySettings.limit_interactions_until).getTime() > now);
-  const settingsFollowerRows = followerRows.filter((member) => (
-    `${member.username || ''} ${member.full_name || ''}`.toLowerCase().includes(managerSearch.toLowerCase())
-  ));
 
   return (
     <div className="relative min-h-full bg-black pb-20 text-white">
@@ -2193,7 +1441,7 @@ const ProfileSection = ({
             <ChevronDown size={17} className={`transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
           </button>
           {accountMenuOpen && (
-            <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-zinc-800 bg-[#171D2B] p-3 text-left shadow-2xl">
+            <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-zinc-800 bg-cp-input p-3 text-left shadow-2xl">
               <p className="text-left text-sm font-semibold">{displayProfile?.full_name || 'Your account'}</p>
               <p className="mt-1 text-left text-xs text-zinc-400">{currentUser?.email || currentUser?.phone || ''}</p>
               <button onClick={() => { setAccountMenuOpen(false); openEditor(); }} className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><Settings size={16} />Edit profile</button>
@@ -2242,7 +1490,7 @@ const ProfileSection = ({
                 </h1>
               )}
               {profile && Object.prototype.hasOwnProperty.call(profile, 'is_verified') && !profile.is_verified && (
-                <p className="mt-0.5 text-[11px] text-[#8A8A8A]">Not verified yet · verified members can join verified-only trips</p>
+                <p className="mt-0.5 text-[11px] text-cp-faint">Not verified yet · verified members can join verified-only trips</p>
               )}
               {displayProfile?.category && <span className="mt-1 inline-block text-xs font-semibold text-zinc-400">{displayProfile.category}</span>}
               {displayProfile?.bio && <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-zinc-100">{renderBio(displayProfile.bio)}</p>}
@@ -2251,7 +1499,7 @@ const ProfileSection = ({
                   <TagList items={profile.travel_interests || []} tone="accent" label="Travel interests" />
                   {profile.visited_places?.length > 0 && (
                     <div>
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">Been to</p>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cp-faint">Been to</p>
                       <TagList items={profile.visited_places} icon={MapPin} label="Places visited" limit={12} />
                     </div>
                   )}
@@ -2289,7 +1537,7 @@ const ProfileSection = ({
                 return (
                   <button key={highlight.id} onClick={() => setHighlightDetail({ ...highlight, stories: [...activeStories, ...expiredStories].filter((story) => highlight.story_ids?.includes(story.id)) })} className="w-[66px] shrink-0 text-center">
                     <span className="mx-auto block h-[62px] w-[62px] rounded-full border border-zinc-700 p-1">
-                      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-lg text-[#8A8A8A]">
+                      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-lg text-cp-faint">
                         {cover ? <img src={cover} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <ImagePlus size={20} />}
                       </span>
                     </span>
@@ -2316,7 +1564,7 @@ const ProfileSection = ({
                     onClick={() => setActiveTab(tab)}
                     aria-pressed={selected}
                     aria-label={count ? `${label}, ${count}` : label}
-                    className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-[#60A5FA] ring-1 ring-[#2563EB]/30' : 'text-[#9CA3AF] hover:bg-white/[0.04] hover:text-[#F3F4F6]'}`}
+                    className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
                   >
                     <span className="flex items-center gap-1">
                       <Icon size={17} strokeWidth={selected ? 2.2 : 1.8} />
@@ -2337,16 +1585,16 @@ const ProfileSection = ({
                     <button type="button" onClick={onOpenTrips} className="text-xs font-semibold text-zinc-300">Manage</button>
                   )}
                   {typeof onCreateTrip === 'function' && (
-                    <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-[#3B82F6]"><Plus size={14} />Create a trip</button>
+                    <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-cp-link"><Plus size={14} />Create a trip</button>
                   )}
                 </div>
               </div>
               {journeysState === 'loading' && <SkeletonGroup label="Loading your trips" className="space-y-3"><Skeleton className="h-28 rounded-2xl" /><Skeleton className="h-28 rounded-2xl" /></SkeletonGroup>}
-              {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-[#8A8A8A]">Trips are not set up on the server yet.</p>}
+              {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-cp-faint">Trips are not set up on the server yet.</p>}
               {journeysState === 'error' && (
-                <div className="py-10 text-center text-sm text-[#8A8A8A]">
+                <div className="py-10 text-center text-sm text-cp-faint">
                   Could not load your trips.
-                  <button type="button" onClick={() => void loadJourneys()} className="ml-1 font-semibold text-[#3B82F6]">Try again</button>
+                  <button type="button" onClick={() => void loadJourneys()} className="ml-1 font-semibold text-cp-link">Try again</button>
                 </div>
               )}
               {journeysState === 'ready' && !activeTrips.length && (
@@ -2377,7 +1625,7 @@ const ProfileSection = ({
                     </div>
                     <p className="mt-2 truncate text-sm font-bold text-white">{trip.title}</p>
                     <p className="mt-0.5 truncate text-xs text-zinc-400">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
-                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-[#8A8A8A]"><span className="truncate">{timing.label}</span><span className="shrink-0">{trip.status}</span></p>
+                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-faint"><span className="truncate">{timing.label}</span><span className="shrink-0">{trip.status}</span></p>
                   </button>
                 );
               })}
@@ -2389,15 +1637,15 @@ const ProfileSection = ({
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold">Journeys</h2>
                 {typeof onCreateTrip === 'function' && (
-                  <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-[#3B82F6]"><Plus size={14} />Create a trip</button>
+                  <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-cp-link"><Plus size={14} />Create a trip</button>
                 )}
               </div>
               {journeysState === 'loading' && <SkeletonGroup label="Loading your journeys" className="space-y-3"><Skeleton className="h-32 rounded-2xl" /><Skeleton className="h-32 rounded-2xl" /></SkeletonGroup>}
-              {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-[#8A8A8A]">Trips are not set up on the server yet.</p>}
+              {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-cp-faint">Trips are not set up on the server yet.</p>}
               {journeysState === 'error' && (
-                <div className="py-10 text-center text-sm text-[#8A8A8A]">
+                <div className="py-10 text-center text-sm text-cp-faint">
                   Could not load your journeys.
-                  <button type="button" onClick={() => void loadJourneys()} className="ml-1 font-semibold text-[#3B82F6]">Try again</button>
+                  <button type="button" onClick={() => void loadJourneys()} className="ml-1 font-semibold text-cp-link">Try again</button>
                 </div>
               )}
               {journeysState === 'ready' && !journeys.length && (
@@ -2431,7 +1679,7 @@ const ProfileSection = ({
                         <span key={stage} className={`h-1 flex-1 rounded-full ${trip.status === 'Trip Completed' ? 'bg-emerald-400/70' : index < step ? 'bg-[#2563EB]' : 'bg-white/[0.08]'}`} />
                       ))}
                     </div>
-                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-[#8A8A8A]">
+                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-faint">
                       <span className="truncate">{timing.label}</span>
                       <span className="shrink-0">{trip.myRole === 'creator' ? 'Hosting' : 'Joined'} · Stage {step}/{TRIP_STAGES.length}</span>
                     </p>
@@ -2450,7 +1698,7 @@ const ProfileSection = ({
             {discoverOpen && (
               discoverPeople.length
                 ? <div className="mt-2 divide-y divide-zinc-800">{discoverPeople.map((person) => renderMemberRow(person, 'discover'))}</div>
-                : <p className="py-5 text-center text-sm text-[#8A8A8A]">No other profiles to show.</p>
+                : <p className="py-5 text-center text-sm text-cp-faint">No other profiles to show.</p>
             )}
           </section>
         </>
@@ -2460,11 +1708,11 @@ const ProfileSection = ({
 
       {createMenuOpen && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 p-3" onClick={() => setCreateMenuOpen(false)}>
-          <section className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#171D2B] p-4" onClick={(event) => event.stopPropagation()}>
+          <section className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-cp-input p-4" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-zinc-600" />
             <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Create</h2><button onClick={() => setCreateMenuOpen(false)} aria-label="Close"><X size={20} /></button></div>
             {typeof onCreateTrip === 'function' && (
-              <button onClick={() => { setCreateMenuOpen(false); onCreateTrip(); }} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Route size={20} className="text-[#3B82F6]" />Trip</button>
+              <button onClick={() => { setCreateMenuOpen(false); onCreateTrip(); }} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Route size={20} className="text-cp-link" />Trip</button>
             )}
             <button onClick={() => openCreate('post')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><ImagePlus size={20} />Post</button>
             <button onClick={() => openCreate('reel')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Film size={20} />Reel</button>
@@ -2475,333 +1723,29 @@ const ProfileSection = ({
 
       {!!controlPanel && (
         <div className="fixed inset-0 z-[75] flex justify-end bg-black/70" onClick={() => setControlPanel('')}>
-          <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-[#111622] p-4" onClick={(event) => event.stopPropagation()}>
+          <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-cp-card p-4" onClick={(event) => event.stopPropagation()}>
             <header className="safe-top-header mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
-              <button onClick={() => {
-                if (settingsReturnPanel) {
-                  setControlPanel('settings');
-                  setSettingsReturnPanel(false);
-                } else setControlPanel('');
-              }} aria-label={settingsReturnPanel ? 'Back to settings' : 'Close control center'}><ArrowLeft size={20} /></button>
-              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control centre' : controlPanel === 'settings' ? 'Settings and privacy' : controlPanel === 'setting-detail' ? (SETTINGS_PAGE_TITLES[settingsPage] || 'Settings') : controlPanel === 'saved' ? 'Saved Trips & Reels' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : controlPanel === 'qr' ? 'Profile QR code' : controlPanel === 'people' ? `${peopleManagerMode[0]?.toUpperCase()}${peopleManagerMode.slice(1)} accounts` : 'Blocked users'}</h2>
+              <button onClick={() => setControlPanel('')} aria-label="Close control centre"><ArrowLeft size={20} /></button>
+              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control centre' : controlPanel === 'saved' ? 'Saved Trips & Reels' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : 'Profile QR code'}</h2>
             </header>
             {controlPanel === 'control' && (
               <div className="space-y-1">
-                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('settings'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Settings size={19} />Settings &amp; Privacy</button>
-                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('saved'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Bookmark size={19} />Saved Trips &amp; Reels</button>
-                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('archive'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Archive size={19} />Archive</button>
-                <button onClick={() => { setSettingsReturnPanel(false); setControlPanel('activity'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Activity size={19} />Your activity</button>
+                <button onClick={() => { setControlPanel(''); onOpenSettings?.('root'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Settings size={19} />Settings &amp; Privacy</button>
+                <button onClick={() => setControlPanel('saved')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Bookmark size={19} />Saved Trips &amp; Reels</button>
+                <button onClick={() => setControlPanel('archive')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Archive size={19} />Archive</button>
+                <button onClick={() => setControlPanel('activity')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Activity size={19} />Your activity</button>
                 <button onClick={() => setControlPanel('qr')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><QrCode size={19} />QR code</button>
                 <button onClick={() => void signOut()} className="mt-4 flex w-full items-center gap-3 rounded-lg p-3 text-left text-rose-300 hover:bg-white/5"><LogOut size={19} />Sign out</button>
               </div>
             )}
-            {controlPanel === 'settings' && (
-              <div className="space-y-6">
-                {SETTINGS_GROUPS.map((group) => (
-                  <section key={group.title}>
-                    <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-[#3B82F6]">{group.title}</h3>
-                    <div className="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.08] bg-[#111622] px-3">
-                      {group.title === 'Notifications' && notificationSettings.paused && (
-                        <SettingSwitch title="Pause all notifications" description="Turn this off to receive notifications again." checked disabled={privacyBusy} onChange={() => void updatePrivacySetting('notifications', { ...notificationSettings, paused: false })} />
-                      )}
-                      {group.rows.map((row) => renderSettingsRow(row))}
-                    </div>
-                  </section>
-                ))}
-                <details className="group rounded-2xl border border-white/[0.08] bg-[#111622] px-3">
-                  <summary className="flex cursor-pointer list-none items-center justify-between py-3 text-sm font-semibold text-zinc-300">
-                    More settings
-                    <ChevronDown size={17} className="text-[#8A8A8A] transition-transform group-open:rotate-180" />
-                  </summary>
-                  <div className="divide-y divide-white/[0.07] border-t border-white/[0.08]">
-                    {MORE_SETTINGS_ROWS.map((row) => renderSettingsRow(row))}
-                  </div>
-                </details>
-                <button onClick={() => void signOut()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-3 text-sm font-semibold text-rose-300"><LogOut size={18} />Log out</button>
-              </div>
-            )}
-            {controlPanel === 'setting-detail' && (
-              <div className="space-y-5">
-                {settingsPage === 'personal-details' && (
-                  <form onSubmit={saveAccountDetails} className="space-y-4">
-                    <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111622] p-3">
-                      <Avatar profile={displayProfile} size="h-14 w-14" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold">Profile photo</span>
-                        <span className="block text-xs text-[#8A8A8A]">Shown on your profile, trips and messages</span>
-                      </span>
-                      <button type="button" onClick={openEditor} className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs font-semibold"><Camera size={14} />Change</button>
-                    </div>
-                    <label className="block text-xs font-semibold text-zinc-400">Name<input maxLength={100} value={accountDisplayNameDraft} onChange={(event) => setAccountDisplayNameDraft(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Username<input maxLength={30} autoCapitalize="none" spellCheck={false} value={accountUsernameDraft} onChange={(event) => setAccountUsernameDraft(event.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))} className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Bio<textarea maxLength={150} rows={3} value={accountBioDraft} onChange={(event) => setAccountBioDraft(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className="mt-1 w-full resize-none rounded-lg border border-white/[0.08] bg-[#171D2B] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /><span className="mt-1 block text-right text-[10px] text-[#8A8A8A]">{accountBioDraft.length}/150</span></label>
-                    <div className="rounded-lg border border-white/[0.08] bg-[#0A0E17] px-3 py-2.5">
-                      <p className="text-xs font-semibold text-zinc-400">Google email</p>
-                      <p className="mt-0.5 truncate text-sm text-zinc-200">{currentUser?.email || 'Signed in with Google'}</p>
-                      <p className="mt-1 text-[11px] text-[#8A8A8A]">You sign in with Google, so there is no password to manage here.</p>
-                    </div>
-                    <button disabled={accountDetailsBusy} className="h-11 w-full rounded-lg bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50">{accountDetailsBusy ? 'Saving…' : 'Save account details'}</button>
-                  </form>
-                )}
-
-                {settingsPage === 'security' && (
-                  <div className="space-y-5">
-                    <section className="rounded-xl border border-zinc-800 p-4">
-                      <h3 className="text-sm font-bold">Active session</h3>
-                      <p className="mt-2 text-sm">{securityLoading ? 'Checking current session…' : `${sessionInfo?.browser || 'Current browser'} · ${sessionInfo?.device || 'Current device'}`}</p>
-                      <p className="mt-1 break-all text-xs text-[#8A8A8A]">{sessionInfo?.email || currentUser?.email || ''}</p>
-                      <p className="mt-1 text-xs text-[#8A8A8A]">Expires: {sessionInfo?.expiresAt || 'Unavailable'}</p>
-                      <p className="mt-3 text-[11px] text-[#8A8A8A]">Supabase exposes the current session to this client; other sessions are revoked with the button below.</p>
-                    </section>
-                    <button type="button" disabled={securityLoading} onClick={() => void signOutOtherSessions()} className="w-full rounded-lg border border-zinc-700 px-3 py-3 text-sm font-semibold disabled:opacity-50">Log out of all other devices</button>
-                  </div>
-                )}
-
-                {settingsPage === 'export-data' && (
-                  <section className="space-y-4">
-                    <p className="text-sm leading-6 text-zinc-300">Download a JSON copy of your profile, posts, Reels, comments, trips, saved trips and safety settings.</p>
-                    <button type="button" disabled={exportingData} onClick={() => void exportAccountData()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"><Download size={17} />{exportingData ? 'Preparing your download…' : 'Download my data (JSON)'}</button>
-                  </section>
-                )}
-
-                {settingsPage === 'delete-account' && (
-                  <section className="space-y-4">
-                    <p className="text-sm leading-6 text-zinc-300">Deleting your account permanently removes your profile, posts, Reels, messages, trips you host and your trip memberships. This cannot be undone.</p>
-                    <button type="button" onClick={() => openSettingsPage('export-data')} className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.08] px-4 py-3 text-sm font-semibold"><Download size={17} />Download my data first</button>
-                    <button type="button" onClick={() => { setDeleteAccountText(''); setDeleteConfirmOpen(true); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-3 text-sm font-semibold"><Trash2 size={17} />Delete my account</button>
-                  </section>
-                )}
-
-                {settingsPage === 'report-history' && (
-                  <section className="space-y-3">
-                    <p className="text-xs leading-5 text-zinc-400">Reports are private. The person you report is never told who reported them. In an emergency, call 112.</p>
-                    {reportHistoryState === 'loading' && <SkeletonGroup label="Loading your reports" className="space-y-2"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></SkeletonGroup>}
-                    {reportHistoryState === 'missing' && <p className="py-8 text-center text-sm text-[#8A8A8A]">Reporting needs the latest database update.</p>}
-                    {reportHistoryState === 'error' && <p className="py-8 text-center text-sm text-[#8A8A8A]">Could not load your reports. <button type="button" onClick={() => void loadReportHistory()} className="font-semibold text-[#3B82F6]">Try again</button></p>}
-                    {reportHistoryState === 'ready' && !reportHistory.length && <p className="py-8 text-center text-sm text-[#8A8A8A]">You haven’t reported anyone. Use the flag on a profile or trip if something feels wrong.</p>}
-                    {reportHistoryState === 'ready' && reportHistory.map((report) => (
-                      <article key={report.id} className="rounded-xl border border-white/[0.08] bg-[#111622] p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-sm font-semibold">{report.reason}</p>
-                          <StatusPill tone={report.status === 'resolved' || report.status === 'actioned' ? 'good' : report.status === 'dismissed' ? 'neutral' : 'accent'}>{report.status.replace(/_/g, ' ')}</StatusPill>
-                        </div>
-                        <p className="mt-1 text-xs text-zinc-400">
-                          {report.person ? `@${report.person.username}` : report.reported_user_id ? 'Account no longer available' : ''}
-                          {report.trip ? `${report.person ? ' · ' : ''}${report.trip.trip_code} ${report.trip.title}` : ''}
-                        </p>
-                        {report.details && <p className="mt-1 line-clamp-2 text-xs text-[#8A8A8A]">{report.details}</p>}
-                        <p className="mt-1 text-[10px] text-[#8A8A8A]">{new Date(report.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
-                      </article>
-                    ))}
-                  </section>
-                )}
-
-                {settingsPage === 'verification' && (
-                  <section className="space-y-4">
-                    <div className={`flex items-start gap-3 rounded-2xl border p-4 ${verified ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-white/[0.08] bg-[#111622]'}`}>
-                      <BadgeCheck size={22} className={verified ? 'text-emerald-300' : 'text-[#3B82F6]'} />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold">{verified ? 'Your profile is verified' : pendingVerification ? 'Verification under review' : 'Get the free verified badge'}</p>
-                        <p className="mt-1 text-xs leading-5 text-zinc-400">
-                          {verified
-                            ? 'Travellers see the badge on your profile, trips and join requests.'
-                            : pendingVerification
-                              ? `Requested ${new Date(pendingVerification.created_at).toLocaleDateString('en-IN', { dateStyle: 'medium' })}. Our team will contact you if anything else is needed.`
-                              : 'Verification is free. Our team checks that your profile is a real person, which helps hosts and companions trust you. Some hosts only accept verified members.'}
-                        </p>
-                      </div>
-                    </div>
-                    {verificationState === 'loading' && <p className="text-center text-sm text-[#8A8A8A]">Checking your verification status…</p>}
-                    {verificationState === 'missing' && <p className="text-center text-sm text-[#8A8A8A]">Verification needs the latest database update.</p>}
-                    {verificationState === 'error' && <p className="text-center text-sm text-[#8A8A8A]">Could not load your verification status. <button type="button" onClick={() => void loadVerification()} className="font-semibold text-[#3B82F6]">Try again</button></p>}
-                    {verificationState === 'ready' && !verified && !pendingVerification && (
-                      <form onSubmit={requestVerification} className="space-y-3">
-                        {verificationRequests[0]?.status === 'rejected' && (
-                          <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">Your last request was not approved. Add a clear profile photo and your real name, then try again.</p>
-                        )}
-                        <label className="block text-xs font-semibold text-zinc-400">Anything we should know? (optional)<textarea maxLength={300} rows={3} value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} placeholder="e.g. I host weekend treks from Pune." className="mt-1 w-full resize-none rounded-lg border border-white/[0.08] bg-[#171D2B] p-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                        <p className="text-[11px] leading-5 text-[#8A8A8A]">Tip: a clear face photo, your real name and a short bio speed up approval. We never ask for passwords or OTPs.</p>
-                        <button disabled={verificationBusy} className="h-11 w-full rounded-lg bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50">{verificationBusy ? 'Sending…' : 'Request free verification'}</button>
-                      </form>
-                    )}
-                  </section>
-                )}
-
-                {settingsPage === 'emergency-contact' && (
-                  <form onSubmit={saveEmergencyContact} className="space-y-4">
-                    <p className="text-xs leading-5 text-zinc-400">Only you can see this. Safety check-in uses it to give you a one-tap call during an active trip. In an emergency in India, dial 112.</p>
-                    {safetyState === 'loading' && <SkeletonGroup label="Loading safety settings" className="space-y-3"><Skeleton className="h-11 rounded-lg" /><Skeleton className="h-11 rounded-lg" /></SkeletonGroup>}
-                    {safetyState === 'missing' && <p className="text-center text-sm text-[#8A8A8A]">Emergency contacts need the latest database update.</p>}
-                    {safetyState === 'error' && <p className="text-center text-sm text-[#8A8A8A]">Could not load your safety settings. <button type="button" onClick={() => void loadSafetySettings()} className="font-semibold text-[#3B82F6]">Try again</button></p>}
-                    <label className="block text-xs font-semibold text-zinc-400">Contact name<input maxLength={60} value={emergencyNameDraft} onChange={(event) => setEmergencyNameDraft(event.target.value)} placeholder="e.g. Mom, Rahul (brother)" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                    <label className="block text-xs font-semibold text-zinc-400">Phone number<input type="tel" inputMode="tel" maxLength={20} value={emergencyPhoneDraft} onChange={(event) => setEmergencyPhoneDraft(event.target.value)} placeholder="+91 98765 43210" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#171D2B] px-3 text-sm text-white outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/40" /></label>
-                    <div className="flex gap-2">
-                      <button disabled={safetyBusy || safetyState !== 'ready'} className="h-11 flex-1 rounded-lg bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50">{safetyBusy ? 'Saving…' : 'Save contact'}</button>
-                      {safetySettings?.emergency_contact_phone && (
-                        <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-11 items-center gap-1.5 rounded-lg border border-white/[0.08] px-4 text-sm font-semibold"><Phone size={15} />Call</a>
-                      )}
-                    </div>
-                    {safetySettings?.emergency_contact_phone && (
-                      <button type="button" disabled={safetyBusy} onClick={() => void saveSafetyPatch({ emergency_contact_name: '', emergency_contact_phone: '' }, 'Emergency contact removed.')} className="text-xs font-semibold text-rose-300 disabled:opacity-50">Remove emergency contact</button>
-                    )}
-                  </form>
-                )}
-
-                {settingsPage === 'time-management' && (
-                  <section className="space-y-3">
-                    <p className="text-sm text-zinc-400">We’ll show a reminder after your daily time in Caspian reaches the selected limit.</p>
-                    <label className="block text-sm font-semibold">Daily usage reminder<select value={privacySettings.daily_usage_reminder || 'off'} onChange={(event) => void updatePrivacySetting('daily_usage_reminder', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm">
-                      <option value="off">Off</option><option value="15m">15 minutes</option><option value="30m">30 minutes</option><option value="1h">1 hour</option>
-                    </select></label>
-                    <p className="text-xs text-[#8A8A8A]">Today: {Math.floor(todayScreenTime / 60)} minutes of active app time.</p>
-                  </section>
-                )}
-
-                {settingsPage === 'close-friends' && (
-                  <section>
-                    <p className="mb-3 text-xs text-zinc-400">Only people on this list can see stories shared to Close Friends.</p>
-                    <label className="mb-3 flex items-center gap-2 rounded-lg border border-zinc-800 px-3"><Search size={16} className="text-[#8A8A8A]" /><input value={managerSearch} onChange={(event) => setManagerSearch(event.target.value)} placeholder="Search followers" className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
-                    {settingsFollowerRows.length ? settingsFollowerRows.map((member) => {
-                      const selected = (profile?.close_friends || []).includes(member.id);
-                      return <button key={member.id} type="button" disabled={privacyBusy} onClick={() => void toggleProfileId('close_friends', member.id)} className="flex w-full items-center gap-3 border-b border-zinc-800 py-3 text-left disabled:opacity-50"><Avatar profile={member} /><span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span></button>;
-                    }) : <p className="py-8 text-center text-sm text-[#8A8A8A]">{followerRows.length ? 'No matching followers.' : 'Only followers can be added to Close Friends.'}</p>}
-                  </section>
-                )}
-
-                {settingsPage === 'story-location' && (
-                  <section>
-                    <p className="mb-3 text-xs text-zinc-400">Selected followers won’t see your active stories or live content.</p>
-                    <label className="mb-3 flex items-center gap-2 rounded-lg border border-zinc-800 px-3"><Search size={16} className="text-[#8A8A8A]" /><input value={managerSearch} onChange={(event) => setManagerSearch(event.target.value)} placeholder="Search followers" className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
-                    {settingsFollowerRows.length ? settingsFollowerRows.map((member) => {
-                      const selected = (privacySettings.hide_story_from || []).includes(member.id);
-                      return <button key={member.id} type="button" disabled={privacyBusy} onClick={() => toggleHiddenStoryFrom(member.id)} className="flex w-full items-center gap-3 border-b border-zinc-800 py-3 text-left disabled:opacity-50"><Avatar profile={member} /><span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span></button>;
-                    }) : <p className="py-8 text-center text-sm text-[#8A8A8A]">{followerRows.length ? 'No matching followers.' : 'No followers to manage yet.'}</p>}
-                  </section>
-                )}
-
-                {settingsPage === 'friends-activity' && (
-                  <section className="space-y-2">
-                    <SettingSwitch title="Share likes and comments activity" description="Allow your post likes and comments to create activity notifications for other people." checked={privacySettings.activity_feed !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('activity_feed')} />
-                    <SettingSwitch title="Account suggestions" description="Allow your account to appear in search and recommendations." checked={privacySettings.account_suggestions !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('account_suggestions')} />
-                  </section>
-                )}
-
-                {settingsPage === 'messages-replies' && (
-                  <section className="space-y-4">
-                    <SettingSwitch title="Read receipts" description="Send Seen receipts in one-to-one messages." checked={privacySettings.read_receipts !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('read_receipts')} />
-                    <p className="text-xs text-[#8A8A8A]">Who can message you and Last seen are in Settings &amp; Privacy → Privacy.</p>
-                    {FEATURES.calls && (
-                      <label className="block text-sm font-semibold">Who can call you<select value={privacySettings.who_can_call || 'everyone'} onChange={(event) => void updatePrivacySetting('who_can_call', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="no_one">No one</option></select></label>
-                    )}
-                  </section>
-                )}
-
-                {settingsPage === 'tags-mentions' && (
-                  <section className="space-y-4">
-                    <label className="block text-sm font-semibold">Allow tags and mentions from<select value={privacySettings.tagging} onChange={(event) => void updatePrivacySetting('tagging', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="no_one">No one</option></select></label>
-                    <SettingSwitch title="Manually approve tags" description="Review tags before they appear on your profile." checked={Boolean(privacySettings.manual_tag_approval)} disabled={privacyBusy} onChange={() => void togglePrivacySetting('manual_tag_approval')} />
-                  </section>
-                )}
-
-                {settingsPage === 'comments' && (
-                  <label className="block text-sm font-semibold">Who can comment on your posts and Reels<select value={privacySettings.who_can_comment} onChange={(event) => void updatePrivacySetting('who_can_comment', event.target.value)} disabled={privacyBusy} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value="everyone">Everyone</option><option value="people_you_follow">People you follow</option><option value="your_followers">Your followers</option></select></label>
-                )}
-
-                {settingsPage === 'sharing-reuse' && (
-                  <section className="divide-y divide-zinc-800">
-                    <SettingSwitch title="Allow Reels remix" checked={privacySettings.allow_remix !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('allow_remix')} />
-                    <SettingSwitch title="Allow story resharing" checked={privacySettings.allow_story_sharing !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('allow_story_sharing')} />
-                    <SettingSwitch title="Allow downloads" checked={privacySettings.allow_downloads !== false} disabled={privacyBusy} onChange={() => void togglePrivacySetting('allow_downloads')} />
-                  </section>
-                )}
-
-                {settingsPage === 'hidden-words' && (
-                  <form onSubmit={saveHiddenWords} className="space-y-3">
-                    <p className="text-xs leading-5 text-zinc-400">Comments containing these words are hidden from other viewers. Matching message requests are filtered from your Requests inbox.</p>
-                    <textarea rows={7} value={hiddenWordsDraft} onChange={(event) => setHiddenWordsDraft(event.target.value)} placeholder="Add words or phrases, one per line" className="w-full rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
-                    <button disabled={privacyBusy} className="rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Save hidden words</button>
-                  </form>
-                )}
-
-                {settingsPage === 'limit-interactions' && (
-                  <section className="space-y-3">
-                    <SettingSwitch title="Limit interactions" description="Temporarily limit comments and messages from non-followers and recent followers. Automatically turns off after 24 hours." checked={limitInteractionsActive} disabled={privacyBusy} onChange={() => void toggleLimitInteractions()} />
-                    <label className="block text-sm font-semibold">Recent follower limit<select value={privacySettings.limit_interactions_days || 7} onChange={(event) => void updatePrivacySetting('limit_interactions_days', Number(event.target.value))} disabled={privacyBusy || !limitInteractionsActive} className="mt-2 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm"><option value={1}>Followed in the last day</option><option value={7}>Followed in the last 7 days</option><option value={30}>Followed in the last 30 days</option></select></label>
-                  </section>
-                )}
-
-                {settingsPage === 'content-preferences' && (
-                  <section>
-                    <p className="mb-3 text-sm text-zinc-400">Choose topics to prioritize in Home recommendations.</p>
-                    <div className="flex flex-wrap gap-2">{TRAVEL_INTERESTS.map((topic) => {
-                      const selected = (privacySettings.feed_topics || []).includes(topic);
-                      return <button key={topic} type="button" disabled={privacyBusy} onClick={() => {
-                        const nextTopics = selected
-                          ? privacySettings.feed_topics.filter((item) => item !== topic)
-                          : [...(privacySettings.feed_topics || []), topic];
-                        void updatePrivacySetting('feed_topics', nextTopics);
-                      }} className={`rounded-full px-4 py-2 text-sm font-semibold ${selected ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-300'}`}>{topic}</button>;
-                    })}</div>
-                    <button type="button" disabled={privacyBusy || !(privacySettings.feed_topics || []).length} onClick={() => void updatePrivacySetting('feed_topics', [])} className="mt-4 text-sm text-sky-400 disabled:opacity-40">Reset recommendations</button>
-                  </section>
-                )}
-
-                {settingsPage === 'count-privacy' && (
-                  <SettingSwitch title="Hide like and view counts" description="Hide engagement totals on your own posts and Reels." checked={Boolean(privacySettings.hide_like_counts)} disabled={privacyBusy} onChange={() => void togglePrivacySetting('hide_like_counts')} />
-                )}
-
-                {settingsPage === 'privacy-center' && (
-                  <section className="space-y-5 text-sm leading-6 text-zinc-300">
-                    <div className="flex items-center gap-2 rounded-lg border border-emerald-700/50 bg-emerald-950/30 p-3 text-emerald-300">
-                      <BadgeCheck size={18} />
-                      {profile?.account_status === 'good_standing'
-                        ? 'Account is in good standing'
-                        : 'Account status information is not available'}
-                    </div>
-                    <article><h3 className="mb-1 font-bold text-white">Privacy</h3><p>Caspian uses account information and content you choose to share to provide profiles, feeds, messaging, and safety controls. You can make your account private, manage blocked and muted accounts, and export or request deletion of your account data from Settings.</p></article>
-                    <article><h3 className="mb-1 font-bold text-white">Child safety</h3><p>Caspian does not allow sexual exploitation or abuse of minors. Report unsafe content or behavior through the app and do not share private information about a child.</p></article>
-                    <article><h3 className="mb-1 font-bold text-white">Community guidelines</h3><p>Be respectful, do not threaten or harass others, do not impersonate people, and share only content you have permission to post. Content that violates safety rules may be removed.</p></article>
-                    <a href="https://caspianpal.me" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sky-400">Visit caspianpal.me <ExternalLink size={14} /></a>
-                  </section>
-                )}
-              </div>
-            )}
-            {controlPanel === 'people' && (
-              <div>
-                <form onSubmit={searchManagedPeople} className="mb-3 flex gap-2">
-                  <input value={managerSearch} onChange={(event) => setManagerSearch(event.target.value)} placeholder="Search username" className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
-                  <button disabled={managerSearching || !managerSearch.trim()} className="rounded-lg bg-zinc-800 px-3 text-sm disabled:opacity-50">{managerSearching ? '…' : <Search size={17} />}</button>
-                </form>
-                {managerResults.map((member) => {
-                  const isManaged = managedIds.has(member.id);
-                  return <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3">
-                    <Avatar profile={member} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
-                    <button disabled={privacyBusy || membersBusyId === member.id || favoriteBusyId === member.id} onClick={() => void toggleManagedPerson(member)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${isManaged ? 'border border-zinc-700' : 'bg-sky-500'} disabled:opacity-50`}>{isManaged ? 'Remove' : peopleManagerMode === 'muted' ? 'Mute' : peopleManagerMode === 'restricted' ? 'Restrict' : 'Block'}</button>
-                  </div>;
-                })}
-                <h3 className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-[#8A8A8A]">Currently {peopleManagerMode}</h3>
-                {managerList.length ? managerList.map((member) => (
-                  <div key={member.id} className="flex items-center gap-3 border-b border-zinc-800 py-3">
-                    <Avatar profile={member} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
-                    <button disabled={favoriteBusyId === member.id} onClick={() => void toggleManagedPerson(member)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">Remove</button>
-                  </div>
-                )) : <p className="py-5 text-center text-sm text-[#8A8A8A]">No accounts in this list.</p>}
-              </div>
-            )}
-            {controlPanel === 'blocked' && (
-              blockedUsers.length ? <div>{blockedUsers.map((member) => renderMemberRow(member, 'blocked'))}</div>
-                : <p className="py-10 text-center text-sm text-[#8A8A8A]">You haven’t blocked anyone.</p>
-            )}
             {controlPanel === 'saved' && (
               <div className="space-y-5">
                 <section>
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#3B82F6]">Saved trips</h3>
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-cp-link">Saved trips</h3>
                   {savedTripsState === 'loading' && <SkeletonGroup label="Loading saved trips" className="space-y-2"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></SkeletonGroup>}
-                  {savedTripsState === 'missing' && <p className="py-4 text-center text-sm text-[#8A8A8A]">Saved trips need the latest database update.</p>}
-                  {savedTripsState === 'error' && <p className="py-4 text-center text-sm text-[#8A8A8A]">Could not load saved trips. <button type="button" onClick={() => void loadSavedTrips()} className="font-semibold text-[#3B82F6]">Try again</button></p>}
-                  {savedTripsState === 'ready' && !savedTrips.length && <p className="rounded-xl border border-dashed border-white/[0.08] py-5 text-center text-sm text-[#8A8A8A]">Tap the bookmark on any trip to save it here.</p>}
+                  {savedTripsState === 'missing' && <p className="py-4 text-center text-sm text-cp-faint">Saved trips need the latest database update.</p>}
+                  {savedTripsState === 'error' && <p className="py-4 text-center text-sm text-cp-faint">Could not load saved trips. <button type="button" onClick={() => void loadSavedTrips()} className="font-semibold text-cp-link">Try again</button></p>}
+                  {savedTripsState === 'ready' && !savedTrips.length && <p className="rounded-xl border border-dashed border-white/[0.08] py-5 text-center text-sm text-cp-faint">Tap the bookmark on any trip to save it here.</p>}
                   {savedTripsState === 'ready' && savedTrips.length > 0 && (
                     <div className="space-y-2">
                       {savedTrips.map((trip) => (
@@ -2814,7 +1758,7 @@ const ProfileSection = ({
                               onOpenTrip(trip.id);
                             }
                           }}
-                          className="w-full rounded-xl border border-white/[0.08] bg-[#111622] p-3 text-left"
+                          className="w-full rounded-xl border border-white/[0.08] bg-cp-card p-3 text-left"
                         >
                           <div className="flex items-center justify-between gap-2"><TripCodeBadge code={trip.trip_code} /><StatusPill tone={trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill></div>
                           <p className="mt-1.5 truncate text-sm font-semibold">{trip.title}</p>
@@ -2825,16 +1769,16 @@ const ProfileSection = ({
                   )}
                 </section>
                 <section>
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#3B82F6]">Saved Reels &amp; posts</h3>
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-cp-link">Saved Reels &amp; posts</h3>
                   {savedItems.length
                 ? <div className="grid grid-cols-3 gap-1">
                     {savedItems.map((item) => {
                       const kind = item.saved_kind === 'reel' ? 'reel' : 'post';
                       const src = kind === 'reel' ? item.video_url || item.media_urls?.[0] : item.media_urls?.[0];
-                      return <button key={`${kind}-${item.id}`} onClick={() => openDetail(item, kind)} className="aspect-square overflow-hidden bg-zinc-900">{src ? kind === 'reel' && item.media_type !== 'slideshow' ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Bookmark className="mx-auto text-[#8A8A8A]" />}</button>;
+                      return <button key={`${kind}-${item.id}`} onClick={() => openDetail(item, kind)} className="aspect-square overflow-hidden bg-zinc-900">{src ? kind === 'reel' && item.media_type !== 'slideshow' ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Bookmark className="mx-auto text-cp-faint" />}</button>;
                     })}
                   </div>
-                : <p className="rounded-xl border border-dashed border-white/[0.08] py-5 text-center text-sm text-[#8A8A8A]">Reels and posts you save appear here.</p>}
+                : <p className="rounded-xl border border-dashed border-white/[0.08] py-5 text-center text-sm text-cp-faint">Reels and posts you save appear here.</p>}
                 </section>
               </div>
             )}
@@ -2847,11 +1791,11 @@ const ProfileSection = ({
                     <p className="min-w-0 flex-1 truncate text-sm">{row.post.caption || 'Post'}</p>
                     <button onClick={() => void toggleArchivePost(row.post, true)} className="text-xs text-sky-400">Restore</button>
                   </div>
-                )) : <p className="py-4 text-sm text-[#8A8A8A]">No archived posts.</p>}
+                )) : <p className="py-4 text-sm text-cp-faint">No archived posts.</p>}
                 <h3 className="mb-2 mt-6 text-sm font-semibold">Expired stories</h3>
                 {expiredStories.length
                   ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold">Restore to profile</button></div>)}</div>
-                  : <p className="py-4 text-sm text-[#8A8A8A]">No expired stories to show.</p>}
+                  : <p className="py-4 text-sm text-cp-faint">No expired stories to show.</p>}
               </div>
             )}
             {controlPanel === 'activity' && (
@@ -2859,8 +1803,8 @@ const ProfileSection = ({
                 <section className="mb-5 rounded-xl border border-zinc-800 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold"><Clock3 size={17} />Today’s screen time</div>
                   <p className="mt-2 text-2xl font-bold">{Math.floor(todayScreenTime / 3600)}h {Math.floor((todayScreenTime % 3600) / 60)}m</p>
-                  <p className="mt-1 text-xs text-[#8A8A8A]">Tracked while Caspian is open and visible.</p>
-                  <button onClick={() => openSettingsPage('time-management')} className="mt-3 text-xs font-semibold text-sky-400">Manage daily reminder</button>
+                  <p className="mt-1 text-xs text-cp-faint">Tracked while Caspian is open and visible.</p>
+                  <button onClick={() => { setControlPanel(''); onOpenSettings?.('notifications'); }} className="mt-3 text-xs font-semibold text-sky-400">Manage daily reminder</button>
                 </section>
                 <div className="mb-3 grid grid-cols-2 rounded-lg bg-zinc-900 p-1">
                   {['likes', 'comments'].map((type) => <button key={type} onClick={() => setActivityTab(type)} className={`rounded-md py-2 text-xs font-semibold capitalize ${activityTab === type ? 'bg-zinc-700 text-white' : 'text-zinc-400'}`}>{type}</button>)}
@@ -2869,17 +1813,17 @@ const ProfileSection = ({
                 ? <div className="divide-y divide-zinc-800">{activityItems.filter((item) => item.type === (activityTab === 'likes' ? 'like' : 'comment')).map((item, index) => (
                     <button key={`${item.type}-${item.post_id || item.reel_id}-${item.created_at}-${index}`} onClick={() => openDetail(item.post, item.content_kind || 'post')} className="flex w-full items-center gap-3 py-3 text-left">
                       {item.post.media_urls?.[0] && <img src={item.post.media_urls[0]} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded object-cover" />}
-                      <span className="min-w-0 flex-1"><span className="block text-sm">{item.type === 'like' ? 'You liked a post' : `You commented: ${item.body}`}</span><span className="mt-1 block text-xs text-[#8A8A8A]">{relativeTime(item.created_at)}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block text-sm">{item.type === 'like' ? 'You liked a post' : `You commented: ${item.body}`}</span><span className="mt-1 block text-xs text-cp-faint">{relativeTime(item.created_at)}</span></span>
                       {item.type === 'like' ? <Heart size={17} /> : <MessageCircle size={17} />}
                     </button>
                   ))}</div>
-                : <p className="py-10 text-center text-sm text-[#8A8A8A]">No {activityTab} yet.</p>}
+                : <p className="py-10 text-center text-sm text-cp-faint">No {activityTab} yet.</p>}
               </div>
             )}
             {controlPanel === 'qr' && (
               <div className="flex flex-col items-center py-4 text-center">
                 <p className="text-sm text-zinc-400">{username ? `Share @${username}'s profile` : 'Add a username to create a profile link.'}</p>
-                {qrLoading ? <p className="my-8 text-sm text-[#8A8A8A]">Generating QR code…</p> : qrDataUrl && <img src={qrDataUrl} alt={`QR code for ${profileLink}`} className="my-6 h-60 w-60 rounded-xl bg-white p-2" />}
+                {qrLoading ? <p className="my-8 text-sm text-cp-faint">Generating QR code…</p> : qrDataUrl && <img src={qrDataUrl} alt={`QR code for ${profileLink}`} className="my-6 h-60 w-60 rounded-xl bg-white p-2" />}
                 {profileLink && <p className="mb-4 break-all text-sm font-semibold">{profileLink}</p>}
                 <div className="grid w-full grid-cols-2 gap-2">
                   <button disabled={!profileLink} onClick={() => void copyProfileLink()} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold disabled:opacity-40"><Copy size={16} />Copy link</button>
@@ -2893,18 +1837,18 @@ const ProfileSection = ({
 
       {!!membersPanel && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center" onClick={() => setMembersPanel('')}>
-          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="mb-2 flex items-center justify-between"><h2 className="font-bold">{membersPanel === 'followers' ? `Followers · ${followersCount}` : membersPanel === 'following' ? `Following · ${followingCount}` : membersPanel === 'blocked' ? 'Blocked users' : 'Discover people'}</h2><button onClick={() => setMembersPanel('')} aria-label="Close"><X size={20} /></button></header>
-            {followersForPanel.length ? followersForPanel.map((member) => renderMemberRow(member, membersPanel)) : <p className="py-12 text-center text-sm text-[#8A8A8A]">{membersPanel === 'followers' ? 'No followers yet.' : membersPanel === 'following' ? 'Not following anyone yet.' : 'No profiles to show.'}</p>}
+            {followersForPanel.length ? followersForPanel.map((member) => renderMemberRow(member, membersPanel)) : <p className="py-12 text-center text-sm text-cp-faint">{membersPanel === 'followers' ? 'No followers yet.' : membersPanel === 'following' ? 'Not following anyone yet.' : 'No profiles to show.'}</p>}
           </section>
         </div>
       )}
 
       {(closeFriendsOpen || hideStoryOpen) && (
         <div className="fixed inset-0 z-[82] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }}>
-          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="mb-3 flex items-center justify-between">
-              <div><h2 className="font-bold">{closeFriendsOpen ? 'Close Friends' : 'Hide story from'}</h2><p className="mt-1 text-xs text-[#8A8A8A]">Choose from people who follow you.</p></div>
+              <div><h2 className="font-bold">{closeFriendsOpen ? 'Close Friends' : 'Hide story from'}</h2><p className="mt-1 text-xs text-cp-faint">Choose from people who follow you.</p></div>
               <button onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }} aria-label="Close"><X size={20} /></button>
             </header>
             {followerRows.length ? followerRows.map((member) => {
@@ -2918,19 +1862,19 @@ const ProfileSection = ({
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span>
               </button>;
-            }) : <p className="py-12 text-center text-sm text-[#8A8A8A]">You need followers to manage this list.</p>}
+            }) : <p className="py-12 text-center text-sm text-cp-faint">You need followers to manage this list.</p>}
           </section>
         </div>
       )}
 
       {deleteConfirmOpen && (
         <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/80 p-3 sm:items-center" onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
-          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-[#111622] p-5" onClick={(event) => event.stopPropagation()}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-cp-card p-5" onClick={(event) => event.stopPropagation()}>
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/15 text-rose-300"><Trash2 size={20} /></span>
             <h2 id="delete-account-title" className="mt-3 text-lg font-bold">Delete your account?</h2>
             <p className="mt-2 text-sm leading-6 text-zinc-300">Your profile, Reels, posts, messages and trips will be permanently deleted. Companions on your trips will no longer see you. This cannot be undone.</p>
             <label className="mt-4 block text-xs font-semibold text-zinc-400">Type <strong className="text-white">DELETE</strong> to confirm
-              <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="DELETE" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-[#0A0E17] px-3 text-sm text-white outline-none focus:border-rose-500" />
+              <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="DELETE" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-cp-bg px-3 text-sm text-white outline-none focus:border-rose-500" />
             </label>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" disabled={deleteAccountBusy} onClick={() => setDeleteConfirmOpen(false)} className="h-11 rounded-lg border border-white/[0.08] text-sm font-semibold disabled:opacity-50">Cancel</button>
@@ -2942,7 +1886,7 @@ const ProfileSection = ({
 
       {editOpen && (
         <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !editSaving && setEditOpen(false)}>
-          <form onSubmit={saveProfile} className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <form onSubmit={saveProfile} className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="text-lg font-bold">Edit profile</h2><button type="button" onClick={() => setEditOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <div className="flex items-center gap-4">
               <Avatar profile={{ ...displayProfile, avatar_url: avatarPreview || displayProfile?.avatar_url }} size="h-16 w-16" />
@@ -2962,12 +1906,12 @@ const ProfileSection = ({
             ))}
             <label className="block text-xs font-semibold text-zinc-400">Bio
               <textarea value={editForm.bio} maxLength={150} rows={3} onChange={(event) => setEditForm((form) => ({ ...form, bio: event.target.value }))} className="mt-1 w-full resize-y rounded-lg border border-zinc-700 bg-black p-3 text-sm text-white outline-none focus:border-sky-500" />
-              <span className="mt-1 block text-right text-[11px] text-[#8A8A8A]">{editForm.bio.length}/150</span>
+              <span className="mt-1 block text-right text-[11px] text-cp-faint">{editForm.bio.length}/150</span>
             </label>
             {profile && Object.prototype.hasOwnProperty.call(profile, 'travel_interests') && (
               <>
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold text-zinc-400">Travel interests <span className="font-normal text-[#8A8A8A]">· up to 10</span></p>
+                  <p className="text-xs font-semibold text-zinc-400">Travel interests <span className="font-normal text-cp-faint">· up to 10</span></p>
                   <ChipToggleGroup
                     label="Travel interests"
                     options={TRAVEL_INTERESTS}
@@ -2994,10 +1938,10 @@ const ProfileSection = ({
 
       {noteOpen && (
         <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !noteSaving && setNoteOpen(false)}>
-          <form onSubmit={saveNote} className="w-full max-w-md space-y-4 rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <form onSubmit={saveNote} className="w-full max-w-md space-y-4 rounded-t-2xl border border-zinc-800 bg-cp-input p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="font-bold">Profile note</h2><button type="button" onClick={() => setNoteOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <textarea autoFocus maxLength={60} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Share a thought…" rows={3} className="w-full resize-none rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
-            <p className="text-right text-xs text-[#8A8A8A]">{noteDraft.length}/60 · visible for 24 hours</p>
+            <p className="text-right text-xs text-cp-faint">{noteDraft.length}/60 · visible for 24 hours</p>
             <button disabled={noteSaving} className="h-11 w-full rounded-lg bg-sky-500 font-semibold disabled:opacity-50">{noteSaving ? 'Saving…' : 'Share note'}</button>
             {noteIsActive && <button type="button" disabled={noteSaving} onClick={() => void saveNote(undefined, '')} className="w-full py-2 text-sm text-rose-300">Remove note</button>}
           </form>
@@ -3006,7 +1950,7 @@ const ProfileSection = ({
 
       {highlightOpen && (
         <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !highlightSaving && setHighlightOpen(false)}>
-          <form onSubmit={createHighlight} className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#171D2B] p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <form onSubmit={createHighlight} className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="font-bold">New highlight</h2><button type="button" onClick={() => setHighlightOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <input maxLength={32} value={highlightTitle} onChange={(event) => setHighlightTitle(event.target.value)} placeholder="Highlight name" className="h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
             <label className="block text-sm font-semibold text-sky-400">Choose cover image<input type="file" accept={IMAGE_TYPES.join(',')} className="hidden" onChange={(event) => setHighlightCoverSelection(event.target.files?.[0] || null)} /></label>
@@ -3025,7 +1969,7 @@ const ProfileSection = ({
                     {highlightStoryIds.includes(story.id) && <span className="absolute right-1 top-1 rounded-full bg-sky-500 p-1"><Check size={12} /></span>}
                   </button>
                 ))}</div>
-              : <p className="py-5 text-sm text-[#8A8A8A]">Upload a story before creating a highlight.</p>}
+              : <p className="py-5 text-sm text-cp-faint">Upload a story before creating a highlight.</p>}
             <button disabled={highlightSaving || !ownStoryIds.length} className="h-11 w-full rounded-lg bg-sky-500 font-semibold disabled:opacity-50">{highlightSaving ? 'Creating…' : 'Create highlight'}</button>
           </form>
         </div>
@@ -3033,7 +1977,7 @@ const ProfileSection = ({
 
       {!!profileDetail && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 sm:items-center" onClick={() => setProfileDetail(null)}>
-          <section className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-zinc-800 bg-[#111622] sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+          <section className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-card sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3"><h2 className="font-bold">{profileDetail.detail_kind === 'reel' ? 'Reel' : 'Post'}</h2><button onClick={() => setProfileDetail(null)} aria-label="Close"><X size={20} /></button></header>
             {profileDetail.media_urls?.[detailMediaIndex] && (
               <div className="relative bg-black">
@@ -3060,16 +2004,16 @@ const ProfileSection = ({
               </div>
               <p className="mt-3 text-left text-sm font-semibold">{profileDetail.likes_count || 0} {(profileDetail.likes_count || 0) === 1 ? 'like' : 'likes'}</p>
               {profileDetail.caption && <p className="mt-2 text-left text-sm"><span className="mr-2 font-semibold">{profileDetail.username || username}</span>{renderBio(profileDetail.caption)}</p>}
-              <p className="mt-2 text-left text-[11px] uppercase text-[#8A8A8A]">{relativeTime(profileDetail.created_at)}</p>
+              <p className="mt-2 text-left text-[11px] uppercase text-cp-faint">{relativeTime(profileDetail.created_at)}</p>
               <div className="mt-4 space-y-3 border-t border-zinc-800 pt-3">
                 {detailLoading ? <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={2} /></SkeletonGroup> : detailComments.map((comment) => (
-                  <p key={comment.id} className="text-left text-sm"><span className="mr-2 font-semibold">{comment.username || 'Member'}</span>{comment.body}<span className="ml-2 text-xs text-[#8A8A8A]">{relativeTime(comment.created_at)}</span></p>
+                  <p key={comment.id} className="text-left text-sm"><span className="mr-2 font-semibold">{comment.username || 'Member'}</span>{comment.body}<span className="ml-2 text-xs text-cp-faint">{relativeTime(comment.created_at)}</span></p>
                 ))}
-                {!detailLoading && !detailComments.length && <p className="text-sm text-[#8A8A8A]">No comments yet.</p>}
+                {!detailLoading && !detailComments.length && <p className="text-sm text-cp-faint">No comments yet.</p>}
               </div>
               <form onSubmit={submitDetailComment} className="mt-4 flex gap-2 border-t border-zinc-800 pt-3">
                 <Avatar profile={displayProfile} size="h-8 w-8" />
-                <input value={detailComment} onChange={(event) => setDetailComment(event.target.value)} placeholder="Add a comment…" maxLength={2000} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8A8A8A]" />
+                <input value={detailComment} onChange={(event) => setDetailComment(event.target.value)} placeholder="Add a comment…" maxLength={2000} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-cp-faint" />
                 <button disabled={!detailComment.trim() || detailBusy} className="text-sm font-semibold text-sky-400 disabled:opacity-40">Post</button>
               </form>
               {profileDetail.user_id === userId && profileDetail.detail_kind === 'post' && (
@@ -3084,7 +2028,7 @@ const ProfileSection = ({
       )}
 
       {!!highlightDetail && (
-        <div className="fixed inset-0 z-[92] flex items-center justify-center bg-black" onClick={() => setHighlightDetail(null)}>
+        <div className="cp-keep-dark fixed inset-0 z-[92] flex items-center justify-center bg-black" onClick={() => setHighlightDetail(null)}>
           <section className="relative flex h-full w-full max-w-lg flex-col justify-center" onClick={(event) => event.stopPropagation()}>
             <header className="safe-top-header absolute left-0 right-0 top-0 z-10 flex items-center gap-3 px-4 pb-4">
               <button onClick={() => setHighlightDetail(null)} aria-label="Close"><ChevronLeft size={24} /></button>

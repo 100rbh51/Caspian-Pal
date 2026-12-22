@@ -241,7 +241,7 @@ const ChatMessage = React.memo(function ChatMessage({
             </>
           )}
           {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
-          <div className={`mt-0.5 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-[#8A8A8A]'}`}>
+          <div className={`mt-0.5 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-cp-faint'}`}>
             {pinned && <Pin size={9} aria-label="Pinned" />}
             {message.edited_at && <span>Edited</span>}{message.is_vanish && <span>Vanish</span>}
             {new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
@@ -426,7 +426,7 @@ function MessageActionsOverlay({
             {message.media_type === 'image' && message.media_url && !message.is_view_once && <img src={message.media_url} alt="" draggable={false} className="mb-1 max-h-40 rounded-lg object-cover" />}
             {mediaLabel(message) && message.message_type !== 'poll' && message.media_type !== 'image' && <p className="text-xs font-medium opacity-80">{mediaLabel(message)}</p>}
             {message.body && message.media_type !== 'audio' && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
-            <p className={`mt-0.5 text-[9px] ${mine ? 'text-right text-white/65' : 'text-[#8A8A8A]'}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+            <p className={`mt-0.5 text-[9px] ${mine ? 'text-right text-white/65' : 'text-cp-faint'}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
           </div>
           {view === 'main' ? (
             <div key="main" role="menu" aria-label="Message options" className="cp-pop-in w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'top right' : 'top left' }}>
@@ -530,7 +530,7 @@ const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unre
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{handle}</span>
-          <span className="block truncate text-xs text-[#8A8A8A]">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span>
+          <span className="block truncate text-xs text-cp-faint">{thread.media_url ? 'Shared media' : thread.shared_post_id ? 'Shared a post' : thread.body}</span>
         </span>
         {(muted || pinned) && (
           <span className="flex shrink-0 items-center gap-1.5 text-zinc-500">
@@ -602,7 +602,7 @@ function ChatActionsSheet({
         aria-modal="true"
         aria-label={title}
         data-chat-actions={view}
-        className="cp-sheet-up relative w-full max-w-lg overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-[#111622] text-[#F3F4F6] shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative w-full max-w-lg overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
@@ -630,14 +630,14 @@ function ChatActionsSheet({
             <h2 className="m-0 break-words text-lg font-bold leading-snug tracking-[-0.02em]">{title}</h2>
             {view === 'delete' ? (
               <div className="space-y-4 pb-2 pt-2">
-                <p className="text-sm leading-relaxed text-[#D1D5DB]">This clears the conversation from your inbox.</p>
+                <p className="text-sm leading-relaxed text-cp-ink-3">This clears the conversation from your inbox.</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={onClose} className={`${ui.secondary} h-11 text-sm`}>Cancel</button>
                   <button type="button" onClick={onDelete} className={`${ui.danger} h-11 text-sm`}><Trash2 size={16} aria-hidden />Delete chat</button>
                 </div>
               </div>
             ) : (
-              <BlockConfirm busy={busy} onCancel={onClose} onConfirm={onBlock} unblockFrom="their profile or Settings → Blocked users" />
+              <BlockConfirm busy={busy} onCancel={onClose} onConfirm={onBlock} unblockFrom="their profile or Settings and privacy → Mute and block" />
             )}
           </div>
         )}
@@ -667,6 +667,8 @@ export default function MessagesSection({
   unreadByChat = null,
   // Your read receipts setting if the app already knows it (true/false), else null.
   initialReadReceipts = null,
+  // Settings → Chat and messages → Typing indicator.
+  typingIndicator = true,
   // Pinned, muted, marked-unread and deleted chats (see useChatInboxPrefs).
   chatInbox = null,
   // Marks a chat's new messages read (the app's unread counts).
@@ -778,6 +780,7 @@ export default function MessagesSection({
   const messagesRef = useRef([]);
   const blockedIdsRef = useRef([]);
   const readReceiptsRef = useRef(initialReadReceipts);
+  const typingIndicatorRef = useRef(typingIndicator);
   // Quiet retries for a failed inbox load (see loadInbox), and whether it has loaded at least once.
   const loadInboxRef = useRef(null);
   const [inboxRetry] = useState(createRetryPacer);
@@ -789,6 +792,13 @@ export default function MessagesSection({
   const [chatPrefs, setChatPrefs] = useState(() => loadChatPrefs(userId));
   if (chatPrefs.userId !== userId) setChatPrefs(loadChatPrefs(userId));
   const hiddenIds = useMemo(() => new Set(chatPrefs.hidden), [chatPrefs.hidden]);
+  // Settings → Chat and messages → Clear hidden and deleted chats brings them back.
+  useEffect(() => {
+    const reload = () => setChatPrefs(loadChatPrefs(userId));
+    window.addEventListener('caspian:chat-local-reset', reload);
+    return () => window.removeEventListener('caspian:chat-local-reset', reload);
+  }, [userId]);
+  useEffect(() => { typingIndicatorRef.current = typingIndicator; }, [typingIndicator]);
   const inbox = chatInbox || NO_INBOX;
 
   useEffect(() => { onToastRef.current = onToast; });
@@ -870,6 +880,7 @@ export default function MessagesSection({
       // Only from a successful read: a failed one must not switch receipts on.
       if (!ownResult.error && ownResult.data) setReadReceiptsEnabled(own.privacy_settings?.read_receipts !== false);
       setShowActivityStatus(own.privacy_settings?.show_activity_status !== false);
+      if (!ownResult.error && ownResult.data) typingIndicatorRef.current = own.privacy_settings?.typing_indicator !== false;
       // Keep the same array when nothing changed: a new one would re-create loadConversation,
       // whose effects reload the chat, which reloads the inbox -- an endless refetch loop.
       setBlockedIds((previous) => (
@@ -1184,7 +1195,7 @@ export default function MessagesSection({
 
   const sendTyping = useCallback((isTyping) => {
     const channel = typingChannelRef.current;
-    if (!channel || !activeConversationKey) return;
+    if (!channel || !activeConversationKey || typingIndicatorRef.current === false) return;
     // One "typing" ping every 1.5 s is enough (the other side shows it for 2.4 s) and keeps
     // fast typing well inside Realtime's per-client message limit. "Stopped" always goes out.
     const now = Date.now();
@@ -2499,7 +2510,7 @@ export default function MessagesSection({
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
       {activeCall && (
-        <div className="fixed inset-0 z-[120] flex flex-col bg-zinc-950">
+        <div className="cp-keep-dark fixed inset-0 z-[120] flex flex-col bg-zinc-950">
           <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
             {activeCall.type === 'video' && (
               <>
@@ -2510,7 +2521,7 @@ export default function MessagesSection({
             {activeCall.type === 'audio' && <><audio ref={remoteAudioRef} autoPlay playsInline /><div className="text-center"><div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-zinc-800"><Phone size={35} /></div><p className="mt-4 text-lg font-semibold">Audio call</p></div></>}
             <div className="absolute left-4 top-4 rounded-full bg-black/50 px-3 py-1 text-sm">{activeCall.status === 'calling' ? 'Calling…' : profileLabel(activeProfile)}</div>
             {watchItem && (
-              <div className="absolute inset-0 z-10 flex flex-col bg-black">
+              <div className="cp-keep-dark absolute inset-0 z-10 flex flex-col bg-black">
                 <header className="flex items-center justify-between p-3"><span className="truncate text-sm">{watchItem.caption || 'Watch together'}</span><button aria-label="Close shared media" onClick={() => setWatchItem(null)}><X size={20} /></button></header>
                 <div className="flex min-h-0 flex-1 items-center justify-center">
                   {watchItem.type === 'reel' ? <video ref={watchVideoRef} src={watchItem.mediaUrl} controls playsInline className="max-h-full max-w-full" onPlay={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'play', current_time: event.currentTarget.currentTime }); }} onPause={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'pause', current_time: event.currentTarget.currentTime }); }} /> : <img src={watchItem.mediaUrl} alt={watchItem.caption || ''} className="max-h-full max-w-full object-contain" />}
@@ -2554,7 +2565,7 @@ export default function MessagesSection({
 
       {!conversationOpen && (
         <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
-          <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-[#8A8A8A]">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
+          <div className="min-w-0"><h1 className="truncate text-lg font-bold">@{currentUsername || 'Messages'}</h1><p className="text-[11px] text-cp-faint">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
           <div className="flex items-center gap-1">
             <button aria-label="New chat" onClick={startNewChat} className="rounded-lg p-2 text-white"><Plus size={22} /></button>
             <button aria-label="Create group chat" onClick={() => { startNewChat(); setTab('Groups'); setGroupComposerOpen(true); }} className="rounded-lg p-2 text-white"><Users size={20} /></button>
@@ -2570,7 +2581,7 @@ export default function MessagesSection({
                 <button key={`note-${profile.id}`} onClick={() => openDirectChat(profile.id)} className="w-16 shrink-0 text-center">
                   <span className="relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-sky-400 bg-zinc-800 text-sm font-semibold">
                     {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : profile.username?.slice(0, 1).toUpperCase()}
-                  </span><span className="mt-1 block truncate text-[10px]">{profile.profile_note}</span><span className="block truncate text-[10px] text-[#8A8A8A]">@{profile.username}</span>
+                  </span><span className="mt-1 block truncate text-[10px]">{profile.profile_note}</span><span className="block truncate text-[10px] text-cp-faint">@{profile.username}</span>
                 </button>
               ))}
               {onlinePals.filter((profile) => !activeNotes.some((note) => note.id === profile.id)).map((profile) => (
@@ -2583,7 +2594,7 @@ export default function MessagesSection({
             </div>
           )}
           <label className="relative mx-3 my-3 block shrink-0">
-            <Search size={16} className="absolute left-3 top-3 text-[#8A8A8A]" />
+            <Search size={16} className="absolute left-3 top-3 text-cp-faint" />
             <input id="cp-inbox-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people and chats" aria-label="Search people and chats" className="cp-input h-10 w-full rounded-xl pl-9 pr-3 text-sm" />
           </label>
           {search && profileResults.length > 0 && (
@@ -2601,17 +2612,17 @@ export default function MessagesSection({
               ))}
             </div>
           )}
-          {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-[#8A8A8A]">Search for a registered account to start a chat.</p>}
+          {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-cp-faint">Search for a registered account to start a chat.</p>}
           {groupComposerOpen && (
             <div className="shrink-0 space-y-2 border-b border-zinc-900 p-3">
               <input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="Group name (optional)" className="h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
-              <p className="text-xs text-[#8A8A8A]">Select accounts above to add them to the group.</p>
+              <p className="text-xs text-cp-faint">Select accounts above to add them to the group.</p>
               <button onClick={() => void createGroup()} disabled={sending || selectedGroupMembers.length === 0} className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold disabled:opacity-40">Create group ({selectedGroupMembers.length})</button>
             </div>
           )}
           <div className="flex shrink-0 border-b border-zinc-900">
             {['Primary', 'Groups', 'Requests'].map((filter) => (
-              <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-[#8A8A8A]'}`}>
+              <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}>
                 {filter}
                 {filter === 'Requests' && requests.length > 0 && (
                   <span className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{requests.length}</span>
@@ -2653,7 +2664,7 @@ export default function MessagesSection({
             {tab === 'Groups' && visibleGroups.map((group) => (
               <button key={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800"><Users size={20} /></span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-[#8A8A8A]">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-cp-faint">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && group.lastMessage.body) || `${group.members.length} members`}</span></span>
                 {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
                 {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
               </button>
@@ -2662,7 +2673,7 @@ export default function MessagesSection({
               <article key={request.id} className="border-b border-zinc-900 px-4 py-3">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{profileLabel(request.profile)}</p><p className="truncate text-xs text-[#8A8A8A]">{request.body}</p></div>
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{profileLabel(request.profile)}</p><p className="truncate text-xs text-cp-faint">{request.body}</p></div>
                 </div>
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => void acceptRequest(request)} className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-semibold">Accept</button>
@@ -2699,8 +2710,8 @@ export default function MessagesSection({
                 onAction={() => document.getElementById('cp-inbox-search')?.focus()}
               />
             )}
-            {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No group chats yet. Create a group to get started.</p>}
-            {!loading && !inboxError && !inboxWaiting && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-[#8A8A8A]">No message requests.</p>}
+            {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && <p className="px-6 py-12 text-center text-sm text-cp-faint">No group chats yet. Create a group to get started.</p>}
+            {!loading && !inboxError && !inboxWaiting && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-cp-faint">No message requests.</p>}
             {tab === 'Groups' && <button onClick={() => { setGroupComposerOpen(true); setSearch(''); }} className="mx-4 mt-2 rounded-lg border border-zinc-800 px-4 py-2 text-xs font-semibold">Create group</button>}
           </aside>
         )}

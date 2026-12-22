@@ -63,8 +63,8 @@ function NoteBubble({ text, placeholder = false }) {
   return (
     <span aria-hidden className="pointer-events-none absolute inset-x-0 -top-[18px] z-10 flex justify-center">
       <span className={`flex w-max max-w-[92px] shrink-0 items-center gap-0.5 rounded-2xl border px-2 py-1 text-[10px] leading-tight shadow-[0_6px_16px_-6px_rgba(0,0,0,0.8)] ${placeholder
-        ? 'border-white/[0.1] bg-[#171D2B] text-[#9CA3AF]'
-        : 'border-white/[0.12] bg-[#1C2333] font-medium text-[#F3F4F6]'}`}
+        ? 'border-white/[0.1] bg-cp-input text-cp-sub'
+        : 'border-white/[0.12] bg-cp-raised font-medium text-cp-ink'}`}
       >
         {placeholder && <Plus size={10} strokeWidth={3} className="shrink-0" />}
         <span className="line-clamp-2 break-words text-center">{text}</span>
@@ -85,18 +85,18 @@ function MemberRow({ traveler, followState, busy, onToggleFollow, onMessage, onO
         <TravellerAvatar profile={traveler} size="h-12 w-12" className="mt-0.5 text-sm ring-1 ring-white/10" />
         <div className="min-w-0 flex-1">
           <button type="button" aria-label={`View ${name}'s profile`} className="block w-full min-w-0 text-left">
-            <span className="flex items-center gap-1 text-[14px] font-bold tracking-[-0.01em] text-[#F3F4F6]">
+            <span className="flex items-center gap-1 text-[14px] font-bold tracking-[-0.01em] text-cp-ink">
               <span className="truncate">{name}</span>
               <VerifiedBadge verified={traveler.is_verified} size={13} />
             </span>
-            <span className="block truncate text-xs text-[#9CA3AF]">
+            <span className="block truncate text-xs text-cp-sub">
               @{traveler.username}{traveler.followsYou ? ' · Follows you' : ''}
             </span>
           </button>
           {traveler.is_private || hasTags ? (
             <div className="mt-1.5"><TravelerTags traveler={traveler} max={2} /></div>
           ) : traveler.bio ? (
-            <p className="mt-1 line-clamp-1 text-xs text-[#9CA3AF]">{traveler.bio}</p>
+            <p className="mt-1 line-clamp-1 text-xs text-cp-sub">{traveler.bio}</p>
           ) : null}
           <div className="mt-2 flex gap-2" onClick={(event) => event.stopPropagation()}>
             <FollowButton
@@ -367,7 +367,7 @@ export default function ConnectScreen({
   );
 
   return (
-    <section aria-label="Connect" className="cp-ambient flex h-full min-h-0 flex-col text-[#F3F4F6]">
+    <section aria-label="Connect" className="cp-ambient flex h-full min-h-0 flex-col text-cp-ink">
       <header className="cp-glass-header shrink-0 px-3 pb-2">
         <div className="mx-auto flex h-11 w-full max-w-lg items-center gap-2">
           <button type="button" onClick={() => onClose?.()} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] active:scale-90">
@@ -384,7 +384,7 @@ export default function ConnectScreen({
         <div className="mx-auto w-full max-w-lg pb-[max(2rem,var(--cp-safe-bottom))]">
           <div className="px-4 pt-2">
             <label className="relative block">
-              <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-3.5 text-[#8A8A8A]" />
+              <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-3.5 text-cp-faint" />
               <input
                 type="search"
                 value={term}
@@ -396,7 +396,7 @@ export default function ConnectScreen({
                 className="cp-input h-11 w-full rounded-xl pl-10 pr-10 text-sm"
               />
               {term && (
-                <button type="button" onClick={() => setTerm('')} aria-label="Clear search" className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-[#9CA3AF] hover:text-[#F3F4F6]">
+                <button type="button" onClick={() => setTerm('')} aria-label="Clear search" className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub hover:text-cp-ink">
                   <X size={15} />
                 </button>
               )}
@@ -405,9 +405,9 @@ export default function ConnectScreen({
 
           {query ? (
             <section aria-label="Search results" aria-busy={searching} className="px-2 pt-4">
-              <p className="mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8A8A8A]">
+              <p className="mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-cp-faint">
                 <span>{status === 'ready' ? `${results.length} traveller${results.length === 1 ? '' : 's'}` : 'Travellers'}</span>
-                {searching && <span className="normal-case tracking-normal text-[#9CA3AF]">Searching…</span>}
+                {searching && <span className="normal-case tracking-normal text-cp-sub">Searching…</span>}
               </p>
               {status === 'loading' ? <MemberRowsSkeleton rows={3} /> : status === 'error' ? (
                 <EmptyState icon={Users} title="Couldn't load travellers" description={data.error} actionLabel="Try again" onAction={() => setReloadKey((key) => key + 1)} />
@@ -427,7 +427,7 @@ export default function ConnectScreen({
                     <NoteBubble text={ownNote || 'Your note'} placeholder={!ownNote} />
                     <TravellerAvatar profile={{ username: displayName, avatar_url: avatarUrl }} size="h-16 w-16" className="text-lg ring-1 ring-white/10" />
                   </span>
-                  <span className="mt-1.5 block truncate text-[11px] text-[#9CA3AF]">Your note</span>
+                  <span className="mt-1.5 block truncate text-[11px] text-cp-sub">Your note</span>
                 </button>
                 {strip.map((person) => {
                   const note = noteActive(person) ? person.profile_note : '';
@@ -444,9 +444,9 @@ export default function ConnectScreen({
                       <span className="relative mx-auto block w-fit">
                         {note && <NoteBubble text={note} />}
                         <TravellerAvatar profile={person} size="h-16 w-16" className="text-lg ring-1 ring-white/10" />
-                        {online && <span aria-hidden className="absolute bottom-0.5 right-0.5 h-4 w-4 rounded-full border-[3px] border-[#0A0E17] bg-emerald-400" />}
+                        {online && <span aria-hidden className="absolute bottom-0.5 right-0.5 h-4 w-4 rounded-full border-[3px] border-cp-bg bg-emerald-400" />}
                       </span>
-                      <span className="mt-1.5 block truncate text-[11px] text-[#D1D5DB]">{person.full_name?.split(' ')[0] || person.username}</span>
+                      <span className="mt-1.5 block truncate text-[11px] text-cp-ink-3">{person.full_name?.split(' ')[0] || person.username}</span>
                     </button>
                   );
                 })}
@@ -460,7 +460,7 @@ export default function ConnectScreen({
                   <div className="mb-2.5 flex items-end justify-between gap-3 px-4">
                     <h2 id="cp-connect-suggested" className="text-[15px] font-bold tracking-[-0.02em]">
                       Suggested for you
-                      {showAllSuggestions && <span className="ml-1.5 text-xs font-semibold tabular-nums text-[#9CA3AF]">{eligibleSuggestions.length}</span>}
+                      {showAllSuggestions && <span className="ml-1.5 text-xs font-semibold tabular-nums text-cp-sub">{eligibleSuggestions.length}</span>}
                     </h2>
                     {status === 'ready' && canExpandSuggestions && (
                       <button
@@ -468,7 +468,7 @@ export default function ConnectScreen({
                         aria-expanded={showAllSuggestions}
                         aria-controls="cp-connect-suggested-list"
                         onClick={toggleSuggestions}
-                        className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-[#60A5FA] transition hover:bg-white/[0.04] active:scale-95"
+                        className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-cp-link-soft transition hover:bg-white/[0.04] active:scale-95"
                       >
                         {showAllSuggestions ? 'Show less' : 'See all'}
                       </button>
@@ -505,10 +505,10 @@ export default function ConnectScreen({
               <section ref={friendsRef} aria-labelledby="cp-connect-friends" className="scroll-mt-2 px-2 pt-6">
                 <div className="mb-1.5 px-2">
                   <h2 id="cp-connect-friends" className="flex items-center gap-1.5 text-[15px] font-bold tracking-[-0.02em]">
-                    <UserRoundPlus size={16} aria-hidden className="shrink-0 text-[#3B82F6]" />
+                    <UserRoundPlus size={16} aria-hidden className="shrink-0 text-cp-link" />
                     Find friends to follow and message
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#9CA3AF]">Everyone on Caspian, newest members first. Tap anyone to see their profile.</p>
+                  <p className="mt-0.5 text-xs text-cp-sub">Everyone on Caspian, newest members first. Tap anyone to see their profile.</p>
                 </div>
                 {status === 'loading' ? <MemberRowsSkeleton rows={4} /> : status === 'error' ? (
                   <EmptyState icon={Users} title="Couldn't load travellers" description={data.error} actionLabel="Try again" onAction={() => setReloadKey((key) => key + 1)} />
@@ -527,7 +527,7 @@ export default function ConnectScreen({
                       </div>
                     )}
                     {!data.hasMore && data.members.length > 6 && (
-                      <p className="py-6 text-center text-xs text-[#8A8A8A]">You've seen everyone on Caspian.</p>
+                      <p className="py-6 text-center text-xs text-cp-faint">You've seen everyone on Caspian.</p>
                     )}
                   </>
                 )}
@@ -556,7 +556,7 @@ export default function ConnectScreen({
                 className={ui.input}
               />
             </label>
-            <p className="flex justify-between text-[11px] text-[#8A8A8A]">
+            <p className="flex justify-between text-[11px] text-cp-faint">
               <span>People who follow you see it for 24 hours.</span>
               <span className="tabular-nums">{noteDraft.length}/{NOTE_MAX}</span>
             </p>

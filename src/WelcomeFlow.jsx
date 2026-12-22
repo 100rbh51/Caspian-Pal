@@ -53,7 +53,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
   };
 
   return (
-    <div className="relative h-full overflow-hidden bg-[#0A0E17] text-white">
+    <div className="relative h-full overflow-hidden bg-cp-bg text-white">
       <div
         className="flex h-full w-[200%] transition-transform duration-[400ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none"
         style={{ transform: step === 2 ? 'translateX(-50%)' : 'translateX(0)' }}
@@ -125,7 +125,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
               >
                 Join Caspian Pal
               </h1>
-              <p className="mt-2 text-[15px] text-[#9CA3AF]">Sign in with Google to continue.</p>
+              <p className="mt-2 text-[15px] text-cp-sub">Sign in with Google to continue.</p>
             </div>
           </div>
           <div className="mt-4 shrink-0 space-y-3">
@@ -140,7 +140,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
             </button>
             <p className="text-center text-[11px] text-[#6B7280]">
               By continuing you agree to our{' '}
-              <a href={privacyUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#9CA3AF] underline underline-offset-2">Terms &amp; Privacy Policy</a>.
+              <a href={privacyUrl} target="_blank" rel="noreferrer" className="font-semibold text-cp-sub underline underline-offset-2">Terms &amp; Privacy Policy</a>.
             </p>
           </div>
         </section>

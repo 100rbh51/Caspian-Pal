@@ -133,22 +133,22 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
   };
 
   return (
-    <div className="cp-ambient absolute inset-0 z-[95] flex flex-col text-[#F3F4F6]">
+    <div className="cp-ambient absolute inset-0 z-[95] flex flex-col text-cp-ink">
       <div className="cp-glass-header relative z-10 flex shrink-0 items-center justify-between px-5 pb-2">
         <span className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-sm font-black text-white">CP</span>
           <span className="text-base font-extrabold tracking-[-0.02em]">Caspian</span>
         </span>
-        {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-[#9CA3AF] transition hover:text-[#F3F4F6] active:scale-95"><LogOut size={14} />Sign out</button>}
+        {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-cp-sub transition hover:text-cp-ink active:scale-95"><LogOut size={14} />Sign out</button>}
       </div>
       <form onSubmit={save} noValidate className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-[max(2rem,var(--cp-safe-bottom))]">
         <h1 className="mt-5 text-[28px] font-extrabold leading-[1.1] tracking-[-0.02em]">Find your travel people</h1>
-        <p className="mt-2 text-sm leading-relaxed text-[#9CA3AF]">Set up your traveller profile so hosts and companions know who you are.</p>
+        <p className="mt-2 text-sm leading-relaxed text-cp-sub">Set up your traveller profile so hosts and companions know who you are.</p>
 
         <div className="mt-6 space-y-6">
           <label className={ui.label}>Username
             <div className="relative mt-1">
-              <span className="pointer-events-none absolute left-3 top-3 text-sm text-[#8A8A8A]">@</span>
+              <span className="pointer-events-none absolute left-3 top-3 text-sm text-cp-faint">@</span>
               <input
                 value={username}
                 maxLength={30}
@@ -163,7 +163,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                 className={`${ui.input} pl-7 pr-9`}
               />
               <span className="pointer-events-none absolute right-3 top-3" aria-hidden>
-                {availability === 'checking' && <Loader2 size={18} className="animate-spin text-[#9CA3AF]" />}
+                {availability === 'checking' && <Loader2 size={18} className="animate-spin text-cp-sub" />}
                 {availability === 'available' && <CheckCircle2 size={18} className="text-emerald-400" />}
                 {(availability === 'taken' || availability === 'invalid') && <XCircle size={18} className="text-rose-400" />}
               </span>
@@ -173,17 +173,17 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                 : availability === 'available' ? <span className="text-emerald-400">Available</span>
                 : availability === 'taken' ? <span className="text-rose-400">Already taken</span>
                 : availability === 'invalid' ? <span className="font-normal text-rose-300">3–30 characters: lowercase letters, numbers, _ and . only</span>
-                : availability === 'checking' ? <span className="font-normal text-[#9CA3AF]">Checking…</span>
+                : availability === 'checking' ? <span className="font-normal text-cp-sub">Checking…</span>
                 : availability === 'error' ? <span className="font-normal text-rose-300">Could not check right now. Try again in a moment.</span>
-                : <span className="font-normal text-[#8A8A8A]">Lowercase letters, numbers, _ and . only. No spaces.</span>}
+                : <span className="font-normal text-cp-faint">Lowercase letters, numbers, _ and . only. No spaces.</span>}
             </span>
           </label>
           {availability === 'taken' && suggestions.length > 0 && (
             <div className="-mt-3">
-              <p className="text-[11px] text-[#9CA3AF]">Try one of these:</p>
+              <p className="text-[11px] text-cp-sub">Try one of these:</p>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-3 py-1.5 text-xs font-semibold text-[#60A5FA] transition active:scale-95">
+                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-3 py-1.5 text-xs font-semibold text-cp-link-soft transition active:scale-95">
                     @{suggestion}
                   </button>
                 ))}
@@ -192,7 +192,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
           )}
 
           <fieldset>
-            <legend className={ui.label}>Gender <span className="text-[#3B82F6]">*</span></legend>
+            <legend className={ui.label}>Gender <span className="text-cp-link">*</span></legend>
             <div className="mt-1 grid grid-cols-2 gap-2">
               {GENDER_OPTIONS.map((option) => (
                 <button
@@ -201,13 +201,13 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                   aria-pressed={gender === option}
                   disabled={Boolean(initialProfile?.gender)}
                   onClick={() => { setGender(option); setErrors((e) => ({ ...e, gender: undefined })); }}
-                  className={`h-11 rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 ${gender === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-[#171D2B] text-[#F3F4F6] hover:border-white/[0.16]'}`}
+                  className={`h-11 rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 ${gender === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
                 >
                   {option}
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-[#9CA3AF]">
+            <p className="mt-1.5 text-[11px] leading-relaxed text-cp-sub">
               {errors.gender
                 ? <span className="text-rose-300">{errors.gender}</span>
                 : 'Used for Boys Only and Girls Only trips, so other members can see it. It is locked once saved.'}
@@ -216,7 +216,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
 
           <label className={ui.label}>Bio
             <textarea rows={2} maxLength={150} value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Weekend trekker from Delhi. Chai, hills and budget hostels." className={`${ui.textarea} mt-1`} />
-            <span className="mt-1 block text-right text-[10px] font-normal text-[#8A8A8A]">{bio.length}/150</span>
+            <span className="mt-1 block text-right text-[10px] font-normal text-cp-faint">{bio.length}/150</span>
           </label>
 
           <div>
@@ -233,11 +233,11 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
         {serverError && <p role="alert" className="mt-5 text-sm text-rose-300">{serverError}</p>}
         <button type="submit" disabled={!canContinue} className={`${ui.primary} mt-6 h-12 w-full text-[15px]`}>{saving ? 'Saving…' : 'Save and continue'}</button>
         {!canContinue && !saving && (
-          <p className="mt-2 text-center text-[11px] text-[#9CA3AF]">
+          <p className="mt-2 text-center text-[11px] text-cp-sub">
             {availability !== 'available' ? 'Choose an available username' : 'Choose your gender'} to continue.
           </p>
         )}
-        <p className="mt-3 text-center text-[11px] text-[#8A8A8A]">Live location is always off. You choose what to share.</p>
+        <p className="mt-3 text-center text-[11px] text-cp-faint">Live location is always off. You choose what to share.</p>
       </form>
     </div>
   );

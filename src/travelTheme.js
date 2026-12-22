@@ -1,15 +1,15 @@
-// Tailwind class recipes for the Caspian dark theme (see the tokens in index.css).
-// Canvas #0A0E17 · elevated surface #111622 · inputs #171D2B · hairline white/8% · royal blue accent.
+// Tailwind class recipes for the Caspian theme (see the tokens in index.css). The cp-* colours follow
+// Dark or Light mode: canvas cp-bg, surface cp-card, inputs cp-input, ink cp-ink, royal blue accent.
 export const ui = {
-  page: 'cp-ambient text-[#F3F4F6]',
+  page: 'cp-ambient text-cp-ink',
   card: 'cp-surface rounded-2xl',
   cardFlat: 'cp-surface-flat rounded-2xl',
-  muted: 'text-[#9CA3AF]',
-  label: 'block text-xs font-semibold text-[#9CA3AF]',
+  muted: 'text-cp-sub',
+  label: 'block text-xs font-semibold text-cp-sub',
   input: 'cp-input h-11 w-full rounded-xl px-3 text-sm',
   textarea: 'cp-input w-full resize-none rounded-xl p-3 text-sm',
   primary: 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] font-bold text-white transition duration-150 hover:bg-[#3B82F6] active:scale-[0.97] disabled:opacity-40',
-  secondary: 'inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-[#171D2B] font-semibold text-[#F3F4F6] transition duration-150 hover:border-white/[0.16] hover:bg-[#1C2333] active:scale-[0.97] disabled:opacity-40',
+  secondary: 'inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-cp-input font-semibold text-cp-ink transition duration-150 hover:border-white/[0.16] hover:bg-cp-raised active:scale-[0.97] disabled:opacity-40',
   danger: 'inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 font-semibold text-rose-300 transition duration-150 hover:bg-rose-500/15 active:scale-[0.97] disabled:opacity-40'
 };
 
@@ -18,10 +18,10 @@ export const ui = {
 // (e.g. className="py-8" replaces the default py-12), so the caller's choice always applies.
 const CLASS_GROUPS = [
   ['py', /^py-/],
-  ['bg', /^bg-(\[#|white|black|zinc|slate|rose|emerald|sky|violet|transparent)/],
+  ['bg', /^bg-(\[#|cp-|white|black|zinc|slate|rose|emerald|sky|violet|transparent)/],
   ['text-size', /^text-(xs|sm|base|lg|\d?xl|\[\d)/],
   ['rounded', /^rounded(-(none|sm|md|lg|xl|2xl|3xl|full))?$/],
-  ['border-color', /^border-(\[#|white|black|zinc|slate|rose|emerald|sky)/]
+  ['border-color', /^border-(\[#|cp-|white|black|zinc|slate|rose|emerald|sky)/]
 ];
 const classGroup = (name) => CLASS_GROUPS.find(([, pattern]) => pattern.test(name))?.[0];
 export const mergeClasses = (base, extra = '') => {

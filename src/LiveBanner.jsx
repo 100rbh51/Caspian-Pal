@@ -33,7 +33,7 @@ export default function LiveBanner({ alert, onOpen, onDismiss }) {
       style={{ top: 'max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem), calc(var(--safe-area-inset-top, 0px) + 0.5rem))' }}
       aria-live="polite"
     >
-      <div key={alert.id} data-testid="live-banner" className="cp-drop-in pointer-events-auto flex items-center rounded-2xl border border-white/[0.09] bg-[#111622]/95 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.85)] backdrop-blur-md">
+      <div key={alert.id} data-testid="live-banner" className="cp-drop-in pointer-events-auto flex items-center rounded-2xl border border-white/[0.09] bg-cp-card/95 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.85)] backdrop-blur-md">
         <button
           type="button"
           aria-label={label}
@@ -62,7 +62,7 @@ export default function LiveBanner({ alert, onOpen, onDismiss }) {
                 : initial}
             </span>
             {alert.kind !== 'dm' && (
-              <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#2563EB] text-white ring-2 ring-[#111622]">
+              <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#2563EB] text-white ring-2 ring-cp-card">
                 <Users size={11} strokeWidth={2.4} />
               </span>
             )}
@@ -70,7 +70,7 @@ export default function LiveBanner({ alert, onOpen, onDismiss }) {
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">
               <span className="truncate text-[14px] font-semibold text-white">{alert.title}</span>
-              <span className="shrink-0 text-[11px] text-[#8A8A8A]">{alert.tag || 'now'}</span>
+              <span className="shrink-0 text-[11px] text-cp-faint">{alert.tag || 'now'}</span>
             </span>
             <span className="line-clamp-2 break-words text-[13px] leading-snug text-[#C9CED6]">{alert.body}</span>
           </span>
@@ -79,7 +79,7 @@ export default function LiveBanner({ alert, onOpen, onDismiss }) {
           type="button"
           aria-label="Dismiss"
           onClick={onDismiss}
-          className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#8A8A8A] hover:bg-white/[0.06] hover:text-white"
+          className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-faint hover:bg-white/[0.06] hover:text-white"
         >
           <X size={17} />
         </button>

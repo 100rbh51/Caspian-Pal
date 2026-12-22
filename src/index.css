@@ -57,6 +57,25 @@
   --drop-shadow-lg: 0 10px 8px rgb(0 0 0 / 0.04), 0 4px 3px rgb(0 0 0 / 0.1);
 }
 
+/* Theme colours (bg-cp-card, text-cp-sub, border-cp-bg…): they read the --cp-* tokens below, so they
+   follow Dark or Light mode and stay dark inside .cp-keep-dark. Inline, so each element resolves
+   the token where it sits. */
+@theme inline {
+  --color-cp-bg: var(--cp-bg);
+  --color-cp-card: var(--cp-card);
+  --color-cp-input: var(--cp-input);
+  --color-cp-raised: var(--cp-raised);
+  --color-cp-ink: var(--cp-ink);
+  --color-cp-ink-2: var(--cp-ink-2);
+  --color-cp-ink-3: var(--cp-ink-3);
+  --color-cp-sub: var(--cp-sub);
+  --color-cp-faint: var(--cp-faint);
+  --color-cp-link: var(--cp-link);
+  --color-cp-link-soft: var(--cp-link-soft);
+  --color-cp-danger: var(--cp-danger);
+  --color-cp-good: var(--cp-good);
+}
+
 /* Element defaults sit in the base layer, so utilities (tracking-*, truncate, text-*) override them. */
 @layer base {
   /* Borders without a colour class, placeholders, pointer cursor and search fields keep the
@@ -111,8 +130,20 @@
    Fills use --cp-accent (#2563EB) with white ink (5.2:1); accent text and icons on the base use
    --cp-accent-text (#3B82F6) so small type stays crisp. */
 :root {
-  color-scheme: dark;
   --cp-font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --cp-accent: #2563EB;
+  --cp-accent-hover: #3B82F6;
+  --cp-accent-ink: #FFFFFF;
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), 28px);
+  --cp-safe-top: var(--safe-top);
+  --cp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
+/* Dark mode, the default. Also used in Light mode inside .cp-keep-dark: Reels, stories, the media
+   editor and other screens where photos and video sit on black. */
+:root,
+:root[data-theme='light'] .cp-keep-dark {
+  color-scheme: dark;
   --cp-bg: #0A0E17;
   --cp-card: #111622;
   --cp-raised: #1C2333;
@@ -121,14 +152,87 @@
   --cp-border-strong: rgb(255 255 255 / 0.14);
   --cp-text: #F5F5F5;
   --cp-muted: #A3A3A3;
-  --cp-accent: #2563EB;
-  --cp-accent-hover: #3B82F6;
+  --cp-ink: #F3F4F6;
+  --cp-ink-2: #E5E7EB;
+  --cp-ink-3: #D1D5DB;
+  --cp-sub: #9CA3AF;
+  --cp-faint: #8A8A8A;
+  --cp-link: #3B82F6;
+  --cp-link-soft: #60A5FA;
   --cp-accent-text: #3B82F6;
-  --cp-accent-ink: #FFFFFF;
-  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), 28px);
-  --cp-safe-top: var(--safe-top);
-  --cp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --cp-danger: #FB7185;
+  --cp-good: #6EE7B7;
+  --cp-skeleton: #151B27;
+  --cp-shimmer: rgba(255, 255, 255, 0.05);
+  --cp-glass-header: rgb(10 14 23 / 0.9);
+  --cp-glass-dock: rgb(10 14 23 / 0.94);
 }
+:root[data-theme='light'] .cp-keep-dark {
+  --color-white: #fff;
+  --color-slate-100: #f1f5f9;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+  color: var(--cp-text);
+}
+
+/* Light mode: the same layout and royal blue on a cool off-white canvas with white cards and slate
+   ink. White and zinc utilities written for the dark theme flip with it (text-white becomes the
+   ink, white/8% hairlines become slate/8%); the rules below keep white ink on blue and colour
+   fills, scrims and photos. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --cp-bg: #F3F5F9;
+  --cp-card: #FFFFFF;
+  --cp-raised: #E4E8EF;
+  --cp-input: #EDF0F5;
+  --cp-border: rgb(15 23 42 / 0.1);
+  --cp-border-strong: rgb(15 23 42 / 0.2);
+  --cp-text: #0F172A;
+  --cp-muted: #5B6474;
+  --cp-ink: #0F172A;
+  --cp-ink-2: #1E293B;
+  --cp-ink-3: #334155;
+  --cp-sub: #526071;
+  --cp-faint: #667085;
+  --cp-link: #2563EB;
+  --cp-link-soft: #2563EB;
+  --cp-accent-text: #2563EB;
+  --cp-danger: #E11D48;
+  --cp-good: #047857;
+  --cp-skeleton: #E4E8EF;
+  --cp-shimmer: rgba(255, 255, 255, 0.7);
+  --cp-glass-header: rgb(243 245 249 / 0.92);
+  --cp-glass-dock: rgb(255 255 255 / 0.94);
+  --color-white: #0F172A;
+  --color-slate-100: #0f172a;
+  --color-zinc-100: #18181b;
+  --color-zinc-200: #27272a;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-400: #5b6474;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-700: #d4d4d8;
+  --color-zinc-800: #e4e8ef;
+  --color-zinc-900: #ffffff;
+  --color-zinc-950: #f3f5f9;
+}
+/* White ink on the accent, colour fills, white pills, scrims and photo gradients… */
+:root[data-theme='light'] :is(
+  .bg-\[\#2563EB\], .bg-\[\#3B82F6\], .bg-\[\#1D4ED8\], .bg-\[\#60A5FA\], .bg-sky-400, .bg-sky-500, .bg-sky-600,
+  .bg-rose-500, .bg-rose-600, .bg-emerald-500, .bg-emerald-600, .bg-pink-500, .bg-white, .cp-fab,
+  [class*='bg-[#2563EB]/8'], [class*='bg-[#2563EB]/9'], [class*='bg-black/'], [class*='bg-[linear-gradient']
+) { --color-white: #fff; }
+/* …and the theme's ink again on any surface inside them. */
+:root[data-theme='light'] :is(
+  .bg-cp-bg, .bg-cp-card, .bg-cp-input, .bg-cp-raised, .bg-black, .bg-zinc-800, .bg-zinc-900, .bg-zinc-950,
+  .cp-surface, .cp-surface-flat, .cp-ambient, .cp-input
+) { --color-white: var(--cp-ink); }
 
 /* App classes sit in the components layer, so a Tailwind utility on the same element wins. */
 @layer components {
@@ -171,13 +275,13 @@
      Padding uses the Android-safe inset variables. */
   .cp-glass-header {
     padding-top: max(calc(0.5rem + var(--cp-safe-top)), 12px);
-    background-color: rgb(10 14 23 / 0.9);
+    background-color: var(--cp-glass-header);
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
   }
   .cp-glass-dock {
     padding-bottom: max(var(--cp-safe-bottom), 10px);
-    background-color: rgb(10 14 23 / 0.94);
+    background-color: var(--cp-glass-dock);
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
     box-shadow: 0 -1px 0 var(--cp-border);
@@ -235,8 +339,8 @@
     100% { background-position: -150% 0; }
   }
   .cp-skeleton {
-    background-color: #151B27;
-    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.05) 50%, rgba(255, 255, 255, 0) 100%);
+    background-color: var(--cp-skeleton);
+    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, var(--cp-shimmer) 50%, rgba(255, 255, 255, 0) 100%);
     background-size: 200% 100%;
     background-repeat: no-repeat;
     animation: shimmer 1.5s ease-in-out infinite;
