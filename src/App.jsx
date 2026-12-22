@@ -1960,10 +1960,13 @@ export default function App() {
   }, [currentUser?.id, networkRefreshKey, refreshSafetyState, screen, showToast]);
 
   // Members of the trip feed are filtered by the freshest block list from privacy settings.
+  // Keyed by the blocked ids, not the array: every feed refresh (wake-up, reconnect, live
+  // updates) brings a new array with the same ids, which must not look like a new viewer.
+  const tripBlockedKey = (privacyProfile?.blocked_users || travellerProfile?.blocked_users || []).join(',');
   const tripViewer = useMemo(() => (travellerProfile ? {
     ...travellerProfile,
-    blocked_users: privacyProfile?.blocked_users || travellerProfile.blocked_users || []
-  } : null), [privacyProfile?.blocked_users, travellerProfile]);
+    blocked_users: tripBlockedKey ? tripBlockedKey.split(',') : []
+  } : null), [travellerProfile, tripBlockedKey]);
 
   const send = async () => {
     const body = inputMessage.trim();

@@ -22,6 +22,8 @@ const VIEWS = [
 ];
 const REGIONS = ['All', ...Object.keys(DESTINATION_REGIONS)];
 const EMPTY = Promise.resolve({ data: [], error: null });
+// Coming back to the Explore tab within this long keeps the list as it is.
+const TAB_REFRESH_AFTER_MS = 30_000;
 const unique = (values) => [...new Set(values.filter(Boolean))];
 
 const tripRegion = (destination) => Object.keys(DESTINATION_REGIONS).find((region) => matchesRegion(destination, region)) || '';
@@ -385,7 +387,15 @@ export default function TripsSection({
   focusTripRequest = null
 }) {
   const userId = currentUser?.id || '';
-  const viewer = useMemo(() => ({ id: userId, gender: travellerProfile?.gender || '', is_verified: Boolean(travellerProfile?.is_verified) }), [travellerProfile, userId]);
+  // Built from the values, not the profile object: App hands down a new object after every feed
+  // refresh, and that must not look like a different member (it used to reload the whole list).
+  const viewerGender = travellerProfile?.gender || '';
+  const viewerVerified = Boolean(travellerProfile?.is_verified);
+  const viewer = useMemo(() => ({ id: userId, gender: viewerGender, is_verified: viewerVerified }), [userId, viewerGender, viewerVerified]);
+  // Trips from hosts the member has blocked are hidden while rendering, so a block-list change
+  // needs no reload.
+  const blockedKey = (travellerProfile?.blocked_users || []).join(',');
+  const blockedUsers = useMemo(() => new Set(blockedKey ? blockedKey.split(',') : []), [blockedKey]);
   const [view, setView] = useState('explore');
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -394,6 +404,7 @@ export default function TripsSection({
   const [origin, setOrigin] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [maxBudget, setMaxBudget] = useState('');
+  const [debouncedBudget, setDebouncedBudget] = useState('');
 
   const [tripsById, setTripsById] = useState({});
   const [exploreIds, setExploreIds] = useState([]);
@@ -406,6 +417,10 @@ export default function TripsSection({
   const [roles, setRoles] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Views that have finished a load. Until then the skeleton stands in (no empty-state flash).
+  const [loadedViews, setLoadedViews] = useState(() => new Set());
+  const loadedViewsRef = useRef(loadedViews);
+  useEffect(() => { loadedViewsRef.current = loadedViews; }, [loadedViews]);
 
   const [detailId, setDetailId] = useState('');
   const [detailRequests, setDetailRequests] = useState([]);
@@ -424,7 +439,6 @@ export default function TripsSection({
   // Pending join requests per trip the viewer hosts.
   const [hostPending, setHostPending] = useState({});
   const loadSeq = useRef(0);
-  const refreshTokenRef = useRef(refreshToken);
   const focusRequestKey = useRef(0);
 
   // Another screen (header Trips icon, side drawer) asked for a specific view.
@@ -449,10 +463,14 @@ export default function TripsSection({
     return () => { active = false; };
   }, [supabase, userId, reloadKey]);
 
+  // Search text and the budget box reload the list once typing pauses, not on every keystroke.
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 350);
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setDebouncedBudget(maxBudget);
+    }, 350);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [maxBudget, query]);
 
   const rememberTrips = useCallback((rows) => {
     if (!rows?.length) return;
@@ -525,7 +543,7 @@ export default function TripsSection({
       if (term) request = request.ilike('destination', `%${term}%`);
       const originTerm = cleanSearchTerm(origin.split('/')[0]);
       if (originTerm) request = request.ilike('origin_city', `%${originTerm}%`);
-      if (maxBudget) request = request.lte('budget_per_person', Number(maxBudget));
+      if (debouncedBudget) request = request.lte('budget_per_person', Number(debouncedBudget));
       if (region !== 'All') {
         request = request.or(DESTINATION_REGIONS[region].map((place) => `destination.ilike.*${place}*`).join(','));
       }
@@ -533,12 +551,11 @@ export default function TripsSection({
     };
     const { data, error: tripsError } = await selectTripsWithCostSplit(buildRequest);
     if (tripsError) throw tripsError;
-    const blocked = new Set(travellerProfile?.blocked_users || []);
-    const rows = (data || []).filter((trip) => !blocked.has(trip.creator_id));
+    const rows = data || [];
     rememberTrips(rows);
     await hydrate(rows);
     return rows.map((trip) => trip.id);
-  }, [debouncedQuery, fromDate, hydrate, maxBudget, origin, region, rememberTrips, supabase, travellerProfile]);
+  }, [debouncedBudget, debouncedQuery, fromDate, hydrate, origin, region, rememberTrips, supabase]);
 
   const loadMine = useCallback(async () => {
     const [memberResult, requestResult] = await Promise.all([
@@ -587,17 +604,22 @@ export default function TripsSection({
     return rows;
   }, [hydrate, rememberTrips, supabase, userId]);
 
-  const load = useCallback(async (silent = false) => {
+  // `background`: a refresh of what's already on screen (tab shown again, reconnect, live update).
+  // It never touches the loading state, and if it fails the loaded list simply stays.
+  const load = useCallback(async ({ background = false } = {}) => {
     if (!userId) return;
     const sequence = loadSeq.current + 1;
     loadSeq.current = sequence;
-    if (!silent) setLoading(true);
-    setError('');
+    const loadView = view;
+    if (!background) {
+      setLoading(true);
+      setError('');
+    }
     try {
-      if (view === 'explore') {
+      if (loadView === 'explore') {
         const ids = await loadExplore();
         if (loadSeq.current === sequence) setExploreIds(ids);
-      } else if (view === 'mine') {
+      } else if (loadView === 'mine') {
         const groups = await loadMine();
         if (loadSeq.current === sequence) setMine(groups);
       } else {
@@ -607,25 +629,40 @@ export default function TripsSection({
           setIncomingLoaded(true);
         }
       }
+      if (loadSeq.current === sequence) setError('');
     } catch (loadError) {
-      console.error('Trips load error:', loadError.message);
-      if (loadSeq.current === sequence) setError(friendlyTripError(loadError, 'Could not load trips.'));
+      if (loadSeq.current === sequence) {
+        if (background && loadedViewsRef.current.has(loadView)) {
+          console.warn('Trips refresh failed; keeping the list on screen:', loadError.message);
+        } else {
+          console.error('Trips load error:', loadError.message);
+          setError(friendlyTripError(loadError, 'Could not load trips.'));
+        }
+      }
     } finally {
-      if (loadSeq.current === sequence) setLoading(false);
+      if (loadSeq.current === sequence) {
+        setLoading(false);
+        setLoadedViews((previous) => (previous.has(loadView) ? previous : new Set(previous).add(loadView)));
+      }
     }
   }, [loadExplore, loadIncoming, loadMine, userId, view]);
 
+  // One place decides when the list loads:
+  // - a new list (Explore first opened, another view, new search or filters) loads straight away;
+  // - a trip just posted (reloadKey) or the connection back (refreshToken) refreshes quietly;
+  // - showing the tab again refreshes quietly only if the list is over 30 s old.
+  // `load` only changes with the view, filters or member, so parent re-renders never reload.
+  const lastLoadRef = useRef({ load: null, reloadKey, refreshToken, at: 0 });
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
-    if (isActive) void load();
-  }, [isActive, load, reloadKey]);
-
-  useEffect(() => {
-    if (refreshTokenRef.current === refreshToken) return;
-    refreshTokenRef.current = refreshToken;
-    // oxlint-disable-next-line react/set-state-in-effect -- intentional: a refresh request reloads the list.
-    if (isActive) void load(true);
-  }, [isActive, load, refreshToken]);
+    if (!isActive) return;
+    const last = lastLoadRef.current;
+    const newList = last.load !== load;
+    const refresh = last.reloadKey !== reloadKey || last.refreshToken !== refreshToken;
+    if (!newList && !refresh && Date.now() - last.at < TAB_REFRESH_AFTER_MS) return;
+    lastLoadRef.current = { load, reloadKey, refreshToken, at: Date.now() };
+    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load; loaded cards stay on screen.
+    void load({ background: !newList });
+  }, [isActive, load, refreshToken, reloadKey]);
 
   useEffect(() => {
     if (incomingLoaded) onPendingCountChange?.(incoming.length);
@@ -640,7 +677,7 @@ export default function TripsSection({
     const channel = supabase.channel(`trip-requests-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_requests' }, () => {
         window.clearTimeout(timer);
-        timer = window.setTimeout(() => { void loadRef.current(true); }, 400);
+        timer = window.setTimeout(() => { void loadRef.current({ background: true }); }, 400);
       })
       .subscribe();
     return () => {
@@ -889,11 +926,22 @@ export default function TripsSection({
   };
 
   const activeFilterCount = [origin, fromDate, maxBudget].filter(Boolean).length;
+  const visibleExploreIds = useMemo(
+    () => exploreIds.filter((id) => !blockedUsers.has(tripsById[id]?.creator_id)),
+    [blockedUsers, exploreIds, tripsById]
+  );
+  const viewHasContent = view === 'explore' ? visibleExploreIds.length > 0
+    : view === 'mine' ? mine.hosting.length + mine.joined.length + mine.requested.length > 0
+      : incoming.length > 0;
+  // The skeleton only stands in for a list with nothing to show yet. Loaded cards stay on screen
+  // through every refresh and filter change, and are swapped for the new ones when they arrive.
+  const showSkeleton = !error && !viewHasContent && (loading || !loadedViews.has(view));
+  const showList = !showSkeleton && (!error || viewHasContent);
 
   // Destination discovery: where the open trips are heading right now.
   const trendingDestinations = useMemo(() => {
     const counts = new Map();
-    exploreIds.forEach((id) => {
+    visibleExploreIds.forEach((id) => {
       const destination = tripsById[id]?.destination?.trim();
       if (!destination) return;
       const key = destination.toLowerCase();
@@ -902,7 +950,7 @@ export default function TripsSection({
       counts.set(key, entry);
     });
     return [...counts.values()].sort((first, second) => second.count - first.count || first.name.localeCompare(second.name)).slice(0, 8);
-  }, [exploreIds, tripsById]);
+  }, [visibleExploreIds, tripsById]);
   const showTrending = view === 'explore' && !debouncedQuery && region === 'All' && !activeFilterCount && trendingDestinations.length > 1;
 
   return (
@@ -985,9 +1033,9 @@ export default function TripsSection({
             <button type="button" onClick={() => void load()} className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-rose-100"><RefreshCw size={13} />Try again</button>
           </div>
         )}
-        {loading && <SkeletonGroup label="Loading trips" className="space-y-4"><TripCardSkeleton /><TripCardSkeleton /></SkeletonGroup>}
+        {showSkeleton && <SkeletonGroup label="Loading trips" className="space-y-4"><TripCardSkeleton /><TripCardSkeleton /></SkeletonGroup>}
 
-        {!loading && !error && showTrending && (
+        {showList && showTrending && (
           <section aria-label="Trending destinations" className="mb-4">
             <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]"><Flame size={13} className="text-[#3B82F6]" />Trending destinations</h2>
             <div className="native-scrollbar-hidden -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1">
@@ -1006,8 +1054,8 @@ export default function TripsSection({
           </section>
         )}
 
-        {!loading && !error && view === 'explore' && (
-          exploreIds.length ? renderTrips(exploreIds, '') : (
+        {showList && view === 'explore' && (
+          visibleExploreIds.length ? renderTrips(visibleExploreIds, '') : (
             <EmptyState
               icon={Compass}
               title={debouncedQuery || region !== 'All' || activeFilterCount ? 'No trips posted for this route yet' : 'No trips posted yet'}
@@ -1018,7 +1066,7 @@ export default function TripsSection({
           )
         )}
 
-        {!loading && !error && view === 'mine' && (
+        {showList && view === 'mine' && (
           <div className="space-y-6">
             <section>
               <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#9CA3AF]">Hosting</h2>
@@ -1037,7 +1085,7 @@ export default function TripsSection({
           </div>
         )}
 
-        {!loading && !error && view === 'requests' && (
+        {showList && view === 'requests' && (
           incoming.length ? (
             <div className="space-y-3">
               {actionError && <p role="alert" className="text-xs text-rose-300">{actionError}</p>}
