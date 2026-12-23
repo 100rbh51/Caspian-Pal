@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Globe2, ImagePlus, Lock, Play, Users, X } from 'lucide-react';
+import { ArrowLeft, Camera, Globe2, ImagePlus, Lock, Music2, Play, Save, Users, X } from 'lucide-react';
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
 import {
   CATEGORIES, REEL_CAPTION_MAX, REEL_MAX_BYTES, REEL_MAX_SECONDS, REEL_VIDEO_TYPES,
   categoryLabel, formatClock, insertReel, parseHashtags, reelAuthor, reelMediaUrl, removeReelFiles, uploadReelFile
 } from './reelsApi';
+import { deleteDraft, newDraftId, saveDraft } from './reelDrafts';
 
 const MAX_SOURCE_SECONDS = 600;
 const COVER_MAX_SIDE = 1080;
@@ -60,24 +61,31 @@ const Choice = ({ selected, onClick, icon: Icon, title, note }) => (
   </button>
 );
 
-/** Create a Reel: record or pick a video, trim it, pick a cover, add details and post. */
-export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose, onPublished }) {
-  const [step, setStep] = useState('pick');
-  const [file, setFile] = useState(null);
-  const [src, setSrc] = useState('');
+/**
+ * Create a Reel: record or pick a video, trim it, pick a cover, add details and post. Opens a
+ * saved draft (from Creator studio) where it was left, and a sound picked on an audio page
+ * ("Use this audio") is already filled in. Drafts stay on this device.
+ */
+export default function ReelUploadSheet({ userId, fallbackUsername = '', draft = null, presetAudio = null, onClose, onPublished, onDraftSaved }) {
+  const [step, setStep] = useState(draft ? 'edit' : 'pick');
+  const [file, setFile] = useState(() => (draft ? { blob: draft.video, type: draft.videoType } : null));
+  const [src, setSrc] = useState(() => (draft ? URL.createObjectURL(draft.video) : ''));
   const [problem, setProblem] = useState('');
   const [length, setLength] = useState(0);
   const [trim, setTrim] = useState({ start: 0, end: 0 });
   const [coverAt, setCoverAt] = useState(0);
   const [cover, setCover] = useState({ blob: null, url: '' });
   const [previewPlaying, setPreviewPlaying] = useState(false);
-  const [caption, setCaption] = useState('');
-  const [tags, setTags] = useState('');
-  const [category, setCategory] = useState('travel');
-  const [originalAudio, setOriginalAudio] = useState(true);
-  const [audioName, setAudioName] = useState('');
-  const [audioArtist, setAudioArtist] = useState('');
-  const [visibility, setVisibility] = useState('public');
+  const [caption, setCaption] = useState(draft?.caption || '');
+  const [tags, setTags] = useState(draft?.tags || '');
+  const [category, setCategory] = useState(draft?.category || 'travel');
+  const [originalAudio, setOriginalAudio] = useState(() => (presetAudio?.name ? false : draft ? draft.audio?.original !== false : true));
+  const [audioName, setAudioName] = useState(presetAudio?.name || draft?.audio?.name || '');
+  const [audioArtist, setAudioArtist] = useState(presetAudio?.name ? presetAudio.artist || '' : draft?.audio?.artist || '');
+  const [visibility, setVisibility] = useState(draft?.visibility || 'public');
+  const [draftId, setDraftId] = useState(draft?.id || '');
+  const [leaving, setLeaving] = useState(false);
+  const [draftState, setDraftState] = useState({ busy: false, error: '' });
   const [progress, setProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
   const videoRef = useRef(null);
@@ -86,6 +94,8 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
   const abortRef = useRef(null);
   const captureTimer = useRef(0);
   const wantCover = useRef(false);
+  // A draft's trim and cover, put back once its video has loaded.
+  const restoreRef = useRef(draft ? { trim: draft.trim, coverAt: draft.coverAt } : null);
 
   useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
   useEffect(() => () => { if (cover.url) URL.revokeObjectURL(cover.url); }, [cover.url]);
@@ -139,9 +149,14 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
         return;
       }
       setLength(duration);
-      const end = Math.min(duration, REEL_MAX_SECONDS);
-      setTrim({ start: 0, end: round1(end) });
-      const at = Math.min(1, duration / 2);
+      const saved = restoreRef.current;
+      restoreRef.current = null;
+      const savedStart = Math.min(Math.max(Number(saved?.trim?.start) || 0, 0), Math.max(duration - 1, 0));
+      const savedEnd = Math.min(Number(saved?.trim?.end) || 0, duration);
+      const end = saved && savedEnd > savedStart ? savedEnd : Math.min(duration, REEL_MAX_SECONDS);
+      const start = saved && savedEnd > savedStart ? savedStart : 0;
+      setTrim({ start: round1(start), end: round1(end) });
+      const at = saved ? Math.min(Math.max(Number(saved.coverAt) || start, start), end) : Math.min(1, duration / 2);
       setCoverAt(at);
       wantCover.current = true;
       video.currentTime = at;
@@ -267,6 +282,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
       });
       if (error) throw error;
       setProgress(1);
+      if (draftId) await deleteDraft(draftId).catch(() => {});
       onPublished(id);
     } catch (error) {
       if (uploaded.length) void removeReelFiles(uploaded);
@@ -280,14 +296,57 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
     }
   };
 
+  const discardVideo = () => {
+    videoRef.current?.pause();
+    setLeaving(false);
+    if (draft) {
+      onClose();
+      return;
+    }
+    setStep('pick');
+    setFile(null);
+    setSrc('');
+    setDraftId('');
+  };
+
   const back = () => {
     if (step === 'details') setStep('edit');
     else if (step === 'edit') {
       videoRef.current?.pause();
-      setStep('pick');
-      setFile(null);
-      setSrc('');
+      setPreviewPlaying(false);
+      setLeaving(true);
     } else onClose();
+  };
+
+  // Keeps the Reel on this device to finish later (Creator studio, Drafts).
+  const saveAsDraft = async () => {
+    if (!file || draftState.busy) return;
+    videoRef.current?.pause();
+    setDraftState({ busy: true, error: '' });
+    try {
+      const saved = await saveDraft({
+        id: draftId || newDraftId(),
+        userId,
+        createdAt: draft?.createdAt,
+        video: file.blob,
+        videoType: file.type,
+        cover: cover.blob,
+        coverAt,
+        trim,
+        length,
+        caption,
+        tags,
+        category,
+        audio: { original: originalAudio, name: audioName, artist: audioArtist },
+        visibility
+      });
+      setDraftId(saved.id);
+      setDraftState({ busy: false, error: '', saved: true });
+      onDraftSaved?.(saved, leaving);
+      if (leaving) onClose();
+    } catch (error) {
+      setDraftState({ busy: false, error: error?.message || 'The draft could not be saved.' });
+    }
   };
 
   const busy = step === 'uploading' && !uploadError;
@@ -314,6 +373,12 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }}>
         {step === 'pick' && (
           <div className="flex flex-col gap-3 pt-6">
+            {presetAudio?.name && (
+              <p className="m-0 flex items-center gap-2 rounded-xl bg-[#2563EB]/10 px-3 py-2.5 text-sm text-cp-ink">
+                <Music2 size={16} className="shrink-0 text-cp-link" aria-hidden />
+                <span className="min-w-0">Using <span className="font-semibold">{presetAudio.name}</span>{presetAudio.artist ? ` · ${presetAudio.artist}` : ''}. Pick a video to go with it.</span>
+              </p>
+            )}
             <button type="button" onClick={() => cameraRef.current?.click()} className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4 text-left transition active:scale-[0.99]">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Camera size={22} /></span>
               <span><span className="block text-base font-semibold">Record a video</span><span className="block text-xs text-cp-sub">Opens your camera</span></span>
@@ -377,6 +442,9 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
                     <input type="range" min={trim.start} max={trim.end} step={0.1} value={Math.min(Math.max(coverAt, trim.start), trim.end)} onChange={(event) => setCoverTime(Number(event.target.value))} className="mt-2 w-full accent-[#2563EB]" aria-label="Cover frame" />
                   </label>
                 </div>
+                <button type="button" disabled={draftState.busy} onClick={() => void saveAsDraft()} className={`${ui.secondary} h-10 w-full text-sm`}><Save size={15} aria-hidden /> {draftState.busy ? 'Saving…' : draftId ? 'Save draft changes' : 'Save draft'}</button>
+                {draftState.error && !leaving && <p role="alert" className="m-0 text-xs text-rose-300">{draftState.error}</p>}
+                {draftState.saved && !draftState.error && !leaving && <p role="status" className="m-0 text-center text-xs text-cp-sub">Draft saved on this phone. Find it in Creator studio.</p>}
               </div>
             ) : (
               <p role="status" className="py-6 text-center text-sm text-cp-sub">Reading your video…</p>
@@ -442,6 +510,10 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
               </div>
               <p className="m-0 mt-1.5 flex items-center gap-1 text-[11px] text-cp-faint"><Lock size={11} aria-hidden /> A private account always shares with followers only.</p>
             </fieldset>
+
+            <button type="button" disabled={draftState.busy} onClick={() => void saveAsDraft()} className={`${ui.secondary} h-10 w-full text-sm`}><Save size={15} aria-hidden /> {draftState.busy ? 'Saving…' : draftId ? 'Save draft changes' : 'Save draft'}</button>
+            {draftState.error && !leaving && <p role="alert" className="m-0 text-xs text-rose-300">{draftState.error}</p>}
+                {draftState.saved && !draftState.error && !leaving && <p role="status" className="m-0 text-center text-xs text-cp-sub">Draft saved on this phone. Find it in Creator studio.</p>}
           </div>
         )}
 
@@ -469,6 +541,28 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose
           </div>
         )}
       </div>
+
+      {leaving && (
+        <div className="absolute inset-0 z-10 flex items-end justify-center bg-black/60" onClick={() => !draftState.busy && setLeaving(false)}>
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={draft ? 'Save changes to this draft?' : 'Save this Reel as a draft?'}
+            onClick={(event) => event.stopPropagation()}
+            className="cp-sheet-up w-full max-w-lg rounded-t-[20px] border border-white/[0.08] bg-cp-card px-5 pt-5"
+            style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
+          >
+            <h3 className="m-0 text-lg font-bold">{draft ? 'Save changes to this draft?' : 'Save this Reel as a draft?'}</h3>
+            <p className="m-0 mt-1 text-sm text-cp-sub">Drafts stay on this phone. Finish them later in Creator studio.</p>
+            {draftState.error && <p role="alert" className="m-0 mt-2 text-xs text-rose-300">{draftState.error}</p>}
+            <div className="mt-4 flex flex-col gap-2">
+              <button type="button" disabled={draftState.busy} onClick={() => void saveAsDraft()} className={`${ui.primary} h-11 text-sm`}>{draftState.busy ? 'Saving…' : 'Save draft'}</button>
+              <button type="button" disabled={draftState.busy} onClick={discardVideo} className={`${ui.secondary} h-11 text-sm`}>{draft ? 'Close without saving' : 'Discard video'}</button>
+              <button type="button" disabled={draftState.busy} onClick={() => setLeaving(false)} className="h-10 text-sm font-semibold text-cp-sub">Keep editing</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

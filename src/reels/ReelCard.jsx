@@ -47,7 +47,7 @@ const RailButton = ({ label, count, pressed, onClick, children }) => (
 function ReelCard({
   reel, playing, paused, loadVideo, nearby, dataSaver, muted,
   onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onShare, onSave, onMore,
-  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, followBusy = false
+  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onAudio, onMention, onOpenProfile, followBusy = false
 }) {
   const videoRef = useRef(null);
   const audioRef = useRef(null);
@@ -427,12 +427,20 @@ function ReelCard({
       {/* Creator, caption, category and audio */}
       <div className="pointer-events-none absolute bottom-5 left-3 right-16 z-20 text-white">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/40 bg-zinc-700 text-sm font-bold">
-            {reel.avatar_url
-              ? <img src={reel.avatar_url} alt="" className="h-full w-full object-cover" />
-              : (reel.username || 'M').slice(0, 1).toUpperCase()}
-          </span>
-          <span className={`min-w-0 truncate text-sm font-bold ${SHADOW_TEXT}`}>{reel.username || 'Member'}</span>
+          <button
+            type="button"
+            disabled={!onOpenProfile || !reel.user_id}
+            onClick={() => onOpenProfile?.(reel.user_id)}
+            aria-label={`Open ${reel.username || 'member'}'s profile`}
+            className="pointer-events-auto flex min-w-0 items-center gap-2 text-left disabled:cursor-default"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/40 bg-zinc-700 text-sm font-bold">
+              {reel.avatar_url
+                ? <img src={reel.avatar_url} alt="" className="h-full w-full object-cover" />
+                : (reel.username || 'M').slice(0, 1).toUpperCase()}
+            </span>
+            <span className={`min-w-0 truncate text-sm font-bold ${SHADOW_TEXT}`}>{reel.username || 'Member'}</span>
+          </button>
           <VerifiedBadge verified={reel.is_verified} size={14} className="shrink-0" />
           {reel.follow_status !== 'self' && (
             <button
@@ -452,9 +460,11 @@ function ReelCard({
         {reel.caption && (
           <div className={`pointer-events-auto mt-2 text-sm leading-snug ${SHADOW_TEXT} ${expanded ? 'native-scrollbar-hidden max-h-[38dvh] overflow-y-auto' : ''}`}>
             <p className={`m-0 whitespace-pre-line break-words ${expanded ? '' : 'line-clamp-2'}`}>
-              {parts.map((part, index) => (part.tag
-                ? <button key={index} type="button" onClick={() => onHashtag(part.tag)} className="font-bold text-white">{part.text}</button>
-                : <React.Fragment key={index}>{part.text}</React.Fragment>))}
+              {parts.map((part, index) => {
+                if (part.tag) return <button key={index} type="button" onClick={() => onHashtag(part.tag)} className="font-bold text-white">{part.text}</button>;
+                if (part.mention && onMention) return <button key={index} type="button" onClick={() => onMention(part.mention)} className="font-bold text-white">{part.text}</button>;
+                return <React.Fragment key={index}>{part.text}</React.Fragment>;
+              })}
             </p>
             {longCaption && (
               <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-0.5 text-xs font-semibold text-white/80">
@@ -468,13 +478,18 @@ function ReelCard({
           <button type="button" onClick={() => onCategory(reel.category)} className="pointer-events-auto h-6 shrink-0 rounded-full bg-white/20 px-2.5 text-[11px] font-semibold text-white">
             {categoryLabel(reel.category)}
           </button>
-          <div className="flex h-6 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-full bg-black/35 px-2.5 text-[11px] font-medium">
+          <button
+            type="button"
+            disabled={!onAudio}
+            onClick={() => onAudio?.(reel)}
+            className="pointer-events-auto flex h-6 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-full bg-black/35 px-2.5 text-[11px] font-medium text-white disabled:cursor-default"
+          >
             <Music2 size={12} className="shrink-0" aria-hidden />
             <span className="sr-only">Audio: </span>
             <span className="min-w-0 overflow-hidden whitespace-nowrap">
               <span className={`inline-block ${running && audioText.length > 26 ? 'reel-marquee' : ''}`}>{audioText}</span>
             </span>
-          </div>
+          </button>
         </div>
       </div>
 

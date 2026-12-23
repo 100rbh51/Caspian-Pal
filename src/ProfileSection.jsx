@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Film, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Repeat2, Route, Settings, Share2, Shield, Trash2, X
+  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Film, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Repeat2, Route, Settings, Share2, Shield, Trash2, X
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase as defaultSupabase } from './supabase';
@@ -74,6 +74,7 @@ const ProfileSection = ({
   onSignOut = null,
   onCreatePost = null,
   onCreateReel = null,
+  onOpenCreatorStudio = null,
   onCreateStory = null,
   onOpenOwnStory = null,
   onProfileUpdated = null,
@@ -1522,6 +1523,11 @@ const ProfileSection = ({
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button onClick={openEditor} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold">Edit profile</button>
               <button onClick={() => void shareProfile()} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold">Share profile</button>
+              {typeof onOpenCreatorStudio === 'function' && (
+                <button onClick={onOpenCreatorStudio} className="col-span-2 flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold">
+                  <BarChart3 size={15} aria-hidden /> Creator studio
+                </button>
+              )}
             </div>
           </section>
 

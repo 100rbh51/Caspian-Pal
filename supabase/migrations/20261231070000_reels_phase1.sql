@@ -803,8 +803,8 @@ as $$
     where f.follower_id = auth.uid() and f.status = 'accepted'
   ),
   muted as (
-    select fb.creator_id from public.reel_feedback fb
-    where fb.user_id = auth.uid() and fb.feedback_type = 'mute_creator' and fb.creator_id is not null
+    select rf.creator_id from public.reel_feedback rf
+    where rf.user_id = auth.uid() and rf.feedback_type = 'mute_creator' and rf.creator_id is not null
     union
     select m.creator_id
     from public.profiles me
@@ -812,8 +812,8 @@ as $$
     where me.id = auth.uid() and m.creator_id is not null
   ),
   not_interested as (
-    select fb.reel_id, fb.category, fb.creator_id from public.reel_feedback fb
-    where fb.user_id = auth.uid() and fb.feedback_type = 'not_interested'
+    select rf.reel_id, rf.category, rf.creator_id from public.reel_feedback rf
+    where rf.user_id = auth.uid() and rf.feedback_type = 'not_interested'
   ),
   history as (
     select v.reel_id, v.watch_duration_sec, v.completed, r.category, r.user_id as creator_id,

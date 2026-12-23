@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Clapperboard, SlidersHorizontal, X } from 'lucide-react';
+import { Clapperboard, History, SlidersHorizontal, X } from 'lucide-react';
 import { Sheet } from '../travelUi';
 import { ui } from '../travelTheme';
 import { CATEGORIES, DAILY_LIMITS, DURATIONS, FEED_MODES, categoryLabel, loadMutedCreators, unmuteCreator } from './reelsApi';
 
-/** The bar over the feed: For you, Following and Fresh, then Customize feed and Create. */
-export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize, onCreate }) {
+/** The bar over the feed: For you, Following and Fresh, then Customize feed and Your Reels
+ *  (create, saved, watch history and Creator studio). */
+export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize, onHub }) {
   const chips = [
     filters.category !== 'all' && { key: 'category', label: categoryLabel(filters.category) },
     filters.duration !== 'all' && { key: 'duration', label: DURATIONS.find((item) => item.id === filters.duration)?.label },
@@ -47,9 +48,9 @@ export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize,
           </button>
           <button
             type="button"
-            aria-label="Create a Reel"
+            aria-label="Your Reels"
             aria-haspopup="dialog"
-            onClick={onCreate}
+            onClick={onHub}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-transform active:scale-90"
           >
             <Clapperboard size={19} />
@@ -101,7 +102,7 @@ const limitLabel = (minutes) => (minutes === 0 ? 'Off' : minutes < 60 ? `${minut
 
 /** Customize feed: filters for this session, and interests, hidden topics, muted creators,
  *  data saver, a daily limit and a reset, saved to the account. */
-export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs, onReset, onUnmuted, onClose }) {
+export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs, onReset, onUnmuted, onHistory, onClose }) {
   const [muted, setMuted] = useState({ status: 'loading', creators: [] });
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -197,6 +198,10 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
             ))}
           </ul>
         )}
+      </Section>
+
+      <Section title="Watch history" note="Reels you have watched. Remove some, or clear it all.">
+        <button type="button" onClick={onHistory} className={`${ui.secondary} h-10 w-full text-sm`}><History size={16} aria-hidden /> See watch history</button>
       </Section>
 
       <Section title="Data saver" note="Loads one reel at a time instead of getting the next one ready.">

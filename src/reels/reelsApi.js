@@ -1,6 +1,8 @@
 // Reels data: the ranked feed (get_reels_feed), cards, likes, saves, follows, watch time,
-// "Your control" feedback and preferences, sharing, and uploads with progress.
-// Server side: supabase/migrations/20261231070000_reels_phase1.sql.
+// "Your control" feedback and preferences, sharing, and uploads with progress (phase 1), then
+// comments with replies and likes, saved collections, watch history, creator analytics and
+// audio pages (phase 2).
+// Server side: supabase/migrations/20261231070000_reels_phase1.sql and 20261231080000_reels_phase2.sql.
 import { supabase } from '../supabase';
 import { isMissingSchemaError } from '../tripUtils';
 
@@ -72,16 +74,43 @@ export const parseHashtags = (text) => {
   return tags;
 };
 
-// Caption text split into plain text and #hashtag parts, for clickable hashtags.
+// Text a search looks through: caption, creator, tags, sound and category.
+export const reelMatches = (reel, query, extra = '') => {
+  const needle = query.trim().toLowerCase().replace(/^[#@]/, '');
+  if (!needle) return true;
+  return [reel.caption, reel.username, reel.full_name, reel.audio_name, reel.audio_artist, reel.category, (reel.hashtags || []).join(' '), extra]
+    .some((value) => String(value || '').toLowerCase().includes(needle));
+};
+
+export const timeAgo = (value) => {
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+  if (!Number.isFinite(seconds) || seconds < 60) return 'now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d`;
+  return `${Math.floor(seconds / 604800)}w`;
+};
+
+// "5m ago", or "just now".
+export const agoLabel = (value) => {
+  const ago = timeAgo(value);
+  return ago === 'now' ? 'just now' : `${ago} ago`;
+};
+
+// Text split into plain parts, #hashtags and @mentions, for clickable tags and names. A mention
+// needs a space or the start before '@' (so emails stay text) and drops a trailing full stop.
 export const captionParts = (caption) => {
   const parts = [];
   const text = String(caption || '');
-  const pattern = /#([\p{L}\p{N}_]{1,50})/gu;
+  const pattern = /((?<![\p{L}\p{N}_.@])@|#)([\p{L}\p{N}_.]{1,50})/gu;
   let last = 0;
   for (const match of text.matchAll(pattern)) {
+    const kind = match[1];
+    const word = kind === '@' ? match[2].replace(/\.+$/, '') : match[2].split('.')[0];
+    if (!word) continue;
     if (match.index > last) parts.push({ text: text.slice(last, match.index) });
-    parts.push({ text: match[0], tag: match[1].toLowerCase() });
-    last = match.index + match[0].length;
+    parts.push(kind === '#' ? { text: `#${word}`, tag: word.toLowerCase() } : { text: `@${word}`, mention: word });
+    last = match.index + 1 + word.length;
   }
   if (last < text.length) parts.push({ text: text.slice(last) });
   return parts;
@@ -313,4 +342,227 @@ export async function reelAuthor(userId, fallbackUsername = '') {
 export async function insertReel(row) {
   const { data, error } = await supabase.from('reels').insert(row).select('id').single();
   return { id: data?.id || '', error };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: comments with replies and likes
+// ---------------------------------------------------------------------------
+
+export const COMMENT_MAX = 2000;
+const COMMENT_COLUMNS = 'id,reel_id,user_id,username,avatar_url,body,created_at,parent_id,likes_count,replies_count,is_hidden';
+const COMMENT_COLUMNS_V1 = 'id,reel_id,user_id,username,avatar_url,body,created_at';
+const chunks = (items, size) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, index * size + size));
+const normalizeComment = (row) => ({
+  ...row,
+  parent_id: row.parent_id || null,
+  likes_count: Number(row.likes_count) || 0,
+  replies_count: Number(row.replies_count) || 0,
+  is_hidden: Boolean(row.is_hidden)
+});
+
+// Comments on a reel, oldest first, with fresh names and photos and the ones you liked.
+// Works against a database without replies (phase 1) by reading the older columns.
+export async function fetchReelComments(reelId, userId) {
+  let threaded = true;
+  let result = await supabase.from('reel_comments').select(COMMENT_COLUMNS)
+    .eq('reel_id', reelId).order('created_at', { ascending: true }).limit(400);
+  if (result.error && isMissingSchemaError(result.error)) {
+    threaded = false;
+    result = await supabase.from('reel_comments').select(COMMENT_COLUMNS_V1)
+      .eq('reel_id', reelId).order('created_at', { ascending: true }).limit(400);
+  }
+  if (result.error) return { comments: [], liked: new Set(), threaded, error: result.error };
+  const rows = (result.data || []).map(normalizeComment);
+  const liked = new Set();
+  if (threaded && userId && rows.length) {
+    for (const ids of chunks(rows.map((row) => row.id), 150)) {
+      const likes = await supabase.from('reel_comment_likes').select('comment_id').eq('user_id', userId).in('comment_id', ids);
+      if (likes.error) {
+        if (isMissingSchemaError(likes.error)) threaded = false;
+        break;
+      }
+      for (const like of likes.data || []) liked.add(like.comment_id);
+    }
+  }
+  const people = [...new Set(rows.map((row) => row.user_id))];
+  const profiles = people.length ? await supabase.from('profiles').select('id,username,avatar_url').in('id', people) : { data: [] };
+  const byId = new Map((profiles.data || []).map((row) => [row.id, row]));
+  const comments = rows.map((row) => ({
+    ...row,
+    username: byId.get(row.user_id)?.username || row.username,
+    avatar_url: byId.get(row.user_id)?.avatar_url || row.avatar_url
+  }));
+  return { comments, liked, threaded, error: null };
+}
+
+export async function postReelComment({ userId, fallbackUsername = '', reelId, body, parentId = null }) {
+  const author = await reelAuthor(userId, fallbackUsername);
+  const row = { reel_id: reelId, user_id: userId, username: author.username, avatar_url: author.avatarUrl, body: String(body).slice(0, COMMENT_MAX) };
+  if (parentId) row.parent_id = parentId;
+  const { data, error } = await supabase.from('reel_comments').insert(row).select('*').single();
+  return { comment: data ? normalizeComment(data) : null, error };
+}
+
+export async function setCommentLike(userId, commentId, liked) {
+  const { error } = liked
+    ? await supabase.from('reel_comment_likes').insert({ comment_id: commentId })
+    : await supabase.from('reel_comment_likes').delete().eq('comment_id', commentId).eq('user_id', userId);
+  return { error: error?.code === '23505' ? null : error };
+}
+
+// Creator only: hide a comment on your reel from everyone but its writer, or show it again.
+export const setCommentHidden = (commentId, hidden) => supabase.rpc('caspian_set_reel_comment_hidden', {
+  p_comment_id: commentId,
+  p_hidden: Boolean(hidden)
+});
+
+// Deletes your comment, or any comment on your own reel. Replies go with it.
+export async function deleteReelComment(commentId) {
+  const { data, error } = await supabase.from('reel_comments').delete().eq('id', commentId).select('id');
+  if (error) return { error };
+  return { error: data?.length ? null : { code: '42501', message: 'That comment could not be deleted.' } };
+}
+
+// The member behind an @mention, or '' when nobody has that username.
+export async function profileIdByUsername(username) {
+  const name = String(username || '').replace(/^@/, '').trim();
+  if (!name) return { id: '', error: null };
+  const { data, error } = await supabase.from('profiles').select('id').ilike('username', name.replace(/[\\%_]/g, (match) => `\\${match}`)).limit(1);
+  return { id: data?.[0]?.id || '', error };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: saved collections
+// ---------------------------------------------------------------------------
+
+export const COLLECTION_NAME_MAX = 40;
+export const COLLECTION_LIMIT = 50;
+
+export async function listCollections(userId) {
+  const { data, error } = await supabase.from('reel_collections').select('id,name,created_at,updated_at')
+    .eq('user_id', userId).order('created_at', { ascending: true }).limit(COLLECTION_LIMIT);
+  return { collections: data || [], error, missing: isMissingSchemaError(error) };
+}
+
+const collectionError = (error) => (error?.code === '23505'
+  ? { ...error, message: 'You already have a collection with that name.' }
+  : error);
+
+export async function createCollection(name) {
+  const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, COLLECTION_NAME_MAX);
+  const { data, error } = await supabase.from('reel_collections').insert({ name: clean }).select('id,name,created_at,updated_at').single();
+  return { collection: data || null, error: collectionError(error) };
+}
+
+export async function renameCollection(id, name) {
+  const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, COLLECTION_NAME_MAX);
+  const { data, error } = await supabase.from('reel_collections').update({ name: clean }).eq('id', id).select('id,name,created_at,updated_at').single();
+  return { collection: data || null, error: collectionError(error) };
+}
+
+// Deleting a collection keeps its reels in All saved.
+export const deleteCollection = (id) => supabase.from('reel_collections').delete().eq('id', id);
+
+// Is this reel saved, and in which collection (null = All saved only).
+export async function fetchSaveState(userId, reelId) {
+  const { data, error } = await supabase.from('reel_saves').select('collection_id').eq('user_id', userId).eq('reel_id', reelId).maybeSingle();
+  return { saved: Boolean(data), collectionId: data?.collection_id || null, error };
+}
+
+// Saves the reel (when it is not saved yet) and puts it in a collection, or back in All saved.
+export async function saveReelTo(userId, reelId, collectionId) {
+  const inserted = await supabase.from('reel_saves').insert({ reel_id: reelId, user_id: userId, collection_id: collectionId || null });
+  if (!inserted.error) return { created: true, error: null };
+  if (inserted.error.code !== '23505') return { created: false, error: inserted.error };
+  const { error } = await supabase.from('reel_saves').update({ collection_id: collectionId || null }).eq('user_id', userId).eq('reel_id', reelId);
+  return { created: false, error };
+}
+
+// Saved reels newest first, as cards, each with its collection.
+export async function fetchSavedReels(userId) {
+  const { data, error } = await supabase.from('reel_saves').select('reel_id,collection_id,created_at')
+    .eq('user_id', userId).order('created_at', { ascending: false }).limit(300);
+  if (error) return { reels: [], error };
+  const rows = data || [];
+  const cards = new Map();
+  for (const ids of chunks(rows.map((row) => row.reel_id), 100)) {
+    const result = await fetchReelCards(ids);
+    if (result.error) return { reels: [], error: result.error };
+    for (const card of result.reels) cards.set(card.id, card);
+  }
+  return {
+    reels: rows.filter((row) => cards.has(row.reel_id)).map((row) => ({ ...cards.get(row.reel_id), collection_id: row.collection_id || null, saved_at: row.created_at })),
+    error: null
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: watch history
+// ---------------------------------------------------------------------------
+
+export async function fetchWatchHistory(userId, limit = 120) {
+  const { data, error } = await supabase.from('reel_views').select('reel_id,viewed_at,watch_duration_sec,completed')
+    .eq('user_id', userId).order('viewed_at', { ascending: false }).limit(limit);
+  if (error) return { items: [], error };
+  const rows = data || [];
+  const cards = new Map();
+  for (const ids of chunks(rows.map((row) => row.reel_id), 100)) {
+    const result = await fetchReelCards(ids);
+    if (result.error) return { items: [], error: result.error };
+    for (const card of result.reels) cards.set(card.id, card);
+  }
+  return {
+    items: rows.filter((row) => cards.has(row.reel_id)).map((row) => ({
+      ...cards.get(row.reel_id),
+      viewed_at: row.viewed_at,
+      watched_sec: Number(row.watch_duration_sec) || 0,
+      completed: Boolean(row.completed)
+    })),
+    error: null
+  };
+}
+
+export const removeFromHistory = (userId, reelId) => supabase.from('reel_views').delete().eq('user_id', userId).eq('reel_id', reelId);
+export const clearWatchHistory = (userId) => supabase.from('reel_views').delete().eq('user_id', userId);
+
+// ---------------------------------------------------------------------------
+// Phase 2: creator analytics and audio pages
+// ---------------------------------------------------------------------------
+
+const num = (value) => Number(value) || 0;
+
+export async function fetchCreatorAnalytics() {
+  const { data, error } = await supabase.rpc('get_creator_reel_analytics');
+  if (error) return { stats: null, error, missing: missingFeed(error) };
+  const totals = data?.totals || {};
+  return {
+    stats: {
+      totals: Object.fromEntries(['reels', 'views', 'plays', 'likes', 'comments', 'shares', 'saves', 'reach', 'avg_watch_sec', 'completion_rate', 'engagement_rate'].map((key) => [key, num(totals[key])])),
+      reels: (data?.reels || []).map((row) => ({
+        ...normalizeReel({ ...row, views_count: row.views, likes_count: row.likes, comments_count: row.comments, shares_count: row.shares, saves_count: row.saves }),
+        plays: num(row.plays),
+        avg_watch_sec: num(row.avg_watch_sec),
+        completion_rate: num(row.completion_rate),
+        engagement_rate: num(row.engagement_rate)
+      })),
+      generatedAt: data?.generated_at || null
+    },
+    error: null,
+    missing: false
+  };
+}
+
+export const isOriginalAudio = (reel) => Boolean(reel?.is_original_audio)
+  || !String(reel?.audio_name || '').trim()
+  || String(reel?.audio_name || '').trim().toLowerCase() === 'original audio';
+
+export async function fetchReelsByAudio({ name, artist = null, limit = 24, offset = 0 }) {
+  const { data, error } = await supabase.rpc('get_reels_by_audio', {
+    p_audio_name: name,
+    p_limit: limit,
+    p_offset: offset,
+    p_audio_artist: artist || null
+  });
+  if (error) return { total: 0, reels: [], error, missing: missingFeed(error) };
+  return { total: num(data?.total), reels: (data?.reels || []).map(normalizeReel), error: null, missing: false };
 }

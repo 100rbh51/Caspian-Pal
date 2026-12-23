@@ -1,56 +1,161 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Send, Trash2 } from 'lucide-react';
-import { supabase } from '../supabase';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { EyeOff, Heart, MoreHorizontal, Send, Trash2, X } from 'lucide-react';
 import { Sheet } from '../travelUi';
+import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
-import { reelAuthor } from './reelsApi';
+import {
+  COMMENT_MAX, captionParts, compactCount, deleteReelComment, fetchReelComments, postReelComment,
+  profileIdByUsername, setCommentHidden, setCommentLike, timeAgo
+} from './reelsApi';
+import { Avatar } from './ReelTiles';
 
-const COLUMNS = 'id, reel_id, user_id, username, avatar_url, body, created_at';
+// Comment text with tappable @mentions.
+function CommentBody({ text, onMention }) {
+  return (
+    <p className="m-0 mt-0.5 whitespace-pre-line break-words text-sm text-cp-ink">
+      {captionParts(text).map((part, index) => (part.mention
+        ? <button key={index} type="button" onClick={() => onMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>
+        : <React.Fragment key={index}>{part.text}</React.Fragment>))}
+    </p>
+  );
+}
 
-const ago = (value) => {
-  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
-  if (!Number.isFinite(seconds) || seconds < 60) return 'now';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
-  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d`;
-  return `${Math.floor(seconds / 604800)}w`;
-};
+function CommentRow({ comment, reel, userId, liked, threaded, reply = false, onLike, onReply, onOptions, onProfile, onMention }) {
+  const isCreator = comment.user_id === reel.user_id;
+  const canManage = comment.user_id === userId || reel.user_id === userId;
+  return (
+    <div className="flex gap-3" data-comment-id={comment.id}>
+      <button type="button" onClick={() => onProfile(comment.user_id)} aria-label={`Open ${comment.username || 'member'}'s profile`} className={`shrink-0 self-start ${comment.is_hidden ? 'opacity-60' : ''}`}>
+        <Avatar person={comment} className={reply ? 'h-7 w-7 text-[11px]' : 'h-8 w-8 text-xs'} />
+      </button>
+      <div className="min-w-0 flex-1">
+        <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-xs text-cp-sub">
+          <button type="button" onClick={() => onProfile(comment.user_id)} className="font-semibold text-cp-ink">{comment.username || 'Member'}</button>
+          {isCreator && <span className="rounded bg-[#2563EB]/20 px-1.5 py-px text-[10px] font-bold text-cp-link">Creator</span>}
+          <span aria-hidden>·</span>
+          <span>{timeAgo(comment.created_at)}</span>
+        </p>
+        {comment.is_hidden && (
+          <p className="m-0 mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-300"><EyeOff size={11} aria-hidden /> Hidden from others</p>
+        )}
+        <div className={comment.is_hidden ? 'opacity-60' : ''}><CommentBody text={comment.body} onMention={onMention} /></div>
+        {threaded && (
+          <div className="mt-1 flex items-center gap-4 text-xs font-semibold text-cp-sub">
+            {!comment.is_hidden && <button type="button" onClick={() => onReply(comment)} className="py-1">Reply</button>}
+            {canManage && (
+              <button type="button" onClick={() => onOptions(comment)} aria-label="Comment options" className="flex h-6 w-6 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06]">
+                <MoreHorizontal size={15} />
+              </button>
+            )}
+          </div>
+        )}
+        {!threaded && comment.user_id === userId && (
+          <button type="button" onClick={() => onOptions(comment)} className="mt-1 py-1 text-xs font-semibold text-cp-sub">Delete</button>
+        )}
+      </div>
+      {threaded && (
+        <button
+          type="button"
+          disabled={comment.is_hidden}
+          onClick={() => onLike(comment)}
+          aria-pressed={liked}
+          aria-label={liked ? 'Unlike comment' : 'Like comment'}
+          className="flex w-8 shrink-0 flex-col items-center self-start pt-1 text-cp-faint disabled:opacity-40"
+        >
+          <Heart size={15} className={liked ? 'fill-rose-500 text-rose-500' : ''} aria-hidden />
+          {comment.likes_count > 0 && <span className="mt-0.5 text-[10px] tabular-nums">{compactCount(comment.likes_count)}</span>}
+        </button>
+      )}
+    </div>
+  );
+}
 
-/** Comments on a reel: newest last, with your own deletable. */
-export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '', onCountChange, onClose }) {
+/**
+ * Comments on a reel: oldest first, with one level of replies, likes, tappable @mentions and
+ * profiles. The creator can hide or delete any comment on their own reel.
+ */
+export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '', onCountChange, onOpenProfile, onClose }) {
   const [state, setState] = useState({ status: 'loading', comments: [], error: '' });
+  const [threaded, setThreaded] = useState(true);
+  const [liked, setLiked] = useState(() => new Set());
+  const [open, setOpen] = useState(() => new Set());
   const [draft, setDraft] = useState('');
+  const [replyTo, setReplyTo] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [options, setOptions] = useState(null);
+  const [endToken, setEndToken] = useState(0);
   const listEnd = useRef(null);
+  const input = useRef(null);
+  const isOwner = reel.user_id === userId;
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      const { data, error: loadError } = await supabase.from('reel_comments').select(COLUMNS)
-        .eq('reel_id', reel.id).order('created_at', { ascending: true }).limit(200);
+    void fetchReelComments(reel.id, userId).then((result) => {
       if (cancelled) return;
-      if (loadError) {
-        setState({ status: 'error', comments: [], error: userError('Comments could not be loaded.', loadError) });
+      if (result.error) {
+        setState({ status: 'error', comments: [], error: userError('Comments could not be loaded.', result.error) });
         return;
       }
-      const rows = data || [];
-      const ids = [...new Set(rows.map((row) => row.user_id))];
-      const profiles = ids.length ? await supabase.from('profiles').select('id,username,avatar_url').in('id', ids) : { data: [] };
-      if (cancelled) return;
-      const byId = new Map((profiles.data || []).map((row) => [row.id, row]));
-      setState({
-        status: 'ready',
-        error: '',
-        comments: rows.map((row) => ({ ...row, username: byId.get(row.user_id)?.username || row.username, avatar_url: byId.get(row.user_id)?.avatar_url || row.avatar_url }))
-      });
-    })();
+      setThreaded(result.threaded);
+      setLiked(result.liked);
+      setState({ status: 'ready', comments: result.comments, error: '' });
+      setEndToken((value) => value + 1);
+    });
     return () => { cancelled = true; };
-  }, [reel.id]);
+  }, [reel.id, userId]);
 
   useEffect(() => {
-    if (state.status === 'ready') listEnd.current?.scrollIntoView({ block: 'end' });
-  }, [state.status, state.comments.length]);
+    if (endToken) listEnd.current?.scrollIntoView({ block: 'end' });
+  }, [endToken]);
+
+  // Top-level comments, and the replies under each (a reply whose comment is gone is left out).
+  const { top, repliesOf } = useMemo(() => {
+    const known = new Set(state.comments.map((comment) => comment.id));
+    const byParent = new Map();
+    const roots = [];
+    for (const comment of state.comments) {
+      if (!comment.parent_id) roots.push(comment);
+      else if (known.has(comment.parent_id)) {
+        if (!byParent.has(comment.parent_id)) byParent.set(comment.parent_id, []);
+        byParent.get(comment.parent_id).push(comment);
+      }
+    }
+    return { top: roots, repliesOf: byParent };
+  }, [state.comments]);
+
+  const patch = (id, change) => setState((current) => ({
+    ...current,
+    comments: current.comments.map((comment) => (comment.id === id ? { ...comment, ...(typeof change === 'function' ? change(comment) : change) } : comment))
+  }));
+
+  const openProfile = (id) => {
+    if (id && onOpenProfile) onOpenProfile(id);
+  };
+
+  const openMention = async (username) => {
+    setError('');
+    const { id, error: lookupError } = await profileIdByUsername(username);
+    if (lookupError) setError(userError('That profile could not be opened.', lookupError));
+    else if (!id) setError(`No member is called @${username}.`);
+    else openProfile(id);
+  };
+
+  const startReply = (comment) => {
+    const root = comment.parent_id || comment.id;
+    setReplyTo({ id: root, username: comment.username || 'member' });
+    setOpen((current) => new Set(current).add(root));
+    if (comment.username) {
+      const mention = `@${comment.username} `;
+      setDraft((current) => (current.startsWith(mention) ? current : `${mention}${current.replace(/^@\S+\s/, '')}`));
+    }
+    window.requestAnimationFrame(() => input.current?.focus());
+  };
+
+  const cancelReply = () => {
+    setReplyTo(null);
+    setDraft((current) => current.replace(/^@\S+\s/, ''));
+  };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -59,84 +164,201 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
     setBusy(true);
     setError('');
     try {
-      const author = await reelAuthor(userId, fallbackUsername);
-      const { data, error: insertError } = await supabase.from('reel_comments').insert({
-        reel_id: reel.id, user_id: userId, username: author.username, avatar_url: author.avatarUrl, body: body.slice(0, 2000)
-      }).select(COLUMNS).single();
+      const { comment, error: insertError } = await postReelComment({ userId, fallbackUsername, reelId: reel.id, body, parentId: replyTo?.id || null });
       if (insertError) throw insertError;
-      setState((current) => ({ ...current, comments: [...current.comments, data] }));
+      setState((current) => ({
+        ...current,
+        comments: [
+          ...current.comments.map((item) => (comment.parent_id && item.id === comment.parent_id ? { ...item, replies_count: item.replies_count + 1 } : item)),
+          comment
+        ]
+      }));
+      if (!comment.parent_id) setEndToken((value) => value + 1);
       setDraft('');
+      setReplyTo(null);
       onCountChange(reel.id, 1);
     } catch (insertError) {
-      setError(userError('Comment could not be posted.', insertError));
+      setError(userError(replyTo ? 'Your reply could not be posted.' : 'Comment could not be posted.', insertError));
     } finally {
       setBusy(false);
     }
   };
 
+  const toggleLike = async (comment) => {
+    const next = !liked.has(comment.id);
+    const apply = (on) => {
+      setLiked((current) => {
+        const copy = new Set(current);
+        if (on) copy.add(comment.id);
+        else copy.delete(comment.id);
+        return copy;
+      });
+      patch(comment.id, (current) => ({ likes_count: Math.max(current.likes_count + (on ? 1 : -1), 0) }));
+    };
+    apply(next);
+    const { error: likeError } = await setCommentLike(userId, comment.id, next);
+    if (likeError) {
+      apply(!next);
+      setError(userError(next ? 'Could not like this comment.' : 'Could not remove your like.', likeError));
+    }
+  };
+
   const remove = async (comment) => {
-    const { error: deleteError } = await supabase.from('reel_comments').delete().eq('id', comment.id).eq('user_id', userId);
+    setOptions((current) => ({ ...current, busy: true }));
+    const { error: deleteError } = await deleteReelComment(comment.id);
     if (deleteError) {
+      setOptions(null);
       setError(userError('Comment could not be deleted.', deleteError));
       return;
     }
-    setState((current) => ({ ...current, comments: current.comments.filter((item) => item.id !== comment.id) }));
-    onCountChange(reel.id, -1);
+    const gone = new Set([comment.id, ...(repliesOf.get(comment.id) || []).map((item) => item.id)]);
+    setState((current) => ({
+      ...current,
+      comments: current.comments
+        .filter((item) => !gone.has(item.id))
+        .map((item) => (item.id === comment.parent_id ? { ...item, replies_count: Math.max(item.replies_count - 1, 0) } : item))
+    }));
+    if (replyTo && gone.has(replyTo.id)) cancelReply();
+    onCountChange(reel.id, -gone.size);
+    setOptions(null);
   };
 
+  const setHidden = async (comment, hidden) => {
+    setOptions((current) => ({ ...current, busy: true }));
+    const { error: hideError } = await setCommentHidden(comment.id, hidden);
+    setOptions(null);
+    if (hideError) {
+      setError(userError(hidden ? 'Comment could not be hidden.' : 'Comment could not be shown again.', hideError));
+      return;
+    }
+    patch(comment.id, { is_hidden: hidden });
+  };
+
+  const toggleReplies = (id) => setOpen((current) => {
+    const copy = new Set(current);
+    if (copy.has(id)) copy.delete(id);
+    else copy.add(id);
+    return copy;
+  });
+
+  const rowProps = {
+    reel,
+    userId,
+    threaded,
+    onLike: (comment) => void toggleLike(comment),
+    onReply: startReply,
+    onOptions: (comment) => setOptions({ comment, confirm: !threaded, busy: false }),
+    onProfile: openProfile,
+    onMention: (name) => void openMention(name)
+  };
+  const option = options?.comment;
+
   return (
-    <Sheet
-      title="Comments"
-      onClose={onClose}
-      footer={(
-        <form onSubmit={submit} className="mb-1 flex items-center gap-2">
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">Add a comment</span>
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              maxLength={2000}
-              placeholder="Add a comment"
-              className="cp-input h-11 w-full rounded-full px-4 text-sm"
-            />
-          </label>
-          <button type="submit" disabled={busy || !draft.trim()} aria-label="Post comment" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition active:scale-95 disabled:opacity-40">
-            <Send size={18} />
-          </button>
-        </form>
-      )}
-    >
-      {error && <p role="alert" className="m-0 mb-2 text-xs text-rose-300">{error}</p>}
-      {state.status === 'loading' && (
-        <div role="status" aria-label="Loading comments" className="space-y-3 py-2">
-          {[0, 1, 2].map((item) => <div key={item} className="h-10 animate-pulse rounded-xl bg-white/[0.04]" />)}
-        </div>
-      )}
-      {state.status === 'error' && <p role="alert" className="py-8 text-center text-sm text-rose-300">{state.error}</p>}
-      {state.status === 'ready' && state.comments.length === 0 && (
-        <p className="py-10 text-center text-sm text-cp-sub">No comments yet. Start the conversation.</p>
-      )}
-      {state.comments.length > 0 && (
-        <ul className="m-0 list-none space-y-4 p-0 py-1">
-          {state.comments.map((comment) => (
-            <li key={comment.id} className="flex gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-xs font-bold text-white">
-                {comment.avatar_url ? <img src={comment.avatar_url} alt="" className="h-full w-full object-cover" /> : (comment.username || 'M').slice(0, 1).toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="m-0 text-xs text-cp-sub"><span className="font-semibold text-cp-ink">{comment.username || 'Member'}</span> · {ago(comment.created_at)}</p>
-                <p className="m-0 mt-0.5 whitespace-pre-line break-words text-sm text-cp-ink">{comment.body}</p>
+    <>
+      <Sheet
+        title="Comments"
+        onClose={onClose}
+        footer={(
+          <div className="mb-1">
+            {replyTo && (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-white/[0.04] px-3 py-1.5 text-xs text-cp-sub">
+                <span className="min-w-0 truncate">Replying to <span className="font-semibold text-cp-ink">@{replyTo.username}</span></span>
+                <button type="button" onClick={cancelReply} aria-label="Cancel reply" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-white/[0.06]">
+                  <X size={14} />
+                </button>
               </div>
-              {comment.user_id === userId && (
-                <button type="button" onClick={() => void remove(comment)} aria-label="Delete comment" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-cp-faint hover:text-rose-300">
-                  <Trash2 size={15} />
+            )}
+            <form onSubmit={submit} className="flex items-center gap-2">
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">{replyTo ? `Reply to ${replyTo.username}` : 'Add a comment'}</span>
+                <input
+                  ref={input}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  maxLength={COMMENT_MAX}
+                  placeholder={replyTo ? 'Add a reply' : 'Add a comment'}
+                  className="cp-input h-11 w-full rounded-full px-4 text-sm"
+                />
+              </label>
+              <button type="submit" disabled={busy || !draft.trim()} aria-label={replyTo ? 'Post reply' : 'Post comment'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition active:scale-95 disabled:opacity-40">
+                <Send size={18} />
+              </button>
+            </form>
+          </div>
+        )}
+      >
+        {error && <p role="alert" className="m-0 mb-2 text-xs text-rose-300">{error}</p>}
+        {state.status === 'loading' && (
+          <div role="status" aria-label="Loading comments" className="space-y-3 py-2">
+            {[0, 1, 2].map((item) => <div key={item} className="h-10 animate-pulse rounded-xl bg-white/[0.04]" />)}
+          </div>
+        )}
+        {state.status === 'error' && <p role="alert" className="py-8 text-center text-sm text-rose-300">{state.error}</p>}
+        {state.status === 'ready' && top.length === 0 && (
+          <p className="py-10 text-center text-sm text-cp-sub">No comments yet. Start the conversation.</p>
+        )}
+        {top.length > 0 && (
+          <ul className="m-0 list-none space-y-4 p-0 py-1">
+            {top.map((comment) => {
+              const replies = repliesOf.get(comment.id) || [];
+              const expanded = open.has(comment.id);
+              return (
+                <li key={comment.id}>
+                  <CommentRow comment={comment} liked={liked.has(comment.id)} {...rowProps} />
+                  {replies.length > 0 && (
+                    <div className="ml-11 mt-1.5">
+                      <button type="button" aria-expanded={expanded} onClick={() => toggleReplies(comment.id)} className="flex items-center gap-2 py-1 text-xs font-semibold text-cp-sub">
+                        <span aria-hidden className="h-px w-6 bg-white/20" />
+                        {expanded ? 'Hide replies' : `View ${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}`}
+                      </button>
+                      {expanded && (
+                        <ul className="m-0 mt-2 list-none space-y-3 p-0">
+                          {replies.map((item) => (
+                            <li key={item.id}><CommentRow comment={item} liked={liked.has(item.id)} reply {...rowProps} /></li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div ref={listEnd} />
+      </Sheet>
+
+      {option && (
+        <Sheet title={options.confirm ? 'Delete this comment?' : 'Comment options'} onClose={() => setOptions(null)} busy={options.busy}>
+          {options.confirm ? (
+            <>
+              <p className="m-0 text-sm text-cp-sub">
+                {option.parent_id || !repliesOf.get(option.id)?.length ? 'It will be removed for everyone.' : 'It will be removed for everyone, with its replies.'} This can't be undone.
+              </p>
+              <div className="mt-5 flex gap-2 pb-2">
+                <button type="button" disabled={options.busy} onClick={() => setOptions(null)} className={`${ui.secondary} h-11 flex-1 text-sm`}>Cancel</button>
+                <button type="button" disabled={options.busy} onClick={() => void remove(option)} className={`${ui.danger} h-11 flex-1 text-sm`}>{options.busy ? 'Deleting…' : 'Delete'}</button>
+              </div>
+            </>
+          ) : (
+            <div className="pb-2">
+              {isOwner && option.user_id !== userId && (
+                <button type="button" disabled={options.busy} onClick={() => void setHidden(option, !option.is_hidden)} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-cp-ink active:bg-white/[0.06]">
+                  <EyeOff size={20} className="text-cp-sub" aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold">{option.is_hidden ? 'Show comment' : 'Hide comment'}</span>
+                    <span className="block text-xs text-cp-sub">{option.is_hidden ? 'Everyone who can see this Reel will see it again' : 'Only you and the writer will see it'}</span>
+                  </span>
                 </button>
               )}
-            </li>
-          ))}
-        </ul>
+              <button type="button" disabled={options.busy} onClick={() => setOptions((current) => ({ ...current, confirm: true }))} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-rose-300 active:bg-white/[0.06]">
+                <Trash2 size={20} aria-hidden />
+                <span className="text-[15px] font-semibold">Delete comment</span>
+              </button>
+            </div>
+          )}
+        </Sheet>
       )}
-      <div ref={listEnd} />
-    </Sheet>
+    </>
   );
 }

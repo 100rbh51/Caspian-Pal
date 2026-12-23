@@ -600,6 +600,7 @@ export default function App() {
   const [onboardingProfile, setOnboardingProfile] = useState(null);
   const [messageGroupTarget, setMessageGroupTarget] = useState({ id: '', key: 0 });
   const [reelStudioToken, setReelStudioToken] = useState(0);
+  const [creatorStudioToken, setCreatorStudioToken] = useState(0);
   // A shared Reel link (https://caspianpal.me/?reel=<id>) opens that Reel in the Reels tab.
   const [reelLinkTarget, setReelLinkTarget] = useState(() => {
     try {
@@ -1998,6 +1999,11 @@ export default function App() {
     setCreateChooserOpen(false);
     setTab('reels');
     setReelStudioToken(Date.now());
+  };
+  const openCreatorStudio = () => {
+    setSelectedProfileId('');
+    setTab('reels');
+    setCreatorStudioToken(Date.now());
   };
 
   // Cross-screen navigation. Requests carry a fresh key so repeating the same request works.
@@ -3956,7 +3962,7 @@ export default function App() {
                 <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.4375rem+max(var(--cp-safe-bottom),10px)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels'} openStudioToken={reelStudioToken} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -4078,6 +4084,7 @@ export default function App() {
                         onSignOut={logout}
                         onCreatePost={openPostComposer}
                         onCreateReel={openReelStudio}
+                        onOpenCreatorStudio={openCreatorStudio}
                         onCreateStory={() => storyFileRef.current?.click()}
                         onOpenOwnStory={() => { setTab('home'); openStory(0); }}
                         onOpenJourney={setJourneyTripId}
