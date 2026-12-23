@@ -49,11 +49,18 @@ export async function saveJsonFile(fileName, data) {
 export const todayStamp = () => new Date().toISOString().slice(0, 10);
 
 // Who can start a new chat (privacy_settings.who_can_message).
+// Who can message you (privacy_settings.who_can_message; enforced by caspian_dm_can_send).
 export const MESSAGE_OPTIONS = [
-  ['everyone', 'Everyone', 'Anyone on Caspian Pal can start a chat with you.'],
-  ['verified', 'Verified travellers only', 'Only people with the blue verified badge.'],
-  ['companions', 'Trip companions only', 'Only people you’ve shared a trip with.'],
-  ['people_you_follow', 'People you follow', 'Anyone can write. Chats from people you don’t follow arrive as message requests.'],
+  ['everyone', 'Everyone', 'Anyone can start a chat. People you aren’t connected to go to Message requests until you accept.'],
+  ['companions_followers', 'Companions & followers', 'Only trip companions, your followers and people you follow can start a chat.'],
   ['no_one', 'No one', 'Nobody can start a new chat. People you already chat with can still reply.']
 ];
-export const messageRuleLabel = (value) => (MESSAGE_OPTIONS.find(([option]) => option === value) || MESSAGE_OPTIONS[0])[1];
+// Earlier choices, still honoured, and listed only for someone who has one of them.
+const LEGACY_MESSAGE_OPTIONS = [
+  ['verified', 'Verified travellers only', 'Only people with the blue verified badge.'],
+  ['companions', 'Trip companions only', 'Only people you’ve shared a trip with.'],
+  ['people_you_follow', 'People you follow', 'Anyone can write. Chats from people you don’t follow arrive as message requests.']
+];
+/** The choices to list: the three above, plus an earlier one while it is still selected. */
+export const messageOptionsFor = (value) => [...MESSAGE_OPTIONS, ...LEGACY_MESSAGE_OPTIONS.filter(([option]) => option === value)];
+export const messageRuleLabel = (value) => (messageOptionsFor(value).find(([option]) => option === value) || MESSAGE_OPTIONS[0])[1];

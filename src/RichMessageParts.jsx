@@ -356,7 +356,7 @@ export function LocationCard({ message, mine = false }) {
       rel="noopener noreferrer"
       data-location-card={name}
       aria-label={`${name}. Open in Maps`}
-      className={`-mx-1 -mt-0.5 block w-60 max-w-[calc(100%+0.5rem)] overflow-hidden rounded-2xl ${mine ? 'bg-black/20' : 'bg-black/30'}`}
+      className={`-mx-1 -mt-0.5 block w-60 max-w-[calc(100%+0.5rem)] overflow-hidden rounded-2xl ${mine ? 'bg-black/20' : 'bg-zinc-950/60'}`}
     >
       <MapPreview lat={place.lat} lng={place.lng} />
       <span className="block px-3 pb-2.5 pt-2">
@@ -374,7 +374,7 @@ export function TripCard({ message, mine = false, onOpenTrip }) {
   if (!trip) return null;
   const dates = tripDates(trip);
   return (
-    <div data-trip-card={trip.title} className={`-mx-1 -mt-0.5 w-60 max-w-[calc(100%+0.5rem)] overflow-hidden rounded-2xl ${mine ? 'bg-black/20' : 'bg-black/30'}`}>
+    <div data-trip-card={trip.title} className={`-mx-1 -mt-0.5 w-60 max-w-[calc(100%+0.5rem)] overflow-hidden rounded-2xl ${mine ? 'bg-black/20' : 'bg-zinc-950/60'}`}>
       <div className="flex items-center gap-2.5 px-3 pt-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white ring-2 ring-white/15"><Plane size={18} aria-hidden /></span>
         <span className="min-w-0 flex-1">
@@ -409,11 +409,11 @@ export function FileCard({ message, mine = false }) {
       download={file.name}
       data-file-card={file.name}
       aria-label={`${file.name}, ${details}. Open or download`}
-      className={`-mx-1 -mt-0.5 flex w-60 max-w-[calc(100%+0.5rem)] items-center gap-3 rounded-2xl px-3 py-2.5 ${mine ? 'bg-black/20' : 'bg-black/30'}`}
+      className={`-mx-1 -mt-0.5 flex w-60 max-w-[calc(100%+0.5rem)] items-center gap-3 rounded-2xl px-3 py-2.5 ${mine ? 'bg-black/20' : 'bg-zinc-950/60'}`}
     >
       <span aria-hidden className="relative flex h-11 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15">
         <FileText size={20} />
-        {file.ext && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-black/60 px-1 text-[8px] font-bold uppercase leading-[12px] tracking-wide">{file.ext.slice(0, 4)}</span>}
+        {file.ext && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-black/60 px-1 text-[8px] text-white font-bold uppercase leading-[12px] tracking-wide">{file.ext.slice(0, 4)}</span>}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14px] font-semibold leading-snug">{file.name}</span>

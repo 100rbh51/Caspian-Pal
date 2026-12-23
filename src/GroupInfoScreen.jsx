@@ -1,13 +1,14 @@
 // "Group info" for an open group chat, and "Community info" for a travel community, full height inside
 // the app frame: identity (photo, name, members, description) with edits in small sheets, four quick
-// actions (Message, Search, Add, Share), an optional extra section (a community's groups), Members,
-// settings (permissions, mute, disappearing messages, wallpaper), then Clear chat, Leave and Delete, and who
-// created it. What it changes goes through `api` (groupInfoApi or communityInfoApi).
+// actions (Message, Search, Add, Share), what was shared (Media, Trips & posts, Files & links), an
+// optional extra section (a community's groups), Members, settings (permissions, mute, disappearing
+// messages, theme and wallpaper), then Clear chat, Leave and Delete, and who created it. What it
+// changes goes through `api` (groupInfoApi or communityInfoApi).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlignLeft, ArrowLeft, Bell, BellOff, Camera, Check, ChevronRight, Eraser, Loader2, LogOut, MessageCircle, MoreHorizontal,
-  Pencil, Search, Share2, ShieldCheck, ShieldOff, Timer, Trash2, UserMinus, UserPlus, UserRound, Users, Wallpaper, X
+  Palette, Pencil, Search, Share2, ShieldCheck, ShieldOff, Timer, Trash2, UserMinus, UserPlus, UserRound, Users, X
 } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ListRowSkeleton, SkeletonGroup, TravellerAvatar } from './travelUi';
@@ -95,7 +96,7 @@ const permissionsFor = (noun) => [
 
 export default function GroupInfoScreen({
   supabase, userId, group, title, candidates, blockedIds, muted, vanishMode, backRef, api: apiProp = null,
-  memberTotal = null, membersLoading = false, extraSection = null, wallpaperLabel = '', onOpenWallpaper = null,
+  memberTotal = null, membersLoading = false, sharedSection = null, extraSection = null, wallpaperLabel = '', onOpenWallpaper = null,
   onClose, onToggleMute, onToggleVanish, onSearch, onMessageMember, onOpenProfile, onClearChat, onGroupChanged, onGone, onToast
 }) {
   const fallbackApi = useMemo(() => (apiProp ? null : groupInfoApi(supabase, userId, group.id)), [apiProp, group.id, supabase, userId]);
@@ -465,6 +466,8 @@ export default function GroupInfoScreen({
           {quickAction('Share', Share2, () => void shareGroup())}
         </div>
 
+        {sharedSection}
+
         {extraSection}
 
         <section aria-label="Members" className="mx-4 mt-5 overflow-hidden rounded-2xl border border-white/[0.06] bg-cp-card">
@@ -543,9 +546,9 @@ export default function GroupInfoScreen({
           </button>
           {typeof onOpenWallpaper === 'function' && (
             <button type="button" data-chat-wallpaper-row="" onClick={onOpenWallpaper} className={rowClass}>
-              <Wallpaper size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" />
+              <Palette size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" />
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] text-cp-ink">Chat wallpaper</span>
+                <span className="block text-[15px] text-cp-ink">Theme & wallpaper</span>
                 <span className="block truncate text-xs text-zinc-400" data-chat-wallpaper-summary="">{wallpaperLabel || 'Default'}</span>
               </span>
               <ChevronRight size={17} aria-hidden className="shrink-0 text-zinc-600" />

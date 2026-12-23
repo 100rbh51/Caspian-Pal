@@ -27,6 +27,7 @@ export function dmUnavailableText(reason, profile) {
   if (reason === 'no_one') return `${name} isn’t accepting messages.`;
   if (reason === 'verified') return `${name} only accepts messages from verified travellers.`;
   if (reason === 'companions') return `${name} only accepts messages from trip companions.`;
+  if (reason === 'companions_followers') return `${name} only accepts messages from trip companions and followers.`;
   return `You can’t message ${name} right now.`;
 }
 
@@ -78,9 +79,9 @@ export function describeDmError(error) {
 
 /**
  * Opens the 1-on-1 chat with targetId using plain table reads (all best-effort).
- * Returns { canMessage, reason ('blocked' | 'no_one' | 'verified' | 'companions' | null), isRequest, other, profileError }.
- * canMessage is false for a block, "No one", or a "Verified travellers only" / "Trip companions only"
- * rule you don't meet (checked by caspian_dm_can_send once 20261229000000_message_request_rules.sql
+ * Returns { canMessage, reason ('blocked' | 'no_one' | 'verified' | 'companions' | 'companions_followers' | null),
+ * isRequest, other, profileError }. canMessage is false for a block, "No one", or a "Companions & followers",
+ * "Verified travellers only" or "Trip companions only" rule you don't meet (checked by caspian_dm_can_send once 20261229000000_message_request_rules.sql
  * has run); when unsure it is true. A reply is always allowed.
  */
 export async function openDmThread(supabase, { userId, targetId }) {
@@ -114,6 +115,9 @@ export async function openDmThread(supabase, { userId, targetId }) {
   if (!reason && !theyWrote && rule === 'companions' && !(await sharesTrip(supabase, userId, targetId))) reason = 'companions';
 
   const theyFollow = found(theirFollow);
+  // "Companions & followers": their followers, people they follow, and trip companions.
+  if (!reason && !theyWrote && rule === 'companions_followers' && !theyFollow
+    && !(await followsThem(supabase, userId, targetId)) && !(await sharesTrip(supabase, userId, targetId))) reason = 'companions_followers';
   // Messages go straight to the recipient's Primary inbox. Only someone who accepts messages
   // from "People you follow" and doesn't follow you gets yours in Requests. A reply never is.
   const isRequest = !theyWrote && rule === 'people_you_follow' && !theyFollow;
@@ -125,6 +129,12 @@ export async function openDmThread(supabase, { userId, targetId }) {
     other: blocked ? null : target,
     profileError: target ? null : profileError || dmError('P0002', 'This account could not be found.')
   };
+}
+
+// Whether you follow targetId (accepted). Unsure counts as yes: the database decides.
+async function followsThem(supabase, userId, targetId) {
+  const result = await settle(supabase.from('follows').select('following_id').eq('follower_id', userId).eq('following_id', targetId).eq('status', 'accepted').limit(1));
+  return result.error ? true : (result.data || []).length > 0;
 }
 
 // Whether two people are on the same trip (host or member). Unsure counts as yes: the database decides.

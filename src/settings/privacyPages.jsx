@@ -16,7 +16,7 @@ import {
   ActionButton, Actions, AddPeople, ChoiceList, Empty, Field, Lead, LinkRow, LoadState, PersonCheckRow, PersonRow,
   SearchField, SettingsSection, ToggleRow
 } from './settingsKit';
-import { MESSAGE_OPTIONS, formatDateTime, personName, useSettings } from './settingsContext';
+import { formatDateTime, messageOptionsFor, personName, useSettings } from './settingsContext';
 import { useFollowers, usePeople } from './settingsHooks';
 
 const matches = (person, query) => {
@@ -272,13 +272,14 @@ export function RestrictedPage() {
 
 export function MessageRequestChoices() {
   const { settings, savePrivacy } = useSettings();
+  const value = settings.who_can_message || 'everyone';
   return (
     <ChoiceList
       id="who-can-message"
       label="Who can message you"
-      value={settings.who_can_message || 'everyone'}
-      onChange={(value) => void savePrivacy('who_can_message', value)}
-      options={MESSAGE_OPTIONS}
+      value={value}
+      onChange={(next) => void savePrivacy('who_can_message', next)}
+      options={messageOptionsFor(value)}
     />
   );
 }
@@ -313,7 +314,7 @@ export function TripDmsPage() {
 export function MessageRequestsPage() {
   return (
     <>
-      <Lead>Choose who can start a new chat with you. People you already chat with can always reply.</Lead>
+      <Lead>Choose who can start a new chat with you. People you already chat with can always reply, and blocked accounts never can.</Lead>
       <MessageRequestChoices />
     </>
   );

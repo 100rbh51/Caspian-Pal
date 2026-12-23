@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, Ban, Bell, BellOff, Camera, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Copy, CornerUpLeft, EyeOff,
-  ImagePlus, Info, Maximize2, MessageCircle, Mic, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
-  Users, Video, Wallpaper, WifiOff, X
+  ArrowLeft, Ban, Bell, BellOff, Camera, CheckCheck, ChevronDown, ChevronUp, CircleDot, CornerUpLeft,
+  ImagePlus, Info, Maximize2, MessageCircle, Mic, MoreHorizontal, Palette, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
+  Users, Video, WifiOff, X
 } from 'lucide-react';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
@@ -41,28 +41,24 @@ import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 import { dmTypingTopic, groupTypingTopic, typingLabel, useTypingSender, useTypingWatch } from './typingLive';
 import TypingBubble from './TypingBubble';
 import ChatWallpaperSheet from './ChatWallpaperSheet';
-import { useChatWallpaper, wallpaperStyle, wallpaperSummary } from './chatWallpaper';
+import { appearanceSummary, useChatWallpaper, wallpaperStyle } from './chatWallpaper';
+import { ALL_REACTIONS, LONG_PRESS_MS, LONG_PRESS_SLOP_PX, copyToClipboard, mediaLabel } from './chatActions';
+import MessageActionsOverlay from './MessageActionsOverlay';
+import { PIN_LIMIT, useChatPins } from './chatPins';
+import PinnedBanner from './PinnedBanner';
+import DirectChatInfo from './DirectChatInfo';
+import SharedChatContent from './SharedChatContent';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_BYTES = MAX_VIDEO_UPLOAD_BYTES;
-const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
-// The "+" in the reaction bar opens these as well.
-const MORE_REACTIONS = [
-  '🙏', '👏', '🥳', '😍', '🤩', '😎', '🤔', '😅',
-  '🙌', '💯', '✨', '🤝', '👀', '🥲', '😴', '😡',
-  '✈️', '🏔️', '🏖️', '🎒', '📍', '🚗', '☕', '🍕'
-];
-const ALL_REACTIONS = new Set([...REACTIONS, ...MORE_REACTIONS]);
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
-// Holding a message this long opens its actions; moving the finger further than this cancels.
-const LONG_PRESS_MS = 420;
 // How many Primary chats, from the top of the inbox, show 'typing…' on their row.
 const INBOX_TYPING_ROWS = 20;
-const LONG_PRESS_SLOP_PX = 8;
-// "Delete for you" and pins are kept on this device, per account.
+// "Delete for you" is kept on this device, per account; so are pins until the shared pins update
+// (20261231060000) runs (see chatPins.js).
 const HIDDEN_LIMIT = 1000;
-const PIN_LIMIT = 3;
+const NO_PINS = [];
 const hiddenStorageKey = (id) => `caspian.dm.hidden.${id}`;
 const pinStorageKey = (id) => `caspian.dm.pins.${id}`;
 
@@ -93,6 +89,35 @@ async function selectDirectMessages(build, base = DM_MESSAGE_COLUMNS, rich = DM_
   return build(base);
 }
 
+// The ids of your trip companions (anyone on a trip with you, host or member), cached in `cacheRef`
+// for five minutes. Never rejects; a failed read is an empty set.
+const COMPANIONS_TTL_MS = 5 * 60 * 1000;
+async function loadCompanionIds(supabase, userId, cacheRef) {
+  const cached = cacheRef.current;
+  if (cached.userId === userId && Date.now() - cached.at < COMPANIONS_TTL_MS) return cached.ids;
+  const ids = new Set();
+  try {
+    const [memberResult, hostResult] = await Promise.all([
+      supabase.from('trip_members').select('trip_id').eq('user_id', userId).limit(300),
+      supabase.from('trips').select('id').eq('creator_id', userId).limit(300)
+    ]);
+    const tripIds = [...new Set([...(memberResult.data || []).map((row) => row.trip_id), ...(hostResult.data || []).map((row) => row.id)])].filter(Boolean);
+    if (tripIds.length) {
+      const [peopleResult, hostsResult] = await Promise.all([
+        supabase.from('trip_members').select('user_id').in('trip_id', tripIds).limit(2000),
+        supabase.from('trips').select('creator_id').in('id', tripIds)
+      ]);
+      (peopleResult.data || []).forEach((row) => { if (row.user_id) ids.add(row.user_id); });
+      (hostsResult.data || []).forEach((row) => { if (row.creator_id) ids.add(row.creator_id); });
+    }
+    ids.delete(userId);
+    if (!memberResult.error && !hostResult.error) cacheRef.current = { userId, at: Date.now(), ids };
+  } catch (companionError) {
+    console.warn('Trip companions could not load for Message requests:', companionError?.message || companionError);
+  }
+  return ids;
+}
+
 // Sends a group message. A location or trip that the database can't take yet (before 20261231020000:
 // no metadata column, so the insert rule refuses the type) goes out as text, its body says where.
 async function insertGroupMessage(supabase, row) {
@@ -118,19 +143,6 @@ const getMediaType = (file) => (
 // What a picked file is for the preview bar: a photo, video, voice note or document.
 const pendingKindOf = (file) => (isMediaFile(file) ? getMediaType(file) : 'document');
 
-// What a message is, in a word, when there is no text to show (reply bars, pins, previews).
-const mediaLabel = (message) => {
-  if (!message) return '';
-  if (message.message_type === 'poll') return 'Poll';
-  if (message.message_type === 'location') return 'Location';
-  if (message.message_type === 'trip') return 'Trip';
-  if (message.message_type === 'file' || message.media_type === 'file') return 'Document';
-  if (message.media_type === 'audio') return 'Voice note';
-  if (message.media_type === 'video') return 'Video';
-  if (message.media_type === 'image') return 'Photo';
-  if (message.shared_post_id) return 'Shared a post';
-  return '';
-};
 // A photo or video sent without a caption reads "Photo" or "Video" (its stored body is "Shared media").
 const messageSnippet = (message) => (
   richKind(message) !== 'text' ? richSnippet(message) : message?.body || mediaLabel(message)
@@ -172,27 +184,7 @@ function loadChatPrefs(userId) {
   };
 }
 
-async function copyToClipboard(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // Older WebViews: copy through a hidden text field.
-    const field = document.createElement('textarea');
-    field.value = text;
-    field.setAttribute('readonly', '');
-    field.style.position = 'fixed';
-    field.style.opacity = '0';
-    document.body.appendChild(field);
-    field.select();
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch { copied = false; }
-    field.remove();
-    return copied;
-  }
-}
-
-/// One chat bubble. Memoized so typing in the composer (or any other chat state change) does not
+// One chat bubble. Memoized so typing in the composer (or any other chat state change) does not
 // re-render every message: a row only re-renders when its own message or row state changes.
 // Holding the bubble (or right-clicking it, or the hover button on desktop) opens its actions, and
 // swiping it to the right replies to it (swipeToReply.js), when `onSwipeReply` is given.
@@ -204,6 +196,7 @@ const ChatMessage = React.memo(function ChatMessage({
   editing,
   pinned,
   highlighted,
+  senderName = '',
   readReceiptsEnabled,
   userId,
   votePending,
@@ -289,10 +282,11 @@ const ChatMessage = React.memo(function ChatMessage({
       <div className="relative flex min-w-0 max-w-[80%]">
         {swipeEnabled && <SwipeReplyIcon attach={attachIcon} />}
         <div ref={attachTrack} {...swipeHandlers} data-swipe-track="" className={`relative z-[1] flex min-w-0 max-w-full touch-pan-y flex-col ${mine ? 'items-end' : 'items-start'}`}>
+          {senderName && !reply && <span data-sender-name="" className="block max-w-full truncate px-3 pb-0.5 text-[11px] font-semibold text-cp-sub">{senderName}</span>}
           {reply && (
-            <button type="button" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 max-w-full text-left ${mine ? 'text-right' : ''}`}>
-              <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{replyLabel}</span>
-              <span className="line-clamp-2 block break-words rounded-2xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">{messageSnippet(reply)}</span>
+            <button type="button" data-reply-quote="" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 flex max-w-full flex-col text-left ${mine ? 'items-end' : 'items-start'}`}>
+              <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{senderName ? `${senderName} · ${replyLabel.toLowerCase()}` : replyLabel}</span>
+              <span className="cp-quote line-clamp-2 block max-w-full break-words rounded-2xl bg-zinc-900 py-1.5 pl-2.5 pr-3 text-left text-xs text-zinc-400">{messageSnippet(reply)}</span>
             </button>
           )}
           <div
@@ -309,7 +303,7 @@ const ChatMessage = React.memo(function ChatMessage({
               // A long press on Android fires this too, after the actions are already open.
               if (!longPressedRef.current) openActions();
             }}
-            className={`max-w-full select-none rounded-[20px] px-3 py-2 text-[15px] leading-snug [-webkit-touch-callout:none] ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}${editing ? ' ring-2 ring-amber-300/80' : ''}${highlighted ? ' ring-2 ring-sky-300' : ''}`}
+            className={`max-w-full select-none rounded-[20px] px-3 py-2 text-[15px] leading-snug [-webkit-touch-callout:none] ${mine ? 'cp-bubble-mine rounded-br-md' : 'rounded-bl-md bg-zinc-800 text-zinc-100'}${message.localStatus === 'failed' ? ' opacity-80 ring-2 ring-rose-500' : ''}${editing ? ' ring-2 ring-amber-300/80' : ''}${highlighted ? ' cp-bubble-flash' : ''}`}
           >
             {kind === 'poll' ? (
               <PollCard message={message} userId={userId} mine={mine} pending={votePending} onVote={onVotePoll} />
@@ -353,7 +347,7 @@ const ChatMessage = React.memo(function ChatMessage({
             <span
               role="img"
               aria-label={`Reactions: ${reactionEntries.map(([emoji, voters]) => `${emoji} ${voters.length}`).join(', ')}`}
-              className={`relative -mt-1.5 inline-flex items-center gap-0.5 rounded-full border-2 border-black bg-zinc-800 px-1.5 py-0.5 text-[13px] leading-none ${mine ? 'mr-2' : 'ml-2'}`}
+              className={`relative -mt-1.5 inline-flex items-center gap-0.5 rounded-full border-2 border-cp-bg bg-zinc-800 px-1.5 py-0.5 text-[13px] leading-none ${mine ? 'mr-2' : 'ml-2'}`}
             >
               {reactionEntries.slice(0, 3).map(([emoji]) => <span key={emoji}>{emoji}</span>)}
               {reactionTotal > 1 && <span className="ml-0.5 text-[10px] font-semibold text-zinc-300">{reactionTotal}</span>}
@@ -372,190 +366,6 @@ const ChatMessage = React.memo(function ChatMessage({
     </div>
   );
 });
-
-// The held message's actions: a dimmed screen, a reaction bar above a copy of the message and a
-// menu below it, placed where the message is and kept inside the screen.
-function MessageActionsOverlay({
-  message,
-  anchor,
-  mine,
-  myReaction,
-  canCopy,
-  canEdit,
-  canDeleteForEveryone,
-  pinned,
-  timeLabel,
-  onReact,
-  onReply,
-  onCopy,
-  onEdit,
-  onTogglePin,
-  onDeleteForYou,
-  onDeleteForEveryone,
-  onClose
-}) {
-  const [view, setView] = useState('main');
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [confirmEveryone, setConfirmEveryone] = useState(false);
-  const boxRef = useRef(null);
-  const columnRef = useRef(null);
-  const reactionsRef = useRef(null);
-  const previewRef = useRef(null);
-  // Whether the press now ending started inside this overlay (see ignoreStrayClick).
-  const pressedInsideRef = useRef(false);
-  const onCloseRef = useRef(onClose);
-  const textOnly = !message.media_url && !['poll', 'location', 'trip'].includes(message.message_type);
-
-  useEffect(() => { onCloseRef.current = onClose; });
-
-  const place = useCallback(() => {
-    const box = boxRef.current;
-    const column = columnRef.current;
-    if (!box || !column) return;
-    const bounds = box.getBoundingClientRect();
-    const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
-    const margin = 8;
-    // A text copy wraps exactly like the message it stands in for.
-    if (textOnly && rect && previewRef.current) previewRef.current.style.width = `${Math.min(rect.width, bounds.width - margin * 2)}px`;
-    const above = (reactionsRef.current?.offsetHeight || 0) + 8;
-    const height = column.offsetHeight;
-    const wanted = rect ? rect.top - bounds.top - above : (bounds.height - height) / 2;
-    column.style.top = `${Math.round(Math.max(margin, Math.min(wanted, bounds.height - height - margin)))}px`;
-    if (mine) {
-      column.style.left = 'auto';
-      column.style.right = `${Math.round(Math.max(margin, rect ? bounds.right - rect.right : margin))}px`;
-    } else {
-      column.style.right = 'auto';
-      column.style.left = `${Math.round(Math.max(margin, rect ? rect.left - bounds.left : margin))}px`;
-    }
-    column.style.visibility = 'visible';
-  }, [anchor, mine, textOnly]);
-
-  useLayoutEffect(() => { place(); }, [place, view, pickerOpen, confirmEveryone]);
-
-  useEffect(() => {
-    columnRef.current?.focus({ preventScroll: true });
-    const onKey = (event) => { if (event.key === 'Escape') onCloseRef.current(); };
-    const viewport = window.visualViewport;
-    window.addEventListener('resize', place);
-    viewport?.addEventListener('resize', place);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('resize', place);
-      viewport?.removeEventListener('resize', place);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [place]);
-
-  // Lifting the finger that opened the menu can fire a click on whatever is now under it (a menu
-  // row or the backdrop). Only clicks whose press began inside the overlay count; keyboard
-  // clicks (detail 0) always do.
-  const ignoreStrayClick = (event) => {
-    const pressedInside = pressedInsideRef.current;
-    pressedInsideRef.current = false;
-    if (event.detail === 0 || pressedInside) return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  const row = (label, Icon, onSelect, { danger = false } = {}) => (
-    <button
-      key={label}
-      type="button"
-      role="menuitem"
-      onClick={onSelect}
-      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[15px] transition-colors hover:bg-white/[0.06] active:bg-white/10 ${danger ? 'font-semibold text-rose-400' : 'text-zinc-100'}`}
-    >
-      <span>{label}</span>
-      <Icon size={18} strokeWidth={1.9} className={danger ? 'text-rose-400' : 'text-zinc-300'} />
-    </button>
-  );
-  const reactionButton = (emoji, size) => (
-    <button
-      key={emoji}
-      type="button"
-      aria-label={`React ${emoji}`}
-      aria-pressed={myReaction === emoji}
-      onClick={() => onReact(emoji)}
-      className={`flex ${size} items-center justify-center rounded-full leading-none transition-transform active:scale-90 ${myReaction === emoji ? 'bg-white/[0.18]' : 'hover:bg-white/10'}`}
-    >
-      {emoji}
-    </button>
-  );
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[210]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Message actions"
-      onContextMenu={(event) => event.preventDefault()}
-      onPointerDownCapture={() => { pressedInsideRef.current = true; }}
-      onClickCapture={ignoreStrayClick}
-    >
-      <div data-actions-backdrop="true" className="cp-fade-in absolute inset-0 bg-black/70" onClick={onClose} />
-      <div ref={boxRef} className="pointer-events-none absolute inset-x-0" style={{ top: 'var(--cp-safe-top)', bottom: 'var(--cp-safe-bottom)' }}>
-        <div
-          ref={columnRef}
-          tabIndex={-1}
-          className={`pointer-events-auto absolute flex max-w-[calc(100%-16px)] flex-col gap-2 outline-none ${mine ? 'items-end' : 'items-start'}`}
-          style={{ top: 0, left: 0, visibility: 'hidden' }}
-        >
-          <div ref={reactionsRef}>
-            {pickerOpen ? (
-              <div data-reaction-picker="true" className="cp-pop-in w-[296px] max-w-full rounded-3xl border border-white/10 bg-zinc-900 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'bottom right' : 'bottom left' }}>
-                <div className="mb-1 flex items-center justify-between pl-2">
-                  <p className="text-xs font-semibold text-zinc-400">All reactions</p>
-                  <button type="button" aria-label="Close all reactions" onClick={() => setPickerOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
-                </div>
-                <div className="grid grid-cols-8 gap-0.5 text-[22px]">
-                  {[...REACTIONS, ...MORE_REACTIONS].map((emoji) => reactionButton(emoji, 'h-9 w-full'))}
-                </div>
-              </div>
-            ) : (
-              <div data-reaction-bar="true" className="cp-pop-in flex items-center gap-0.5 rounded-full border border-white/10 bg-zinc-900 p-1 text-[24px] shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'bottom right' : 'bottom left' }}>
-                {REACTIONS.map((emoji) => reactionButton(emoji, 'h-10 w-10'))}
-                <button type="button" aria-label="More reactions" onClick={() => setPickerOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700"><Plus size={20} /></button>
-              </div>
-            )}
-          </div>
-          <div
-            ref={previewRef}
-            aria-hidden="true"
-            data-message-preview="true"
-            className={`pointer-events-none max-h-[36vh] max-w-full overflow-hidden rounded-[20px] px-3 py-2 text-[15px] leading-snug shadow-[0_8px_30px_rgba(0,0,0,0.45)] ${mine ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-100'}`}
-          >
-            {message.media_type === 'image' && message.media_url && !message.is_view_once && <img src={message.media_url} alt="" draggable={false} className="mb-1 max-h-40 rounded-lg object-cover" />}
-            {mediaLabel(message) && message.message_type !== 'poll' && message.media_type !== 'image' && <p className="text-xs font-medium opacity-80">{mediaLabel(message)}</p>}
-            {message.body && message.media_type !== 'audio' && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
-            <p className={`mt-0.5 text-[9px] ${mine ? 'text-right text-white/65' : 'text-cp-faint'}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
-          </div>
-          {view === 'main' ? (
-            <div key="main" role="menu" aria-label="Message options" className="cp-pop-in w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'top right' : 'top left' }}>
-              {row('Reply', CornerUpLeft, onReply)}
-              {canCopy && row('Copy', Copy, onCopy)}
-              {canEdit && row('Edit', Pencil, onEdit)}
-              {row(pinned ? 'Unpin' : 'Pin', pinned ? PinOff : Pin, onTogglePin)}
-              {row('More', ChevronRight, () => setView('more'))}
-            </div>
-          ) : (
-            <div key="more" role="menu" aria-label="More options" className="cp-slide-in w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]">
-              <div className="flex items-center px-1.5 py-1.5">
-                <button type="button" aria-label="Back to message options" onClick={() => { setView('main'); setConfirmEveryone(false); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><ChevronLeft size={18} /></button>
-                <p className="flex-1 pr-8 text-center text-xs font-medium text-zinc-400">{timeLabel}</p>
-              </div>
-              {row('Delete for you', EyeOff, onDeleteForYou)}
-              {canDeleteForEveryone && row(confirmEveryone ? 'Tap again to confirm' : 'Delete for everyone', Trash2, () => {
-                if (confirmEveryone) onDeleteForEveryone();
-                else setConfirmEveryone(true);
-              }, { danger: true })}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
 
 // Without the app's inbox settings (pinned, muted, unread, deleted chats) nothing is changed.
 const NO_INBOX = Object.freeze({
@@ -796,6 +606,9 @@ export default function MessagesSection({
   const [relations, setRelations] = useState({ following: [], followers: [] });
   // Requests accepted on this device and not yet in the saved list (see acceptRequest).
   const acceptedRef = useRef(new Set());
+  // Trip companions (same trip, as host or member) count as connections for Message requests. Read at
+  // most every few minutes; a failed read just counts nobody.
+  const companionsRef = useRef({ userId: '', at: 0, ids: new Set() });
   const [draft, setDraft] = useState('');
   const [tab, setTab] = useState('Primary');
   const [loading, setLoading] = useState(true);
@@ -807,6 +620,12 @@ export default function MessagesSection({
   // read mark is sent (a chat opened straight from a notification would otherwise send one before
   // the setting has loaded); they are held and sent once it turns out receipts are on.
   const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(initialReadReceipts);
+  // Read receipts switched in Settings while Messages is open apply at once.
+  const [receiptsProp, setReceiptsProp] = useState(initialReadReceipts);
+  if (receiptsProp !== initialReadReceipts) {
+    setReceiptsProp(initialReadReceipts);
+    if (initialReadReceipts !== null) setReadReceiptsEnabled(initialReadReceipts);
+  }
   const pendingReadIdsRef = useRef(new Set());
   const [showActivityStatus, setShowActivityStatus] = useState(true);
   const [vanishMode, setVanishMode] = useState(false);
@@ -826,6 +645,8 @@ export default function MessagesSection({
   const [editDraft, setEditDraft] = useState('');
   const [groupComposerOpen, setGroupComposerOpen] = useState(false);
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
+  // Chat info for a one-to-one chat (DirectChatInfo).
+  const [directInfoOpen, setDirectInfoOpen] = useState(false);
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const [mediaFile, setMediaFile] = useState(null);
   const [recording, setRecording] = useState(false);
@@ -860,6 +681,7 @@ export default function MessagesSection({
   const onThreadOpenChangeRef = useRef(onThreadOpenChange);
   const backActionRef = useRef(null);
   const groupInfoBackRef = useRef(null);
+  const directInfoBackRef = useRef(null);
   const composerRef = useRef(null);
   const recorderRef = useRef(null);
   const pcRef = useRef(null);
@@ -932,8 +754,11 @@ export default function MessagesSection({
   const activeThread = !activeGroupId && threadStatus.userId === activeUserId ? threadStatus : null;
   const sendBlocked = Boolean(activeThread && activeThread.canMessage === false);
   const activeChatKey = activeGroupId ? `group:${activeGroupId}` : `user:${activeUserId}`;
-  // The open chat's wallpaper (this device only; see chatWallpaper.js).
-  const { active: chatWallpaper, url: chatWallpaperUrl } = useChatWallpaper(userId, activeUserId || activeGroupId ? activeChatKey : '');
+  // The open chat's wallpaper and bubble colour (this device only; see chatWallpaper.js).
+  const { active: chatWallpaper, url: chatWallpaperUrl, theme: chatTheme } = useChatWallpaper(userId, activeUserId || activeGroupId ? activeChatKey : '');
+  // Its pinned messages, shared with everyone in it (see chatPins.js).
+  const chatPins = useChatPins(supabase, userId, activeUserId || activeGroupId ? activeChatKey : '');
+  const setSharedPin = chatPins.setPin;
   const chatFailure = sendFailure?.chatKey === activeChatKey ? sendFailure : null;
 
   // Loads the inbox. mode:
@@ -960,6 +785,7 @@ export default function MessagesSection({
     const startedAt = Date.now();
     try {
       if (!(await readyToLoad(supabase))) throw notReadyError();
+      const companionsPromise = loadCompanionIds(supabase, userId, companionsRef);
       const [messageResult, membershipResult, profileResult, followResult, ownResult, followerResult] = await Promise.all([
         selectDirectMessages((columns) => supabase.from('direct_messages')
           .select(columns)
@@ -1040,7 +866,9 @@ export default function MessagesSection({
       // as requests go there, so a bad connection never moves friends out of Primary.
       const accepted = new Set([...(Array.isArray(own.privacy_settings?.accepted_requests) ? own.privacy_settings.accepted_requests : []), ...acceptedRef.current]);
       const relationsKnown = !followResult.error && !followerResult.error;
+      const companions = await companionsPromise;
       const isRequestFrom = (message) => !follows.has(message.sender_id) && !followers.has(message.sender_id)
+        && !companions.has(message.sender_id)
         && !wroteTo.has(message.sender_id) && !accepted.has(message.sender_id)
         && (message.is_request || relationsKnown);
       for (const message of messageResult.data || []) {
@@ -1327,6 +1155,7 @@ export default function MessagesSection({
     setActionMenu(null);
     setThreadMenuOpen(false);
     setGroupInfoOpen(false);
+    setDirectInfoOpen(false);
     setWallpaperOpen(false);
     setChatSearch(null);
     setRichSheet(null);
@@ -1896,8 +1725,20 @@ export default function MessagesSection({
     void loadInbox();
   }, [activeGroupId, forgetMessage, loadInbox, reportError, supabase, userId]);
 
-  const togglePin = useCallback((chatKey, messageId, pinnedNow) => {
+  // Pins are shared with everyone in the chat; before the update that makes them shared they stay on
+  // this device, as they always did.
+  const togglePin = useCallback(async (chatKey, messageId, pinnedNow) => {
     setActionMenu(null);
+    const shared = await setSharedPin(messageId, pinnedNow);
+    if (shared.error) {
+      console.error('Pin could not be saved:', formatSupabaseError(shared.error));
+      reportError(userError(pinnedNow ? 'Message not pinned.' : 'Message not unpinned.', shared.error));
+      return;
+    }
+    if (!shared.local) {
+      onToastRef.current?.(pinnedNow ? 'Message pinned for everyone in this chat.' : 'Message unpinned.');
+      return;
+    }
     setChatPrefs((current) => {
       if (!current.userId) return current;
       const list = (current.pins[chatKey] || []).filter((id) => id !== messageId);
@@ -1909,7 +1750,7 @@ export default function MessagesSection({
       return { ...current, pins };
     });
     onToastRef.current?.(pinnedNow ? 'Message pinned.' : 'Message unpinned.');
-  }, []);
+  }, [reportError, setSharedPin]);
 
   const copyMessage = useCallback(async (message) => {
     setActionMenu(null);
@@ -1943,14 +1784,17 @@ export default function MessagesSection({
   }, []);
   const closeMessageActions = useCallback(() => setActionMenu(null), []);
 
-  // Scrolls to a message (a pin or the message a reply points at) and flashes it.
+  // Scrolls to a message (a pin, a search match or the message a reply points at) and flashes it.
+  // False when it isn't on screen (further back than the loaded messages).
   const jumpToMessage = useCallback((messageId) => {
     const node = messageListRef.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
-    if (!node) return;
+    if (!node) return false;
     node.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    setHighlightedMessageId(messageId);
+    setHighlightedMessageId('');
+    window.requestAnimationFrame(() => setHighlightedMessageId(messageId));
     window.clearTimeout(highlightTimerRef.current);
     highlightTimerRef.current = window.setTimeout(() => setHighlightedMessageId(''), 1400);
+    return true;
   }, []);
   useEffect(() => () => window.clearTimeout(highlightTimerRef.current), []);
 
@@ -2445,6 +2289,7 @@ export default function MessagesSection({
       else if (wallpaperOpen) setWallpaperOpen(false);
       else if (composerRef.current?.closePanel()) { /* the emoji panel closed */ }
       else if (groupInfoOpen) groupInfoBackRef.current?.();
+      else if (directInfoOpen) directInfoBackRef.current?.();
       else if (chatSheet) { if (!chatSheetBusy) setChatSheet(null); }
       else if (actionMenu) setActionMenu(null);
       else if (threadMenuOpen) setThreadMenuOpen(false);
@@ -2754,15 +2599,47 @@ export default function MessagesSection({
   const openChatSearch = () => {
     setThreadMenuOpen(false);
     setGroupInfoOpen(false);
+    setDirectInfoOpen(false);
     setChatSearchIndex(0);
     setChatSearch('');
   };
-  const activePinIds = chatPrefs.pins[activeChatKey];
-  const pinnedIds = useMemo(() => new Set(activePinIds || []), [activePinIds]);
-  const pinnedMessages = (activePinIds || [])
-    .map((id) => messagesById.get(id))
-    .filter((message) => message && !hiddenIds.has(message.id) && !(clearedUpTo && toMs(message.created_at) <= clearedUpTo));
-  const latestPin = pinnedMessages[pinnedMessages.length - 1] || null;
+  // Pins, oldest first: shared ones, or this device's before the shared pins update.
+  const activePinIds = chatPins.mode === 'shared' ? chatPins.ids
+    : chatPins.mode === 'local' ? chatPrefs.pins[activeChatKey] || NO_PINS : NO_PINS;
+  const pinnedIds = useMemo(() => new Set(activePinIds), [activePinIds]);
+  // A pin further back than the loaded messages is read on its own, for the banner.
+  const [pinnedExtra, setPinnedExtra] = useState({});
+  const missingPinIds = loadingMessages ? '' : activePinIds.filter((id) => !messagesById.has(id) && !pinnedExtra[id]).join(',');
+  useEffect(() => {
+    if (!missingPinIds) return undefined;
+    let alive = true;
+    const ids = missingPinIds.split(',');
+    const request = activeGroupId
+      ? selectGroupMessages((columns) => supabase.from('group_messages').select(columns).eq('group_id', activeGroupId).in('id', ids))
+      : selectDirectMessages((columns) => supabase.from('direct_messages').select(columns).in('id', ids)
+        .or(`and(sender_id.eq.${userId},recipient_id.eq.${activeUserId}),and(sender_id.eq.${activeUserId},recipient_id.eq.${userId})`));
+    void request.then(({ data }) => {
+      if (!alive) return;
+      const found = Object.fromEntries((data || []).map((row) => [row.id, row]));
+      // Gone ones are remembered as such, so they are not asked for again.
+      ids.forEach((id) => { if (!found[id]) found[id] = { id, gone: true }; });
+      setPinnedExtra((current) => ({ ...current, ...found }));
+    });
+    return () => { alive = false; };
+  }, [activeGroupId, activeUserId, missingPinIds, supabase, userId]);
+  // Newest first, for the banner.
+  const pinnedMessages = [...activePinIds].reverse()
+    .map((id) => messagesById.get(id) || pinnedExtra[id])
+    .filter((message) => message && !message.gone && !hiddenIds.has(message.id) && !(clearedUpTo && toMs(message.created_at) <= clearedUpTo));
+  const pinBanner = pinnedMessages.map((message) => ({ id: message.id, snippet: messageSnippet(message) || 'Message' }));
+  // Chat info's shared media leaves out what you deleted for yourself or cleared.
+  const isHiddenInChat = useCallback((row) => hiddenIds.has(row.id) || Boolean(clearedUpTo && toMs(row.created_at) <= clearedUpTo), [clearedUpTo, hiddenIds]);
+  // "Show in chat" from chat info: back to the chat, at that message.
+  const showMessageFromInfo = (messageId) => {
+    setGroupInfoOpen(false);
+    setDirectInfoOpen(false);
+    window.setTimeout(() => { if (!jumpToMessage(messageId)) toast('This message is further back in the chat.'); }, 60);
+  };
   const menuMessage = actionMenu && !hiddenIds.has(actionMenu.id) ? messagesById.get(actionMenu.id) || null : null;
   const menuMine = menuMessage?.sender_id === userId;
   const editingMessage = editingMessageId ? messagesById.get(editingMessageId) || null : null;
@@ -2785,6 +2662,8 @@ export default function MessagesSection({
       ? !activeGroup || activeGroup.members.some((member) => member.user_id === typer.userId)
       : typer.userId === activeUserId
   ));
+  const groupSenderName = (id) => activeGroup?.members.find((member) => member.user_id === id)?.profile?.username
+    || profiles.find((profile) => profile.id === id)?.username || 'Traveller';
   const typingText = typingLabel(activeTypers, {
     direct: !isGroupChat,
     nameOf: (id) => activeGroup?.members.find((member) => member.user_id === id)?.profile?.username || ''
@@ -3007,14 +2886,14 @@ export default function MessagesSection({
         )}
 
         {conversationOpen && (
-          <section aria-label="Conversation" className="flex min-h-0 w-full flex-col">
+          <section aria-label="Conversation" data-bubble-theme={chatTheme.id} className="flex min-h-0 w-full flex-col">
             <header className="cp-chat-top relative z-20 flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black pb-2 pl-1 pr-1.5">
               <button type="button" aria-label="Back to inbox" onClick={closeConversation} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
               <button
                 type="button"
-                disabled={isGroupChat ? !activeGroup : typeof onOpenProfile !== 'function'}
-                onClick={() => (isGroupChat ? setGroupInfoOpen(true) : onOpenProfile?.(activeUserId))}
-                aria-label={isGroupChat ? `${chatTitle}: group info` : `Open ${profileLabel(activeProfile)} profile`}
+                disabled={isGroupChat && !activeGroup}
+                onClick={() => (isGroupChat ? setGroupInfoOpen(true) : setDirectInfoOpen(true))}
+                aria-label={isGroupChat ? `${chatTitle}: group info` : `${chatTitle}: chat info`}
                 data-chat-header-target=""
                 className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left disabled:cursor-default"
               >
@@ -3045,16 +2924,21 @@ export default function MessagesSection({
                           <span>Group info</span><Info size={18} strokeWidth={1.9} className="text-zinc-300" />
                         </button>
                       )}
+                      {!isGroupChat && (
+                        <button type="button" role="menuitem" data-menu-chat-info="" onClick={() => { setThreadMenuOpen(false); setDirectInfoOpen(true); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                          <span>Chat info</span><Info size={18} strokeWidth={1.9} className="text-zinc-300" />
+                        </button>
+                      )}
                       {!isGroupChat && typeof onOpenProfile === 'function' && (
                         <button type="button" role="menuitem" onClick={() => { setThreadMenuOpen(false); onOpenProfile(activeUserId); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
                           <span>View profile</span><UserRound size={18} strokeWidth={1.9} className="text-zinc-300" />
                         </button>
                       )}
-                      <button type="button" role="menuitem" onClick={openChatSearch} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
-                        <span>Search</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" />
+                      <button type="button" role="menuitem" data-menu-search="" onClick={openChatSearch} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
+                        <span>Search in chat</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" />
                       </button>
                       <button type="button" role="menuitem" data-menu-wallpaper="" onClick={() => { setThreadMenuOpen(false); setWallpaperOpen(true); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]">
-                        <span>Chat wallpaper</span><Wallpaper size={18} strokeWidth={1.9} className="text-zinc-300" />
+                        <span>Theme & wallpaper</span><Palette size={18} strokeWidth={1.9} className="text-zinc-300" />
                       </button>
                       <button
                         type="button"
@@ -3111,15 +2995,7 @@ export default function MessagesSection({
                 <button type="button" aria-label="Close search" onClick={() => setChatSearch(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={17} /></button>
               </div>
             )}
-            {latestPin && (
-              <button type="button" onClick={() => jumpToMessage(latestPin.id)} className="flex shrink-0 items-center gap-2.5 border-b border-white/[0.06] bg-zinc-950 px-4 py-2 text-left">
-                <Pin size={14} className="shrink-0 text-sky-400" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[11px] font-semibold text-sky-400">{pinnedMessages.length > 1 ? `${pinnedMessages.length} pinned messages` : 'Pinned message'}</span>
-                  <span className="block truncate text-xs text-zinc-300">{messageSnippet(latestPin)}</span>
-                </span>
-              </button>
-            )}
+            <PinnedBanner key={activeChatKey} pins={pinBanner} onJump={(id) => { if (!jumpToMessage(id)) toast('This message is further back in the chat.'); }} />
             {vanishMode && <p className="shrink-0 bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Vanish mode is on. Messages are cleared when you leave this chat.</p>}
             {chatFailure && (
               <div role="alert" className="shrink-0 border-b border-rose-400 bg-rose-600 px-3 py-2.5 text-xs text-white">
@@ -3143,11 +3019,14 @@ export default function MessagesSection({
                   <Skeleton className="h-14 w-2/3 rounded-2xl rounded-bl-md" />
                 </SkeletonGroup>
               )}
-              {!loadingMessages && visibleMessages.length === 0 && <EmptyState icon={MessageCircle} title="No messages yet" description="Say hi. Ask about dates, budget, or how they’re getting there." className="py-10" />}
-              {visibleMessages.map((message) => {
+              {!loadingMessages && visibleMessages.length === 0 && <EmptyState icon={MessageCircle} title="No messages yet" description={sendBlocked ? 'You can’t start a chat here right now.' : 'Say hi. Ask about dates, budget, or how they’re getting there.'} className="py-10" />}
+              {visibleMessages.map((message, index) => {
                 const mine = message.sender_id === userId;
                 const parent = message.reply_to_id ? messagesById.get(message.reply_to_id) : null;
                 const reply = parent && !hiddenIds.has(parent.id) ? parent : null;
+                // In a group, who wrote it, above the first of their messages in a row.
+                const startsRun = index === 0 || visibleMessages[index - 1].sender_id !== message.sender_id;
+                const senderName = isGroupChat && !mine && startsRun ? groupSenderName(message.sender_id) : '';
                 return (
                   <ChatMessage
                     key={message.id}
@@ -3158,6 +3037,7 @@ export default function MessagesSection({
                     editing={editingMessageId === message.id}
                     pinned={pinnedIds.has(message.id)}
                     highlighted={highlightedMessageId === message.id}
+                    senderName={senderName}
                     readReceiptsEnabled={readReceiptsEnabled}
                     userId={userId}
                     votePending={votingId === message.id}
@@ -3179,8 +3059,8 @@ export default function MessagesSection({
             <div className="cp-chat-bottom shrink-0 bg-black px-2 pt-1.5">
               {error && !chatFailure && <p role="alert" className="px-2 pb-1.5 text-xs text-rose-300">{error}</p>}
               {replyMessage && !editingMessage && (
-                <div data-reply-bar="true" className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-3 py-2">
-                  <CornerUpLeft size={16} className="shrink-0 text-zinc-400" />
+                <div data-reply-bar="true" className="cp-quote mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-3 py-2">
+                  <CornerUpLeft size={16} className="cp-bubble-accent shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-zinc-200">{replyTarget}</p>
                     <p className="truncate text-xs text-zinc-400">{messageSnippet(replyMessage)}</p>
@@ -3265,6 +3145,8 @@ export default function MessagesSection({
             canDeleteForEveryone={menuMine}
             pinned={pinnedIds.has(menuMessage.id)}
             timeLabel={formatMessageMoment(menuMessage.created_at, now)}
+            bubbleTheme={chatTheme.id}
+            senderLabel={isGroupChat && !menuMine ? groupSenderName(menuMessage.sender_id) : ''}
             onReact={(emoji) => void updateReaction(menuMessage, emoji)}
             onReply={() => startReply(menuMessage)}
             onCopy={() => void copyMessage(menuMessage)}
@@ -3330,8 +3212,17 @@ export default function MessagesSection({
           muted={inbox.muted.has(activeChatKey)}
           vanishMode={vanishMode}
           backRef={groupInfoBackRef}
-          wallpaperLabel={wallpaperSummary(chatWallpaper)}
+          wallpaperLabel={appearanceSummary(chatWallpaper, chatTheme)}
           onOpenWallpaper={() => setWallpaperOpen(true)}
+          sharedSection={(
+            <SharedChatContent
+              supabase={supabase}
+              chat={{ kind: 'group', id: activeGroup.id }}
+              isHidden={isHiddenInChat}
+              onShowMessage={showMessageFromInfo}
+              onOpenTrip={typeof onOpenTrip === 'function' ? (tripId) => { setGroupInfoOpen(false); onOpenTrip(tripId); } : null}
+            />
+          )}
           onToggleVanish={() => {
             const on = !vanishMode;
             setVanishMode(on);
@@ -3364,6 +3255,35 @@ export default function MessagesSection({
             void loadInbox();
           }}
           onToast={(text, type) => toast(text, type)}
+        />
+      )}
+      {directInfoOpen && conversationOpen && !isGroupChat && activeUserId && (
+        <DirectChatInfo
+          key={activeUserId}
+          supabase={supabase}
+          userId={userId}
+          partnerId={activeUserId}
+          profile={activeProfile}
+          online={isOnlineVisible}
+          muted={inbox.muted.has(activeChatKey)}
+          vanishMode={vanishMode}
+          appearance={appearanceSummary(chatWallpaper, chatTheme)}
+          backRef={directInfoBackRef}
+          isHidden={isHiddenInChat}
+          onClose={() => setDirectInfoOpen(false)}
+          onViewProfile={typeof onOpenProfile === 'function' ? () => { setDirectInfoOpen(false); onOpenProfile(activeUserId); } : null}
+          onSearch={openChatSearch}
+          onToggleMute={() => setChatMuted(activeChatKey, !inbox.muted.has(activeChatKey), profileLabel(activeProfile))}
+          onToggleVanish={() => {
+            const on = !vanishMode;
+            setVanishMode(on);
+            toast(on ? 'Vanish mode on. Messages clear when you leave the chat.' : 'Vanish mode off.');
+          }}
+          onOpenTheme={() => setWallpaperOpen(true)}
+          onBlock={() => { setDirectInfoOpen(false); setChatSheet({ partnerId: activeUserId, view: 'block' }); }}
+          onDelete={() => { setDirectInfoOpen(false); setChatSheet({ partnerId: activeUserId, view: 'delete' }); }}
+          onShowMessage={showMessageFromInfo}
+          onOpenTrip={typeof onOpenTrip === 'function' ? (tripId) => { setDirectInfoOpen(false); onOpenTrip(tripId); } : null}
         />
       )}
       {wallpaperOpen && conversationOpen && (

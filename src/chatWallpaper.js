@@ -1,10 +1,11 @@
-// Chat wallpapers: a photo from the gallery behind the messages of one chat (DM `user:<id>`, group
-// `group:<id>`, community `community:<id>`) or of every chat, with a dim for readability. A chat's
-// own wallpaper wins over the one for all chats.
+// Chat themes: a photo from the gallery behind the messages of one chat (DM `user:<id>`, group
+// `group:<id>`, community `community:<id>`) or of every chat, with a dim for readability, and the
+// colour of your own bubbles and reply accents (BUBBLE_THEMES). A chat's own choice wins over the one
+// for all chats.
 //
 // Kept on this device, per account, never uploaded:
-//   * localStorage `caspian.chat.wallpaper.<user id>`: which photo goes where, its dim, and a tiny
-//     preview, so an opened chat knows its wallpaper on the very first frame;
+//   * localStorage `caspian.chat.wallpaper.<user id>`: which photo goes where, its dim, a tiny
+//     preview (so an opened chat knows its wallpaper on the very first frame) and bubble colours;
 //   * IndexedDB `caspian-wallpapers`: the photos, resized on a canvas (at most 1600 px a side, JPEG),
 //     kept in memory as object URLs once read. Photos no chat uses any more are deleted.
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -21,9 +22,25 @@ const FALLBACK_PREFIX = 'caspian.chat.wallpaper-image.';
 const DB_NAME = 'caspian-wallpapers';
 const STORE = 'images';
 const CHANGED = 'caspian:wallpaper-changed';
-const EMPTY = Object.freeze({ all: null, chats: Object.freeze({}) });
+const NO_THEMES = Object.freeze({ all: null, chats: Object.freeze({}) });
+const EMPTY = Object.freeze({ all: null, chats: Object.freeze({}), themes: NO_THEMES });
 const CHAT_KEY = /^(user|group|community):[\w-]{1,64}$/;
 const IMAGE_ID = /^[a-z0-9-]{6,40}$/;
+
+/**
+ * Bubble colours: solid fills for your own messages, each with white text at 4.5:1 or better. The
+ * colours themselves live in index.css ([data-bubble-theme]); 'classic' is the app's royal blue.
+ */
+export const BUBBLE_THEMES = Object.freeze([
+  { id: 'classic', label: 'Classic blue', short: 'Classic', swatch: '#2563EB' },
+  { id: 'ocean', label: 'Ocean', swatch: '#0E7490' },
+  { id: 'sunset', label: 'Sunset', swatch: '#C2410C' },
+  { id: 'emerald', label: 'Emerald', swatch: '#047857' },
+  { id: 'violet', label: 'Violet', swatch: '#7C3AED' },
+  { id: 'mono', label: 'Monochrome', short: 'Mono', swatch: '#52525B' }
+]);
+const THEME_IDS = new Set(BUBBLE_THEMES.map((theme) => theme.id));
+export const bubbleThemeLabel = (id) => BUBBLE_THEMES.find((theme) => theme.id === id)?.label || 'Classic blue';
 
 const clampDim = (value) => Math.min(WALLPAPER_DIM_MAX, Math.max(0, Math.round(Number(value) || 0)));
 
@@ -45,7 +62,13 @@ const cleanSettings = (value) => {
     const clean = CHAT_KEY.test(key) ? cleanEntry(entry) : null;
     if (clean) chats[key] = clean;
   });
-  return { all: all?.none ? null : all, chats };
+  const themes = { all: null, chats: {} };
+  const savedThemes = value.themes && typeof value.themes === 'object' ? value.themes : {};
+  if (THEME_IDS.has(savedThemes.all) && savedThemes.all !== 'classic') themes.all = savedThemes.all;
+  Object.entries(savedThemes.chats && typeof savedThemes.chats === 'object' ? savedThemes.chats : {}).forEach(([key, id]) => {
+    if (CHAT_KEY.test(key) && THEME_IDS.has(id)) themes.chats[key] = id;
+  });
+  return { all: all?.none ? null : all, chats, themes };
 };
 
 const settingsCache = new Map();
@@ -280,7 +303,7 @@ export async function saveWallpaper(userId, { scope, chatKey, photo = null, imag
   } else {
     chats[chatKey] = entry;
   }
-  const next = { all: scope === 'all' ? entry : current.all, chats };
+  const next = { ...current, all: scope === 'all' ? entry : current.all, chats };
   writeWallpapers(userId, next);
   void prunePhotos(userId, next);
 }
@@ -291,7 +314,7 @@ export function removeChatWallpaper(userId, chatKey) {
   const chats = { ...current.chats };
   if (current.all) chats[chatKey] = { none: true };
   else delete chats[chatKey];
-  const next = { all: current.all, chats };
+  const next = { ...current, chats };
   writeWallpapers(userId, next);
   void prunePhotos(userId, next);
 }
@@ -301,23 +324,64 @@ export function followAllChatsWallpaper(userId, chatKey) {
   const current = readWallpapers(userId);
   const chats = { ...current.chats };
   delete chats[chatKey];
-  writeWallpapers(userId, { all: current.all, chats });
+  writeWallpapers(userId, { ...current, chats });
 }
 
-/** Every chat goes back to the default background. */
+/** Every chat goes back to the default background and bubble colour. */
 export function resetAllWallpapers(userId) {
-  writeWallpapers(userId, { all: null, chats: {} });
+  writeWallpapers(userId, { all: null, chats: {}, themes: { all: null, chats: {} } });
   void prunePhotos(userId, EMPTY);
 }
 
 /** Whether any chat of this account has a wallpaper. */
 export const hasAnyWallpaper = (settings) => Boolean(settings.all) || Object.values(settings.chats).some((entry) => entry.image);
+/** Whether any chat of this account has a bubble colour other than the default. */
+export const hasAnyBubbleTheme = (settings) => Boolean(settings.themes.all) || Object.keys(settings.themes.chats).length > 0;
+
+// ---------- bubble colours
+
+/** A chat's bubble colour: `{ id, scope: 'chat' | 'all' | 'default' }`. */
+export function bubbleThemeFor(settings, chatKey) {
+  const own = chatKey ? settings.themes.chats[chatKey] : '';
+  if (own) return { id: own, scope: 'chat' };
+  if (settings.themes.all) return { id: settings.themes.all, scope: 'all' };
+  return { id: 'classic', scope: 'default' };
+}
+
+/**
+ * Sets the bubble colour for one chat (`scope: 'chat'`) or for all chats (`scope: 'all'`, which
+ * also clears the open chat's own choice so it follows; other chats keep their own).
+ */
+export function saveBubbleTheme(userId, { scope, chatKey, theme }) {
+  if (!userId) throw new Error('Sign in to change chat colours.');
+  if (!THEME_IDS.has(theme)) throw new Error('Choose a bubble colour.');
+  if (scope === 'chat' && !CHAT_KEY.test(chatKey || '')) throw new Error('This chat cannot have its own colour.');
+  const current = readWallpapers(userId);
+  const chats = { ...current.themes.chats };
+  let all = current.themes.all;
+  if (scope === 'all') {
+    all = theme === 'classic' ? null : theme;
+    if (chatKey) delete chats[chatKey];
+  } else {
+    chats[chatKey] = theme;
+  }
+  writeWallpapers(userId, { ...current, themes: { all, chats } });
+}
+
+/** This chat uses the bubble colour for all chats again. */
+export function followAllChatsTheme(userId, chatKey) {
+  const current = readWallpapers(userId);
+  const chats = { ...current.themes.chats };
+  delete chats[chatKey];
+  writeWallpapers(userId, { ...current, themes: { all: current.themes.all, chats } });
+}
 
 // ---------- showing it
 
 /**
- * The open chat's wallpaper: `{ settings, active, url }`. `active` comes from wallpaperFor; `url`
- * is the full photo once it is in memory (the tiny preview stands in until then).
+ * The open chat's look: `{ settings, active, url, theme }`. `active` (the wallpaper) comes from
+ * wallpaperFor; `url` is the full photo once it is in memory (the tiny preview stands in until
+ * then); `theme` is the bubble colour from bubbleThemeFor.
  */
 export function useChatWallpaper(userId, chatKey) {
   const settings = useSyncExternalStore(subscribe, () => readWallpapers(userId), () => EMPTY);
@@ -336,7 +400,8 @@ export function useChatWallpaper(userId, chatKey) {
   }, [image, userId]);
 
   const url = image ? peekWallpaperUrl(userId, image) || (loaded.key === photoKey(userId, image) ? loaded.url : '') : '';
-  return { settings, active, url };
+  const theme = bubbleThemeFor(settings, chatKey);
+  return { settings, active, url, theme };
 }
 
 /**
@@ -362,3 +427,6 @@ export function wallpaperSummary(active) {
   if (!active) return 'Default';
   return active.scope === 'chat' ? 'Own photo for this chat' : 'Same as all chats';
 }
+
+/** "Ocean · Own photo for this chat": the bubble colour and the wallpaper, for chat info screens. */
+export const appearanceSummary = (active, theme) => `${bubbleThemeLabel(theme?.id)} · ${active ? wallpaperSummary(active) : 'No wallpaper'}`;

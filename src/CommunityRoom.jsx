@@ -1,15 +1,16 @@
 // A travel community's chat, full screen: a header that opens Community info, a ••• menu (info, search,
-// mute, disappearing messages, leave), in-chat search, rich messages (photos and videos, voice notes,
-// documents, locations, live polls, trips) and the shared chat composer (camera, paste a copied image,
-// attachment grid, emoji, mic or send). Swipe a message to the right (or use Reply on a desktop) to
-// answer it with a quote. Community info (GroupInfoScreen with communityInfoApi) adds the community's
-// groups: create one, join one, or open its chat.
+// theme and wallpaper, mute, disappearing messages, leave), pinned messages, in-chat search, rich
+// messages (photos and videos, voice notes, documents, locations, live polls, trips) and the shared
+// chat composer (camera, paste a copied image, attachment grid, emoji, mic or send). Swipe a message to
+// the right to answer it with a quote; hold it for Reply, Copy and (for admins) Pin. Community info
+// (GroupInfoScreen with communityInfoApi) adds what was shared and the community's groups: create
+// one, join one, or open its chat.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, ChevronDown, ChevronRight, ChevronUp, CornerUpLeft, Hash, Info, Loader2, LogOut, MoreHorizontal, Plus, Search,
-  ShieldCheck, Users, Wallpaper, X
+  ArrowLeft, ChevronDown, ChevronRight, ChevronUp, CornerUpLeft, Hash, Info, Loader2, LogOut, MoreHorizontal, Palette, Pin, Plus, Search,
+  ShieldCheck, Users, X
 } from 'lucide-react';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
@@ -34,7 +35,12 @@ import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import { communityTypingTopic, typingLabel, useTypingSender, useTypingWatch } from './typingLive';
 import TypingBubble from './TypingBubble';
 import ChatWallpaperSheet from './ChatWallpaperSheet';
-import { useChatWallpaper, wallpaperStyle, wallpaperSummary } from './chatWallpaper';
+import { appearanceSummary, useChatWallpaper, wallpaperStyle } from './chatWallpaper';
+import { copyToClipboard, useLongPress } from './chatActions';
+import MessageActionsOverlay from './MessageActionsOverlay';
+import { useChatPins } from './chatPins';
+import PinnedBanner from './PinnedBanner';
+import SharedChatContent from './SharedChatContent';
 import SwipeReplyIcon from './SwipeReplyIcon';
 import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 
@@ -51,38 +57,65 @@ const logError = (label, error) => console.error(`${label}:`, error?.code ? `${e
 const quoteText = (message) => (richKind(message) === 'text' ? message.body || '' : richSnippet(message));
 const senderOf = (message) => message?.sender_name || 'Traveller';
 
-// One message: the quote it answers, the bubble (swipe it right to reply), and who sent it when.
-// On a desktop, a Reply button shows on hover. Memoized so typing does not redraw the whole chat.
+// One message: who sent it (above the first of theirs in a row), the quote it answers, and the
+// bubble with its time. Swipe it right to reply; hold it (or right-click, or the hover button on a
+// desktop) for its actions. Memoized so typing does not redraw the whole chat.
 const CommunityMessage = React.memo(function CommunityMessage({
-  message, mine, reply, replyIsMine, highlighted, userId, votePending, onVote, onOpenMedia, onOpenTrip, onReply, onJumpToMessage
+  message, mine, reply, replyIsMine, highlighted, pinned, showSender, userId, votePending, onVote, onOpenMedia, onOpenTrip, onReply,
+  onOpenActions, onJumpToMessage
 }) {
-  const { attachTrack, attachIcon, handlers: swipeHandlers } = useSwipeToReply(onReply ? () => onReply(message) : null);
+  const bubbleRef = useRef(null);
+  const openActions = () => {
+    if (bubbleRef.current) onOpenActions(message, bubbleRef.current);
+  };
+  // A swipe stops the long press, and a long press that wins drops the swipe.
+  const cancelSwipeRef = useRef(null);
+  const press = useLongPress(() => {
+    cancelSwipeRef.current?.();
+    openActions();
+  });
+  const { attachTrack, attachIcon, handlers: swipeHandlers, cancel: cancelSwipe } = useSwipeToReply(
+    onReply ? () => onReply(message) : null,
+    { onStart: press.cancel }
+  );
+  useEffect(() => { cancelSwipeRef.current = cancelSwipe; });
   const replyLabel = mine
     ? (replyIsMine ? 'You replied to yourself' : `You replied to ${senderOf(reply)}`)
     : (replyIsMine ? 'Replied to you' : `Replied to ${senderOf(reply)}`);
-  const replyButton = onReply && (
+  const actionsButton = (
     <button
       type="button"
-      aria-label="Reply"
-      onClick={() => onReply(message)}
+      aria-label="Message actions"
+      onClick={openActions}
       className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex"
     >
-      <CornerUpLeft size={16} />
+      <MoreHorizontal size={16} />
     </button>
   );
   return (
     <div data-message-id={message.id} className={`group flex items-center gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
-      {mine && replyButton}
+      {mine && actionsButton}
       <div className="relative flex min-w-0 max-w-[80%]">
         {onReply && <SwipeReplyIcon attach={attachIcon} />}
         <div ref={attachTrack} {...swipeHandlers} data-swipe-track="" className={`relative z-[1] flex min-w-0 max-w-full touch-pan-y flex-col ${mine ? 'items-end' : 'items-start'}`}>
+          {showSender && !mine && !reply && <span data-sender-name="" className="block max-w-full truncate px-3 pb-0.5 text-[11px] font-semibold text-cp-sub">{senderOf(message)}</span>}
           {reply && (
-            <button type="button" data-reply-quote="" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 max-w-full text-left ${mine ? 'text-right' : ''}`}>
-              <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{replyLabel}</span>
-              <span className="line-clamp-2 block break-words rounded-2xl border border-white/[0.08] bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">{quoteText(reply)}</span>
+            <button type="button" data-reply-quote="" onClick={() => onJumpToMessage(reply.id)} className={`mb-0.5 flex max-w-full flex-col text-left ${mine ? 'items-end' : 'items-start'}`}>
+              <span className="block px-1 pb-0.5 text-[10px] text-zinc-500">{!mine && showSender ? `${senderOf(message)} · ${replyLabel.toLowerCase()}` : replyLabel}</span>
+              <span className="cp-quote line-clamp-2 block max-w-full break-words rounded-2xl bg-zinc-900 py-1.5 pl-2.5 pr-3 text-left text-xs text-zinc-400">{quoteText(reply)}</span>
             </button>
           )}
-          <div data-message-bubble="true" className={`max-w-full rounded-[20px] px-3 py-2 text-[15px] leading-snug ${mine ? 'rounded-br-md bg-[#2563EB] text-white' : 'rounded-bl-md bg-zinc-800 text-zinc-100'}${highlighted ? ' ring-2 ring-sky-300' : ''}`}>
+          <div
+            ref={bubbleRef}
+            data-message-bubble="true"
+            {...press.handlers}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              // A long press on Android fires this too, after the actions are already open.
+              if (!press.longPressedRef.current) openActions();
+            }}
+            className={`max-w-full select-none rounded-[20px] px-3 py-2 text-[15px] leading-snug [-webkit-touch-callout:none] ${mine ? 'cp-bubble-mine rounded-br-md' : 'rounded-bl-md bg-zinc-800 text-zinc-100'}${highlighted ? ' cp-bubble-flash' : ''}`}
+          >
             <RichMessageContent
               message={message}
               mine={mine}
@@ -92,13 +125,15 @@ const CommunityMessage = React.memo(function CommunityMessage({
               onOpenMedia={onOpenMedia}
               onOpenTrip={onOpenTrip}
             />
+            <div data-message-meta="" className={`mt-0.5 flex items-center gap-1 text-[9px] ${mine ? 'justify-end text-white/65' : 'text-cp-faint'}`}>
+              {pinned && <Pin size={9} aria-label="Pinned" />}
+              {message.is_vanish && <span>Disappearing</span>}
+              {timeOf(message.created_at)}
+            </div>
           </div>
-          <p className={`m-0 mt-1 px-1 text-[10px] text-cp-faint ${mine ? 'text-right' : ''}`}>
-            {mine ? 'You' : senderOf(message)} · {timeOf(message.created_at)}{message.is_vanish ? ' · Disappearing' : ''}
-          </p>
         </div>
       </div>
-      {!mine && replyButton}
+      {!mine && actionsButton}
     </div>
   );
 });
@@ -226,6 +261,8 @@ export default function CommunityRoom({
   const [createGroupBusy, setCreateGroupBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
+  // The held message's actions: { id, anchor }.
+  const [actionMenu, setActionMenu] = useState(null);
   const listRef = useRef(null);
   const endRef = useRef(null);
   const composerRef = useRef(null);
@@ -311,7 +348,13 @@ export default function CommunityRoom({
   // This community's wallpaper (this device only; see chatWallpaper.js).
   const wallpaperKey = `community:${communityId}`;
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
-  const { active: wallpaper, url: wallpaperUrl } = useChatWallpaper(userId, wallpaperKey);
+  const { active: wallpaper, url: wallpaperUrl, theme } = useChatWallpaper(userId, wallpaperKey);
+
+  // Pinned messages, shared with the whole community; only its owner and admins pin.
+  const pins = useChatPins(supabase, userId, chatKey);
+  const isAdmin = community.role === 'owner' || community.role === 'admin';
+  const canPin = isAdmin && pins.mode === 'shared';
+  const pinnedIds = useMemo(() => new Set(pins.mode === 'shared' ? pins.ids : NO_IDS), [pins.ids, pins.mode]);
 
   // "typing…" in this community, over its own broadcast topic (see typingLive.js): in the header
   // and as a bubble at the end of the chat. Typing indicators off in Privacy sends nothing.
@@ -358,6 +401,27 @@ export default function CommunityRoom({
   ), [clearedUpTo, messages]);
   const messagesById = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
 
+  // A pin further back than the loaded messages is read on its own, for the banner.
+  const [pinnedExtra, setPinnedExtra] = useState({});
+  const missingPinIds = status === 'ready' ? [...pinnedIds].filter((id) => !messagesById.has(id) && !pinnedExtra[id]).join(',') : '';
+  useEffect(() => {
+    if (!missingPinIds) return undefined;
+    let alive = true;
+    const ids = missingPinIds.split(',');
+    void supabase.from('travel_community_messages').select('*').eq('community_id', communityId).in('id', ids).then(({ data }) => {
+      if (!alive) return;
+      const found = Object.fromEntries((data || []).map((row) => [row.id, row]));
+      ids.forEach((id) => { if (!found[id]) found[id] = { id, gone: true }; });
+      setPinnedExtra((current) => ({ ...current, ...found }));
+    });
+    return () => { alive = false; };
+  }, [communityId, missingPinIds, supabase]);
+  // Newest first, for the banner.
+  const pinBanner = (pins.mode === 'shared' ? [...pins.ids].reverse() : NO_IDS)
+    .map((id) => messagesById.get(id) || pinnedExtra[id])
+    .filter((message) => message && !message.gone && !(clearedUpTo && toMs(message.created_at) <= clearedUpTo))
+    .map((message) => ({ id: message.id, snippet: quoteText(message) || 'Message' }));
+
   useEffect(() => {
     replyRef.current = replyTo;
   }, [replyTo]);
@@ -375,14 +439,18 @@ export default function CommunityRoom({
   useEffect(() => () => window.clearTimeout(highlightTimerRef.current), []);
 
   // ----- Search -----
+  // False when the message isn't on screen (further back than the loaded messages).
   const jumpToMessage = useCallback((messageId) => {
     const node = listRef.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
-    if (!node) return;
+    if (!node) return false;
     node.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    setHighlightedId(messageId);
+    setHighlightedId('');
+    window.requestAnimationFrame(() => setHighlightedId(messageId));
     window.clearTimeout(highlightTimerRef.current);
     highlightTimerRef.current = window.setTimeout(() => setHighlightedId(''), 1400);
+    return true;
   }, []);
+  const jumpOrSay = (messageId) => { if (!jumpToMessage(messageId)) toast('This message is further back in the chat.'); };
   const findInChat = useCallback((value) => {
     const term = String(value || '').trim().toLowerCase();
     if (!term) return [];
@@ -517,6 +585,30 @@ export default function CommunityRoom({
     if (!replyToId) return;
     setReplyTo((current) => (current?.id === replyToId ? null : current));
     if (result.replyDropped) toast(`Sent without the quote. ${COMMUNITY_REPLIES_PENDING}`);
+  };
+
+  // ----- Holding a message: Reply, Copy, Pin -----
+  const openMessageActions = useCallback((message, anchor) => {
+    // Closes the keyboard so the menu has the whole screen.
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+    setMenuOpen(false);
+    setActionMenu((current) => (current?.id === message.id ? current : { id: message.id, anchor }));
+  }, []);
+  const menuMessage = actionMenu ? messagesById.get(actionMenu.id) || null : null;
+  const copyMessage = async (message) => {
+    setActionMenu(null);
+    if (await copyToClipboard(message.body || '')) toast('Message copied.');
+    else toast('Message could not be copied. Please try again.', 'err');
+  };
+  const togglePin = async (message, on) => {
+    setActionMenu(null);
+    const { error } = await pins.setPin(message.id, on);
+    if (error) {
+      logError('Community pin error', error);
+      toast(communityError(on ? 'Message not pinned.' : 'Message not unpinned.', error), 'err');
+      return;
+    }
+    toast(on ? 'Message pinned for everyone in the community.' : 'Message unpinned.');
   };
 
   // ----- Sending -----
@@ -702,6 +794,7 @@ export default function CommunityRoom({
   useEffect(() => {
     backRef.current = (fromKeyboard) => {
       if (lightbox) { setLightbox(null); return; }
+      if (actionMenu) { setActionMenu(null); return; }
       if (createGroupOpen) { if (!createGroupBusy) setCreateGroupOpen(false); return; }
       if (sheet) { if (!richBusy) setSheet(null); return; }
       if (wallpaperOpen) { setWallpaperOpen(false); return; }
@@ -725,11 +818,13 @@ export default function CommunityRoom({
   }, []);
 
   const hasContent = Boolean(draft.trim() || pendingMedia);
+  // Community info's shared media leaves out what you cleared.
+  const isHiddenInChat = useCallback((row) => Boolean(clearedUpTo && toMs(row.created_at) <= clearedUpTo), [clearedUpTo]);
   const subtitle = [membersLabel(community.member_count), community.tag].filter(Boolean).join(' · ');
   const menuRow = 'flex w-full items-center justify-between px-4 py-3 text-left text-[15px] text-zinc-100 hover:bg-white/[0.06]';
 
   return (
-    <section aria-label={community.name} data-community-room={community.name} className="flex min-h-0 flex-1 flex-col bg-black">
+    <section aria-label={community.name} data-community-room={community.name} data-bubble-theme={theme.id} className="flex min-h-0 flex-1 flex-col bg-black">
       <header className="cp-chat-top relative z-20 flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black pb-2 pl-1 pr-1.5">
         <button type="button" aria-label="Back to communities" onClick={onBack} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
         <button type="button" data-chat-header-target="" onClick={openInfo} aria-label={`${community.name}: community info`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left">
@@ -751,8 +846,8 @@ export default function CommunityRoom({
               <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
               <div role="menu" aria-label="Chat options" className="cp-pop-in absolute right-0 top-full z-40 mt-1 w-60 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: 'top right' }}>
                 <button type="button" role="menuitem" onClick={openInfo} className={menuRow}><span>Community info</span><Info size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
-                <button type="button" role="menuitem" onClick={openSearch} className={menuRow}><span>Search</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
-                <button type="button" role="menuitem" data-menu-wallpaper="" onClick={() => { setMenuOpen(false); setWallpaperOpen(true); }} className={menuRow}><span>Chat wallpaper</span><Wallpaper size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
+                <button type="button" role="menuitem" data-menu-search="" onClick={openSearch} className={menuRow}><span>Search in chat</span><Search size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
+                <button type="button" role="menuitem" data-menu-wallpaper="" onClick={() => { setMenuOpen(false); setWallpaperOpen(true); }} className={menuRow}><span>Theme & wallpaper</span><Palette size={18} strokeWidth={1.9} className="text-zinc-300" /></button>
                 <button type="button" role="menuitemcheckbox" aria-checked={muted} onClick={() => { setMenuOpen(false); toggleMute(); }} className={menuRow}>
                   <span>Mute notifications</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${muted ? 'bg-[#2563EB] text-white' : 'bg-zinc-800 text-zinc-400'}`}>{muted ? 'On' : 'Off'}</span>
@@ -802,6 +897,7 @@ export default function CommunityRoom({
           <button type="button" disabled={leaving} onClick={() => void leave()} className="rounded-full bg-rose-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">Leave</button>
         </div>
       )}
+      <PinnedBanner pins={pinBanner} onJump={jumpOrSay} />
       {vanishMode && <p className="m-0 shrink-0 bg-violet-950/50 px-3 py-1.5 text-center text-[10px] text-violet-200">Disappearing messages are on. They clear when you leave this chat.</p>}
 
       <div ref={listRef} data-message-list="true" data-wallpaper={wallpaper?.scope} style={wallpaperStyle(wallpaper, wallpaperUrl)} className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
@@ -816,8 +912,9 @@ export default function CommunityRoom({
           </div>
         )}
         {status === 'ready' && visibleMessages.length === 0 && <p className="py-8 text-center text-sm text-slate-400">No messages yet. Start the conversation.</p>}
-        {visibleMessages.map((message) => {
+        {visibleMessages.map((message, index) => {
           const reply = message.reply_to_id ? messagesById.get(message.reply_to_id) || null : null;
+          const startsRun = index === 0 || visibleMessages[index - 1].user_id !== message.user_id;
           return (
             <CommunityMessage
               key={message.id}
@@ -826,6 +923,9 @@ export default function CommunityRoom({
               reply={reply}
               replyIsMine={reply?.user_id === userId}
               highlighted={highlightedId === message.id}
+              pinned={pinnedIds.has(message.id)}
+              showSender={startsRun}
+              onOpenActions={openMessageActions}
               userId={userId}
               votePending={votingId === message.id}
               onVote={vote}
@@ -842,8 +942,8 @@ export default function CommunityRoom({
 
       <div className="cp-chat-bottom shrink-0 bg-black px-2 pt-1.5">
         {replyTo && (
-          <div data-reply-bar="true" className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-3 py-2">
-            <CornerUpLeft size={16} className="shrink-0 text-zinc-400" />
+          <div data-reply-bar="true" className="cp-quote mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-3 py-2">
+            <CornerUpLeft size={16} className="cp-bubble-accent shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="m-0 truncate text-xs font-semibold text-zinc-200">{replyTo.user_id === userId ? 'Replying to yourself' : `Replying to ${senderOf(replyTo)}`}</p>
               <p className="m-0 truncate text-xs text-zinc-400">{quoteText(replyTo)}</p>
@@ -878,6 +978,29 @@ export default function CommunityRoom({
       {sheet === 'location' && <LocationSheet busy={richBusy} onSend={(place) => void sendLocation(place)} onClose={() => setSheet(null)} />}
       {sheet === 'trip' && <TripPickerSheet supabase={supabase} userId={userId} busy={richBusy} onPick={(trip) => void sendTrip(trip)} onClose={() => setSheet(null)} />}
       {lightbox && <MediaLightbox media={lightbox} onClose={() => setLightbox(null)} />}
+      {menuMessage && (
+        <MessageActionsOverlay
+          key={menuMessage.id}
+          message={menuMessage}
+          anchor={actionMenu.anchor}
+          mine={menuMessage.user_id === userId}
+          canCopy={Boolean(menuMessage.body) && richKind(menuMessage) === 'text'}
+          canEdit={false}
+          canDeleteForEveryone={false}
+          pinned={pinnedIds.has(menuMessage.id)}
+          timeLabel=""
+          bubbleTheme={theme.id}
+          senderLabel={menuMessage.user_id === userId ? '' : senderOf(menuMessage)}
+          onReact={null}
+          onReply={() => { setActionMenu(null); startReply(menuMessage); }}
+          onCopy={() => void copyMessage(menuMessage)}
+          onEdit={null}
+          onTogglePin={canPin ? () => void togglePin(menuMessage, !pinnedIds.has(menuMessage.id)) : null}
+          onDeleteForYou={null}
+          onDeleteForEveryone={null}
+          onClose={() => setActionMenu(null)}
+        />
+      )}
 
       {infoOpen && (
         <GroupInfoScreen
@@ -894,8 +1017,20 @@ export default function CommunityRoom({
           muted={muted}
           vanishMode={vanishMode}
           backRef={infoBackRef}
-          wallpaperLabel={wallpaperSummary(wallpaper)}
+          wallpaperLabel={appearanceSummary(wallpaper, theme)}
           onOpenWallpaper={() => setWallpaperOpen(true)}
+          sharedSection={(
+            <SharedChatContent
+              supabase={supabase}
+              chat={{ kind: 'community', id: communityId }}
+              isHidden={isHiddenInChat}
+              onShowMessage={(messageId) => {
+                setInfoOpen(false);
+                window.setTimeout(() => jumpOrSay(messageId), 60);
+              }}
+              onOpenTrip={typeof onOpenTrip === 'function' ? (tripId) => { setInfoOpen(false); onOpenTrip(tripId); } : null}
+            />
+          )}
           extraSection={(
             <CommunityGroupsSection
               state={groups}

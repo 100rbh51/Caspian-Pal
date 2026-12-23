@@ -232,7 +232,7 @@ export function ChatPage() {
         <ToggleRow id="message-notifications" icon={MessageCircle} label="Message notifications" description="Get notified about new messages at all." checked={settings.notifications.direct_messages !== false && !settings.notifications.paused} disabled={Boolean(settings.notifications.paused)} onChange={() => void saveNotifications({ direct_messages: settings.notifications.direct_messages === false })} />
         <LinkRow id="muted-chats" icon={BellOff} label="Muted chats" value={mutedCount ? `${mutedCount}` : 'None'} onClick={() => go('mute-block')} />
       </SettingsSection>
-      <SettingsSection title="Message requests">
+      <SettingsSection title="Message controls" footer="Chats from people you aren’t connected to wait in Requests in your inbox.">
         <LinkRow id="message-requests" icon={AtSign} label="Who can message you" value={messageRuleLabel(settings.who_can_message)} onClick={() => go('message-requests')} />
       </SettingsSection>
       <SettingsSection title="Read receipts & typing" footer="If you turn off read receipts or your online status, you won’t see other people’s either.">

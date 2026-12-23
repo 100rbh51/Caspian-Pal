@@ -50,8 +50,9 @@ export const placeVariants = (term) => {
 
 /** Mirrors the who_can_message check that MessagesSection enforces when sending. */
 // Message buttons show for everyone except accounts that accept messages from no one
-// ("People you follow" accounts still get your message, in their Requests). For "Verified
-// travellers only" and "Trip companions only" the chat itself says whether you can write.
+// ("People you follow" accounts still get your message, in their Requests). For "Companions &
+// followers", "Verified travellers only" and "Trip companions only" the chat itself says whether
+// you can write.
 export const messageAllowed = (profile) => (
   (profile?.privacy_settings?.who_can_message || 'everyone') !== 'no_one'
 );

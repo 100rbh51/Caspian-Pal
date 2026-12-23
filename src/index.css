@@ -622,3 +622,41 @@
 [data-message-list][data-wallpaper] :is(.text-cp-faint, .text-cp-sub, .text-zinc-400, .text-zinc-500, .text-zinc-600, .text-slate-400, .text-slate-500):not([data-message-bubble] *, [data-typing-bubble] *, [data-message-list] [class*='bg-'], [data-message-list] [class*='bg-'] *) {
   color: rgb(255 255 255 / 0.85);
 }
+
+/* Bubble colours (Theme & wallpaper, see chatWallpaper.js): your own bubbles take --cp-bubble with
+   white text (4.5:1 or better on every colour), and reply bars, pins and search highlights take
+   --cp-bubble-accent, a lighter tint on the dark theme and the fill itself on the light one.
+   Classic blue is the app's royal blue. Solid colours only. */
+:root {
+  --cp-bubble: #2563EB;
+  --cp-bubble-accent: #60A5FA;
+}
+[data-bubble-theme='ocean'] { --cp-bubble: #0E7490; --cp-bubble-accent: #22D3EE; }
+[data-bubble-theme='sunset'] { --cp-bubble: #C2410C; --cp-bubble-accent: #FB923C; }
+[data-bubble-theme='emerald'] { --cp-bubble: #047857; --cp-bubble-accent: #34D399; }
+[data-bubble-theme='violet'] { --cp-bubble: #7C3AED; --cp-bubble-accent: #A78BFA; }
+[data-bubble-theme='mono'] { --cp-bubble: #52525B; --cp-bubble-accent: #D4D4D8; }
+:root[data-theme='light'] { --cp-bubble-accent: #2563EB; }
+:root[data-theme='light'] [data-bubble-theme='ocean'] { --cp-bubble-accent: #0E7490; }
+:root[data-theme='light'] [data-bubble-theme='sunset'] { --cp-bubble-accent: #C2410C; }
+:root[data-theme='light'] [data-bubble-theme='emerald'] { --cp-bubble-accent: #047857; }
+:root[data-theme='light'] [data-bubble-theme='violet'] { --cp-bubble-accent: #6D28D9; }
+:root[data-theme='light'] [data-bubble-theme='mono'] { --cp-bubble-accent: #3F3F46; }
+:root .cp-bubble-mine {
+  --color-white: #fff;
+  background-color: var(--cp-bubble);
+  color: #fff;
+}
+:root .cp-bubble-accent { color: var(--cp-bubble-accent); }
+:root .cp-bubble-bar { background-color: var(--cp-bubble-accent); }
+/* The quote above a reply, with a bar in the chat's colour. */
+:root .cp-quote { border-left: 3px solid var(--cp-bubble-accent); }
+/* A message you jumped to (a pin, a reply, a search match) flashes a ring in the chat's colour. */
+:root .cp-bubble-flash { box-shadow: 0 0 0 2px var(--cp-bubble-accent); animation: cp-bubble-flash 1.4s ease-out both; }
+@keyframes cp-bubble-flash {
+  0%, 55% { box-shadow: 0 0 0 2px var(--cp-bubble-accent), 0 0 0 6px color-mix(in srgb, var(--cp-bubble-accent) 30%, transparent); }
+  100% { box-shadow: 0 0 0 2px var(--cp-bubble-accent), 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .cp-bubble-flash { animation: none; }
+}
