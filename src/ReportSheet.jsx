@@ -9,11 +9,13 @@ const REPORT_REASONS = [
   'Fake profile', 'Harassment or abuse', 'Unsafe behaviour', 'Scam or fraud',
   'Inappropriate content', 'Misleading trip', 'Other'
 ];
+const REEL_REASONS = ['Inappropriate content', 'Harassment or abuse', 'Spam', 'Scam or fraud', 'Unsafe behaviour', 'Other'];
 
-// Report a traveller (reportedUserId) or a trip (tripId). Reports are private to the
+// Report a traveller (reportedUserId), a trip (tripId) or a reel (reelId). Reports are private to the
 // reporter and the Caspian Pal team, and show up in Settings and privacy → Privacy and safety → Report history.
-export default function ReportSheet({ supabase, currentUser, reportedUserId = '', tripId = '', subject = '', onClose }) {
-  const [reason, setReason] = useState(tripId && !reportedUserId ? 'Misleading trip' : 'Fake profile');
+export default function ReportSheet({ supabase, currentUser, reportedUserId = '', tripId = '', reelId = '', subject = '', onClose }) {
+  const reasons = reelId ? REEL_REASONS : REPORT_REASONS;
+  const [reason, setReason] = useState(reelId ? 'Inappropriate content' : tripId && !reportedUserId ? 'Misleading trip' : 'Fake profile');
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -26,8 +28,9 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
     setError('');
     const { error: insertError } = await supabase.from('user_reports').insert({
       reporter_id: currentUser.id,
-      reported_user_id: reportedUserId || null,
+      reported_user_id: reelId ? null : reportedUserId || null,
       trip_id: tripId || null,
+      ...(reelId ? { reel_id: reelId } : {}),
       reason,
       details: details.trim().slice(0, 1000)
     });
@@ -42,7 +45,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
   };
 
   return (
-    <Sheet title={sent ? 'Report sent' : `Report ${subject || (tripId && !reportedUserId ? 'trip' : 'traveller')}`} onClose={onClose} busy={busy}>
+    <Sheet title={sent ? 'Report sent' : `Report ${subject || (reelId ? 'Reel' : tripId && !reportedUserId ? 'trip' : 'traveller')}`} onClose={onClose} busy={busy}>
       {sent ? (
         <div className="space-y-4 py-4 text-center">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-emerald-400"><CheckCircle2 size={26} strokeWidth={1.75} /></span>
@@ -55,7 +58,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
           <fieldset>
             <legend className={ui.label}>What is wrong?</legend>
             <div className="mt-2 flex flex-wrap gap-2">
-              {REPORT_REASONS.map((option) => (
+              {reasons.map((option) => (
                 <button
                   key={option}
                   type="button"

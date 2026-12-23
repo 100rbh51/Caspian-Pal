@@ -478,6 +478,19 @@ const FeedCard = React.memo(function FeedCard({
   );
 });
 
+// Keeps --cp-nav-h equal to the tab bar's real height (it grows with the system font size),
+// so the full screen Reels player ends right on top of it.
+function measureTabBar(node) {
+  if (!node || typeof ResizeObserver === 'undefined') return undefined;
+  const root = document.documentElement;
+  const observer = new ResizeObserver(() => root.style.setProperty('--cp-nav-h', `${node.offsetHeight}px`));
+  observer.observe(node);
+  return () => {
+    observer.disconnect();
+    root.style.removeProperty('--cp-nav-h');
+  };
+}
+
 export default function App() {
   // Decided once, before the first frame (see readBootState).
   const [bootState] = useState(readBootState);
@@ -587,6 +600,15 @@ export default function App() {
   const [onboardingProfile, setOnboardingProfile] = useState(null);
   const [messageGroupTarget, setMessageGroupTarget] = useState({ id: '', key: 0 });
   const [reelStudioToken, setReelStudioToken] = useState(0);
+  // A shared Reel link (https://caspianpal.me/?reel=<id>) opens that Reel in the Reels tab.
+  const [reelLinkTarget, setReelLinkTarget] = useState(() => {
+    try {
+      const id = new URL(window.location.href).searchParams.get('reel') || '';
+      return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? { id, token: Date.now(), opened: false } : null;
+    } catch {
+      return null;
+    }
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [companionsOpen, setCompanionsOpen] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
@@ -1076,6 +1098,24 @@ export default function App() {
 
   // A tab stays mounted once it has been opened, so switching back to it is instant.
   if (!mountedTabs[tab]) setMountedTabs((previous) => ({ ...previous, [tab]: true }));
+
+  // Signed in with a shared Reel link waiting: open Reels on it (once).
+  if (screen === 'dashboard' && currentUser?.id && reelLinkTarget && !reelLinkTarget.opened) {
+    setReelLinkTarget({ ...reelLinkTarget, opened: true });
+    setTab('reels');
+  }
+  const reelLinkOpened = Boolean(reelLinkTarget?.opened);
+  useEffect(() => {
+    if (!reelLinkOpened) return;
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('reel')) return;
+      url.searchParams.delete('reel');
+      window.history.replaceState(window.history.state, document.title, url.toString());
+    } catch {
+      // The address bar keeps the link; the Reel is open either way.
+    }
+  }, [reelLinkOpened]);
 
   useEffect(() => {
     if (screen !== 'dashboard' || tab !== 'home') return undefined;
@@ -3698,7 +3738,7 @@ export default function App() {
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
           <div className="cp-ambient relative flex h-full flex-col">
-            {tab !== 'profile' && !chatFullScreen && (
+            {tab !== 'profile' && tab !== 'reels' && !chatFullScreen && (
               // On Home the frosted header floats over the feed so posts scroll beneath the glass.
               <header className={`cp-glass-header z-30 shrink-0 px-4 pb-1.5 ${tab === 'home' ? 'absolute inset-x-0 top-0' : 'relative'}`}>
                 {/* Equal side columns keep the title centred; the right one holds two 40px icon buttons. */}
@@ -3913,10 +3953,10 @@ export default function App() {
               )}
 
               {mountedTabs.reels && (
-                <div className={tab === 'reels' ? 'h-full pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
+                <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.4375rem+max(var(--cp-safe-bottom),10px)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} onShareToMessages={openReelShare} refreshToken={networkRefreshKey} isActive={tab === 'reels'} openStudioToken={reelStudioToken} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels'} openStudioToken={reelStudioToken} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -4062,7 +4102,7 @@ export default function App() {
             </main>
 
             {!chatFullScreen && (
-            <nav aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 px-1 pt-1.5 will-change-transform sm:absolute">
+            <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 px-1 pt-1.5 will-change-transform sm:absolute">
               {/* Sliding blue pill behind the active icon. The track spans the nav, so a translate of
                   n% moves the pill to the centre of slot n; transform keeps the slide off the layout path. */}
               <span

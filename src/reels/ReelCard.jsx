@@ -1,0 +1,509 @@
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { Bookmark, Heart, MessageCircle, MoreVertical, Music2, Pause, Play, RotateCcw, Send, Volume2, VolumeX } from 'lucide-react';
+import { VerifiedBadge } from '../travelUi';
+import { captionParts, categoryLabel, compactCount, formatClock } from './reelsApi';
+
+const DOUBLE_TAP_MS = 280;
+const TAP_SLOP = 12;
+const SLIDE_MS = 3000;
+
+const MEDIA_FILTERS = {
+  Vivid: 'saturate(1.3) contrast(1.08)',
+  'Golden Hour': 'sepia(.24) saturate(1.2) brightness(1.05)',
+  Moody: 'contrast(1.2) saturate(.78) brightness(.92)',
+  Vintage: 'sepia(.4) saturate(.78) contrast(.94)',
+  'B&W': 'grayscale(1) contrast(1.12)',
+  Cyberpunk: 'hue-rotate(285deg) saturate(1.55) contrast(1.1)'
+};
+const mediaFilter = (edits = {}) => {
+  const parts = [MEDIA_FILTERS[edits.filter] || ''];
+  if (edits.brightness != null && edits.brightness !== 100) parts.push(`brightness(${edits.brightness}%)`);
+  if (edits.contrast != null && edits.contrast !== 100) parts.push(`contrast(${edits.contrast}%)`);
+  if (edits.saturation != null && edits.saturation !== 100) parts.push(`saturate(${edits.saturation}%)`);
+  return parts.filter(Boolean).join(' ') || undefined;
+};
+
+const SHADOW_TEXT = '[text-shadow:0_1px_3px_rgba(0,0,0,0.75)]';
+const SHADOW_ICON = 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]';
+
+const RailButton = ({ label, count, pressed, onClick, children }) => (
+  <button
+    type="button"
+    aria-label={label}
+    aria-pressed={pressed}
+    onClick={onClick}
+    className="pointer-events-auto flex w-12 flex-col items-center gap-0.5 text-white"
+  >
+    <span className="flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-150 active:scale-90">{children}</span>
+    {count != null && <span className={`text-xs font-semibold tabular-nums ${SHADOW_TEXT}`}>{count}</span>}
+  </button>
+);
+
+/**
+ * One full-screen reel. `playing` says the reel is the one in view and nothing covers it;
+ * `paused` is the member's own tap. Only cards with `loadVideo` hold a video element, so at
+ * most the visible reel and the next one use memory; leaving that window frees the buffer.
+ */
+function ReelCard({
+  reel, playing, paused, loadVideo, nearby, dataSaver, muted,
+  onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onShare, onSave, onMore,
+  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, followBusy = false
+}) {
+  const videoRef = useRef(null);
+  const audioRef = useRef(null);
+  const surfaceRef = useRef(null);
+  const fillRef = useRef(null);
+  const timers = useRef(new Set());
+  const lastTap = useRef({ t: 0, x: 0, y: 0 });
+  const tapTimer = useRef(0);
+  const pointer = useRef(null);
+  const watch = useRef({ seconds: 0, completed: false, last: null });
+  const [flash, setFlash] = useState(null);
+  const [bursts, setBursts] = useState([]);
+  const [likePop, setLikePop] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [landscape, setLandscape] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [scrub, setScrub] = useState(null);
+  const [slide, setSlide] = useState(0);
+  const [length, setLength] = useState(() => Number(reel.duration_sec) || 0);
+
+  const start = reel.trimStart;
+  const end = reel.trimEnd ?? (length > 0 ? start + length : null);
+  const span = end != null ? Math.max(end - start, 0.1) : 0;
+  const running = playing && !paused && !scrub && !failed;
+
+  const later = useCallback((fn, ms) => {
+    const id = window.setTimeout(() => {
+      timers.current.delete(id);
+      fn();
+    }, ms);
+    timers.current.add(id);
+  }, []);
+  useEffect(() => () => {
+    timers.current.forEach((id) => window.clearTimeout(id));
+    window.clearTimeout(tapTimer.current);
+  }, []);
+
+  // Watch time for this stretch on screen; reported when the reel leaves the screen or pauses.
+  useEffect(() => {
+    if (!playing) return undefined;
+    watch.current = { seconds: 0, completed: false, last: null };
+    return () => {
+      const { seconds, completed } = watch.current;
+      if (seconds >= 1 || completed) onWatchReport(reel.id, seconds, completed);
+    };
+  }, [playing, reel.id, onWatchReport]);
+
+  const addWatch = useCallback((delta) => {
+    if (!(delta > 0) || delta > 1.5) return;
+    watch.current.seconds += delta;
+    onWatchTick(delta);
+  }, [onWatchTick]);
+
+  const setFill = useCallback((ratio) => {
+    if (fillRef.current) fillRef.current.style.transform = `scaleX(${Math.min(Math.max(ratio, 0), 1)})`;
+  }, []);
+
+  // ---- Video ----
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = muted;
+  }, [muted, loadVideo]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !reel.isVideo) return undefined;
+    if (!running) {
+      video.pause();
+      return undefined;
+    }
+    const attempt = video.play();
+    if (attempt?.catch) {
+      attempt.catch((error) => {
+        if (error?.name === 'NotAllowedError' && !video.muted) onAutoplayBlocked();
+      });
+    }
+    let frame = 0;
+    const step = () => {
+      if (span > 0) setFill((video.currentTime - start) / span);
+      frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frame);
+  }, [running, reel.isVideo, loadVideo, retryKey, span, start, setFill, onAutoplayBlocked]);
+
+  // Off screen: back to the start for next time.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (playing || !video) return;
+    if (video.readyState > 0 && Math.abs(video.currentTime - start) > 0.25) video.currentTime = start;
+    setFill(0);
+  }, [playing, start, setFill]);
+
+  // Leaving the load window: drop the buffered video right away (low-memory phones).
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      if (!video) return;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [loadVideo, retryKey]);
+
+  const onLoadedMetadata = (event) => {
+    const video = event.currentTarget;
+    if (Number.isFinite(video.duration) && video.duration > 0) setLength(Math.max(video.duration - start, 0.1));
+    setLandscape(video.videoWidth > video.videoHeight * 1.05);
+    if (start > 0 && video.currentTime < start) video.currentTime = start;
+  };
+
+  const onTimeUpdate = (event) => {
+    const video = event.currentTarget;
+    const now = video.currentTime;
+    const previous = watch.current.last;
+    if (previous != null && playing) addWatch(now - previous);
+    watch.current.last = now;
+    if (end != null && now >= end - 0.05) {
+      watch.current.completed = true;
+      watch.current.last = start;
+      video.currentTime = start;
+      if (running) void video.play().catch(() => {});
+    }
+  };
+
+  const onEnded = (event) => {
+    const video = event.currentTarget;
+    watch.current.completed = true;
+    watch.current.last = start;
+    video.currentTime = start;
+    if (running) void video.play().catch(() => {});
+  };
+
+  // ---- Photo slideshow (older reels) ----
+  const slideCount = reel.imageSrcs.length;
+  useEffect(() => {
+    if (reel.isVideo || !running || slideCount === 0) return undefined;
+    let frame = 0;
+    let last = performance.now();
+    let elapsed = 0;
+    const step = (now) => {
+      const delta = now - last;
+      last = now;
+      elapsed += delta;
+      addWatch(delta / 1000);
+      if (elapsed >= SLIDE_MS) {
+        elapsed = 0;
+        setSlide((current) => {
+          const next = (current + 1) % slideCount;
+          if (next === 0) watch.current.completed = true;
+          return next;
+        });
+      }
+      frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frame);
+  }, [reel.isVideo, running, slideCount, addWatch]);
+
+  useEffect(() => {
+    if (reel.isVideo) return;
+    setFill(slideCount ? (slide + 1) / slideCount : 0);
+  }, [reel.isVideo, slide, slideCount, setFill]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.muted = muted;
+    if (running) void audio.play().catch(() => {});
+    else audio.pause();
+  }, [running, muted]);
+
+  // ---- Taps: one toggles pause, two like with a heart where the finger was ----
+  const onPointerDown = (event) => {
+    pointer.current = { x: event.clientX, y: event.clientY, t: Date.now() };
+  };
+  const onPointerCancel = () => { pointer.current = null; };
+  const onPointerUp = (event) => {
+    const down = pointer.current;
+    pointer.current = null;
+    if (!down) return;
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_SLOP || Date.now() - down.t > 500) return;
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    const x = event.clientX - (rect?.left || 0);
+    const y = event.clientY - (rect?.top || 0);
+    const now = Date.now();
+    if (now - lastTap.current.t < DOUBLE_TAP_MS && Math.hypot(x - lastTap.current.x, y - lastTap.current.y) < 60) {
+      window.clearTimeout(tapTimer.current);
+      lastTap.current = { t: 0, x: 0, y: 0 };
+      const id = `${now}`;
+      setBursts((list) => [...list.slice(-3), { id, x, y }]);
+      later(() => setBursts((list) => list.filter((item) => item.id !== id)), 900);
+      if (!reel.is_liked) {
+        setLikePop((value) => value + 1);
+        onLike(reel, true);
+      }
+      return;
+    }
+    lastTap.current = { t: now, x, y };
+    window.clearTimeout(tapTimer.current);
+    tapTimer.current = window.setTimeout(() => {
+      const id = `${Date.now()}`;
+      setFlash({ id, icon: paused ? 'play' : 'pause' });
+      later(() => setFlash((current) => (current?.id === id ? null : current)), 700);
+      onTogglePause(reel.id);
+    }, DOUBLE_TAP_MS);
+  };
+
+  // ---- Scrubbing ----
+  const ratioAt = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return Math.min(Math.max((event.clientX - rect.left) / Math.max(rect.width, 1), 0), 1);
+  };
+  const seekTo = (ratio) => {
+    const video = videoRef.current;
+    if (!video || !(span > 0)) return;
+    video.currentTime = start + ratio * span;
+    watch.current.last = video.currentTime;
+    setFill(ratio);
+  };
+  const onScrubDown = (event) => {
+    if (!reel.isVideo || !(span > 0) || !videoRef.current) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const ratio = ratioAt(event);
+    setScrub({ ratio });
+    seekTo(ratio);
+  };
+  const onScrubMove = (event) => {
+    if (!scrub) return;
+    const ratio = ratioAt(event);
+    setScrub({ ratio });
+    seekTo(ratio);
+  };
+  const onScrubEnd = () => setScrub(null);
+
+  const toggleLike = () => {
+    if (!reel.is_liked) setLikePop((value) => value + 1);
+    onLike(reel, !reel.is_liked);
+  };
+
+  const audioText = reel.is_original_audio || !reel.audio_name
+    ? `Original audio · ${reel.username || 'Member'}`
+    : `${reel.audio_name}${reel.audio_artist ? ` · ${reel.audio_artist}` : ''}`;
+  const filter = mediaFilter(reel.media_edits);
+  const parts = captionParts(reel.caption);
+  const longCaption = (reel.caption || '').length > 90 || (reel.caption || '').includes('\n');
+  const showVideo = reel.isVideo && loadVideo && !failed;
+  const poster = reel.posterSrc;
+
+  return (
+    <article
+      className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-black"
+      aria-label={`Reel by ${reel.username || 'a member'}`}
+      data-reel-id={reel.id}
+    >
+      {/* Media */}
+      <div className="absolute inset-0" style={filter ? { filter } : undefined}>
+        {nearby && poster && reel.isVideo && (
+          <img src={poster} alt="" aria-hidden decoding="async" className={`absolute inset-0 h-full w-full ${landscape ? 'object-contain' : 'object-cover'}`} />
+        )}
+        {showVideo && (
+          <video
+            key={retryKey}
+            ref={videoRef}
+            src={reel.videoSrc}
+            poster={poster || undefined}
+            muted={muted}
+            playsInline
+            preload={playing ? (dataSaver ? 'metadata' : 'auto') : 'auto'}
+            disablePictureInPicture
+            controlsList="nodownload noplaybackrate"
+            className={`absolute inset-0 h-full w-full ${landscape ? 'object-contain' : 'object-cover'}`}
+            onLoadedMetadata={onLoadedMetadata}
+            onTimeUpdate={onTimeUpdate}
+            onEnded={onEnded}
+            onWaiting={() => setBuffering(true)}
+            onPlaying={() => setBuffering(false)}
+            onCanPlay={() => setBuffering(false)}
+            onError={() => { setBuffering(false); setFailed(true); }}
+          />
+        )}
+        {!reel.isVideo && nearby && reel.imageSrcs.map((src, index) => (
+          <img
+            key={src}
+            src={src}
+            alt={index === slide ? (reel.caption || 'Reel photo') : ''}
+            aria-hidden={index !== slide}
+            decoding="async"
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${index === slide ? 'opacity-100' : 'opacity-0'}`}
+          />
+        ))}
+        {!reel.isVideo && loadVideo && reel.audioSrc && (
+          <audio ref={audioRef} src={reel.audioSrc} loop preload={playing ? 'auto' : 'none'} />
+        )}
+      </div>
+
+      {/* Tap surface: under the overlays, so their buttons keep their own taps. */}
+      <div
+        ref={surfaceRef}
+        className="absolute inset-0 z-10"
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onContextMenu={(event) => event.preventDefault()}
+      />
+
+      {playing && buffering && !failed && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center" role="status" aria-label="Loading video">
+          <span className="h-10 w-10 animate-spin rounded-full border-[3px] border-white/25 border-t-white" />
+        </div>
+      )}
+
+      {failed && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/60 px-8 text-center" role="alert">
+          <p className="text-sm font-semibold text-white">This video can't play right now.</p>
+          <button type="button" onClick={() => { setFailed(false); setRetryKey((value) => value + 1); }} className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-black active:scale-95">
+            <RotateCcw size={14} /> Try again
+          </button>
+        </div>
+      )}
+
+      {paused && playing && !flash && !failed && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/40 text-white"><Play size={30} fill="currentColor" className="ml-1" /></span>
+        </div>
+      )}
+      {flash && (
+        <div key={flash.id} className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <span className="cp-heart-pop flex h-16 w-16 items-center justify-center rounded-full bg-black/40 text-white">
+            {flash.icon === 'pause' ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" className="ml-1" />}
+          </span>
+        </div>
+      )}
+      {bursts.map((burst) => (
+        <div key={burst.id} className="pointer-events-none absolute z-20 flex h-28 w-28 items-center justify-center" style={{ left: burst.x - 56, top: burst.y - 56 }}>
+          <Heart size={96} className={`cp-heart-pop text-rose-500 ${SHADOW_ICON}`} fill="currentColor" strokeWidth={1.5} />
+        </div>
+      ))}
+
+      {/* Right action rail */}
+      <div className="pointer-events-none absolute bottom-6 right-1.5 z-20 flex flex-col items-center gap-2.5">
+        <button
+          type="button"
+          aria-label={muted ? 'Turn sound on' : 'Mute'}
+          aria-pressed={!muted}
+          onClick={onToggleMute}
+          className="pointer-events-auto mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white transition-transform active:scale-90"
+        >
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        </button>
+        <RailButton label={reel.is_liked ? 'Unlike' : 'Like'} pressed={reel.is_liked} count={compactCount(reel.likes_count)} onClick={toggleLike}>
+          <Heart
+            key={likePop}
+            size={30}
+            strokeWidth={1.9}
+            fill={reel.is_liked ? 'currentColor' : 'none'}
+            className={`${reel.is_liked ? 'text-rose-500' : 'text-white'} ${likePop ? 'cp-heart-tap' : ''} ${SHADOW_ICON}`}
+          />
+        </RailButton>
+        <RailButton label="Comments" count={compactCount(reel.comments_count)} onClick={() => onComments(reel)}>
+          <MessageCircle size={29} strokeWidth={1.9} className={SHADOW_ICON} />
+        </RailButton>
+        <RailButton label="Share" count={compactCount(reel.shares_count)} onClick={() => onShare(reel)}>
+          <Send size={27} strokeWidth={1.9} className={SHADOW_ICON} />
+        </RailButton>
+        <RailButton label={reel.is_saved ? 'Remove from saved' : 'Save'} pressed={reel.is_saved} count={compactCount(reel.saves_count)} onClick={() => onSave(reel)}>
+          <Bookmark size={28} strokeWidth={1.9} fill={reel.is_saved ? 'currentColor' : 'none'} className={SHADOW_ICON} />
+        </RailButton>
+        <RailButton label="More options" onClick={() => onMore(reel)}>
+          <MoreVertical size={26} strokeWidth={2} className={SHADOW_ICON} />
+        </RailButton>
+      </div>
+
+      {/* Creator, caption, category and audio */}
+      <div className="pointer-events-none absolute bottom-5 left-3 right-16 z-20 text-white">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/40 bg-zinc-700 text-sm font-bold">
+            {reel.avatar_url
+              ? <img src={reel.avatar_url} alt="" className="h-full w-full object-cover" />
+              : (reel.username || 'M').slice(0, 1).toUpperCase()}
+          </span>
+          <span className={`min-w-0 truncate text-sm font-bold ${SHADOW_TEXT}`}>{reel.username || 'Member'}</span>
+          <VerifiedBadge verified={reel.is_verified} size={14} className="shrink-0" />
+          {reel.follow_status !== 'self' && (
+            <button
+              type="button"
+              disabled={followBusy}
+              onClick={() => onFollow(reel)}
+              aria-pressed={reel.follow_status !== 'none'}
+              className={`pointer-events-auto h-7 shrink-0 rounded-lg px-3 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${
+                reel.follow_status === 'none' ? 'border border-white/80 text-white' : 'bg-white/20 text-white'
+              }`}
+            >
+              {reel.follow_status === 'following' ? 'Following' : reel.follow_status === 'requested' ? 'Requested' : 'Follow'}
+            </button>
+          )}
+        </div>
+
+        {reel.caption && (
+          <div className={`pointer-events-auto mt-2 text-sm leading-snug ${SHADOW_TEXT} ${expanded ? 'native-scrollbar-hidden max-h-[38dvh] overflow-y-auto' : ''}`}>
+            <p className={`m-0 whitespace-pre-line break-words ${expanded ? '' : 'line-clamp-2'}`}>
+              {parts.map((part, index) => (part.tag
+                ? <button key={index} type="button" onClick={() => onHashtag(part.tag)} className="font-bold text-white">{part.text}</button>
+                : <React.Fragment key={index}>{part.text}</React.Fragment>))}
+            </p>
+            {longCaption && (
+              <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-0.5 text-xs font-semibold text-white/80">
+                {expanded ? 'Less' : 'More'}
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="mt-2 flex min-w-0 items-center gap-2">
+          <button type="button" onClick={() => onCategory(reel.category)} className="pointer-events-auto h-6 shrink-0 rounded-full bg-white/20 px-2.5 text-[11px] font-semibold text-white">
+            {categoryLabel(reel.category)}
+          </button>
+          <div className="flex h-6 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-full bg-black/35 px-2.5 text-[11px] font-medium">
+            <Music2 size={12} className="shrink-0" aria-hidden />
+            <span className="sr-only">Audio: </span>
+            <span className="min-w-0 overflow-hidden whitespace-nowrap">
+              <span className={`inline-block ${running && audioText.length > 26 ? 'reel-marquee' : ''}`}>{audioText}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Progress and scrubbing */}
+      <div
+        className="absolute inset-x-0 bottom-0 z-30 h-5 touch-none"
+        onPointerDown={onScrubDown}
+        onPointerMove={onScrubMove}
+        onPointerUp={onScrubEnd}
+        onPointerCancel={onScrubEnd}
+        role={reel.isVideo ? 'slider' : undefined}
+        aria-label={reel.isVideo ? 'Seek' : undefined}
+        aria-valuemin={reel.isVideo ? 0 : undefined}
+        aria-valuemax={reel.isVideo ? Math.round(span) : undefined}
+        aria-valuenow={reel.isVideo && scrub ? Math.round(scrub.ratio * span) : undefined}
+      >
+        <div className={`absolute inset-x-0 bottom-0 bg-white/25 transition-[height] duration-150 ${scrub ? 'h-1.5' : 'h-[3px]'}`}>
+          <div ref={fillRef} className="h-full w-full origin-left bg-white" style={{ transform: 'scaleX(0)' }} />
+        </div>
+      </div>
+      {scrub && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-10 z-30 flex justify-center">
+          <span className="rounded-full bg-black/60 px-3 py-1 text-sm font-semibold tabular-nums text-white">
+            {formatClock(scrub.ratio * span)} / {formatClock(span)}
+          </span>
+        </div>
+      )}
+    </article>
+  );
+}
+
+export default memo(ReelCard);

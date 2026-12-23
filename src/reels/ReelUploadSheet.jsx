@@ -1,0 +1,474 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Camera, Globe2, ImagePlus, Lock, Play, Users, X } from 'lucide-react';
+import { ui } from '../travelTheme';
+import { userError } from '../userMessages';
+import {
+  CATEGORIES, REEL_CAPTION_MAX, REEL_MAX_BYTES, REEL_MAX_SECONDS, REEL_VIDEO_TYPES,
+  categoryLabel, formatClock, insertReel, parseHashtags, reelAuthor, reelMediaUrl, removeReelFiles, uploadReelFile
+} from './reelsApi';
+
+const MAX_SOURCE_SECONDS = 600;
+const COVER_MAX_SIDE = 1080;
+const EXTENSIONS = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+
+const typeOf = (file) => {
+  if (REEL_VIDEO_TYPES.includes(file.type)) return file.type;
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  return { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[extension] || '';
+};
+const randomPart = () => Math.random().toString(36).slice(2, 10);
+const round1 = (value) => Math.round(value * 10) / 10;
+
+// The frame on screen as a JPEG, at most 1080 px on its long side.
+const captureFrame = (video) => new Promise((resolve) => {
+  const width = video.videoWidth;
+  const height = video.videoHeight;
+  if (!width || !height) {
+    resolve(null);
+    return;
+  }
+  const scale = Math.min(1, COVER_MAX_SIDE / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const context = canvas.getContext('2d');
+  if (!context) {
+    resolve(null);
+    return;
+  }
+  try {
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.86);
+  } catch {
+    resolve(null);
+  }
+});
+
+const Choice = ({ selected, onClick, icon: Icon, title, note }) => (
+  <button
+    type="button"
+    role="radio"
+    aria-checked={selected}
+    onClick={onClick}
+    className={`flex flex-1 items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${selected ? 'border-[#2563EB] bg-[#2563EB]/15' : 'border-white/[0.08] bg-white/[0.03]'}`}
+  >
+    <Icon size={18} className={selected ? 'mt-0.5 text-[#60A5FA]' : 'mt-0.5 text-cp-sub'} aria-hidden />
+    <span className="min-w-0">
+      <span className="block text-sm font-semibold text-cp-ink">{title}</span>
+      <span className="block text-xs text-cp-sub">{note}</span>
+    </span>
+  </button>
+);
+
+/** Create a Reel: record or pick a video, trim it, pick a cover, add details and post. */
+export default function ReelUploadSheet({ userId, fallbackUsername = '', onClose, onPublished }) {
+  const [step, setStep] = useState('pick');
+  const [file, setFile] = useState(null);
+  const [src, setSrc] = useState('');
+  const [problem, setProblem] = useState('');
+  const [length, setLength] = useState(0);
+  const [trim, setTrim] = useState({ start: 0, end: 0 });
+  const [coverAt, setCoverAt] = useState(0);
+  const [cover, setCover] = useState({ blob: null, url: '' });
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [tags, setTags] = useState('');
+  const [category, setCategory] = useState('travel');
+  const [originalAudio, setOriginalAudio] = useState(true);
+  const [audioName, setAudioName] = useState('');
+  const [audioArtist, setAudioArtist] = useState('');
+  const [visibility, setVisibility] = useState('public');
+  const [progress, setProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const videoRef = useRef(null);
+  const galleryRef = useRef(null);
+  const cameraRef = useRef(null);
+  const abortRef = useRef(null);
+  const captureTimer = useRef(0);
+  const wantCover = useRef(false);
+
+  useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
+  useEffect(() => () => { if (cover.url) URL.revokeObjectURL(cover.url); }, [cover.url]);
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    window.clearTimeout(captureTimer.current);
+  }, []);
+
+  const selected = round1(Math.max(trim.end - trim.start, 0));
+  const tooLong = selected > REEL_MAX_SECONDS;
+  const parsedTags = useMemo(() => parseHashtags(tags), [tags]);
+
+  const choose = (event) => {
+    const picked = event.target.files?.[0];
+    event.target.value = '';
+    if (!picked) return;
+    setProblem('');
+    const type = typeOf(picked);
+    if (!type) {
+      setProblem('Choose an MP4, WebM or MOV video.');
+      return;
+    }
+    if (picked.size > REEL_MAX_BYTES) {
+      setProblem('This video is over 40 MB. Choose a shorter or smaller one.');
+      return;
+    }
+    setFile({ blob: picked, type });
+    setSrc(URL.createObjectURL(picked));
+    setLength(0);
+    setCover({ blob: null, url: '' });
+    setStep('edit');
+  };
+
+  // Some recorders save WebM without a length: seeking far ahead makes the browser find it.
+  const onMetadata = (event) => {
+    const video = event.currentTarget;
+    const settle = (duration) => {
+      if (!Number.isFinite(duration) || duration <= 0) {
+        setProblem('This video could not be read. Try another one.');
+        setStep('pick');
+        return;
+      }
+      if (duration < 1) {
+        setProblem('This video is too short. Reels need at least 1 second.');
+        setStep('pick');
+        return;
+      }
+      if (duration > MAX_SOURCE_SECONDS) {
+        setProblem('Choose a video under 10 minutes, then trim it to 90 seconds or less.');
+        setStep('pick');
+        return;
+      }
+      setLength(duration);
+      const end = Math.min(duration, REEL_MAX_SECONDS);
+      setTrim({ start: 0, end: round1(end) });
+      const at = Math.min(1, duration / 2);
+      setCoverAt(at);
+      wantCover.current = true;
+      video.currentTime = at;
+    };
+    if (Number.isFinite(video.duration)) {
+      settle(video.duration);
+      return;
+    }
+    const onChange = () => {
+      if (!Number.isFinite(video.duration)) return;
+      video.removeEventListener('durationchange', onChange);
+      settle(video.duration);
+    };
+    video.addEventListener('durationchange', onChange);
+    video.currentTime = 1e7;
+  };
+
+  // Only seeks made for the cover (or that moved it) take a new cover picture.
+  const grabCover = () => {
+    if (!wantCover.current) return;
+    wantCover.current = false;
+    window.clearTimeout(captureTimer.current);
+    captureTimer.current = window.setTimeout(async () => {
+      const video = videoRef.current;
+      if (!video) return;
+      const blob = await captureFrame(video);
+      if (!blob) return;
+      setCover({ blob, url: URL.createObjectURL(blob) });
+    }, 120);
+  };
+
+  const seek = (time) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.pause();
+    setPreviewPlaying(false);
+    video.currentTime = Math.min(Math.max(time, 0), Math.max(length - 0.05, 0));
+  };
+
+  const togglePreview = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (previewPlaying) {
+      video.pause();
+      setPreviewPlaying(false);
+      return;
+    }
+    if (video.currentTime < trim.start || video.currentTime >= trim.end - 0.1) video.currentTime = trim.start;
+    void video.play().then(() => setPreviewPlaying(true)).catch(() => {});
+  };
+
+  const onPreviewTime = (event) => {
+    const video = event.currentTarget;
+    if (previewPlaying && video.currentTime >= trim.end) video.currentTime = trim.start;
+  };
+
+  const setStart = (value) => {
+    const start = Math.min(round1(value), round1(trim.end - 1));
+    setTrim((current) => ({ ...current, start }));
+    if (coverAt < start) {
+      setCoverAt(start);
+      wantCover.current = true;
+    }
+    seek(start);
+  };
+  const setEnd = (value) => {
+    const end = Math.max(round1(value), round1(trim.start + 1));
+    setTrim((current) => ({ ...current, end }));
+    if (coverAt > end) {
+      setCoverAt(end);
+      wantCover.current = true;
+    }
+    seek(end);
+  };
+  const setCoverTime = (value) => {
+    const at = Math.min(Math.max(round1(value), trim.start), trim.end);
+    setCoverAt(at);
+    wantCover.current = true;
+    seek(at);
+  };
+
+  const publish = async () => {
+    if (!file || !cover.blob || tooLong) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStep('uploading');
+    setUploadError('');
+    setProgress(0);
+    const stamp = Date.now();
+    const videoPath = `${userId}/media/${stamp}-${randomPart()}.${EXTENSIONS[file.type]}`;
+    const coverPath = `${userId}/covers/${stamp}-${randomPart()}.jpg`;
+    const uploaded = [];
+    try {
+      const author = await reelAuthor(userId, fallbackUsername);
+      const coverFile = new File([cover.blob], 'cover.jpg', { type: 'image/jpeg' });
+      await uploadReelFile(coverPath, coverFile, { signal: controller.signal, onProgress: (ratio) => setProgress(ratio * 0.05) });
+      uploaded.push(coverPath);
+      const videoFile = file.blob.type === file.type ? file.blob : new File([file.blob], file.blob.name, { type: file.type });
+      await uploadReelFile(videoPath, videoFile, { signal: controller.signal, onProgress: (ratio) => setProgress(0.05 + ratio * 0.93) });
+      uploaded.push(videoPath);
+      const whole = trim.start <= 0.05 && trim.end >= length - 0.05;
+      const { id, error } = await insertReel({
+        user_id: userId,
+        username: author.username,
+        avatar_url: author.avatarUrl,
+        media_type: 'video',
+        media_paths: [videoPath],
+        video_path: videoPath,
+        cover_path: coverPath,
+        video_url: reelMediaUrl(videoPath),
+        thumbnail_url: reelMediaUrl(coverPath),
+        caption: caption.trim().slice(0, REEL_CAPTION_MAX),
+        topic: categoryLabel(category),
+        category,
+        hashtags: parsedTags,
+        duration_sec: Math.min(Math.max(selected, 0.1), REEL_MAX_SECONDS),
+        trim_start_sec: whole ? 0 : trim.start,
+        trim_end_sec: whole ? null : trim.end,
+        visibility,
+        is_original_audio: originalAudio,
+        audio_name: originalAudio ? null : audioName.trim().slice(0, 120) || null,
+        audio_artist: originalAudio ? null : audioArtist.trim().slice(0, 120) || null
+      });
+      if (error) throw error;
+      setProgress(1);
+      onPublished(id);
+    } catch (error) {
+      if (uploaded.length) void removeReelFiles(uploaded);
+      if (error?.name === 'AbortError') {
+        setStep('details');
+        return;
+      }
+      setUploadError(error?.status || error?.name === 'NetworkError' ? error.message : userError('Your Reel could not be posted.', error));
+    } finally {
+      abortRef.current = null;
+    }
+  };
+
+  const back = () => {
+    if (step === 'details') setStep('edit');
+    else if (step === 'edit') {
+      videoRef.current?.pause();
+      setStep('pick');
+      setFile(null);
+      setSrc('');
+    } else onClose();
+  };
+
+  const busy = step === 'uploading' && !uploadError;
+  const title = step === 'pick' ? 'New Reel' : step === 'edit' ? 'Trim and cover' : step === 'details' ? 'Details' : 'Posting';
+
+  return (
+    <div className="fixed inset-0 z-[90] flex flex-col bg-cp-bg text-cp-ink" role="dialog" aria-modal="true" aria-label="Create a Reel">
+      <header className="flex shrink-0 items-center gap-2 px-3 pb-2" style={{ paddingTop: 'max(calc(0.5rem + var(--cp-safe-top)), 12px)' }}>
+        <button type="button" disabled={busy} onClick={step === 'pick' || step === 'uploading' ? onClose : back} aria-label={step === 'pick' || step === 'uploading' ? 'Close' : 'Back'} className="flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition active:scale-90 disabled:opacity-40">
+          {step === 'pick' || step === 'uploading' ? <X size={22} /> : <ArrowLeft size={22} />}
+        </button>
+        <h2 className="m-0 min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
+        {step === 'edit' && (
+          <button type="button" disabled={!cover.blob || tooLong || !length} onClick={() => { videoRef.current?.pause(); setPreviewPlaying(false); setStep('details'); }} className={`${ui.primary} h-9 px-4 text-sm`}>Next</button>
+        )}
+        {step === 'details' && (
+          <button type="button" disabled={!cover.blob || tooLong} onClick={() => void publish()} className={`${ui.primary} h-9 px-4 text-sm`}>Share</button>
+        )}
+      </header>
+
+      <input ref={galleryRef} type="file" accept="video/mp4,video/webm,video/quicktime,video/*" className="hidden" onChange={choose} />
+      <input ref={cameraRef} type="file" accept="video/*" capture="environment" className="hidden" onChange={choose} />
+
+      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }}>
+        {step === 'pick' && (
+          <div className="flex flex-col gap-3 pt-6">
+            <button type="button" onClick={() => cameraRef.current?.click()} className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4 text-left transition active:scale-[0.99]">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Camera size={22} /></span>
+              <span><span className="block text-base font-semibold">Record a video</span><span className="block text-xs text-cp-sub">Opens your camera</span></span>
+            </button>
+            <button type="button" onClick={() => galleryRef.current?.click()} className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4 text-left transition active:scale-[0.99]">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-cp-ink"><ImagePlus size={22} /></span>
+              <span><span className="block text-base font-semibold">Choose from gallery</span><span className="block text-xs text-cp-sub">MP4, WebM or MOV</span></span>
+            </button>
+            <p className="m-0 mt-1 text-center text-xs text-cp-sub">Reels can be up to 90 seconds and 40 MB.</p>
+            {problem && <p role="alert" className="m-0 rounded-xl bg-rose-500/10 px-3 py-2.5 text-center text-sm text-rose-300">{problem}</p>}
+          </div>
+        )}
+
+        {(step === 'edit' || step === 'details' || step === 'uploading') && src && (
+          <div className={step === 'edit' ? 'block' : 'hidden'}>
+            <div className="relative mx-auto mt-1 aspect-[9/16] max-h-[52dvh] overflow-hidden rounded-2xl bg-black">
+              <video
+                ref={videoRef}
+                src={src}
+                playsInline
+                muted={false}
+                preload="auto"
+                className="h-full w-full object-contain"
+                onLoadedMetadata={onMetadata}
+                onSeeked={grabCover}
+                onTimeUpdate={onPreviewTime}
+                onPause={() => setPreviewPlaying(false)}
+              />
+              {length > 0 && (
+                <button type="button" onClick={togglePreview} aria-label={previewPlaying ? 'Pause preview' : 'Play preview'} className="absolute inset-0 flex items-center justify-center">
+                  {!previewPlaying && <span className="flex h-14 w-14 items-center justify-center rounded-full bg-black/50 text-white"><Play size={26} fill="currentColor" className="ml-1" /></span>}
+                </button>
+              )}
+            </div>
+
+            {length > 0 ? (
+              <div className="space-y-4 pb-4 pt-4">
+                <div>
+                  <div className="flex items-baseline justify-between">
+                    <span className={ui.label}>Trim</span>
+                    <span className={`text-xs font-semibold tabular-nums ${tooLong ? 'text-rose-300' : 'text-cp-sub'}`}>{formatClock(selected)} selected</span>
+                  </div>
+                  <label className="mt-2 flex items-center gap-3 text-xs text-cp-sub">
+                    <span className="w-9">Start</span>
+                    <input type="range" min={0} max={round1(length)} step={0.1} value={trim.start} onChange={(event) => setStart(Number(event.target.value))} className="min-w-0 flex-1 accent-[#2563EB]" aria-label="Trim start" />
+                    <span className="w-9 text-right tabular-nums">{formatClock(trim.start)}</span>
+                  </label>
+                  <label className="mt-1 flex items-center gap-3 text-xs text-cp-sub">
+                    <span className="w-9">End</span>
+                    <input type="range" min={0} max={round1(length)} step={0.1} value={trim.end} onChange={(event) => setEnd(Number(event.target.value))} className="min-w-0 flex-1 accent-[#2563EB]" aria-label="Trim end" />
+                    <span className="w-9 text-right tabular-nums">{formatClock(trim.end)}</span>
+                  </label>
+                  {tooLong && <p role="alert" className="m-0 mt-1 text-xs text-rose-300">Reels can be up to 90 seconds. Move the start or end to shorten it.</p>}
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="relative aspect-[9/16] w-14 shrink-0 overflow-hidden rounded-lg bg-black">
+                    {cover.url && <img src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
+                  </span>
+                  <label className="min-w-0 flex-1">
+                    <span className={ui.label}>Cover frame</span>
+                    <input type="range" min={trim.start} max={trim.end} step={0.1} value={Math.min(Math.max(coverAt, trim.start), trim.end)} onChange={(event) => setCoverTime(Number(event.target.value))} className="mt-2 w-full accent-[#2563EB]" aria-label="Cover frame" />
+                  </label>
+                </div>
+              </div>
+            ) : (
+              <p role="status" className="py-6 text-center text-sm text-cp-sub">Reading your video…</p>
+            )}
+          </div>
+        )}
+
+        {step === 'details' && (
+          <div className="space-y-5 pb-4 pt-2">
+            <div className="flex gap-3">
+              <span className="aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg bg-black">
+                {cover.url && <img src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
+              </span>
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Caption</span>
+                <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, REEL_CAPTION_MAX))} rows={4} placeholder="Write a caption. Add #hashtags too." className={ui.textarea} />
+                <span className="mt-1 block text-right text-[11px] text-cp-faint">{caption.length}/{REEL_CAPTION_MAX}</span>
+              </label>
+            </div>
+
+            <label className="block">
+              <span className={ui.label}>Hashtags</span>
+              <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="#spiti #roadtrip" className={`${ui.input} mt-1.5`} />
+              {parsedTags.length > 0 && (
+                <span className="mt-2 flex flex-wrap gap-1.5">
+                  {parsedTags.map((tag) => <span key={tag} className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-cp-ink">#{tag}</span>)}
+                </span>
+              )}
+            </label>
+
+            <fieldset className="m-0 border-0 p-0">
+              <legend className={ui.label}>Category</legend>
+              <div role="radiogroup" aria-label="Category" className="mt-2 flex flex-wrap gap-2">
+                {CATEGORIES.map((item) => (
+                  <button key={item.id} type="button" role="radio" aria-checked={category === item.id} onClick={() => setCategory(item.id)}
+                    className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${category === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'}`}>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="m-0 border-0 p-0">
+              <legend className={ui.label}>Audio</legend>
+              <div role="radiogroup" aria-label="Audio" className="mt-2 flex gap-2">
+                <button type="button" role="radio" aria-checked={originalAudio} onClick={() => setOriginalAudio(true)} className={`h-9 flex-1 rounded-xl text-sm font-semibold ${originalAudio ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.04] text-cp-ink'}`}>Original audio</button>
+                <button type="button" role="radio" aria-checked={!originalAudio} onClick={() => setOriginalAudio(false)} className={`h-9 flex-1 rounded-xl text-sm font-semibold ${!originalAudio ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.04] text-cp-ink'}`}>Name the audio</button>
+              </div>
+              {!originalAudio && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <input value={audioName} onChange={(event) => setAudioName(event.target.value)} maxLength={120} placeholder="Song or sound" aria-label="Song or sound" className={ui.input} />
+                  <input value={audioArtist} onChange={(event) => setAudioArtist(event.target.value)} maxLength={120} placeholder="Artist" aria-label="Artist" className={ui.input} />
+                </div>
+              )}
+              <p className="m-0 mt-1.5 text-[11px] text-cp-faint">The label shows on your Reel. The sound is the one in your video.</p>
+            </fieldset>
+
+            <fieldset className="m-0 border-0 p-0">
+              <legend className={ui.label}>Who can watch</legend>
+              <div role="radiogroup" aria-label="Who can watch" className="mt-2 flex gap-2">
+                <Choice selected={visibility === 'public'} onClick={() => setVisibility('public')} icon={Globe2} title="Public" note="Anyone on Caspian Pal" />
+                <Choice selected={visibility === 'followers'} onClick={() => setVisibility('followers')} icon={Users} title="Followers only" note="People who follow you" />
+              </div>
+              <p className="m-0 mt-1.5 flex items-center gap-1 text-[11px] text-cp-faint"><Lock size={11} aria-hidden /> A private account always shares with followers only.</p>
+            </fieldset>
+          </div>
+        )}
+
+        {step === 'uploading' && (
+          <div className="flex flex-col items-center gap-4 pt-16 text-center">
+            {cover.url && <img src={cover.url} alt="" className="aspect-[9/16] w-24 rounded-xl object-cover" />}
+            {uploadError ? (
+              <>
+                <p role="alert" className="m-0 max-w-[280px] text-sm text-rose-300">{uploadError}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setStep('details')} className={`${ui.secondary} h-10 px-4 text-sm`}>Back</button>
+                  <button type="button" onClick={() => void publish()} className={`${ui.primary} h-10 px-4 text-sm`}>Try again</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="m-0 text-sm font-semibold">{progress < 0.05 ? 'Uploading cover…' : progress < 0.98 ? 'Uploading video…' : 'Finishing…'}</p>
+                <div className="h-2 w-full max-w-[280px] overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-label="Upload progress">
+                  <div className="h-full origin-left rounded-full bg-[#2563EB] transition-transform duration-200" style={{ transform: `scaleX(${progress})` }} />
+                </div>
+                <p className="m-0 text-xs tabular-nums text-cp-sub">{Math.round(progress * 100)}%</p>
+                <button type="button" onClick={() => abortRef.current?.abort()} className={`${ui.secondary} h-9 px-4 text-xs`}>Cancel</button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
