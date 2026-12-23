@@ -34,11 +34,11 @@ export function useReelPrefs(userId) {
   return { prefs, ready: state.userId === userId && state.ready, update };
 }
 
-const dayKey = (userId) => {
+const today = () => {
   const now = new Date();
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return `caspian.reels.watch.${userId}.${day}`;
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
+const dayKey = (userId, day) => `caspian.reels.watch.${userId}.${day}`;
 const readSeconds = (key) => {
   try {
     return Number(window.localStorage.getItem(key)) || 0;
@@ -46,41 +46,79 @@ const readSeconds = (key) => {
     return 0;
   }
 };
+const NOT_REACHED = Object.freeze({ userId: '', limit: 0 });
 
 // Counts today's watch time on this device. With a limit set, `reached` turns true once it is
-// used up; "Keep watching" snoozes the reminder for 15 minutes.
+// used up. A higher limit, or none, lifts the break at once, a new day starts from zero, and
+// "Keep watching" snoozes the reminder for 15 minutes.
 export function useDailyWatch(userId, limitMinutes) {
   const seconds = useRef(0);
   const lastSaved = useRef(0);
+  const day = useRef('');
   const snoozeUntil = useRef(0);
-  const [reached, setReached] = useState(false);
+  // Whose limit was used up, and which limit in minutes.
+  const [usedUp, setUsedUp] = useState(NOT_REACHED);
 
-  useEffect(() => {
-    if (!userId) return;
-    seconds.current = readSeconds(dayKey(userId));
+  const save = useCallback(() => {
+    if (!userId || !day.current) return;
+    lastSaved.current = seconds.current;
+    try {
+      window.localStorage.setItem(dayKey(userId, day.current), String(Math.round(seconds.current)));
+    } catch {
+      // Storage full or blocked: the limit still works for this session.
+    }
+  }, [userId]);
+
+  const load = useCallback((date) => {
+    day.current = date;
+    seconds.current = readSeconds(dayKey(userId, date));
     lastSaved.current = seconds.current;
   }, [userId]);
 
+  useEffect(() => {
+    if (!userId) return undefined;
+    load(today());
+    return () => {
+      if (seconds.current > lastSaved.current) save();
+    };
+  }, [load, save, userId]);
+
+  // After midnight: the old day keeps its last seconds and the new one starts without a break.
+  const rollOver = useCallback(() => {
+    const date = today();
+    if (!userId || date === day.current) return;
+    if (seconds.current > lastSaved.current) save();
+    load(date);
+    snoozeUntil.current = 0;
+    setUsedUp(NOT_REACHED);
+  }, [load, save, userId]);
+
   const tick = useCallback((delta) => {
     if (!userId || !(delta > 0)) return;
+    rollOver();
     seconds.current += delta;
-    if (seconds.current - lastSaved.current >= 5) {
-      lastSaved.current = seconds.current;
-      try {
-        window.localStorage.setItem(dayKey(userId), String(Math.round(seconds.current)));
-      } catch {
-        // Storage full or blocked: the limit still works for this session.
-      }
+    if (seconds.current - lastSaved.current >= 5) save();
+    if (limitMinutes > 0 && seconds.current >= limitMinutes * 60 && Date.now() > snoozeUntil.current) {
+      setUsedUp((current) => (current.userId === userId && current.limit === limitMinutes ? current : { userId, limit: limitMinutes }));
     }
-    if (limitMinutes > 0 && seconds.current >= limitMinutes * 60 && Date.now() > snoozeUntil.current) setReached(true);
-  }, [limitMinutes, userId]);
+  }, [limitMinutes, rollOver, save, userId]);
 
   const snooze = useCallback(() => {
     snoozeUntil.current = Date.now() + 15 * 60 * 1000;
-    setReached(false);
+    setUsedUp(NOT_REACHED);
   }, []);
 
-  return { tick, reached: reached && limitMinutes > 0, snooze, minutesToday: () => Math.round(seconds.current / 60) };
+  // Still over when the limit is the same or lower; a higher limit waits for the next tick.
+  const reached = usedUp.userId === userId && limitMinutes > 0 && limitMinutes <= usedUp.limit;
+
+  // Nothing plays behind the break, so check for a new day once a minute while it shows.
+  useEffect(() => {
+    if (!reached) return undefined;
+    const timer = window.setInterval(rollOver, 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [reached, rollOver]);
+
+  return { tick, reached, snooze, minutesToday: () => Math.round(seconds.current / 60) };
 }
 
 const subscribeVisibility = (callback) => {

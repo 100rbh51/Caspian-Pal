@@ -28,6 +28,15 @@ const ReelEditSheet = lazy(() => import('./reels/ReelEditSheet'));
 
 const MUTED_KEY = 'caspian.reels.muted';
 const NO_FILTERS = Object.freeze({ category: 'all', duration: 'all', hashtag: '' });
+// The empty state's hint names only the filters that are on.
+const noMatchNote = (filters) => {
+  const parts = [filters.hashtag && 'hashtag', filters.category !== 'all' && 'category', filters.duration !== 'all' && 'length'].filter(Boolean);
+  const which = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}` : parts[0];
+  const tagged = !filters.hashtag ? '' : parts.length > 1
+    ? `No Reels tagged #${filters.hashtag} match the other filters. `
+    : `No Reels tagged #${filters.hashtag} here yet. `;
+  return `${tagged}Try another ${which}, or clear the filters.`;
+};
 const LOADING = Object.freeze({ key: '', items: [], status: 'loading', error: '', hasMore: true, loadingMore: false });
 const readMuted = () => {
   try {
@@ -606,7 +615,7 @@ export default function ReelsSection({
         {view.status === 'ready' && items.length === 0 && (
           <div className="flex h-full snap-start items-center justify-center pt-16">
             {filtered ? (
-              <EmptyState icon={SlidersHorizontal} title="No Reels match these filters" description="Try another category or length, or clear the filters." actionLabel="Clear filters" onAction={() => setFilters(NO_FILTERS)} />
+              <EmptyState icon={SlidersHorizontal} title="No Reels match these filters" description={noMatchNote(filters)} actionLabel="Clear filters" onAction={() => setFilters(NO_FILTERS)} className="[overflow-wrap:anywhere]" />
             ) : mode === 'for_you' ? (
               <EmptyState icon={ReelsIcon} title={empty.title} description={empty.note} actionLabel="Create a Reel" onAction={() => setSheet({ type: 'upload' })} />
             ) : (
