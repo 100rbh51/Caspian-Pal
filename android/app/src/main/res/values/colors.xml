@@ -3,4 +3,6 @@
     <!-- Caspian's dark navy, matching the top of the web app's backgrounds. -->
     <color name="caspianBackground">#0A0E17</color>
     <color name="caspianStatusBar">#0A0E17</color>
+    <!-- Caspian blue: the tint of notification icons. -->
+    <color name="caspianAccent">#2563EB</color>
 </resources>

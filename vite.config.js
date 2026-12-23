@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { existsSync, readFileSync } from 'node:fs';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -42,16 +42,27 @@ const serviceWorkerPlugin = () => ({
 
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorkerPlugin()],
-  base: './',
-  // Shown at the foot of Settings and privacy.
-  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
-  build: {
-    rolldownOptions: {
-      output: {
-        codeSplitting: { groups: vendorGroups }
+export default defineConfig(({ mode }) => {
+  // Server push needs Firebase in the Android app, which Gradle sets up only when
+  // android/app/google-services.json is there, so the app registers for push only then.
+  // VITE_FCM_ENABLED=false turns it off anyway.
+  const fcmEnabled = existsSync(new URL('./android/app/google-services.json', import.meta.url))
+    && loadEnv(mode, process.cwd(), 'VITE_').VITE_FCM_ENABLED !== 'false';
+
+  return {
+    plugins: [react(), tailwindcss(), serviceWorkerPlugin()],
+    base: './',
+    define: {
+      // Shown at the foot of Settings and privacy.
+      __APP_VERSION__: JSON.stringify(APP_VERSION),
+      __FCM_ENABLED__: JSON.stringify(fcmEnabled)
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: { groups: vendorGroups }
+        }
       }
     }
-  }
+  };
 });

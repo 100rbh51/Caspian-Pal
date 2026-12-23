@@ -2,13 +2,12 @@
 //
 // In the Android app, alerts go through @capacitor/local-notifications. They are posted by the app
 // itself, so they arrive while the app is open, on another tab or in the background, as long as
-// Android keeps the app's connection alive. Alerts for an app that Android has stopped need
-// server push through Firebase Cloud Messaging: see registerPushNotifications below and
-// docs/push-notifications.md.
+// Android keeps the app's connection alive. Messages for an app that Android has stopped come by
+// server push (Firebase Cloud Messaging): see pushNotifications.js and docs/push-notifications.md.
 //
 // In a browser, a hidden tab shows a system notification only if this site already has the
 // browser's notification permission. The web app never asks for it.
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 export const CHANNELS = {
@@ -134,45 +133,4 @@ export function onSystemNotificationTap(handler) {
     tapHandlers.delete(handler);
     void nativeHandle?.then((handle) => handle.remove());
   };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Server push (Firebase Cloud Messaging). Off until it is set up; see docs/push-notifications.md.
-// It needs all of: android/app/google-services.json, the @capacitor/push-notifications plugin
-// (npm install + npx cap sync android) and VITE_FCM_ENABLED=true when building. Without them this
-// returns at once, so register() (which crashes the app when Firebase is missing) is never called.
-const PushNotifications = registerPlugin('PushNotifications');
-const FCM_ENABLED = import.meta.env.VITE_FCM_ENABLED === 'true';
-
-export async function registerPushNotifications({ supabase, userId, onOpen }) {
-  if (!FCM_ENABLED || !userId || !Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('PushNotifications')) {
-    return () => {};
-  }
-  const handles = [];
-  try {
-    await prepareSystemNotifications();
-    handles.push(await PushNotifications.addListener('registration', async ({ value }) => {
-      const { error } = await supabase.from('device_push_tokens').upsert({
-        token: value,
-        user_id: userId,
-        platform: Capacitor.getPlatform(),
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'token' });
-      if (error) console.warn('Push token could not be saved:', error.message);
-    }));
-    handles.push(await PushNotifications.addListener('registrationError', (error) => {
-      console.warn('Push registration failed:', error?.error || error);
-    }));
-    // The server sends the same extra fields as the local alerts: { kind: 'chat', chatKey } or
-    // { kind: 'notification', id, type, trip_id }.
-    handles.push(await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-      onOpen?.(action?.notification?.data || {});
-    }));
-    let { receive } = await PushNotifications.checkPermissions();
-    if (receive === 'prompt' || receive === 'prompt-with-rationale') ({ receive } = await PushNotifications.requestPermissions());
-    if (receive === 'granted') await PushNotifications.register();
-  } catch (error) {
-    console.warn('Push notifications are not available:', error);
-  }
-  return () => handles.forEach((handle) => { void handle?.remove?.(); });
 }

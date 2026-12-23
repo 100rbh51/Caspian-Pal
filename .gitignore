@@ -27,3 +27,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Firebase service account keys (the private key for send-push): never commit these
+*firebase-adminsdk*.json
+*service-account*.json
+service_account*.json

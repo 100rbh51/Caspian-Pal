@@ -1,92 +1,116 @@
 # Notifications in Caspian Pal
 
-## What works today, without Firebase
+Caspian Pal alerts people in two ways.
 
-The app itself posts notifications (`@capacitor/local-notifications`, see `src/systemNotifications.js`):
+1. **The app's own alerts** (`@capacitor/local-notifications`, `src/systemNotifications.js`). The app
+   posts them itself while it is running. They cover new direct and group chat messages, trip
+   requests and answers, likes, comments and new followers.
+2. **Server push** (Firebase Cloud Messaging, `src/pushNotifications.js`). The database tells the
+   `send-push` Edge Function about each new message in a direct message, group chat or travel
+   community. The function sends it to the recipients' Android phones, even when the app is closed.
 
-| Situation | New message (DM or trip chat) | Trip join request / answer | Like, comment, follow |
-| --- | --- | --- | --- |
-| That chat is open on screen | Nothing (it is being read) | n/a | n/a |
-| App open, any other screen | Banner at the top, Messages tab badge, silent entry in the status bar | Banner, heart badge | Heart badge |
-| App in the background, still running | Heads-up status bar notification | Status bar notification | Status bar notification |
-| App closed, or stopped by Android | **Nothing until the app is opened again** (then the badges catch up) | same | same |
+| Situation | New message (direct, group or community) |
+| --- | --- |
+| That chat is open on screen | Nothing (it is being read) |
+| App open, any other screen | Banner at the top and a quiet entry in the status bar |
+| App in the background | Push from the server (the app's own alert is skipped once a push has reached the phone) |
+| App closed, or stopped by Android | Push from the server |
 
-Tapping any of them opens the exact chat, Explore → Requests, the trip, the profile or the comments.
+Tapping a notification opens that exact chat, whether the app was running or not. Opening a chat
+clears its notification from the status bar. Each chat has one notification at a time: a newer
+message replaces the older.
 
-Android 13 and later ask for the notification permission once, a moment after the first sign-in.
-Settings → Notifications in the app (Pause all, Messages, Trip requests, Likes, Comments, New
-followers) controls all of this.
+### Who gets a push
 
-The last row is the limit: a notification posted by the app needs the app to be running. Android
-stops background apps after a while (sooner with battery saver). Alerts for a closed app need
-server push through Firebase Cloud Messaging (FCM). The app is ready for it; these are the steps.
+The function asks `caspian_push_targets` in the database, which skips:
 
-## Turning on server push (FCM)
+- the person who sent the message;
+- people who blocked or muted the sender (Settings → Privacy, Blocked accounts and Muted accounts);
+- people with notifications paused, or with the Messages notification turned off;
+- phones where that chat is muted (Mute in the chat list). Mutes are kept on each phone, so the phone
+  sends its muted chats with its push registration;
+- messages more than 10 minutes old, for example rows copied in by a migration.
 
-### 1. Firebase project
+With Message sound off (Settings → Chat and messages, on that phone), its pushes go to the quiet channel.
+
+### Signing out
+
+Signing out deletes this phone's token on the server, then at Firebase. If the app finds out later
+that the account was signed out (on another phone, or the session expired), it deletes the token at
+Firebase, so any copy on the server stops working and is removed on the next send. Signing in with
+another account on the same phone moves the token to that account.
+
+## Turning on server push
+
+Everything is in the code. These steps connect it to your Firebase and Supabase projects.
+
+### 1. Firebase project and the Android app
+
 1. In the [Firebase console](https://console.firebase.google.com/), create a project (or use one).
 2. Add an Android app with package name `me.caspianpal.app`.
-3. Download `google-services.json` and put it at `android/app/google-services.json`.
-   `android/app/build.gradle` already applies the Google services plugin when that file exists.
+3. Download `google-services.json` and put it at `android/app/google-services.json`. It is
+   git-ignored, so each copy of the project adds its own.
+   - `android/app/build.gradle` applies the Google services plugin only when that file exists.
+   - `vite.config.js` builds the app with push turned on only when the file exists.
+   - Without it, everything builds and works as before, without push.
+   - `VITE_FCM_ENABLED=false` in `.env` turns push off even with the file there.
+4. Rebuild the app: `npm run android:release` (or `npm run android:apk`).
 
-### 2. The Capacitor plugin
-```sh
-npm install @capacitor/push-notifications@^8
-npx cap sync android
-```
-Do not install it without `google-services.json` in place: `PushNotifications.register()` crashes
-the app when Firebase is not configured. The app only calls it when step 4 is done too.
+### 2. Database
 
-### 3. A table for device tokens (Supabase SQL editor)
+Run `supabase/migrations/20261231050000_push_notifications.sql` in the Supabase SQL Editor. It is
+safe to run more than once. It adds:
+
+| What | For |
+| --- | --- |
+| `public.user_push_tokens` | One row per phone. People can read and delete only their own. |
+| `caspian_register_push_token(...)` | The app saves its token, muted chats and sound setting. |
+| `caspian_push_targets(table, id)` | Who to tell about a new message, with title and text (service role only). |
+| `caspian_push_report(sent, invalid)` | Deletes tokens Firebase rejected, marks phones a push reached (service role only). |
+| `caspian_push_on_insert` triggers | On `direct_messages`, `group_messages` and `travel_community_messages`: call `send-push` through `pg_net`. |
+
+The triggers call the function only once both Vault secrets below exist, so nothing is sent before
+setup is finished, and a message is always saved even if the call fails.
+
+### 3. Vault secrets (SQL Editor)
+
 ```sql
-create table if not exists public.device_push_tokens (
-  token text primary key,
-  user_id uuid not null references auth.users(id) on delete cascade,
-  platform text not null default 'android',
-  updated_at timestamptz not null default now()
-);
-create index if not exists device_push_tokens_user_idx on public.device_push_tokens (user_id);
-alter table public.device_push_tokens enable row level security;
-drop policy if exists "Own push tokens" on public.device_push_tokens;
-create policy "Own push tokens" on public.device_push_tokens
-  for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
-grant select, insert, update, delete on public.device_push_tokens to authenticated;
+-- The address of the function (your project ref is in Project Settings → General).
+select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-push', 'send_push_url');
+-- A random shared secret: the function accepts calls only with it.
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'send_push_secret');
+-- Copy it for step 4 (do not share it):
+select decrypted_secret from vault.decrypted_secrets where name = 'send_push_secret';
 ```
-(If a phone changes hands, its token moves to the new account on the next sign-in. Because the row
-is keyed by token, that upsert needs the previous owner's row gone first; the sender below also
-removes tokens FCM reports as unregistered.)
 
-### 4. Switch it on in the app
-Add `VITE_FCM_ENABLED=true` to `.env`, then `npm run android:release`.
-On start the app asks for permission, registers with FCM and saves the token
-(`registerPushNotifications` in `src/systemNotifications.js`).
+To change one later: `select vault.update_secret(id, 'new value') from vault.secrets where name = 'send_push_url';`
 
-### 5. The sender (Supabase Edge Function)
-Create a function (for example `push-dispatch`) and a Database Webhook that calls it on INSERT into
-`direct_messages`, `group_messages` and `notifications`. For each new row the function:
+### 4. Edge Function
 
-1. Works out who to tell: `recipient_id` (direct message or notification) or every member of
-   `group_id` except `sender_id` (trip chat).
-2. Skips people whose `profiles.privacy_settings.notifications` has `paused = true`, or the matching
-   setting off (`direct_messages`, `trip_requests`, `likes`, `comments`, `new_followers`), and
-   senders they blocked or muted.
-3. Sends an FCM HTTP v1 message to each of their tokens, with a service account key stored as a
-   function secret (never in the app):
-   ```json
-   {
-     "message": {
-       "token": "<device token>",
-       "notification": { "title": "Asha", "body": "See you at the station" },
-       "android": { "notification": { "channel_id": "messages", "icon": "ic_stat_message", "color": "#2563EB", "tag": "user:<sender id>" } },
-       "data": { "kind": "chat", "chatKey": "user:<sender id>" }
-     }
-   }
-   ```
-   Trip chats use `"chatKey": "group:<group id>"`. Notifications use channel `activity`, icon
-   `ic_stat_activity` and `"data": { "kind": "notification", "id": "<id>", "type": "<type>", "trip_id": "<trip id or empty>", "post_id": "<post id or empty>", "actor_id": "<actor id>" }`.
-4. Deletes tokens FCM answers with `UNREGISTERED`.
+1. In the Firebase console: Project settings → Service accounts → Generate new private key. Keep
+   the file outside the project folder, or delete it once the secret is set.
+2. Set the function's secrets and deploy it (Supabase CLI, logged in and linked to the project):
 
-The `data` fields are the same ones the app's own notifications carry, so tapping a server push
-opens the same screen. While the app is open, Android hands the push to the app instead of showing
-it, and the app's own banner covers that case.
+```sh
+supabase secrets set FIREBASE_SERVICE_ACCOUNT_JSON="$(cat path/to/service-account.json)"
+supabase secrets set PUSH_WEBHOOK_SECRET=<the send_push_secret value from step 3>
+supabase functions deploy send-push --no-verify-jwt
+```
+
+`--no-verify-jwt` is needed because the database calls the function with `PUSH_WEBHOOK_SECRET`,
+not a user's session. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase.
+
+### 5. Check it
+
+1. Install the new APK, sign in and allow notifications.
+2. In the SQL Editor, `select user_id, platform, updated_at from public.user_push_tokens;` shows the phone.
+3. Close the app on that phone and send it a message from another account. The notification should
+   arrive within seconds. Tap it: the chat opens.
+4. If nothing arrives, check Edge Functions → send-push → Logs, and
+   `select status_code, content from net._http_response order by created desc limit 10;`.
+
+## Privacy
+
+The title and the first 180 characters of each message go through Google's Firebase servers to reach
+the phone, and show on the lock screen unless the phone hides notification content. Media, polls,
+locations and files show only as "Sent a photo", "Shared a location" and similar. The function keeps no copy of anything it sends.

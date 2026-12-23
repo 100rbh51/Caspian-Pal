@@ -25,14 +25,16 @@ import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad } from 
 import LiveBanner from './LiveBanner';
 import { useChatAlerts } from './useChatAlerts';
 import { useChatInboxPrefs } from './chatInboxPrefs';
-import { playMessageChime, readDevicePrefs } from './devicePrefs';
+import { playMessageChime, readDevicePrefs, useDevicePrefs } from './devicePrefs';
 import { PRIVACY_POLICY_URL } from './privacyDefaults';
 import { APP_FRAME } from './appFrame';
 import MessagesNavIcon from './MessagesNavIcon';
 import {
-  CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications,
-  registerPushNotifications, showSystemNotification
+  CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications, showSystemNotification
 } from './systemNotifications';
+import {
+  clearPushNotification, forgetPushRegistration, pushReachesThisPhone, removePushRegistration, usePushNotifications
+} from './pushNotifications';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const ProfileSection = lazy(() => import('./ProfileSection'));
@@ -602,8 +604,8 @@ export default function App() {
   const [checkinBusy, setCheckinBusy] = useState(false);
   const onboardingCheckedFor = useRef('');
   const [messageMode, setMessageMode] = useState('direct');
-  // Community tab: a travel community's room is open.
-  const [communityRoomOpen, setCommunityRoomOpen] = useState(false);
+  // Community tab: the travel community whose room is open ('' for none).
+  const [openCommunityId, setOpenCommunityId] = useState('');
   // True while a DM or group chat is open; the chat then takes the whole screen.
   const [dmThreadOpen, setDmThreadOpen] = useState(false);
   // A group opened from a community's info: back from its chat returns to that community's chat.
@@ -1736,6 +1738,7 @@ export default function App() {
       }
 
       if (event === 'SIGNED_OUT') {
+        forgetPushRegistration();
         if (signedInUserIdRef.current) clearSessionState();
         setOauthSignIn(false);
         setLaunchSplash(false);
@@ -1753,8 +1756,10 @@ export default function App() {
         const stored = readStoredSession();
         if (stored) {
           if (!signedInUserIdRef.current) enterApp(toUser(stored.user));
-        } else if (signedInUserIdRef.current) {
-          clearSessionState();
+        } else {
+          // Signed out while the app was closed (or the session expired): no pushes for it here.
+          forgetPushRegistration();
+          if (signedInUserIdRef.current) clearSessionState();
         }
         setLaunchSplash(false);
       }
@@ -1827,6 +1832,8 @@ export default function App() {
   };
 
   const logout = async () => {
+    // This phone stops getting pushes for the account (its token is deleted while the session works).
+    await removePushRegistration(supabase).catch(() => undefined);
     try {
       const { error: signOutError } = await supabase.auth.signOut();
       if (signOutError) {
@@ -1900,6 +1907,24 @@ export default function App() {
     setMessageGroupTarget({ id: groupId, key: Date.now() });
     setMessageMode('direct');
     setTab('message');
+  }, []);
+
+  // A travel community's chat (a tapped push or banner): the Community tab opens it once its list loads.
+  const openCommunityChat = useCallback((communityId) => {
+    if (!communityId) return;
+    communityReturnRef.current = null;
+    setJourneyTripId('');
+    setSelectedProfileId('');
+    setMessageMode('community');
+    setCommunityRoomRequest({ id: communityId, key: Date.now() });
+    setTab('message');
+  }, []);
+
+  // The open community room changed ('' for none). A room opened on request is done with once it
+  // closes, so the Community tab opens on the list the next time instead of reopening it.
+  const handleCommunityRoomChange = useCallback((communityId) => {
+    setOpenCommunityId(communityId);
+    if (!communityId) setCommunityRoomRequest(null);
   }, []);
 
   const openCommunityGroup = useCallback((groupId, communityId) => {
@@ -2027,7 +2052,8 @@ export default function App() {
     setLiveAlert(null);
     if (chatKey.startsWith('group:')) openTripChat(chatKey.slice('group:'.length));
     else if (chatKey.startsWith('user:')) openDirectMessage(chatKey.slice('user:'.length));
-  }, [closeOverlays, openDirectMessage, openTripChat]);
+    else if (chatKey.startsWith('community:')) openCommunityChat(chatKey.slice('community:'.length));
+  }, [closeOverlays, openCommunityChat, openDirectMessage, openTripChat]);
 
   // In the app: a banner, plus a silent entry in the phone's notification shade.
   // App in the background: a heads-up phone notification.
@@ -2036,13 +2062,17 @@ export default function App() {
   const handleChatAlert = useCallback((alert) => {
     const inBackground = document.visibilityState === 'hidden';
     const { messageSound, messageBanners } = readDevicePrefs();
-    void showSystemNotification({
-      key: alert.chatKey,
-      title: alert.title,
-      body: alert.isRequest ? `Message request: ${alert.body}` : alert.body,
-      channel: inBackground && messageSound ? CHANNELS.messages : CHANNELS.quiet,
-      extra: { kind: 'chat', chatKey: alert.chatKey }
-    });
+    // While the app is away, a server push brings this message to a phone push has reached before,
+    // so the app does not post a second one.
+    if (!(inBackground && pushReachesThisPhone())) {
+      void showSystemNotification({
+        key: alert.chatKey,
+        title: alert.title,
+        body: alert.isRequest ? `Message request: ${alert.body}` : alert.body,
+        channel: inBackground && messageSound ? CHANNELS.messages : CHANNELS.quiet,
+        extra: { kind: 'chat', chatKey: alert.chatKey }
+      });
+    }
     if (inBackground) return;
     if (messageBanners) setLiveAlert({ ...alert, tag: alert.isRequest ? 'Message request' : 'now' });
     playMessageChime();
@@ -2076,10 +2106,29 @@ export default function App() {
   useEffect(() => {
     if (!openChatOnScreen) return;
     clearSystemNotification(openChatOnScreen);
+    clearPushNotification(openChatOnScreen);
     setChatUnread(openChatOnScreen, false);
     // oxlint-disable-next-line react/set-state-in-effect -- the banner for the chat just opened goes away.
     setLiveAlert((current) => (current?.chatKey === openChatOnScreen ? null : current));
   }, [openChatOnScreen, setChatUnread]);
+  // The same for a travel community's chat.
+  const openCommunityKey = tab === 'message' && messageMode === 'community' && openCommunityId ? `community:${openCommunityId}` : '';
+  useEffect(() => {
+    if (!openCommunityKey) return;
+    clearPushNotification(openCommunityKey);
+    // oxlint-disable-next-line react/set-state-in-effect -- the banner for the community just opened goes away.
+    setLiveAlert((current) => (current?.chatKey === openCommunityKey ? null : current));
+  }, [openCommunityKey]);
+  // Back in the app with a chat on screen: pushes for it that arrived meanwhile leave the status bar.
+  const chatsOnScreenRef = useRef([]);
+  useEffect(() => { chatsOnScreenRef.current = [openChatOnScreen, openCommunityKey].filter(Boolean); });
+  useEffect(() => {
+    const clearOnReturn = () => {
+      if (document.visibilityState === 'visible') chatsOnScreenRef.current.forEach(clearPushNotification);
+    };
+    document.addEventListener('visibilitychange', clearOnReturn);
+    return () => document.removeEventListener('visibilitychange', clearOnReturn);
+  }, []);
 
   // New activity: trip requests and answers get a banner in the app; with the app in the
   // background, every kind the person has notifications on for goes to the phone.
@@ -2148,23 +2197,43 @@ export default function App() {
     const stopTaps = onSystemNotificationTap((extra) => notificationTapRef.current?.(extra));
     // Ask for the phone's notification permission once, after the first screen has settled.
     const permissionTimer = window.setTimeout(() => { void prepareSystemNotifications(); }, 1500);
-    let stopPush = () => {};
-    let cancelled = false;
-    void registerPushNotifications({
-      supabase,
-      userId: currentUser.id,
-      onOpen: (data) => notificationTapRef.current?.(data)
-    }).then((stop) => {
-      if (cancelled) stop();
-      else stopPush = stop;
-    });
     return () => {
-      cancelled = true;
       window.clearTimeout(permissionTimer);
       stopTaps();
-      stopPush();
     };
   }, [currentUser?.id, screen]);
+
+  // Server push (Android, once Firebase is set up): messages reach this phone while the app is
+  // closed. Its token carries the chats muted on this phone and whether Message sound is off.
+  const { messageSound } = useDevicePrefs();
+  const pushReceivedRef = useRef(null);
+  useEffect(() => {
+    // A push that arrived while the app is open. Direct and group messages already reach the open app
+    // live (useChatAlerts); community ones do not, so a community that is not on screen gets the
+    // same banner here.
+    pushReceivedRef.current = (notification) => {
+      const data = notification?.data || {};
+      const chatKey = String(data.chatKey || '');
+      if (data.kind !== 'chat' || !chatKey.startsWith('community:') || chatKey === openCommunityKey) return;
+      if (document.visibilityState !== 'visible') return;
+      handleChatAlert({
+        id: String(data.messageId || chatKey),
+        chatKey,
+        // Shown like a group chat: the community's name, then who wrote.
+        kind: 'group',
+        title: notification.title || 'Community',
+        body: notification.body || 'New message'
+      });
+    };
+  });
+  usePushNotifications({
+    supabase,
+    userId: screen === 'dashboard' ? currentUser?.id || '' : '',
+    mutedChats: chatInbox.muted,
+    silent: !messageSound,
+    onOpen: (data) => notificationTapRef.current?.(data),
+    onReceive: (notification) => pushReceivedRef.current?.(notification)
+  });
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
@@ -3553,7 +3622,7 @@ export default function App() {
   // mode switch and the tab bar, so the conversation has the whole screen.
   const chatFullScreen = tab === 'message' && (
     (messageMode === 'direct' && dmThreadOpen)
-    || (messageMode === 'community' && communityRoomOpen)
+    || (messageMode === 'community' && Boolean(openCommunityId))
   );
   const feedActions = useMemo(() => {
     const call = (name) => (...args) => feedActionsRef.current?.[name]?.(...args);
@@ -3857,7 +3926,7 @@ export default function App() {
                 <div className={tab === 'message' ? `flex h-full flex-col ${chatFullScreen ? '' : 'pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]'}` : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
-                  <div className={chatFullScreen || (messageMode === 'community' && communityRoomOpen) ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
+                  <div className={chatFullScreen || (messageMode === 'community' && openCommunityId) ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
                     <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Trip chats &amp; DMs</button>
                     <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Community</button>
                   </div>
@@ -3895,7 +3964,7 @@ export default function App() {
                         typingIndicator={privacyProfile?.privacy_settings?.typing_indicator !== false}
                         chatInbox={chatInbox}
                         roomRequest={communityRoomRequest}
-                        onRoomChange={setCommunityRoomOpen}
+                        onRoomChange={handleCommunityRoomChange}
                         onToast={showToast}
                         onOpenTrip={openTrip}
                         onOpenGroup={openCommunityGroup}

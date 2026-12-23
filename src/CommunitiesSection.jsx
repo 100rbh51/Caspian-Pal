@@ -199,11 +199,12 @@ export default function CommunitiesSection({
     return () => { void supabase.removeChannel(channel); };
   }, [load, resumeKey, supabase, userId]);
 
-  useEffect(() => () => onRoomChange?.(false), [onRoomChange]);
+  useEffect(() => () => onRoomChange?.(''), [onRoomChange]);
 
   const room = roomId ? directory.communities.find((community) => community.id === roomId && community.role) : null;
-  const roomShown = Boolean(room);
-  useEffect(() => { onRoomChange?.(roomShown); }, [onRoomChange, roomShown]);
+  // Tells App which community's room is open ('' for none).
+  const shownRoomId = room?.id || '';
+  useEffect(() => { onRoomChange?.(shownRoomId); }, [onRoomChange, shownRoomId]);
   const term = query.trim().toLowerCase();
   const filtered = useMemo(() => directory.communities.filter((community) => (
     !term || `${community.name} ${community.tag} ${community.description}`.toLowerCase().includes(term)
