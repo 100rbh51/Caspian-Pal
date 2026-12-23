@@ -230,7 +230,7 @@ export default function SettingsScreen({
 
   // Changes show at once and save in order, one at a time, each sending the latest value of the
   // fields it changed; a failure puts those fields back and says so.
-  const saveProfile = useCallback((patch, { ok = '', fail = 'Could not save this setting.' } = {}) => {
+  const saveProfile = useCallback((patch, { ok = '', fail = 'Could not save this setting.', explain = null } = {}) => {
     if (!userId) return Promise.resolve(false);
     const fields = Object.keys(patch);
     const before = Object.fromEntries(fields.map((field) => [field, profileRef.current?.[field]]));
@@ -243,7 +243,7 @@ export default function SettingsScreen({
       pendingRef.current -= 1;
       if (error) {
         commitProfile({ ...(profileRef.current || {}), ...before });
-        toast(userError(fail, error), 'error');
+        toast(explain?.(error) || userError(fail, error), 'error');
         return false;
       }
       if (!pendingRef.current) commitProfile(data);

@@ -13,6 +13,7 @@ import {
 } from './tripUtils';
 import { ChipToggleGroup, EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, VerifiedBadge } from './travelUi';
 import { errorReason, isNetworkError, userError } from './userMessages';
+import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, USERNAME_TAKEN, cleanUsername, usernameSaveError, usernameTaken } from './usernames';
 import useNow from './useNow';
 
 const MEDIA_BUCKET = 'social-media';
@@ -556,8 +557,8 @@ const ProfileSection = ({
     if (!userId || editSaving) return;
     const nextUsername = editForm.username.trim().replace(/^@/, '').toLowerCase();
     const website = editForm.website.trim();
-    if (!/^[a-z0-9._]{3,30}$/.test(nextUsername)) {
-      setMessage('Username must be 3–30 characters using letters, numbers, periods, or underscores.', true);
+    if (!USERNAME_RE.test(nextUsername)) {
+      setMessage(USERNAME_RULE, true);
       return;
     }
     if (editForm.bio.length > 150) {
@@ -571,11 +572,8 @@ const ProfileSection = ({
     setEditSaving(true);
     let uploadedPath = '';
     try {
-      const { data: duplicate, error: usernameError } = await db.from('profiles')
-        .select('id').ilike('username', nextUsername).neq('id', userId).limit(1).maybeSingle();
-      if (usernameError) throw usernameError;
-      if (duplicate) {
-        setMessage('That username is already taken.', true);
+      if (await usernameTaken(db, nextUsername, userId)) {
+        setMessage(USERNAME_TAKEN, true);
         return;
       }
       let avatarUrl = profile?.avatar_url || currentUser?.avatar_url || null;
@@ -632,7 +630,7 @@ const ProfileSection = ({
         const { error: cleanupError } = await db.storage.from(MEDIA_BUCKET).remove([uploadedPath]);
         if (cleanupError) console.error('Could not remove an unused profile image:', cleanupError);
       }
-      setMessage(formatError(saveError, 'Could not update profile.'), true);
+      setMessage(usernameSaveError(saveError) || formatError(saveError, 'Could not update profile.'), true);
     } finally {
       setEditSaving(false);
     }
@@ -1902,14 +1900,15 @@ const ProfileSection = ({
             </div>
             {avatarPreview && <div className="flex items-center gap-3"><img src={avatarPreview} alt="Selected avatar preview" className="h-16 w-16 rounded-full object-cover" /><button type="button" onClick={() => setAvatarSelection(null)} className="text-sm text-rose-300">Remove</button></div>}
             {[
-              ['username', 'Username', 30],
+              ['username', 'Username', USERNAME_MAX],
               ['full_name', 'Display name', 100],
               ['website', 'Website', 180],
               ['category', 'Category', 40],
               ['profile_song', 'Profile music title or audio URL', 180]
             ].map(([key, label, maxLength]) => (
               <label key={key} className="block text-xs font-semibold text-zinc-400">{label}
-                <input value={editForm[key]} maxLength={maxLength} onChange={(event) => setEditForm((form) => ({ ...form, [key]: event.target.value }))} className="mt-1 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white outline-none focus:border-sky-500" />
+                <input value={editForm[key]} maxLength={maxLength} {...(key === 'username' ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } : {})} onChange={(event) => setEditForm((form) => ({ ...form, [key]: key === 'username' ? cleanUsername(event.target.value) : event.target.value }))} className="mt-1 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white outline-none focus:border-sky-500" />
+                {key === 'username' && <span className="mt-1 block text-[11px] font-normal text-zinc-500">{USERNAME_HINT}</span>}
               </label>
             ))}
             <label className="block text-xs font-semibold text-zinc-400">Bio

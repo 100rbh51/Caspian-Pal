@@ -624,6 +624,8 @@ export default function App() {
   const [onboardingProfile, setOnboardingProfile] = useState(null);
   const [messageGroupTarget, setMessageGroupTarget] = useState({ id: '', key: 0 });
   const [reelStudioToken, setReelStudioToken] = useState(0);
+  // A track to name on the new Reel when "Use this audio" is tapped outside the Reels tab.
+  const [reelStudioAudio, setReelStudioAudio] = useState(null);
   const [creatorStudioToken, setCreatorStudioToken] = useState(0);
   // A shared Reel link (https://caspianpal.me/?reel=<id>) opens that Reel in the Reels tab.
   const [reelLinkTarget, setReelLinkTarget] = useState(() => {
@@ -1609,6 +1611,7 @@ export default function App() {
     setTripPendingCount(0);
     setMessageGroupTarget({ id: '', key: 0 });
     setReelStudioToken(0);
+    setReelStudioAudio(null);
     setDrawerOpen(false);
     setCompanionsOpen(false);
     setInfoPage('');
@@ -2027,8 +2030,15 @@ export default function App() {
   const openReelStudio = () => {
     setCreateChooserOpen(false);
     setTab('reels');
+    setReelStudioAudio(null);
     setReelStudioToken(Date.now());
   };
+  const openReelWithAudio = useCallback((audio) => {
+    setSelectedProfileId('');
+    setTab('reels');
+    setReelStudioAudio(audio?.name ? { name: String(audio.name), artist: String(audio.artist || '') } : null);
+    setReelStudioToken(Date.now());
+  }, []);
   const openCreatorStudio = () => {
     setSelectedProfileId('');
     setTab('reels');
@@ -4001,7 +4011,7 @@ export default function App() {
                 <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.4375rem+max(var(--cp-safe-bottom),10px)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -4094,8 +4104,8 @@ export default function App() {
                     <Suspense fallback={TAB_FALLBACK}>
                       <SearchSection
                         currentUser={currentUser}
-                        viewerProfile={privacyProfile}
                         supabase={supabase}
+                        isActive={tab === 'search' && !selectedProfileId}
                         refreshToken={searchRefreshToken}
                         autoRefreshToken={networkRefreshKey}
                         followingUserIds={followingUserIds}
@@ -4103,8 +4113,8 @@ export default function App() {
                         onToggleFollow={toggleFollow}
                         onOpenProfile={setSelectedProfileId}
                         onOpenTrip={openTrip}
-                        onMessage={openDirectMessage}
                         onOpenSaved={() => openProfileTarget('saved')}
+                        onUseAudio={openReelWithAudio}
                       />
                     </Suspense>
                   </ErrorBoundary>

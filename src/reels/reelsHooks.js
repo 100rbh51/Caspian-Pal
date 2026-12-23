@@ -96,6 +96,12 @@ export function useDailyWatch(userId, limitMinutes) {
   const tick = useCallback((delta) => {
     if (!userId || !(delta > 0)) return;
     rollOver();
+    // Another player (the Reels tab, or a Reel opened from Search) may have counted time since.
+    const stored = readSeconds(dayKey(userId, day.current));
+    if (stored > seconds.current) {
+      seconds.current = stored;
+      lastSaved.current = stored;
+    }
     seconds.current += delta;
     if (seconds.current - lastSaved.current >= 5) save();
     if (limitMinutes > 0 && seconds.current >= limitMinutes * 60 && Date.now() > snoozeUntil.current) {

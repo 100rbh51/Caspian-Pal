@@ -1,102 +1,86 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Bookmark, CalendarDays, ChevronRight, Compass, Eye, Heart, Layers3, MapPin, Music2,
-  RefreshCw, Search, UserRound, Wallet, X
+  Bookmark, CalendarDays, ChevronRight, Compass, Eye, Hash, Heart, Layers3, MapPin, Music2, RefreshCw, Search, TrendingUp, Wallet, X
 } from 'lucide-react';
 import ReelsIcon from './ReelsIcon';
 import {
-  TRIP_COLUMNS, cleanSearchTerm, formatDateRange, formatINR, isMissingSchemaError, isTripCode, normalizeTripCode, spotsLeft, todayIST
-} from './tripUtils';
-import { EmptyState, GridSkeleton, ListRowSkeleton, SkeletonGroup, TripCodeBadge } from './travelUi';
-import { loadRecentActivity, loadViewerContext, searchTravelers } from './discoverApi';
-import { TravelerRow } from './TravelerCards';
+  EmptyState, GridSkeleton, ListRowSkeleton, SkeletonGroup, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge
+} from './travelUi';
+import { FollowButton } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
-import { matchesTopic, tasteScore, topicText } from './travelTopics';
+import { POPULAR_DESTINATIONS, formatDateRange, formatINR, spotsLeft } from './tripUtils';
 import { userError } from './userMessages';
+import { useBackLayer } from './backStack';
+import {
+  CATEGORY_CHIPS, EMPTY_RESULTS, EXPLORE_CHIPS, EXPLORE_PAGE, SEARCH_TABS, destinationFor, fetchExploreGrid, mixTiles, searchCaspian
+} from './searchApi';
+import { categoryLabel, compactCount } from './reels/reelsApi';
 
-const POSTS_BUCKET = 'social-media';
-const REELS_BUCKET = 'reels';
-const SEARCH_TABS = ['For You', 'Trips', 'Travellers', 'Audio', 'Tags', 'Places'];
-// Category chips on the default Explore grid.
-const EXPLORE_CHIPS = ['For You', 'Travel', 'Mountains', 'Beach', 'Trekking', 'Road Trips', 'Solo'];
-const OWNER_COLUMNS = 'id,username,full_name,avatar_url,is_private,privacy_settings,blocked_users,muted_users';
-const EMPTY_RESULT = { data: [], error: null };
-const NO_TASTE = { interests: [], places: new Set() };
+const ReelsSection = lazy(() => import('./ReelsSection'));
+const PostViewer = lazy(() => import('./PostViewer'));
+const ReelAudioSheet = lazy(() => import('./reels/ReelAudioSheet'));
 
-// Reads this account's recent searches from the device.
+const RECENT_LIMIT = 12;
+const PLAYLIST_LIMIT = 60;
+const EXPLORE_LOADING = Object.freeze({ key: '', items: [], status: 'loading', error: '', hasMore: false, loadingMore: false });
+const TABS_FOR = {
+  account: ['Top', 'Accounts'],
+  tag: ['Top', 'Reels', 'Posts', 'Tags'],
+  all: SEARCH_TABS
+};
+const TAB_COUNT_KEY = { Accounts: 'accounts', Trips: 'trips', Reels: 'reels', Posts: 'posts', Places: 'places', Tags: 'tags', Audio: 'audio' };
+
+const recentKey = (userId) => `caspian-pal:recent-searches:${userId}`;
+
+// This account's recent searches on this device.
 function readRecentSearches(userId) {
   if (!userId) return { items: [], error: '' };
   try {
-    const stored = window.localStorage.getItem(`caspian-pal:recent-searches:${userId}`);
+    const stored = window.localStorage.getItem(recentKey(userId));
     const parsed = stored ? JSON.parse(stored) : [];
-    if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) {
-      throw new Error('Stored recent searches have an invalid format.');
-    }
-    return { items: parsed.slice(0, 12), error: '' };
+    if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) throw new Error('Stored recent searches have an invalid format.');
+    return { items: parsed.slice(0, RECENT_LIMIT), error: '' };
   } catch (storageError) {
     console.error('Recent search load error:', storageError);
     return { items: [], error: 'Recent searches could not be loaded from this device.' };
   }
 }
 
-const compactCount = (value) => {
-  const number = Math.max(0, Number(value) || 0);
-  if (number < 1000) return String(number);
-  const [divisor, suffix] = number < 1_000_000 ? [1000, 'K'] : [1_000_000, 'M'];
-  const scaled = number / divisor;
-  return `${scaled < 10 ? scaled.toFixed(1).replace(/\.0$/, '') : Math.floor(scaled)}${suffix}`;
-};
-
-const getPublicUrl = (supabase, bucket, path) => (
-  path ? supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl : ''
-);
-
-const extractHashtags = (caption = '') => (
-  [...String(caption).matchAll(/#([a-zA-Z0-9_]+)/g)].map((match) => match[1])
-);
-
-const rankExploreItem = (item) => {
-  const ageInDays = Math.max(0, (Date.now() - new Date(item.created_at).getTime()) / 86_400_000);
-  const engagement = (Number(item.likes_count) || 0)
-    + (Number(item.comments_count) || 0)
-    + (Number(item.views_count) || 0);
-  return Math.log1p(engagement) * 2 + 8 * Math.exp(-ageInDays / 14);
-};
+const plural = (count, one, many = `${one}s`) => `${compactCount(count)} ${Number(count) === 1 ? one : many}`;
+const plain = (value) => String(value || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim();
+const countLine = (parts) => parts.filter(([count]) => Number(count) > 0).map(([count, one, many]) => plural(count, one, many)).join(' · ');
 
 function MediaGrid({ items, onOpen }) {
   return (
     <div className="grid grid-cols-3 gap-0.5">
       {items.map((item) => {
-        const isReel = item.type === 'reel';
-        const isVideo = isReel && item.media_type !== 'slideshow';
-        const isAlbum = !isReel && item.media_urls.length > 1;
-        const count = isReel ? item.views_count : item.likes_count;
+        const isAlbum = !item.isReel && item.media_urls.length > 1;
         return (
           <button
-            key={`${item.type}-${item.id}`}
+            key={`${item.kind}-${item.id}`}
             type="button"
-            aria-label={`Open ${isReel ? 'Reel' : 'post'} by @${item.username || 'member'}`}
+            aria-label={`Open ${item.isReel ? 'Reel' : 'post'} by @${item.username || 'member'}`}
             onClick={() => onOpen(item)}
             className="relative aspect-[3/4] min-w-0 overflow-hidden bg-zinc-900 text-left active:opacity-80"
           >
             {item.tileUrl ? (
-              isVideo && !item.cover_url ? (
+              item.isVideo && !item.cover_url ? (
                 // No cover: the first frame of the video is the thumbnail.
                 <video src={`${item.tileUrl}#t=0.1`} muted playsInline preload="metadata" aria-hidden className="h-full w-full object-cover" />
               ) : (
                 <img src={item.tileUrl} alt={item.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover" />
               )
             ) : <span className="flex h-full items-center justify-center text-zinc-600"><Compass size={22} aria-hidden /></span>}
-            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-[linear-gradient(to_top,rgba(0,0,0,0.6),rgba(0,0,0,0))]" />
-            {(isReel || isAlbum) && (
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-black/35" />
+            {(item.isReel || isAlbum) && (
               <span aria-hidden className="absolute right-1.5 top-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
-                {isReel ? <ReelsIcon size={15} filled /> : <Layers3 size={15} />}
+                {item.isReel ? <ReelsIcon size={15} filled /> : <Layers3 size={15} />}
               </span>
             )}
             <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
-              {isReel ? <Eye size={13} aria-hidden /> : <Heart size={12} fill="currentColor" aria-hidden />}
-              {compactCount(count)}
-              <span className="sr-only">{isReel ? ' views' : ' likes'}</span>
+              {item.isReel ? <Eye size={13} aria-hidden /> : <Heart size={12} fill="currentColor" aria-hidden />}
+              {compactCount(item.isReel ? item.views_count : item.likes_count)}
+              <span className="sr-only">{item.isReel ? ' views' : ' likes'}</span>
             </span>
           </button>
         );
@@ -105,29 +89,147 @@ function MediaGrid({ items, onOpen }) {
   );
 }
 
-function TripResult({ trip, onOpen }) {
-  const left = spotsLeft(trip);
+function AccountRow({ account, followState, busy, isSelf, onToggleFollow, onOpen }) {
+  const name = account.full_name || account.username;
+  const places = account.visited_places || [];
+  const detail = account.bio?.trim()
+    || (places.length ? `Been to ${places.slice(0, 2).join(', ')}${places.length > 2 ? ` and ${places.length - 2} more` : ''}` : '')
+    || (account.is_private ? 'Private account' : '');
   return (
-    <button type="button" onClick={() => onOpen(trip.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/10 text-cp-link"><MapPin size={19} /></span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5"><TripCodeBadge code={trip.trip_code} /><span className="truncate text-sm font-semibold text-white">{trip.title}</span></span>
-        <span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-zinc-400">
-          <span>{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination}</span>
-          <span className="flex items-center gap-1"><CalendarDays size={11} />{formatDateRange(trip)}</span>
-          <span className="flex items-center gap-1"><Wallet size={11} />{formatINR(trip.budget_per_person)}</span>
-          {trip.status === 'Planning' && <span className="text-cp-link">{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>}
+    <li className="flex min-w-0 items-center gap-3 px-4 py-2.5">
+      <button type="button" onClick={() => onOpen(account)} className="flex min-w-0 flex-1 items-center gap-3 text-left transition-transform duration-150 active:scale-[0.98]">
+        <TravellerAvatar profile={account} size="h-12 w-12" className="text-sm ring-1 ring-white/10" />
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1 text-sm font-semibold text-cp-ink">
+            <span className="truncate">{name}</span>
+            <VerifiedBadge verified={account.is_verified} size={13} />
+          </span>
+          <span className="block truncate text-xs text-cp-sub">@{account.username}{account.follows_you ? ' · Follows you' : ''}</span>
+          {detail && <span className="block truncate text-xs text-cp-faint">{detail}</span>}
         </span>
-      </span>
-      <ChevronRight size={16} className="shrink-0 text-zinc-600" />
-    </button>
+      </button>
+      {!isSelf && (
+        <FollowButton state={followState} busy={busy} username={account.username} onClick={() => void onToggleFollow(account.id)} className="w-[6.5rem] shrink-0" />
+      )}
+    </li>
   );
 }
 
+function TripRow({ trip, onOpen }) {
+  const left = spotsLeft(trip);
+  const open = trip.status === 'Planning';
+  return (
+    <li>
+      <button type="button" onClick={() => onOpen(trip)} className="flex w-full min-w-0 items-start gap-3 px-4 py-3 text-left transition-colors active:bg-white/[0.04]">
+        <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/10 text-cp-link"><MapPin size={19} aria-hidden /></span>
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-sm font-semibold text-white">{trip.destination}</span>
+            <TripCodeBadge code={trip.trip_code} />
+          </span>
+          <span className="block truncate text-xs text-cp-sub">{trip.origin_city ? `${trip.title} · from ${trip.origin_city}` : trip.title}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+            <span className="flex items-center gap-1"><CalendarDays size={11} aria-hidden />{formatDateRange(trip)}</span>
+            <span className="flex items-center gap-1"><Wallet size={11} aria-hidden />{formatINR(trip.budget_per_person)} per person</span>
+          </span>
+          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <StatusPill tone={open ? 'accent' : 'soft'}>{trip.status}</StatusPill>
+            {open && <StatusPill tone={left ? 'good' : 'neutral'}>{left ? `${left} of ${trip.max_companions} seats left` : 'Full'}</StatusPill>}
+          </span>
+          <span className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-cp-sub">
+            <TravellerAvatar profile={{ avatar_url: trip.host_avatar_url, username: trip.host_username }} size="h-5 w-5" className="text-[9px]" />
+            <span className="truncate">Hosted by @{trip.host_username || 'member'}</span>
+            <VerifiedBadge verified={trip.host_is_verified} size={11} />
+          </span>
+        </span>
+        <ChevronRight size={16} aria-hidden className="mt-3 shrink-0 text-zinc-600" />
+      </button>
+    </li>
+  );
+}
+
+function ListRow({ icon, title, detail, onClick, round = true }) {
+  return (
+    <li>
+      <button type="button" onClick={onClick} className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors active:bg-white/[0.04]">
+        <span className={`flex h-11 w-11 shrink-0 items-center justify-center bg-zinc-900 text-zinc-300 ${round ? 'rounded-full' : 'rounded-lg'}`}>{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-white">{title}</span>
+          {detail && <span className="mt-0.5 block truncate text-xs text-cp-faint">{detail}</span>}
+        </span>
+        <ChevronRight size={16} aria-hidden className="shrink-0 text-zinc-600" />
+      </button>
+    </li>
+  );
+}
+
+function SectionHead({ id, title, action = '', onAction }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
+      <h2 id={id} className="m-0 text-sm font-semibold text-white">{title}</h2>
+      {action && <button type="button" onClick={onAction} className="shrink-0 text-xs font-semibold text-cp-link">{action}</button>}
+    </div>
+  );
+}
+
+const chipClass = 'flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-xs font-semibold text-cp-ink-2 transition active:scale-95';
+
+function HubCard({ name, trips, counts, onOpenTrip, onTab }) {
+  const upcoming = trips.slice(0, 2);
+  const summary = countLine([[trips.length, 'upcoming trip'], [counts.reels, 'Reel'], [counts.posts, 'post']]);
+  return (
+    <section aria-labelledby="destination-hub" className="cp-surface mx-4 mt-3 rounded-2xl p-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB]/15 text-cp-link"><MapPin size={22} aria-hidden /></span>
+        <div className="min-w-0">
+          <p className="m-0 text-[11px] font-semibold uppercase tracking-wide text-cp-faint">Destination</p>
+          <h2 id="destination-hub" className="m-0 truncate text-lg font-bold tracking-[-0.01em] text-white">{name}</h2>
+          <p className="m-0 truncate text-xs text-cp-sub">{summary || 'No trips or posts here yet'}</p>
+        </div>
+      </div>
+      {upcoming.length > 0 && (
+        <ul className="m-0 mt-3 list-none space-y-2 p-0">
+          {upcoming.map((trip) => {
+            const left = spotsLeft(trip);
+            return (
+              <li key={trip.id}>
+                <button type="button" onClick={() => onOpenTrip(trip)} className="flex w-full min-w-0 items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5 text-left active:bg-white/[0.07]">
+                  <CalendarDays size={15} aria-hidden className="shrink-0 text-cp-link" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold text-white">{trip.title}</span>
+                    <span className="block truncate text-[11px] text-cp-sub">
+                      {formatDateRange(trip)} · {trip.status === 'Planning' ? (left ? `${left} seats left` : 'Full') : trip.status}
+                    </span>
+                  </span>
+                  <ChevronRight size={15} aria-hidden className="shrink-0 text-zinc-600" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {[['Trips', trips.length], ['Reels', counts.reels], ['Posts', counts.posts]].map(([label, count]) => (
+          <button key={label} type="button" onClick={() => onTab(label)} className="h-9 min-w-0 rounded-xl bg-white/[0.06] px-2 text-xs font-semibold text-white active:scale-95">
+            {label} <span className="text-cp-faint">{compactCount(count || 0)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The Search tab. Explore: ten topic chips over a ranked grid of posts and Reels. Focused with
+ * nothing typed: recent searches (kept per account on this device) and trending destinations and
+ * hashtags. Typing searches accounts, trips, places, Reels, posts, tags and named audio, with a
+ * Destination Hub for a place like Manali. Reels open in the full Reels player and posts in a
+ * post viewer; Back, the Android back button or Escape closes them.
+ */
 export default function SearchSection({
   currentUser,
-  viewerProfile,
   supabase,
+  isActive = true,
   refreshToken = 0,
   autoRefreshToken = 0,
   followingUserIds = [],
@@ -135,500 +237,394 @@ export default function SearchSection({
   onToggleFollow = () => {},
   onOpenProfile = () => {},
   onOpenTrip = () => {},
-  onMessage = () => {},
-  onOpenSaved = () => {}
+  onOpenSaved = () => {},
+  onUseAudio = () => {}
 }) {
-  const [explorePosts, setExplorePosts] = useState([]);
-  const [exploreReels, setExploreReels] = useState([]);
-  const [recentSearches, setRecentSearches] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState('For You');
-  const [selectedTag, setSelectedTag] = useState('');
-  const [selectedAudio, setSelectedAudio] = useState('');
-  const [selectedPlace, setSelectedPlace] = useState('');
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [viewerSlide, setViewerSlide] = useState(0);
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [recentError, setRecentError] = useState('');
-  // Trip matches are stored with the query they answer, so stale results never show.
-  const [tripSearch, setTripSearch] = useState({ query: '', rows: [] });
-  const [exploreChip, setExploreChip] = useState('For You');
-  // The viewer's travel interests and visited places, for "For You" ranking.
-  const [taste, setTaste] = useState(NO_TASTE);
-  const [followBusyIds, toggleFollowFromCard] = useFollowAction(onToggleFollow);
-  const discoverContextRef = useRef({ key: '', promise: null });
-  const scrollRef = useRef(null);
-
   const userId = currentUser?.id || '';
-  const isSearching = searchQuery.trim().length > 0;
-  const searchTerm = searchQuery.trim().replace(/^[@#]/, '').toLowerCase();
-  const contextKey = `${userId}:${refreshToken}:${autoRefreshToken}`;
+  const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [tab, setTab] = useState('Top');
+  const [chip, setChip] = useState('For You');
+  const [reloadToken, setReloadToken] = useState(0);
+  const [explore, setExplore] = useState(EXPLORE_LOADING);
+  const [results, setResults] = useState({ ...EMPTY_RESULTS, status: 'idle', error: '' });
+  const [trending, setTrending] = useState({ key: '', destinations: [], tags: [] });
+  const [recent, setRecent] = useState([]);
+  const [recentError, setRecentError] = useState('');
+  const [hubPlace, setHubPlace] = useState('');
+  const [reelViewer, setReelViewer] = useState(null);
+  const [postViewer, setPostViewer] = useState(null);
+  const [audioSheet, setAudioSheet] = useState(null);
+  const [followBusyIds, toggleFollowFromCard] = useFollowAction(onToggleFollow);
+  const scrollRef = useRef(null);
+  const inputRef = useRef(null);
+  const sentinelRef = useRef(null);
+  const exploreRef = useRef(EXPLORE_LOADING);
+  const loadingMore = useRef(false);
 
-  // Viewer context (blocks, followers, interests) + recent activity, shared by Discover and typed search.
-  const getDiscoverContext = useCallback(() => {
-    if (discoverContextRef.current.key !== contextKey || !discoverContextRef.current.promise) {
-      const promise = Promise.all([loadViewerContext(supabase, userId), loadRecentActivity(supabase)])
-        .then(([ctx, activity]) => ({ ctx, activity }));
-      // A failed load is retried on next use instead of staying cached.
-      promise.catch(() => {
-        if (discoverContextRef.current.promise === promise) discoverContextRef.current = { key: '', promise: null };
-      });
-      discoverContextRef.current = { key: contextKey, promise };
+  const trimmed = query.trim();
+  const searching = trimmed.length > 0;
+
+  // ---- Reset when the Search tab is tapped again, and per-account recent searches ----
+  const [handledRefresh, setHandledRefresh] = useState(refreshToken);
+  if (refreshToken !== handledRefresh) {
+    setHandledRefresh(refreshToken);
+    if (refreshToken) {
+      setQuery('');
+      setFocused(false);
+      setTab('Top');
+      setHubPlace('');
+      setReelViewer(null);
+      setPostViewer(null);
+      setAudioSheet(null);
     }
-    return discoverContextRef.current.promise;
-  }, [contextKey, supabase, userId]);
+  }
+  const [recentUserId, setRecentUserId] = useState(null);
+  if (recentUserId !== userId) {
+    setRecentUserId(userId);
+    const stored = readRecentSearches(userId);
+    setRecent(stored.items);
+    setRecentError(stored.error);
+  }
 
-  const loadExplore = useCallback(async () => {
-    if (!userId) {
-      setExplorePosts([]);
-      setExploreReels([]);
-      setLoading(false);
-      setError('');
-      return;
-    }
-
-    setLoading(true);
-    setError('');
-    // Taste is best-effort: without it "For You" still ranks by engagement and recency.
-    getDiscoverContext()
-      .then(({ ctx }) => setTaste({ interests: ctx.interests, places: ctx.places }))
-      .catch(() => setTaste(NO_TASTE));
+  const saveRecent = useCallback((next) => {
+    setRecent(next);
     try {
-      const [postsResult, reelsResult, followsResult] = await Promise.all([
-        supabase.from('posts')
-          .select('id,user_id,username,avatar_url,media_paths,caption,location,likes_count,comments_count,created_at')
-          .order('created_at', { ascending: false }).limit(200),
-        supabase.from('reels')
-          .select('id,user_id,username,avatar_url,media_type,media_paths,video_path,cover_path,caption,location,audio_track,likes_count,comments_count,views_count,created_at')
-          .order('created_at', { ascending: false }).limit(200),
-        supabase.from('follows').select('following_id,status').eq('follower_id', userId)
-      ]);
-      const queryError = postsResult.error || reelsResult.error || followsResult.error;
-      if (queryError) throw queryError;
-
-      const posts = postsResult.data || [];
-      const reels = reelsResult.data || [];
-      const profileIds = [...new Set([userId, ...posts.map((post) => post.user_id), ...reels.map((reel) => reel.user_id)])];
-      const loadOwners = (columns) => supabase.from('profiles').select(columns).in('id', profileIds);
-      let profilesResult = profileIds.length ? await loadOwners(`${OWNER_COLUMNS},travel_interests`) : EMPTY_RESULT;
-      // Before the trips migration profiles have no travel_interests.
-      if (profilesResult.error && isMissingSchemaError(profilesResult.error)) profilesResult = await loadOwners(OWNER_COLUMNS);
-      if (profilesResult.error) throw profilesResult.error;
-
-      const profiles = profilesResult.data || [];
-      const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
-      const ownProfile = profilesById.get(userId) || viewerProfile;
-      const followingIds = new Set((followsResult.data || [])
-        .filter((follow) => follow.status === 'accepted')
-        .map((follow) => follow.following_id));
-      const blockedIds = new Set(ownProfile?.blocked_users || []);
-      const isVisible = (ownerId) => {
-        if (ownerId === userId) return true;
-        const owner = profilesById.get(ownerId);
-        if (!owner || blockedIds.has(ownerId) || (owner.blocked_users || []).includes(userId)) return false;
-        return !owner.is_private || followingIds.has(ownerId);
-      };
-
-      setExplorePosts(posts.filter((post) => isVisible(post.user_id)).map((post) => {
-        const owner = profilesById.get(post.user_id);
-        const mediaUrls = (post.media_paths || []).map((path) => getPublicUrl(supabase, POSTS_BUCKET, path));
-        return {
-          ...post,
-          username: owner?.username || post.username,
-          avatar_url: owner?.avatar_url || post.avatar_url,
-          creator_interests: owner?.travel_interests || [],
-          media_urls: mediaUrls,
-          tileUrl: mediaUrls[0] || ''
-        };
-      }));
-      setExploreReels(reels.filter((reel) => isVisible(reel.user_id)).map((reel) => {
-        const owner = profilesById.get(reel.user_id);
-        const mediaPaths = reel.media_paths?.length ? reel.media_paths : reel.video_path ? [reel.video_path] : [];
-        const mediaUrls = mediaPaths.map((path) => getPublicUrl(supabase, REELS_BUCKET, path));
-        const coverUrl = getPublicUrl(supabase, REELS_BUCKET, reel.cover_path);
-        return {
-          ...reel,
-          username: owner?.username || reel.username,
-          avatar_url: owner?.avatar_url || reel.avatar_url,
-          creator_interests: owner?.travel_interests || [],
-          media_urls: mediaUrls,
-          cover_url: coverUrl,
-          tileUrl: coverUrl || mediaUrls[0] || ''
-        };
-      }));
-    } catch (loadError) {
-      console.error('Explore load error:', loadError.message);
-      setError(userError(`Could not load Explore.`, loadError));
-    } finally {
-      setLoading(false);
-    }
-  }, [getDiscoverContext, supabase, userId, viewerProfile]);
-
-  const recordRecentSearch = useCallback((value) => {
-    const term = String(value || '').trim();
-    if (!term || !userId) return;
-    const next = [term, ...recentSearches.filter((item) => item.toLowerCase() !== term.toLowerCase())].slice(0, 12);
-    setRecentSearches(next);
-    setRecentError('');
-    try {
-      window.localStorage.setItem(`caspian-pal:recent-searches:${userId}`, JSON.stringify(next));
+      if (next.length) window.localStorage.setItem(recentKey(userId), JSON.stringify(next));
+      else window.localStorage.removeItem(recentKey(userId));
+      setRecentError('');
     } catch (storageError) {
       console.error('Recent search save error:', storageError);
       setRecentError('Recent searches could not be saved on this device.');
     }
-  }, [recentSearches, userId]);
-
-  const removeRecentSearch = useCallback((value) => {
-    const next = recentSearches.filter((item) => item !== value);
-    setRecentSearches(next);
-    try {
-      window.localStorage.setItem(`caspian-pal:recent-searches:${userId}`, JSON.stringify(next));
-      setRecentError('');
-    } catch (storageError) {
-      console.error('Recent search update error:', storageError);
-      setRecentError('Recent searches could not be updated on this device.');
-    }
-  }, [recentSearches, userId]);
-
-  const clearRecentSearches = useCallback(() => {
-    setRecentSearches([]);
-    try {
-      window.localStorage.removeItem(`caspian-pal:recent-searches:${userId}`);
-      setRecentError('');
-    } catch (storageError) {
-      console.error('Recent search clear error:', storageError);
-      setRecentError('Recent searches could not be cleared on this device.');
-    }
   }, [userId]);
+  const remember = useCallback((value) => {
+    const term = String(value || '').trim();
+    if (!term || !userId) return;
+    saveRecent([term, ...recent.filter((item) => item.toLowerCase() !== term.toLowerCase())].slice(0, RECENT_LIMIT));
+  }, [recent, saveRecent, userId]);
 
-  const chooseRecentSearch = useCallback((value) => {
-    setSearchQuery(value);
-    setSearchFocused(true);
-    setActiveTab('For You');
-    setSelectedTag('');
-    setSelectedAudio('');
-    setSelectedPlace('');
-  }, []);
-
-  const openItem = useCallback((item) => {
-    setViewerSlide(0);
-    setSelectedItem(item);
-  }, []);
-
-  const closeItem = useCallback(() => {
-    setSelectedItem(null);
-    setViewerSlide(0);
-  }, []);
-
-  const handleRefresh = useCallback(() => {
-    void loadExplore();
-  }, [loadExplore]);
-
-  const selectTag = useCallback((tag) => {
-    setSelectedTag(tag);
-    setSelectedAudio('');
-    setSelectedPlace('');
-    setActiveTab('Tags');
-    setSearchFocused(false);
-    recordRecentSearch(`#${tag}`);
-  }, [recordRecentSearch]);
-
-  const selectAudio = useCallback((title) => {
-    setSelectedAudio(title);
-    setSelectedTag('');
-    setSelectedPlace('');
-    setActiveTab('Audio');
-    setSearchFocused(false);
-    recordRecentSearch(title);
-  }, [recordRecentSearch]);
-
-  const selectPlace = useCallback((place) => {
-    setSelectedPlace(place);
-    setSelectedTag('');
-    setSelectedAudio('');
-    setActiveTab('Places');
-    recordRecentSearch(place);
-  }, [recordRecentSearch]);
-
-  const updateQuery = useCallback((value) => {
-    setSearchQuery(value);
-    setSelectedTag('');
-    setSelectedAudio('');
-    setSelectedPlace('');
-    setActiveTab('For You');
-  }, []);
-
-  const submitSearch = useCallback(() => {
-    if (searchQuery.trim()) recordRecentSearch(searchQuery.trim());
-    setSearchFocused(false);
-  }, [recordRecentSearch, searchQuery]);
-
-  const selectedMediaUrl = selectedItem?.type === 'reel'
-    ? selectedItem.media_urls?.[viewerSlide] || selectedItem.tileUrl
-    : selectedItem?.media_urls?.[viewerSlide] || selectedItem?.tileUrl;
-  const selectedItemIsVideo = selectedItem?.type === 'reel' && selectedItem.media_type !== 'slideshow';
+  // ---- Explore grid ----
+  const exploreKey = `${userId}|${chip}|${refreshToken}|${autoRefreshToken}|${reloadToken}`;
+  const exploreView = explore.key === exploreKey ? explore : EXPLORE_LOADING;
+  useEffect(() => { exploreRef.current = exploreView; });
 
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- intentional: starts the load and shows its loading state.
-    void loadExplore();
-  }, [autoRefreshToken, loadExplore, refreshToken]);
-
-  // Tapping the Search tab again resets the screen.
-  const [handledRefreshToken, setHandledRefreshToken] = useState(refreshToken);
-  if (refreshToken !== handledRefreshToken) {
-    setHandledRefreshToken(refreshToken);
-    if (refreshToken) {
-      setSearchQuery('');
-      setSearchFocused(false);
-      setActiveTab('For You');
-      setSelectedTag('');
-      setSelectedAudio('');
-      setSelectedPlace('');
-    }
-  }
-
-  // Recent searches are kept on this device, per account.
-  const [recentSearchesUserId, setRecentSearchesUserId] = useState(null);
-  if (recentSearchesUserId !== userId) {
-    setRecentSearchesUserId(userId);
-    const stored = readRecentSearches(userId);
-    setRecentSearches(stored.items);
-    setRecentError(stored.error);
-  }
-
-  // People search: results are stored with the term they belong to, so a new term
-  // shows the loading state until its own results arrive.
-  const profileTerm = userId ? searchQuery.trim().replace(/^[@#]/, '') : '';
-  const [profileSearch, setProfileSearch] = useState({ term: '', profiles: [], error: '' });
-  const profileSearchDone = Boolean(profileTerm) && profileSearch.term === profileTerm;
-  const matchingProfiles = profileSearchDone ? profileSearch.profiles : EMPTY_RESULT.data;
-  const searchLoading = Boolean(profileTerm) && !profileSearchDone;
-  const searchError = profileSearchDone ? profileSearch.error : '';
-
-  useEffect(() => {
-    if (!profileTerm) return undefined;
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      try {
-        const context = await getDiscoverContext();
-        const travelers = await searchTravelers(supabase, { userId, ...context, term: profileTerm });
-        if (!active) return;
-        setProfileSearch({ term: profileTerm, profiles: travelers, error: '' });
-      } catch (queryError) {
-        if (!active) return;
-        console.error('Explore profile search error:', queryError.message);
-        setProfileSearch({ term: profileTerm, profiles: [], error: userError(`Could not search travellers.`, queryError) });
-      }
-    }, 140);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [getDiscoverContext, profileTerm, supabase, userId]);
-
-  // Trips by CP-TRIP code, destination, title or starting city ("@name" searches people only).
-  const tripQuery = searchQuery.trim();
-  const tripQueryIsCode = isTripCode(tripQuery);
-  const tripTerm = tripQueryIsCode ? '' : cleanSearchTerm(tripQuery);
-  const tripSearchEnabled = Boolean(userId) && !tripQuery.startsWith('@') && !tripQuery.startsWith('#')
-    && (tripQueryIsCode || tripTerm.length >= 2);
-  const tripResults = tripSearchEnabled && tripSearch.query === tripQuery ? tripSearch.rows : EMPTY_RESULT.data;
-
-  useEffect(() => {
-    if (!tripSearchEnabled) return undefined;
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      let request;
-      if (tripQueryIsCode) {
-        request = supabase.from('trips').select(TRIP_COLUMNS).eq('trip_code', normalizeTripCode(tripQuery)).limit(1);
-      } else {
-        const term = tripTerm;
-        request = supabase.from('trips').select(TRIP_COLUMNS)
-          .eq('status', 'Planning')
-          .gte('start_date', todayIST())
-          .or(`destination.ilike.*${term}*,title.ilike.*${term}*,origin_city.ilike.*${term}*`)
-          .order('start_date', { ascending: true })
-          .limit(20);
-      }
-      const { data, error: tripError } = await request;
-      if (!active) return;
-      const blockedIds = new Set(viewerProfile?.blocked_users || []);
-      setTripSearch({
-        query: tripQuery,
-        rows: tripError ? [] : (data || []).filter((trip) => !blockedIds.has(trip.creator_id))
-      });
-    }, 220);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [supabase, tripQuery, tripQueryIsCode, tripSearchEnabled, tripTerm, viewerProfile?.blocked_users]);
-
-  const rankedItems = useMemo(() => (
-    [
-      ...explorePosts.map((post) => ({ ...post, type: 'post' })),
-      ...exploreReels.map((reel) => ({ ...reel, type: 'reel' }))
-    ].sort((first, second) => (
-      rankExploreItem(second) - rankExploreItem(first)
-      || new Date(second.created_at).getTime() - new Date(first.created_at).getTime()
-    ))
-  ), [explorePosts, exploreReels]);
-
-  // Default grid: "For You" puts posts and Reels that match your interests or places first;
-  // a category chip shows only items about that topic.
-  const exploreGridItems = useMemo(() => {
-    if (exploreChip !== 'For You') {
-      return rankedItems.filter((item) => matchesTopic(item, exploreChip));
-    }
-    const ownInterests = new Set(taste.interests.map((interest) => interest.toLowerCase()));
-    return rankedItems.map((item, index) => {
-      const words = topicText(item);
-      const contentMatch = tasteScore(item, taste, words);
-      const creatorShared = (item.creator_interests || []).filter((interest) => ownInterests.has(String(interest).toLowerCase())).length;
-      const fit = contentMatch * 2 + Math.min(creatorShared, 3) * 0.5;
-      return { item, index, score: (contentMatch > 0 ? 1000 : 0) + fit * 4 + rankExploreItem(item) };
-    }).sort((first, second) => second.score - first.score || first.index - second.index).map(({ item }) => item);
-  }, [exploreChip, rankedItems, taste]);
-
-  const accountResults = useMemo(() => {
-    const normalized = searchTerm.replace(/^@/, '');
-    const byId = new Map(matchingProfiles.map((traveler) => [traveler.id, traveler]));
-    return [...byId.values()].sort((first, second) => {
-      const score = (profile) => {
-        const username = (profile.username || '').toLowerCase();
-        const fullName = (profile.full_name || '').toLowerCase();
-        const tagMatch = [...profile.interests, ...profile.places].some((value) => value.toLowerCase().includes(normalized));
-        return (username === normalized ? 4 : username.startsWith(normalized) ? 2 : 0)
-          + (fullName === normalized ? 3 : fullName.startsWith(normalized) ? 1 : 0)
-          + (tagMatch ? 1 : 0)
-          + (followingUserIds.includes(profile.id) ? 0.25 : 0);
-      };
-      return score(second) - score(first);
-    });
-  }, [followingUserIds, matchingProfiles, searchTerm]);
-
-  const hashtagResults = useMemo(() => {
-    const counts = new Map();
-    [...explorePosts, ...exploreReels].forEach((item) => {
-      new Set(extractHashtags(item.caption)).forEach((tag) => {
-        const key = tag.toLowerCase();
-        const value = counts.get(key) || { name: tag, count: 0 };
-        value.count += 1;
-        counts.set(key, value);
+    if (!userId) return undefined;
+    let cancelled = false;
+    loadingMore.current = false;
+    void fetchExploreGrid(supabase, { chip }).then(({ items, error, note }) => {
+      if (cancelled) return;
+      setExplore({
+        key: exploreKey,
+        items,
+        status: error ? 'error' : 'ready',
+        error: error ? note || userError('Explore could not load.', error) : '',
+        hasMore: !error && items.length >= EXPLORE_PAGE,
+        loadingMore: false
       });
     });
-    return [...counts.values()]
-      .filter((tag) => !searchTerm || tag.name.toLowerCase().includes(searchTerm))
-      .sort((first, second) => second.count - first.count || first.name.localeCompare(second.name));
-  }, [explorePosts, exploreReels, searchTerm]);
+    return () => { cancelled = true; };
+  }, [chip, exploreKey, supabase, userId]);
 
-  const audioResults = useMemo(() => {
-    const tracks = new Map();
-    exploreReels.forEach((reel) => {
-      const title = String(reel.audio_track || '').trim();
-      if (!title) return;
-      const key = title.toLowerCase();
-      const value = tracks.get(key) || { title, count: 0 };
-      value.count += 1;
-      tracks.set(key, value);
+  const loadMoreExplore = useCallback(async () => {
+    const current = exploreRef.current;
+    if (current.status !== 'ready' || !current.hasMore || loadingMore.current) return;
+    loadingMore.current = true;
+    setExplore((state) => (state.key === current.key ? { ...state, loadingMore: true } : state));
+    const { items, error } = await fetchExploreGrid(supabase, { chip, offset: current.items.length });
+    loadingMore.current = false;
+    setExplore((state) => {
+      if (state.key !== current.key) return state;
+      const known = new Set(state.items.map((item) => `${item.kind}-${item.id}`));
+      const fresh = items.filter((item) => !known.has(`${item.kind}-${item.id}`));
+      return { ...state, loadingMore: false, items: [...state.items, ...fresh], hasMore: !error && fresh.length > 0 && items.length >= EXPLORE_PAGE };
     });
-    return [...tracks.values()]
-      .filter((track) => track.title.toLowerCase().includes(searchTerm))
-      .sort((first, second) => second.count - first.count || first.title.localeCompare(second.title));
-  }, [exploreReels, searchTerm]);
+  }, [chip, supabase]);
 
-  const placeResults = useMemo(() => {
-    const places = new Map();
-    [...explorePosts, ...exploreReels].forEach((item) => {
-      const location = String(item.location || '').trim();
-      if (!location) return;
-      const key = location.toLowerCase();
-      const value = places.get(key) || { name: location, count: 0 };
-      value.count += 1;
-      places.set(key, value);
+  const showExplore = !searching && !focused;
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!showExplore || !node || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadMoreExplore();
+    }, { root: scrollRef.current, rootMargin: '600px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [exploreView.hasMore, exploreView.status, loadMoreExplore, showExplore]);
+
+  const pickChip = useCallback((next) => {
+    setChip(next);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, []);
+
+  // ---- Typed search (results are kept with the query they answer, so stale ones never show) ----
+  const [searchRetry, setSearchRetry] = useState(0);
+  useEffect(() => {
+    if (!userId || !trimmed) return undefined;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const next = await searchCaspian(supabase, trimmed, 24);
+      if (cancelled) return;
+      setResults({ ...next, status: next.error ? 'error' : 'ready', error: next.error ? next.note || userError('Search could not finish.', next.error) : '' });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchRetry, supabase, trimmed, userId]);
+  const view = results.query === trimmed ? results : { ...EMPTY_RESULTS, status: 'loading', error: '' };
+
+  // Trending destinations and hashtags for the focused, empty search box.
+  const trendingKey = `${userId}|${refreshToken}`;
+  useEffect(() => {
+    if (!userId || !focused || trending.key === trendingKey) return undefined;
+    let cancelled = false;
+    void searchCaspian(supabase, '', 10).then((next) => {
+      if (!cancelled) setTrending({ key: trendingKey, destinations: next.trendingDestinations, tags: next.trendingTags });
     });
-    return [...places.values()]
-      .filter((place) => place.name.toLowerCase().includes(searchTerm))
-      .sort((first, second) => second.count - first.count || first.name.localeCompare(second.name));
-  }, [explorePosts, exploreReels, searchTerm]);
+    return () => { cancelled = true; };
+  }, [focused, supabase, trending.key, trendingKey, userId]);
+  const trendingDestinations = trending.destinations.length
+    ? trending.destinations
+    : POPULAR_DESTINATIONS.slice(0, 8).map((name) => ({ name }));
 
-  const matchingItems = useMemo(() => rankedItems.filter((item) => {
-    if (!searchTerm) return true;
-    const searchable = [
-      item.username, item.caption, item.location, item.audio_track, item.topic,
-      ...extractHashtags(item.caption)
-    ].filter(Boolean).join(' ').toLowerCase();
-    return searchable.includes(searchTerm);
-  }), [rankedItems, searchTerm]);
+  // ---- Actions ----
+  const runSearch = useCallback((value, { place = '' } = {}) => {
+    setQuery(value);
+    setTab('Top');
+    setHubPlace(place);
+    setFocused(false);
+    inputRef.current?.blur();
+    remember(value);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [remember]);
 
-  const selectedItems = useMemo(() => {
-    if (activeTab === 'Audio' && selectedAudio) {
-      return rankedItems.filter((item) => item.type === 'reel'
-        && (item.audio_track || '').toLowerCase() === selectedAudio.toLowerCase());
+  const cancelSearch = useCallback(() => {
+    setQuery('');
+    setFocused(false);
+    setTab('Top');
+    setHubPlace('');
+    inputRef.current?.blur();
+  }, []);
+
+  const openReels = useCallback((list, picked, title) => {
+    const reels = list.filter((item) => item.isReel !== false && (!item.kind || item.kind === 'reel'));
+    const index = Math.max(reels.findIndex((item) => item.id === picked.id), 0);
+    const start = Math.max(0, Math.min(index - Math.floor(PLAYLIST_LIMIT / 2), reels.length - PLAYLIST_LIMIT));
+    const ids = reels.slice(start, start + PLAYLIST_LIMIT).map((item) => item.id);
+    if (searching) remember(trimmed);
+    setReelViewer({ ids: ids.length ? ids : [picked.id], startId: picked.id, token: Date.now(), title });
+  }, [remember, searching, trimmed]);
+
+  const openTile = useCallback((list, title) => (item) => {
+    if (item.isReel) openReels(list, item, title);
+    else {
+      if (searching) remember(trimmed);
+      setPostViewer(item);
     }
-    if (activeTab === 'Tags' && selectedTag) {
-      return rankedItems.filter((item) => extractHashtags(item.caption)
-        .some((tag) => tag.toLowerCase() === selectedTag.toLowerCase()));
+  }, [openReels, remember, searching, trimmed]);
+
+  const browseTag = useCallback((tag) => {
+    setReelViewer(null);
+    setPostViewer(null);
+    setAudioSheet(null);
+    runSearch(`#${tag}`);
+  }, [runSearch]);
+
+  const browseCategory = useCallback((category) => {
+    setReelViewer(null);
+    setPostViewer(null);
+    setAudioSheet(null);
+    if (CATEGORY_CHIPS[category]) {
+      cancelSearch();
+      pickChip(CATEGORY_CHIPS[category]);
+    } else {
+      runSearch(categoryLabel(category));
     }
-    if (activeTab === 'Places' && selectedPlace) {
-      return rankedItems.filter((item) => (item.location || '').toLowerCase() === selectedPlace.toLowerCase());
-    }
-    return matchingItems;
-  }, [activeTab, matchingItems, rankedItems, selectedAudio, selectedPlace, selectedTag]);
+  }, [cancelSearch, pickChip, runSearch]);
 
-  const suggestions = useMemo(() => ({
-    profiles: accountResults.slice(0, 3),
-    tags: hashtagResults.slice(0, 3),
-    audio: audioResults.slice(0, 3)
-  }), [accountResults, audioResults, hashtagResults]);
+  const openAccount = (account) => {
+    remember(`@${account.username}`);
+    onOpenProfile(account.id);
+  };
+  const openTrip = (trip) => {
+    remember(trimmed || trip.trip_code);
+    onOpenTrip(trip.id);
+  };
+  const openAudio = (track) => {
+    remember(trimmed);
+    setAudioSheet({ name: track.name, artist: track.artist || '' });
+  };
 
-  const hasSearchMatches = useMemo(() => activeTab === 'Trips'
-    ? tripResults.length > 0
-    : activeTab === 'Travellers'
-    ? accountResults.length > 0
-    : activeTab === 'Audio'
-      ? selectedAudio ? selectedItems.length > 0 : audioResults.length > 0
-      : activeTab === 'Tags'
-        ? selectedTag ? selectedItems.length > 0 : hashtagResults.length > 0
-        : activeTab === 'Places'
-          ? selectedPlace ? selectedItems.length > 0 : placeResults.length > 0
-          : accountResults.length > 0 || matchingItems.length > 0 || tripResults.length > 0,
-  [accountResults.length, tripResults.length, activeTab, audioResults.length, hashtagResults.length, matchingItems.length, placeResults.length, selectedAudio, selectedItems.length, selectedPlace, selectedTag]);
+  // Android back and Escape: the audio sheet, then the search itself. The players handle their own.
+  useBackLayer(isActive && !reelViewer && !postViewer && (Boolean(audioSheet) || focused || searching), () => {
+    if (audioSheet) setAudioSheet(null);
+    else cancelSearch();
+  });
 
-  const renderTraveler = (traveler) => (
-    <TravelerRow
-      key={traveler.id}
-      traveler={traveler}
-      followState={followStateFor(traveler.id, followingUserIds, pendingFollowUserIds)}
-      busy={followBusyIds.has(traveler.id)}
-      onToggleFollow={toggleFollowFromCard}
-      onMessage={onMessage}
-      onOpenProfile={onOpenProfile}
-    />
+  // ---- What the results show ----
+  const queryKind = trimmed.startsWith('@') ? 'account' : trimmed.startsWith('#') ? 'tag' : 'all';
+  const tabs = TABS_FOR[queryKind];
+  const activeTab = tabs.includes(tab) ? tab : 'Top';
+  const hubName = searching && view.status === 'ready' && queryKind === 'all'
+    ? (hubPlace && plain(hubPlace) === plain(trimmed) ? hubPlace : destinationFor(trimmed, view.places))
+    : '';
+  const hubTrips = useMemo(() => (hubName
+    ? view.trips.filter((trip) => plain(trip.destination).includes(plain(hubName).split(' ')[0]))
+    : []), [hubName, view.trips]);
+  const mixed = useMemo(() => mixTiles(view.reels, view.posts), [view.posts, view.reels]);
+  const nothingFound = view.status === 'ready' && !hubName && !view.accounts.length && !view.trips.length && !view.places.length
+    && !view.reels.length && !view.posts.length && !view.tags.length && !view.audio.length;
+  const searchTitle = queryKind === 'tag' ? trimmed : `Results for ${trimmed}`;
+
+  const renderAccounts = (accounts) => (
+    <ul className="m-0 list-none p-0">
+      {accounts.map((account) => (
+        <AccountRow
+          key={account.id}
+          account={account}
+          isSelf={account.id === userId}
+          followState={followStateFor(account.id, followingUserIds, pendingFollowUserIds)}
+          busy={followBusyIds.has(account.id)}
+          onToggleFollow={toggleFollowFromCard}
+          onOpen={openAccount}
+        />
+      ))}
+    </ul>
+  );
+  const renderTrips = (trips) => <ul className="m-0 list-none divide-y divide-zinc-900 p-0">{trips.map((trip) => <TripRow key={trip.id} trip={trip} onOpen={openTrip} />)}</ul>;
+  const renderPlaces = (places) => (
+    <ul className="m-0 list-none p-0">
+      {places.map((place) => (
+        <ListRow
+          key={place.name}
+          icon={<MapPin size={19} aria-hidden />}
+          title={place.name}
+          detail={countLine([[place.trips, 'trip'], [place.posts, 'post'], [place.reels, 'Reel']])}
+          onClick={() => runSearch(place.name.split(',')[0].trim(), { place: place.name.split(',')[0].trim() })}
+        />
+      ))}
+    </ul>
+  );
+  const renderTags = (tags) => (
+    <ul className="m-0 list-none p-0">
+      {tags.map((tag) => (
+        <ListRow key={tag.tag} icon={<Hash size={19} aria-hidden />} title={`#${tag.tag}`} detail={countLine([[tag.reels, 'Reel'], [tag.posts, 'post']])} onClick={() => runSearch(`#${tag.tag}`)} />
+      ))}
+    </ul>
+  );
+  const renderAudio = (audio) => (
+    <ul className="m-0 list-none p-0">
+      {audio.map((track) => (
+        <ListRow
+          key={`${track.name}|${track.artist || ''}`}
+          round={false}
+          icon={<Music2 size={19} aria-hidden />}
+          title={track.name}
+          detail={[track.artist, plural(track.reels, 'Reel')].filter(Boolean).join(' · ')}
+          onClick={() => openAudio(track)}
+        />
+      ))}
+    </ul>
+  );
+  const emptyTab = (text) => <p className="m-0 px-6 py-14 text-center text-sm text-cp-faint [overflow-wrap:anywhere]">{text}</p>;
+
+  const renderTop = () => (
+    <>
+      {hubName && <HubCard name={hubName} trips={hubTrips} counts={view.counts} onOpenTrip={openTrip} onTab={setTab} />}
+      {queryKind === 'tag' && view.tags.length > 0 && (
+        <section aria-labelledby="top-tags" className="border-b border-zinc-900 pb-2">
+          <SectionHead id="top-tags" title="Tags" action={view.tags.length > 4 ? 'See all' : ''} onAction={() => setTab('Tags')} />
+          {renderTags(view.tags.slice(0, 4))}
+        </section>
+      )}
+      {view.accounts.length > 0 && (
+        <section aria-labelledby="top-accounts" className="border-b border-zinc-900 pb-1">
+          <SectionHead id="top-accounts" title="Accounts" action={view.accounts.length > 3 ? 'See all' : ''} onAction={() => setTab('Accounts')} />
+          {renderAccounts(view.accounts.slice(0, 3))}
+        </section>
+      )}
+      {view.trips.length > 0 && !hubName && (
+        <section aria-labelledby="top-trips" className="border-b border-zinc-900">
+          <SectionHead id="top-trips" title="Trips" action={view.trips.length > 2 ? 'See all' : ''} onAction={() => setTab('Trips')} />
+          {renderTrips(view.trips.slice(0, 2))}
+        </section>
+      )}
+      {view.places.length > 0 && !hubName && (
+        <section aria-labelledby="top-places" className="border-b border-zinc-900 pb-1">
+          <SectionHead id="top-places" title="Places" action={view.places.length > 3 ? 'See all' : ''} onAction={() => setTab('Places')} />
+          {renderPlaces(view.places.slice(0, 3))}
+        </section>
+      )}
+      {queryKind === 'all' && view.tags.length > 0 && (
+        <section aria-labelledby="top-tag-chips" className="border-b border-zinc-900 pb-3">
+          <SectionHead id="top-tag-chips" title="Tags" action={view.tags.length > 6 ? 'See all' : ''} onAction={() => setTab('Tags')} />
+          <div className="flex flex-wrap gap-2 px-4 pt-1">
+            {view.tags.slice(0, 6).map((tag) => (
+              <button key={tag.tag} type="button" onClick={() => runSearch(`#${tag.tag}`)} className={chipClass}>
+                <span className="truncate">#{tag.tag}</span><span className="text-cp-faint">{compactCount(tag.count)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {view.audio.length > 0 && (
+        <section aria-labelledby="top-audio" className="border-b border-zinc-900 pb-1">
+          <SectionHead id="top-audio" title="Audio" action={view.audio.length > 2 ? 'See all' : ''} onAction={() => setTab('Audio')} />
+          {renderAudio(view.audio.slice(0, 2))}
+        </section>
+      )}
+      {mixed.length > 0 && (
+        <section aria-labelledby="top-media" className="pt-1">
+          <SectionHead id="top-media" title="Reels and posts" />
+          <div className="pt-1"><MediaGrid items={mixed} onOpen={openTile(view.reels, searchTitle)} /></div>
+        </section>
+      )}
+    </>
   );
 
+  const renderTab = () => {
+    if (activeTab === 'Top') return renderTop();
+    if (activeTab === 'Accounts') return view.accounts.length ? renderAccounts(view.accounts) : emptyTab(`No accounts match ${trimmed}.`);
+    if (activeTab === 'Trips') return view.trips.length ? renderTrips(view.trips) : emptyTab(`No upcoming trips match ${trimmed}. Try a destination like Manali or a trip ID like CP-TRIP-001.`);
+    if (activeTab === 'Reels') return view.reels.length ? <MediaGrid items={view.reels} onOpen={openTile(view.reels, searchTitle)} /> : emptyTab(`No Reels match ${trimmed}.`);
+    if (activeTab === 'Posts') return view.posts.length ? <MediaGrid items={view.posts} onOpen={openTile(view.reels, searchTitle)} /> : emptyTab(`No posts match ${trimmed}.`);
+    if (activeTab === 'Places') return view.places.length ? renderPlaces(view.places) : emptyTab(`No places match ${trimmed}.`);
+    if (activeTab === 'Tags') return view.tags.length ? renderTags(view.tags) : emptyTab(`No tags match ${trimmed}.`);
+    return view.audio.length ? renderAudio(view.audio) : emptyTab(`No named audio matches ${trimmed}. A Reel's original audio has no page of its own.`);
+  };
+
   return (
-    <section ref={scrollRef} className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-black pb-20 text-white">
+    <section ref={scrollRef} className="native-scrollbar-hidden relative flex h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden bg-black pb-20 text-white">
       <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/95 px-3 py-3 will-change-transform">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
             <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-cp-faint"><Search size={18} /></span>
             <input
+              ref={inputRef}
               type="search"
-              value={searchQuery}
-              onChange={(event) => updateQuery(event.target.value)}
-              onFocus={() => setSearchFocused(true)}
-              onKeyDown={(event) => { if (event.key === 'Enter') submitSearch(); }}
-              placeholder="Search @username, destinations, interests, or CP-TRIP-001..."
-              aria-label="Search @username, destinations, interests or trip IDs"
+              value={query}
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(event) => { setQuery(event.target.value); setTab('Top'); setHubPlace(''); }}
+              onFocus={() => setFocused(true)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && trimmed) {
+                  remember(trimmed);
+                  event.currentTarget.blur();
+                  setFocused(false);
+                }
+              }}
+              placeholder="Search places, trips, @people, #tags"
+              aria-label="Search places, trips, people, tags, Reels and audio"
               className="cp-input h-11 w-full rounded-full pl-10 pr-4 text-sm"
             />
           </label>
-          {searchFocused ? (
-            <button type="button" onClick={() => setSearchFocused(false)} className="shrink-0 px-1 text-sm font-medium text-zinc-300">Cancel</button>
+          {focused || searching ? (
+            <button type="button" onClick={cancelSearch} className="shrink-0 px-1 text-sm font-medium text-zinc-300">Cancel</button>
           ) : (
             <button
               type="button"
@@ -640,258 +636,164 @@ export default function SearchSection({
             </button>
           )}
         </div>
-        {!isSearching && !searchFocused && (
-          <div role="group" aria-label="Explore categories" className="native-scrollbar-hidden -mx-3 mt-2.5 flex gap-2 overflow-x-auto px-3">
-            {EXPLORE_CHIPS.map((chip) => (
+        {showExplore && (
+          <div role="group" aria-label="Explore topics" className="native-scrollbar-hidden -mx-3 mt-2.5 flex gap-2 overflow-x-auto px-3">
+            {EXPLORE_CHIPS.map((name) => (
               <button
-                key={chip}
+                key={name}
                 type="button"
-                aria-pressed={exploreChip === chip}
-                onClick={() => { setExploreChip(chip); scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${exploreChip === chip ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-3 hover:text-white'}`}
+                aria-pressed={chip === name}
+                onClick={() => pickChip(name)}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${chip === name ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-3 hover:text-white'}`}
               >
-                {chip}
+                {name}
               </button>
             ))}
           </div>
         )}
       </header>
 
-      {error && (
-        <div role="alert" className="mx-4 mt-4 rounded-xl border border-rose-900/70 bg-rose-950/30 p-3 text-sm text-rose-200">
-          {error}
-          <button onClick={handleRefresh} className="ml-2 font-semibold underline">Retry</button>
-        </div>
-      )}
-      {recentError && <p role="alert" className="px-4 pt-3 text-xs text-rose-300">{recentError}</p>}
-      {searchError && <p role="alert" className="px-4 pt-3 text-xs text-rose-300">{searchError}</p>}
+      {recentError && <p role="alert" className="m-0 px-4 pt-3 text-xs text-rose-300">{recentError}</p>}
 
-      {searchFocused && !isSearching ? (
-        <div className="px-4 py-4">
-          <div className="mb-3 flex items-center justify-between">
+      {focused && !searching ? (
+        <div className="min-w-0 pb-6">
+          <div className="flex items-center justify-between px-4 pb-1 pt-4">
             <h2 className="m-0 text-base font-semibold">Recent searches</h2>
-            {recentSearches.length > 0 && <button onClick={clearRecentSearches} className="text-xs font-semibold text-sky-400">Clear all</button>}
+            {recent.length > 0 && <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => saveRecent([])} className="text-xs font-semibold text-cp-link">Clear all</button>}
           </div>
-          {recentSearches.length ? (
+          {recent.length ? (
             <ul className="m-0 list-none p-0">
-              {recentSearches.map((item) => (
-                <li key={item} className="flex items-center gap-3">
-                  <button onClick={() => chooseRecentSearch(item)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-zinc-400"><RefreshCw size={15} /></span>
+              {recent.map((item) => (
+                <li key={item} className="flex min-w-0 items-center gap-2 pl-4 pr-2">
+                  <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runSearch(item)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-zinc-400"><RefreshCw size={15} aria-hidden /></span>
                     <span className="truncate text-sm text-zinc-200">{item}</span>
                   </button>
-                  <button aria-label={`Remove ${item} from recent searches`} onClick={() => removeRecentSearch(item)} className="p-2 text-cp-faint"><X size={17} /></button>
+                  <button type="button" aria-label={`Remove ${item} from recent searches`} onMouseDown={(event) => event.preventDefault()} onClick={() => saveRecent(recent.filter((entry) => entry !== item))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06]">
+                    <X size={17} aria-hidden />
+                  </button>
                 </li>
               ))}
             </ul>
-          ) : <p className="py-4 text-sm text-cp-faint">No recent searches.</p>}
-        </div>
-      ) : isSearching ? (
-        <>
-          {searchFocused && (
-            <div className="border-b border-zinc-900 px-4 py-3">
-              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-cp-faint">Suggestions</h2>
-              {searchLoading && <SkeletonGroup label="Searching"><ListRowSkeleton rows={3} /></SkeletonGroup>}
-              {!searchLoading && suggestions.profiles.length === 0 && suggestions.tags.length === 0 && suggestions.audio.length === 0 && (
-                <p className="py-2 text-sm text-cp-faint">No suggestions yet.</p>
-              )}
-              {suggestions.profiles.map((profile) => (
-                <button key={profile.id} onClick={() => { recordRecentSearch(`@${profile.username}`); setSearchFocused(false); onOpenProfile(profile.id); }} className="flex w-full items-center gap-3 py-2 text-left">
-                  <UserRound size={17} className="shrink-0 text-zinc-400" />
-                  <span className="min-w-0 flex-1 truncate text-sm">@{profile.username}</span>
-                  <span className="truncate text-xs text-cp-faint">{profile.full_name}</span>
-                </button>
-              ))}
-              {suggestions.tags.map((tag) => (
-                <button key={tag.name} onClick={() => selectTag(tag.name)} className="flex w-full items-center gap-3 py-2 text-left">
-                  <span className="w-[17px] text-center text-base font-semibold text-zinc-400">#</span>
-                  <span className="text-sm">{tag.name}</span>
-                </button>
-              ))}
-              {suggestions.audio.map((track) => (
-                <button key={track.title} onClick={() => selectAudio(track.title)} className="flex w-full items-center gap-3 py-2 text-left">
-                  <Music2 size={17} className="shrink-0 text-zinc-400" />
-                  <span className="min-w-0 flex-1 truncate text-sm">{track.title}</span>
-                  <span className="text-xs text-cp-faint">{track.count} Reels</span>
-                </button>
-              ))}
-            </div>
-          )}
+          ) : <p className="m-0 px-4 py-3 text-sm text-cp-faint">No recent searches.</p>}
 
-          <nav aria-label="Search result filters" className="sticky top-[68px] z-20 flex overflow-x-auto border-b border-zinc-900 bg-black">
-            {SEARCH_TABS.map((tab) => (
-              <button key={tab} onClick={() => { setActiveTab(tab); setSearchFocused(false); }} className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === tab ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}>
-                {tab}
+          <h2 className="m-0 flex items-center gap-1.5 px-4 pb-2 pt-5 text-base font-semibold"><TrendingUp size={17} aria-hidden className="text-cp-link" />Trending destinations</h2>
+          <div className="flex flex-wrap gap-2 px-4">
+            {trendingDestinations.map((place) => (
+              <button key={place.name} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runSearch(place.name, { place: place.name })} className={chipClass}>
+                <MapPin size={13} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{place.name}</span>
               </button>
             ))}
+          </div>
+
+          {trending.tags.length > 0 && (
+            <>
+              <h2 className="m-0 flex items-center gap-1.5 px-4 pb-2 pt-5 text-base font-semibold"><Hash size={17} aria-hidden className="text-cp-link" />Trending hashtags</h2>
+              <div className="flex flex-wrap gap-2 px-4">
+                {trending.tags.map((tag) => (
+                  <button key={tag.tag} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runSearch(`#${tag.tag}`)} className={chipClass}>
+                    <span className="truncate">#{tag.tag}</span><span className="text-cp-faint">{compactCount(tag.count)}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      ) : searching ? (
+        <>
+          <nav aria-label="Search results" className="native-scrollbar-hidden sticky top-[68px] z-20 flex shrink-0 overflow-x-auto border-b border-zinc-900 bg-black">
+            {tabs.map((name) => {
+              const count = view.status === 'ready' && TAB_COUNT_KEY[name] ? Number(view.counts[TAB_COUNT_KEY[name]]) || 0 : 0;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={activeTab === name}
+                  onClick={() => { setTab(name); scrollRef.current?.scrollTo({ top: 0 }); }}
+                  className={`shrink-0 border-b-2 px-3.5 py-3 text-sm font-semibold ${activeTab === name ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}
+                >
+                  {name}{count > 0 && <span className="ml-1 text-[11px] font-medium text-cp-faint">{compactCount(count)}</span>}
+                </button>
+              );
+            })}
           </nav>
 
-          {activeTab === 'For You' && (
-            <>
-              {accountResults.length > 0 && (
-                <section aria-labelledby="search-travelers" className="border-b border-zinc-900 px-4 py-3">
-                  <h2 id="search-travelers" className="py-1 text-sm font-semibold">Travellers</h2>
-                  <div className="mt-2 space-y-3">{accountResults.slice(0, 3).map(renderTraveler)}</div>
-                  {accountResults.length > 3 && (
-                    <button type="button" onClick={() => setActiveTab('Travellers')} className="mt-2 py-1 text-xs font-semibold text-cp-link">See all {accountResults.length} travellers</button>
-                  )}
-                </section>
-              )}
-              {tripResults.length > 0 && (
-                <section aria-labelledby="search-trips" className="border-b border-zinc-900 py-2">
-                  <h2 id="search-trips" className="px-4 py-2 text-sm font-semibold">Trips</h2>
-                  {tripResults.slice(0, 3).map((trip) => <TripResult key={trip.id} trip={trip} onOpen={(id) => { recordRecentSearch(searchQuery.trim()); onOpenTrip(id); }} />)}
-                  {tripResults.length > 3 && <button type="button" onClick={() => setActiveTab('Trips')} className="px-4 py-2 text-xs font-semibold text-cp-link">See all {tripResults.length} trips</button>}
-                </section>
-              )}
-              {matchingItems.length > 0 && (
-                <section aria-labelledby="search-media" className="pt-2">
-                  <h2 id="search-media" className="px-4 pb-2 pt-1 text-sm font-semibold">Reels &amp; Posts</h2>
-                  <MediaGrid items={matchingItems} onOpen={openItem} />
-                </section>
-              )}
-            </>
+          {view.status === 'loading' && (
+            <SkeletonGroup label="Searching" className="px-4 pt-3"><ListRowSkeleton rows={4} /></SkeletonGroup>
           )}
-
-          {activeTab === 'Trips' && (
-            <div className="divide-y divide-zinc-900">
-              {tripResults.map((trip) => <TripResult key={trip.id} trip={trip} onOpen={(id) => { recordRecentSearch(searchQuery.trim()); onOpenTrip(id); }} />)}
+          {view.status === 'error' && (
+            <div role="alert" className="mx-4 mt-4 rounded-xl border border-rose-900/70 bg-rose-950/30 p-3 text-sm text-rose-200">
+              {view.error}
+              <button type="button" onClick={() => setSearchRetry((value) => value + 1)} className="ml-2 font-semibold underline">Retry</button>
             </div>
           )}
-
-          {activeTab === 'Travellers' && accountResults.length > 0 && (
-            <div className="space-y-3 px-4 py-3">{accountResults.map(renderTraveler)}</div>
-          )}
-
-          {activeTab === 'Audio' && (
-            <>
-              {!selectedAudio ? (
-                <div className="divide-y divide-zinc-900">
-                  {audioResults.map((track) => (
-                    <button key={track.title} onClick={() => selectAudio(track.title)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-zinc-900 text-zinc-300"><Music2 size={20} /></span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{track.title}</span><span className="mt-1 block text-xs text-cp-faint">{track.count} Reels</span></span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div>
-                  <button onClick={() => setSelectedAudio('')} className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-zinc-300"><ArrowLeft size={17} />{selectedAudio}</button>
-                  {selectedItems.length > 0 && <MediaGrid items={selectedItems} onOpen={openItem} />}
-                </div>
-              )}
-            </>
-          )}
-
-          {activeTab === 'Tags' && (
-            <>
-              {!selectedTag ? (
-                <div className="divide-y divide-zinc-900">
-                  {hashtagResults.map((tag) => (
-                    <button key={tag.name} onClick={() => selectTag(tag.name)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-900 text-lg font-semibold">#</span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">#{tag.name}</span><span className="mt-1 block text-xs text-cp-faint">{tag.count} posts &amp; Reels</span></span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div>
-                  <button onClick={() => setSelectedTag('')} className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-zinc-300"><ArrowLeft size={17} />#{selectedTag}</button>
-                  {selectedItems.length > 0 && <MediaGrid items={selectedItems} onOpen={openItem} />}
-                </div>
-              )}
-            </>
-          )}
-
-          {activeTab === 'Places' && (
-            <>
-              {!selectedPlace ? (
-                <div className="divide-y divide-zinc-900">
-                  {placeResults.map((place) => (
-                    <button key={place.name} onClick={() => selectPlace(place.name)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-900 text-zinc-300"><MapPin size={19} /></span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{place.name}</span><span className="mt-1 block text-xs text-cp-faint">{place.count} posts &amp; Reels</span></span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div>
-                  <button onClick={() => setSelectedPlace('')} className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-zinc-300"><ArrowLeft size={17} />{selectedPlace}</button>
-                  {selectedItems.length > 0 && <MediaGrid items={selectedItems} onOpen={openItem} />}
-                </div>
-              )}
-            </>
-          )}
-
-          {!searchLoading && !hasSearchMatches && (
-            <div className="flex flex-col items-center px-6 py-16 text-center">
-              <Search size={28} className="text-cp-faint" />
-              <p className="mt-3 text-base font-semibold">No results found</p>
-              <p className="mt-1 text-sm text-cp-faint">Try a name, an @username, an interest like Trekking, a destination like Manali or a trip ID like CP-TRIP-001.</p>
+          {view.status === 'ready' && (nothingFound ? (
+            <div className="flex flex-col items-center px-6 py-16 text-center [overflow-wrap:anywhere]">
+              <Search size={28} aria-hidden className="text-cp-faint" />
+              <p className="m-0 mt-3 text-base font-semibold">No results for {trimmed}</p>
+              <p className="m-0 mt-1 text-sm text-cp-faint">Try a destination like Manali, an @username, a #tag or a trip ID like CP-TRIP-001.</p>
             </div>
-          )}
+          ) : renderTab())}
         </>
-      ) : (
-        loading ? (
-          <SkeletonGroup label="Loading Explore" className="mt-0.5"><GridSkeleton tiles={12} /></SkeletonGroup>
-        ) : error ? (
-          <div className="flex flex-1 items-center justify-center px-8 py-12 text-center text-sm text-cp-faint">
-            Explore could not be loaded. Use Retry to try again.
-          </div>
-        ) : rankedItems.length === 0 ? (
-          <EmptyState
-            icon={Compass}
-            title="No public posts yet"
-            description="Photos and Reels that travellers share publicly will show up here."
-            className="flex-1 py-16"
-          />
-        ) : exploreGridItems.length === 0 ? (
-          <EmptyState
-            icon={Compass}
-            title={`No ${exploreChip} posts or Reels yet`}
-            description="Try another category, or post something from your last trip."
-            actionLabel="Show For You"
-            onAction={() => setExploreChip('For You')}
-            className="flex-1 py-16"
-          />
+      ) : exploreView.status === 'loading' ? (
+        <SkeletonGroup label="Loading Explore" className="mt-0.5"><GridSkeleton tiles={12} /></SkeletonGroup>
+      ) : exploreView.status === 'error' ? (
+        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 px-8 py-12 text-center text-sm text-rose-200">
+          {exploreView.error}
+          <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="font-semibold text-white underline">Retry</button>
+        </div>
+      ) : exploreView.items.length === 0 ? (
+        chip === 'For You' ? (
+          <EmptyState icon={Compass} title="Nothing to explore yet" description="Photos and Reels that travellers share publicly will show up here." className="flex-1 py-16" />
         ) : (
-          <div className="mt-0.5"><MediaGrid items={exploreGridItems} onOpen={openItem} /></div>
+          <EmptyState icon={Compass} title={`No ${chip} posts or Reels yet`} description="Try another topic, or post something from your last trip." actionLabel="Show For You" onAction={() => pickChip('For You')} className="flex-1 py-16" />
         )
+      ) : (
+        <div className="mt-0.5">
+          <MediaGrid items={exploreView.items} onOpen={openTile(exploreView.items, chip === 'For You' ? 'Explore' : chip)} />
+          {exploreView.hasMore && <div ref={sentinelRef} aria-hidden className="h-px" />}
+          {exploreView.loadingMore && <SkeletonGroup label="Loading more" className="mt-0.5"><GridSkeleton tiles={6} /></SkeletonGroup>}
+        </div>
       )}
 
-      {selectedItem && (
-        <div className="fixed inset-0 z-[100] flex flex-col bg-black">
-          <header className="safe-top-header flex shrink-0 items-center gap-3 border-b border-zinc-900 bg-black px-4 pb-3">
-            <button aria-label="Back to Explore" onClick={closeItem} className="text-white"><ArrowLeft size={21} /></button>
-            <button onClick={() => { closeItem(); onOpenProfile(selectedItem.user_id); }} className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-sm font-semibold">@{selectedItem.username || 'member'}</span>
-              {selectedItem.location && <span className="block truncate text-xs text-cp-faint">{selectedItem.location}</span>}
-            </button>
-            {selectedItem.type === 'reel' && <ReelsIcon size={19} className="text-zinc-300" />}
-          </header>
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950">
-            {selectedItemIsVideo && selectedMediaUrl ? (
-              <video key={selectedMediaUrl} src={selectedMediaUrl} poster={selectedItem.cover_url || undefined} controls autoPlay playsInline className="max-h-full max-w-full" />
-            ) : selectedMediaUrl ? (
-              <img src={selectedMediaUrl} alt={selectedItem.caption || ''} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
-            ) : <p className="text-sm text-cp-faint">Media unavailable.</p>}
-            {selectedItem.type === 'post' && selectedItem.media_urls.length > 1 && (
-              <>
-                {viewerSlide > 0 && <button aria-label="Previous photo" onClick={() => setViewerSlide((slide) => slide - 1)} className="absolute left-3 rounded-full bg-black/60 p-2"><ArrowLeft size={19} /></button>}
-                {viewerSlide < selectedItem.media_urls.length - 1 && <button aria-label="Next photo" onClick={() => setViewerSlide((slide) => slide + 1)} className="absolute right-3 rounded-full bg-black/60 p-2"><ArrowLeft size={19} className="rotate-180" /></button>}
-              </>
-            )}
-          </div>
-          <div className="shrink-0 space-y-2 border-t border-zinc-900 px-4 py-4">
-            {selectedItem.type === 'reel' && selectedItem.audio_track && <p className="flex items-center gap-2 text-xs text-zinc-400"><Music2 size={14} />{selectedItem.audio_track}</p>}
-            <p className="text-xs text-zinc-400"><span className="font-semibold text-white">@{selectedItem.username || 'member'}</span>{selectedItem.caption ? ` ${selectedItem.caption}` : ''}</p>
-            <p className="text-xs text-cp-faint">
-              {(Number(selectedItem.likes_count) || 0).toLocaleString()} likes
-              {' · '}{(Number(selectedItem.comments_count) || 0).toLocaleString()} comments
-              {selectedItem.type === 'reel' && ` · ${(Number(selectedItem.views_count) || 0).toLocaleString()} views`}
-            </p>
-            {selectedItem.type === 'post' && selectedItem.media_urls.length > 1 && <p className="text-center text-[11px] text-cp-faint">{viewerSlide + 1} / {selectedItem.media_urls.length}</p>}
-          </div>
+      <Suspense fallback={null}>
+        {audioSheet && (
+          <ReelAudioSheet
+            reel={{ id: '', username: '', audio_name: audioSheet.name, audio_artist: audioSheet.artist, is_original_audio: false }}
+            onOpenReel={(reel, list) => openReels(list?.length ? list : [reel], reel, audioSheet.name)}
+            onUseAudio={(audio) => { setAudioSheet(null); onUseAudio(audio); }}
+            onClose={() => setAudioSheet(null)}
+          />
+        )}
+        {postViewer && (
+          <PostViewer
+            key={postViewer.id}
+            post={postViewer}
+            supabase={supabase}
+            currentUser={currentUser}
+            isActive={isActive && !reelViewer}
+            followState={followStateFor(postViewer.user_id, followingUserIds, pendingFollowUserIds)}
+            followBusy={followBusyIds.has(postViewer.user_id)}
+            onToggleFollow={toggleFollowFromCard}
+            onOpenProfile={onOpenProfile}
+            onOpenTag={browseTag}
+            onClose={() => setPostViewer(null)}
+          />
+        )}
+      </Suspense>
+      {reelViewer && (
+        <div className="cp-keep-dark fixed inset-0 z-[85] bg-black pb-[var(--cp-safe-bottom)]">
+          <Suspense fallback={<div className="h-full bg-black" />}>
+            <ReelsSection
+              currentUser={currentUser}
+              isActive={isActive}
+              playlist={reelViewer}
+              onClose={() => setReelViewer(null)}
+              onOpenProfile={onOpenProfile}
+              onBrowseTag={browseTag}
+              onBrowseCategory={browseCategory}
+            />
+          </Suspense>
         </div>
       )}
     </section>

@@ -9,6 +9,7 @@ import { ui } from '../travelTheme';
 import { TravellerAvatar, VerifiedBadge } from '../travelUi';
 import { isMissingSchemaError } from '../tripUtils';
 import { errorReason, userError } from '../userMessages';
+import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, cleanUsername, usernameSaveError, usernameTaken } from '../usernames';
 import {
   ActionButton, Actions, ConfirmDialog, Field, Lead, LinkRow, LoadState, Note, SettingsSection, StatusCard
 } from './settingsKit';
@@ -71,24 +72,30 @@ export function AccountInfoPage() {
     event.preventDefault();
     if (busy || !changed) return;
     const nextUsername = username.trim().replace(/^@/, '').toLowerCase();
-    if (!/^[a-z0-9._]{3,30}$/.test(nextUsername)) {
-      setError('Usernames are 3 to 30 characters: letters, numbers, full stops and underscores.');
+    if (!USERNAME_RE.test(nextUsername)) {
+      setError(USERNAME_RULE);
       return;
     }
     setBusy(true);
     setError('');
     if (nextUsername !== profile?.username) {
-      const { data: taken, error: lookupError } = await supabase.from('profiles')
-        .select('id').eq('username', nextUsername).neq('id', userId).limit(1).maybeSingle();
-      if (lookupError || taken) {
+      let taken = false;
+      try {
+        taken = await usernameTaken(supabase, nextUsername, userId);
+      } catch (lookupError) {
         setBusy(false);
-        setError(lookupError ? userError('Could not check that username.', lookupError) : `@${nextUsername} is taken. Try another.`);
+        setError(userError('Could not check that username.', lookupError));
+        return;
+      }
+      if (taken) {
+        setBusy(false);
+        setError(`@${nextUsername} is taken. Try another one.`);
         return;
       }
     }
     const saved = await saveProfile(
       { username: nextUsername, full_name: name.trim().slice(0, 100) || null, bio: bio.trim().slice(0, 150) || null },
-      { ok: 'Account information saved.', fail: 'Could not save your account information.' }
+      { ok: 'Account information saved.', fail: 'Could not save your account information.', explain: usernameSaveError }
     );
     setBusy(false);
     if (saved) onIdentityUpdated({ username: nextUsername, full_name: name.trim() || null });
@@ -106,10 +113,10 @@ export function AccountInfoPage() {
       </div>
       <form onSubmit={submit} data-setting="edit-account">
         <Field label="Name"><input maxLength={100} value={name} onChange={(event) => { setName(event.target.value); setError(''); }} className={ui.input} autoComplete="name" /></Field>
-        <Field label="Username" hint="Letters, numbers, full stops and underscores.">
+        <Field label="Username" hint={USERNAME_HINT}>
           <span className="relative block">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-cp-faint">@</span>
-            <input maxLength={30} autoCapitalize="none" spellCheck={false} value={username} onChange={(event) => { setUsername(event.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '')); setError(''); }} className={`${ui.input} pl-7`} aria-label="Username" />
+            <input maxLength={USERNAME_MAX} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(event) => { setUsername(cleanUsername(event.target.value)); setError(''); }} className={`${ui.input} pl-7`} aria-label="Username" />
           </span>
         </Field>
         <Field label="Bio" hint={`${bio.length}/150`}><textarea maxLength={150} rows={3} value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className={ui.textarea} /></Field>

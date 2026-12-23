@@ -36,7 +36,7 @@ export const canonicalTopic = (topic) => {
   return TOPIC_ALIASES[name.toLowerCase()] || name;
 };
 
-const extractHashtags = (caption = '') => [...String(caption).matchAll(/#([\p{L}\p{N}_]+)/gu)].map((match) => match[1].toLowerCase());
+const extractHashtags = (caption = '') => [...String(caption).matchAll(/#([\p{L}\p{M}\p{N}_\u200c\u200d]+)/gu)].map((match) => match[1].toLowerCase());
 
 /** The searchable words of a post or Reel, computed once per item. */
 export function topicText(item) {

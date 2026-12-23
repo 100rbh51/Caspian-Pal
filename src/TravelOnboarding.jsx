@@ -4,35 +4,15 @@ import { GENDER_OPTIONS, TRAVEL_INTERESTS, TRAVEL_PROFILE_COLUMNS } from './trip
 import { ChipToggleGroup, PlacesInput } from './travelUi';
 import { ui } from './travelTheme';
 import { userError } from './userMessages';
-
-const USERNAME_RE = /^[a-z0-9._]{3,30}$/;
-const AUTO_USERNAME_RE = /^member_[0-9a-f]{12}$/;
-
-// Escapes LIKE wildcards so "a_b" only matches the username "a_b".
-const escapeLike = (value) => value.replace(/[\\%_]/g, (character) => `\\${character}`);
-
-const suggestUsername = (name) => {
-  const base = String(name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20);
-  return base.length >= 3 ? base : '';
-};
-
-// Usernames only allow lowercase letters, numbers, "_" and "." (no spaces).
-const cleanUsername = (value) => String(value || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9._]/g, '').slice(0, 30);
-
-const candidateUsernames = (seed, fullName) => {
-  const base = (cleanUsername(seed).replace(/[._]+$/g, '') || suggestUsername(fullName) || 'traveller').slice(0, 22);
-  const short = base.split(/[._]/)[0] || base;
-  const year = new Date().getFullYear() % 100;
-  return [...new Set([
-    `${base}_travels`, `${base}123`, `${short}.trips`, `${base}_${year}`, `the.${short}`,
-    `${base}${Math.floor(10 + Math.random() * 89)}`, `${short}_explores`
-  ])].filter((name) => USERNAME_RE.test(name));
-};
+import {
+  AUTO_USERNAME_RE, USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE,
+  cleanUsername, escapeLike, usernameFromName, usernameSaveError, usernameSuggestions
+} from './usernames';
 
 // First-time setup shown after sign-in until the traveller has chosen a gender.
 export default function TravelOnboarding({ currentUser, supabase, initialProfile, onComplete, onSignOut }) {
   const startingUsername = AUTO_USERNAME_RE.test(initialProfile?.username || '')
-    ? suggestUsername(initialProfile?.full_name || currentUser?.name)
+    ? usernameFromName(initialProfile?.full_name || currentUser?.name)
     : initialProfile?.username || '';
   const [username, setUsername] = useState(() => cleanUsername(startingUsername));
   const [gender, setGender] = useState(initialProfile?.gender || '');
@@ -60,7 +40,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
     checkSeq.current = sequence;
     const timer = window.setTimeout(async () => {
       try {
-        const candidates = candidateUsernames(name, initialProfile?.full_name || currentUser?.name);
+        const candidates = usernameSuggestions(name, initialProfile?.full_name || currentUser?.name);
         const [takenResult, candidatesResult] = await Promise.all([
           name === ownUsername
             ? Promise.resolve({ data: null, error: null })
@@ -95,7 +75,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
     if (saving || !currentUser?.id) return;
     const nextUsername = cleanUsername(username);
     const nextErrors = {};
-    if (!USERNAME_RE.test(nextUsername)) nextErrors.username = 'Use 3–30 lowercase letters, numbers, periods or underscores.';
+    if (!USERNAME_RE.test(nextUsername)) nextErrors.username = USERNAME_RULE;
     else if (availability !== 'available') nextErrors.username = availability === 'taken' ? 'That username is already taken. Pick one of the suggestions.' : 'Wait for the username check to finish.';
     if (!GENDER_OPTIONS.includes(gender)) nextErrors.gender = 'Choose an option to continue.';
     setErrors(nextErrors);
@@ -126,7 +106,13 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
       if (error) throw error;
       onComplete(data);
     } catch (saveError) {
-      setServerError(userError('Could not save your profile.', saveError));
+      const nameProblem = usernameSaveError(saveError);
+      if (nameProblem) {
+        if (saveError?.code === '23505') setAvailability('taken');
+        setErrors({ username: nameProblem });
+      } else {
+        setServerError(userError('Could not save your profile.', saveError));
+      }
     } finally {
       setSaving(false);
     }
@@ -151,7 +137,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
               <span className="pointer-events-none absolute left-3 top-3 text-sm text-cp-faint">@</span>
               <input
                 value={username}
-                maxLength={30}
+                maxLength={USERNAME_MAX}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -172,10 +158,10 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
               {errors.username ? <span className="flex items-center gap-1 text-rose-300"><AlertCircle size={12} />{errors.username}</span>
                 : availability === 'available' ? <span className="text-emerald-400">Available</span>
                 : availability === 'taken' ? <span className="text-rose-400">Already taken</span>
-                : availability === 'invalid' ? <span className="font-normal text-rose-300">3–30 characters: lowercase letters, numbers, _ and . only</span>
+                : availability === 'invalid' ? <span className="font-normal text-rose-300">{USERNAME_RULE}</span>
                 : availability === 'checking' ? <span className="font-normal text-cp-sub">Checking…</span>
                 : availability === 'error' ? <span className="font-normal text-rose-300">Could not check right now. Try again in a moment.</span>
-                : <span className="font-normal text-cp-faint">Lowercase letters, numbers, _ and . only. No spaces.</span>}
+                : <span className="font-normal text-cp-faint">{USERNAME_HINT}</span>}
             </span>
           </label>
           {availability === 'taken' && suggestions.length > 0 && (

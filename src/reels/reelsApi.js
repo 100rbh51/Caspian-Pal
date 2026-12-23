@@ -66,7 +66,7 @@ export const formatClock = (seconds) => {
 // Hashtags typed in a field or a caption: lowercase, without '#', each once, at most 30.
 export const parseHashtags = (text) => {
   const tags = [];
-  for (const match of String(text || '').matchAll(/#?([\p{L}\p{N}_]{1,50})/gu)) {
+  for (const match of String(text || '').matchAll(/#?([\p{L}\p{M}\p{N}_\u200c\u200d]{1,50})/gu)) {
     const tag = match[1].toLowerCase();
     if (!tags.includes(tag)) tags.push(tag);
     if (tags.length >= 30) break;
@@ -102,7 +102,8 @@ export const agoLabel = (value) => {
 export const captionParts = (caption) => {
   const parts = [];
   const text = String(caption || '');
-  const pattern = /((?<![\p{L}\p{N}_.@])@|#)([\p{L}\p{N}_.]{1,50})/gu;
+  // Vowel signs and joiners (\p{M}, U+200C, U+200D) keep Hindi tags like #मनाली whole.
+  const pattern = /((?<![\p{L}\p{M}\p{N}_.@])@|#)([\p{L}\p{M}\p{N}_.\u200c\u200d]{1,50})/gu;
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     const kind = match[1];
@@ -617,12 +618,12 @@ export async function fetchAccountPrivate(userId) {
   return Boolean(data?.is_private);
 }
 
-// Tags written in a caption, as the server reads them (letters, digits and _).
+// Tags written in a caption, as the server reads them (letters with their vowel signs, digits and _).
 export const captionHashtags = (caption) => {
   const tags = [];
   for (const part of captionParts(caption)) {
     const tag = part.tag?.toLowerCase();
-    if (tag && /^[\p{L}\p{N}_]{1,50}$/u.test(tag) && !tags.includes(tag)) tags.push(tag);
+    if (tag && /^[\p{L}\p{M}\p{N}_\u200c\u200d]{1,50}$/u.test(tag) && !tags.includes(tag)) tags.push(tag);
   }
   return tags;
 };

@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BarChart3, Bookmark, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bookmark, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
 import ReelsIcon from './ReelsIcon';
 import { supabase } from './supabase';
 import { EmptyState, Sheet, Skeleton, SkeletonGroup } from './travelUi';
@@ -14,6 +14,7 @@ import {
   setReelRepost, setReelSave, undoReelFeedback, unmuteCreator
 } from './reels/reelsApi';
 import { useDailyWatch, usePageVisible, useReelPrefs } from './reels/reelsHooks';
+import { useBackLayer } from './backStack';
 
 const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
 const ReelShareSheet = lazy(() => import('./reels/ReelShareSheet'));
@@ -76,12 +77,17 @@ const MenuRow = ({ icon: Icon, label, note = '', danger = false, onClick }) => (
  * "Your control" actions, comments with replies, sharing into chats, posting and drafts,
  * saved collections, watch history, audio pages and Creator studio. A notification opens a Reel
  * through focusReelId/focusToken, with its comments when focusComments is set.
+ *
+ * With a playlist ({ ids, startId, token, title }) it is a player for Reels picked elsewhere (a
+ * Search grid): those Reels in that order, starting at startId, with Back (or the Android back
+ * button) calling onClose. A tag or category tapped there goes to onBrowseTag / onBrowseCategory.
  */
 export default function ReelsSection({
-  currentUser, isActive = true, openStudioToken = 0, openCreatorStudioToken = 0, focusReelId = '', focusToken = 0,
-  focusComments = false, focusCommentId = '', onOpenProfile
+  currentUser, isActive = true, openStudioToken = 0, openStudioAudio = null, openCreatorStudioToken = 0, focusReelId = '', focusToken = 0,
+  focusComments = false, focusCommentId = '', onOpenProfile, playlist = null, onClose, onBrowseTag, onBrowseCategory
 }) {
   const userId = currentUser?.id || '';
+  const viewer = Boolean(playlist?.ids?.length);
   const { prefs, ready: prefsReady, update: updatePrefs } = useReelPrefs(userId);
   const { dataSaver: deviceDataSaver } = useDevicePrefs();
   const dataSaver = prefs.dataSaver || deviceDataSaver;
@@ -113,7 +119,8 @@ export default function ReelsSection({
   }
   if (openStudioToken && openStudioToken !== studioSeen) {
     setStudioSeen(openStudioToken);
-    setSheet({ type: 'upload' });
+    // "Use this audio" from Search starts the Reel with that track named on it.
+    setSheet({ type: 'upload', presetAudio: openStudioAudio?.name ? openStudioAudio : null });
   }
   // Profile → Creator studio.
   if (openCreatorStudioToken && openCreatorStudioToken !== creatorSeen) {
@@ -133,9 +140,13 @@ export default function ReelsSection({
   const toastTimer = useRef(0);
   const openProfileRef = useRef(onOpenProfile);
   useEffect(() => { openProfileRef.current = onOpenProfile; }, [onOpenProfile]);
+  const browseRef = useRef({ viewer, tag: onBrowseTag, category: onBrowseCategory });
+  useEffect(() => { browseRef.current = { viewer, tag: onBrowseTag, category: onBrowseCategory }; }, [viewer, onBrowseTag, onBrowseCategory]);
 
-  // The feed on screen belongs to the current mode, filters and reload; anything else is still loading.
-  const feedKey = [userId, mode, filters.category, filters.duration, filters.hashtag, reloadToken, focus.token].join('|');
+  // The feed on screen belongs to the current mode, filters and reload (or the playlist); anything else is still loading.
+  const feedKey = viewer
+    ? [userId, 'playlist', playlist.token, reloadToken].join('|')
+    : [userId, mode, filters.category, filters.duration, filters.hashtag, reloadToken, focus.token].join('|');
   const view = prefsReady && feed.key === feedKey ? feed : LOADING;
 
   useEffect(() => { viewRef.current = view; }, [view]);
@@ -192,6 +203,23 @@ export default function ReelsSection({
     const seq = loadSeq.current + 1;
     loadSeq.current = seq;
     loadingMore.current = false;
+    if (viewer) {
+      const ids = playlist.ids.slice(0, 60);
+      void (async () => {
+        const { reels, error } = await fetchReelCards(ids);
+        if (seq !== loadSeq.current) return;
+        const byId = new Map(reels.map((reel) => [reel.id, reel]));
+        const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+        if (error && !ordered.length) {
+          setFeed({ key: feedKey, items: [], status: 'error', hasMore: false, loadingMore: false, error: userError('Reels could not load.', error) });
+          return;
+        }
+        setFeed({ key: feedKey, items: ordered, status: 'ready', error: '', hasMore: false, loadingMore: false });
+        showIndex(Math.max(ordered.findIndex((reel) => reel.id === playlist.startId), 0));
+        if (playlist.startId && !byId.has(playlist.startId)) notify('That Reel is not available. It may be private or deleted.');
+      })();
+      return;
+    }
     const focusId = focus.token !== usedFocus.current ? focus.id : '';
     const focusThread = Boolean(focusId) && focus.comments;
     usedFocus.current = focus.token;
@@ -214,7 +242,7 @@ export default function ReelsSection({
       setFeed({ key: feedKey, items: [...head, ...reels], status: 'ready', error: '', hasMore: !error && reels.length >= REEL_PAGE_SIZE, loadingMore: false });
       if (focusThread && head.length) setSheet({ type: 'comments', reel: head[0], focusCommentId: focus.commentId });
     })();
-  }, [feedKey, userId, prefsReady, mode, filters, focus, notify]);
+  }, [feedKey, userId, prefsReady, mode, filters, focus, notify, viewer, playlist, showIndex]);
 
   // Back online after an error: try again.
   useEffect(() => {
@@ -368,8 +396,15 @@ export default function ReelsSection({
   const onComments = useCallback((reel) => setSheet({ type: 'comments', reel }), []);
   const onShare = useCallback((reel) => setSheet({ type: 'share', reel }), []);
   const onMore = useCallback((reel) => setSheet({ type: 'more', reel }), []);
-  const onHashtag = useCallback((tag) => setFilters((current) => ({ ...current, hashtag: tag })), []);
-  const onCategory = useCallback((category) => setFilters((current) => (current.category === category ? current : { ...current, category })), []);
+  // In the Search player a tag or category opens that search instead of filtering a feed.
+  const onHashtag = useCallback((tag) => {
+    if (browseRef.current.viewer) browseRef.current.tag?.(tag);
+    else setFilters((current) => ({ ...current, hashtag: tag }));
+  }, []);
+  const onCategory = useCallback((category) => {
+    if (browseRef.current.viewer) browseRef.current.category?.(category);
+    else setFilters((current) => (current.category === category ? current : { ...current, category }));
+  }, []);
   const onAudio = useCallback((reel) => setSheet({ type: 'audio', reel }), []);
   const openProfile = useCallback((id) => openProfileRef.current?.(id), []);
   const onMention = useCallback(async (username) => {
@@ -544,6 +579,15 @@ export default function ReelsSection({
     else setPanel({ type: next });
   };
 
+  // Android back in the Search player: close the open sheet or panel first, then the player.
+  useBackLayer(viewer && isActive, () => {
+    if (sheet?.type === 'deleting') return;
+    if (sheet?.type === 'customize') closeCustomize();
+    else if (sheet) setSheet(null);
+    else if (panel) setPanel(null);
+    else onClose?.();
+  });
+
   const covered = Boolean(sheet) || Boolean(panel) || daily.reached;
   const canPlay = isActive && pageVisible && !covered;
   const items = view.items;
@@ -614,7 +658,9 @@ export default function ReelsSection({
 
         {view.status === 'ready' && items.length === 0 && (
           <div className="flex h-full snap-start items-center justify-center pt-16">
-            {filtered ? (
+            {viewer ? (
+              <EmptyState icon={ReelsIcon} title="Nothing to play" description="These Reels are no longer available. They may be private or deleted." actionLabel="Back" onAction={() => onClose?.()} />
+            ) : filtered ? (
               <EmptyState icon={SlidersHorizontal} title="No Reels match these filters" description={noMatchNote(filters)} actionLabel="Clear filters" onAction={() => setFilters(NO_FILTERS)} className="[overflow-wrap:anywhere]" />
             ) : mode === 'for_you' ? (
               <EmptyState icon={ReelsIcon} title={empty.title} description={empty.note} actionLabel="Create a Reel" onAction={() => setSheet({ type: 'upload' })} />
@@ -630,7 +676,7 @@ export default function ReelsSection({
           </SkeletonGroup>
         )}
 
-        {view.status === 'ready' && items.length > 0 && !view.hasMore && !view.loadingMore && (
+        {!viewer && view.status === 'ready' && items.length > 0 && !view.hasMore && !view.loadingMore && (
           <div className="flex h-full snap-start snap-always flex-col items-center justify-center gap-3 px-8 text-center" data-reels-end="">
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.08]"><ReelsIcon size={24} /></span>
             <p className="m-0 text-base font-semibold">You're all caught up</p>
@@ -643,14 +689,27 @@ export default function ReelsSection({
         )}
       </div>
 
-      <ReelsTopBar
-        mode={mode}
-        onMode={changeMode}
-        filters={filters}
-        onClearFilter={clearFilter}
-        onCustomize={() => setSheet({ type: 'customize' })}
-        onHub={() => setSheet({ type: 'hub' })}
-      />
+      {viewer ? (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 px-3" style={{ paddingTop: 'max(calc(0.5rem + var(--cp-safe-top)), 12px)' }}>
+          <div className="flex min-w-0 items-center gap-2">
+            <button type="button" aria-label="Back" onClick={() => onClose?.()} className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition active:scale-95">
+              <ArrowLeft size={20} aria-hidden />
+            </button>
+            {playlist.title && (
+              <span className="pointer-events-auto min-w-0 truncate rounded-full bg-black/40 px-3.5 py-2 text-[13px] font-semibold text-white backdrop-blur-md">{playlist.title}</span>
+            )}
+          </div>
+        </div>
+      ) : (
+        <ReelsTopBar
+          mode={mode}
+          onMode={changeMode}
+          filters={filters}
+          onClearFilter={clearFilter}
+          onCustomize={() => setSheet({ type: 'customize' })}
+          onHub={() => setSheet({ type: 'hub' })}
+        />
+      )}
 
       <Suspense fallback={null}>
         {panel?.type === 'saved' && (
@@ -671,7 +730,7 @@ export default function ReelsSection({
       </Suspense>
 
       {toast && (
-        <div className="pointer-events-none absolute inset-x-0 z-40 flex justify-center px-4" style={panel ? { bottom: '1rem' } : { top: `calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + ${filtered ? 5.5 : 3.25}rem)` }}>
+        <div className="pointer-events-none absolute inset-x-0 z-40 flex justify-center px-4" style={panel ? { bottom: '1rem' } : { top: `calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + ${filtered && !viewer ? 5.5 : 3.25}rem)` }}>
           <div role="status" className="cp-pop-in pointer-events-auto flex max-w-sm items-center gap-3 rounded-2xl bg-zinc-900/95 px-4 py-3 text-sm text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
             <span className="min-w-0">{toast.text}</span>
             {toast.action && (

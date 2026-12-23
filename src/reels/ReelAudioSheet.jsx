@@ -12,6 +12,7 @@ const PAGE = 24;
 /**
  * A sound's page: how many public Reels use it, those Reels, and "Use this audio", which starts
  * a new Reel with this track named on it. A Reel's original audio is its own, so it has no page.
+ * onOpenReel gets the Reel tapped and the Reels listed, so a player can go through all of them.
  */
 export default function ReelAudioSheet({ reel, onOpenReel, onUseAudio, onClose }) {
   const original = isOriginalAudio(reel);
@@ -81,7 +82,7 @@ export default function ReelAudioSheet({ reel, onOpenReel, onUseAudio, onClose }
       )}
       {state.reels.length > 0 && (
         <ul className="m-0 mt-4 grid list-none grid-cols-3 gap-1.5 p-0" aria-label="Reels with this audio">
-          {state.reels.map((item) => <li key={item.id}><ReelTile reel={item} onOpen={onOpenReel} /></li>)}
+          {state.reels.map((item) => <li key={item.id}><ReelTile reel={item} onOpen={(picked) => onOpenReel(picked, state.reels)} /></li>)}
         </ul>
       )}
       {state.reels.length > 0 && state.reels.length < state.total && (
