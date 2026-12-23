@@ -4,9 +4,10 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, Ban, Bell, BellOff, Camera, CheckCheck, ChevronDown, ChevronUp, CircleDot, CornerUpLeft,
-  ImagePlus, Info, Maximize2, MessageCircle, Mic, MoreHorizontal, Palette, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
+  ImagePlus, Info, Maximize2, Mic, MoreHorizontal, Palette, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
   Users, Video, WifiOff, X
 } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
 import { BlockConfirm, EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
@@ -2796,7 +2797,7 @@ export default function MessagesSection({
           <aside className="min-h-0 w-full overflow-y-auto">
             {tab === 'Primary' && pendingRequests.length > 0 && (
               <button type="button" onClick={() => setTab('Requests')} className="flex w-full items-center gap-3 border-b border-zinc-900 bg-rose-500/10 px-4 py-3 text-left">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-300"><MessageCircle size={20} /></span>
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-300"><MessagesIcon size={20} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold text-white">Message requests</span>
                   <span className="block truncate text-xs text-zinc-400">{pendingRequests.length === 1 ? '1 person wants to message you' : `${pendingRequests.length} people want to message you`}</span>
@@ -2850,7 +2851,7 @@ export default function MessagesSection({
             {loading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={6} /></SkeletonGroup>}
             {!loading && inboxError && (tab === 'Primary' ? primaryThreads : tab === 'Groups' ? visibleGroups : visibleRequests).length === 0 && (
               <EmptyState
-                icon={MessageCircle}
+                icon={MessagesIcon}
                 title="Couldn't load messages"
                 description={inboxError}
                 actionLabel="Try again"
@@ -2868,7 +2869,7 @@ export default function MessagesSection({
             )}
             {!loading && !inboxError && !inboxWaiting && tab === 'Primary' && primaryThreads.length === 0 && (
               <EmptyState
-                icon={MessageCircle}
+                icon={MessagesIcon}
                 title="No messages yet"
                 description="Search for a traveller to start a conversation."
                 actionLabel="Find people"
@@ -3019,7 +3020,7 @@ export default function MessagesSection({
                   <Skeleton className="h-14 w-2/3 rounded-2xl rounded-bl-md" />
                 </SkeletonGroup>
               )}
-              {!loadingMessages && visibleMessages.length === 0 && <EmptyState icon={MessageCircle} title="No messages yet" description={sendBlocked ? 'You can’t start a chat here right now.' : 'Say hi. Ask about dates, budget, or how they’re getting there.'} className="py-10" />}
+              {!loadingMessages && visibleMessages.length === 0 && <EmptyState icon={MessagesIcon} title="No messages yet" description={sendBlocked ? 'You can’t start a chat here right now.' : 'Say hi. Ask about dates, budget, or how they’re getting there.'} className="py-10" />}
               {visibleMessages.map((message, index) => {
                 const mine = message.sender_id === userId;
                 const parent = message.reply_to_id ? messagesById.get(message.reply_to_id) : null;

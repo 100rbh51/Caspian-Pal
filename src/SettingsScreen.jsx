@@ -7,8 +7,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
-  ArrowLeft, Bell, Compass, Database, Info, KeyRound, MessageCircle, Palette, SearchX, ShieldCheck, UserRound
+  ArrowLeft, Bell, Compass, Database, Info, KeyRound, Palette, SearchX, ShieldCheck, UserRound
 } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import { privacySettingsOf } from './privacyDefaults';
 import { userError } from './userMessages';
 import { useTheme } from './devicePrefs';
@@ -73,7 +74,7 @@ const AREAS = [
   ['privacy', ShieldCheck, 'Who can see you and reach you, mute and block, and trip safety.'],
   ['notifications', Bell, 'Choose the notifications you get about trips, messages and activity.'],
   ['trips', Compass, 'Travel preferences, new trip defaults and your Home feed.'],
-  ['chat', MessageCircle, 'Message sound, who can message you, read receipts and chat history.'],
+  ['chat', MessagesIcon, 'Message sound, who can message you, read receipts and chat history.'],
   ['appearance', Palette, 'Dark mode or Light mode.'],
   ['storage', Database, 'See and clear the app cache, and save mobile data.'],
   ['resources', Info, 'Terms, policies, guidelines and support.']

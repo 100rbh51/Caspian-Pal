@@ -1,5 +1,6 @@
 import React from 'react';
-import { Check, Clock3, Lock, MapPin, MessageCircle, UserPlus, X } from 'lucide-react';
+import { Check, Clock3, Lock, MapPin, UserPlus, X } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
 
@@ -96,7 +97,7 @@ export function TravelerRow({ traveler, followState, busy, onToggleFollow, onMes
         <FollowButton state={followState} busy={busy} username={traveler.username} onClick={() => void onToggleFollow(traveler.id)} />
         {traveler.canMessage && (
           <button type="button" onClick={() => onMessage(traveler.id)} className={`${ui.secondary} h-9 px-3 text-xs`}>
-            <MessageCircle size={14} aria-hidden />Message
+            <MessagesIcon size={14} aria-hidden />Message
           </button>
         )}
       </div>

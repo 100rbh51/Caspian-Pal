@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Bookmark, FileVideo, Heart, MessageCircle, Plus, RotateCcw, Send, Trash2 } from 'lucide-react';
+import { BarChart3, Bookmark, FileVideo, Heart, MessageCircle, Plus, RotateCcw, Share2, Trash2 } from 'lucide-react';
 import { EmptyState, Skeleton, SkeletonGroup } from '../travelUi';
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
@@ -66,7 +66,7 @@ function Overview({ stats, onOpenReel, onShowReels }) {
     { key: 'likes', label: 'Likes', icon: Heart, value: totals.likes },
     { key: 'saves', label: 'Saves', icon: Bookmark, value: totals.saves },
     { key: 'comments', label: 'Comments', icon: MessageCircle, value: totals.comments },
-    { key: 'shares', label: 'Shares', icon: Send, value: totals.shares }
+    { key: 'shares', label: 'Shares', icon: Share2, value: totals.shares }
   ].sort((a, b) => b.value - a.value);
   const interactionMax = Math.max(...interactions.map((item) => item.value), 0);
   const top = [...reels].sort((a, b) => b.views_count - a.views_count || new Date(b.created_at) - new Date(a.created_at)).slice(0, 3);
@@ -163,7 +163,7 @@ function ReelStats({ reel, maxViews, onOpenReel }) {
       <p className="m-0 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-cp-sub">
         <span className="inline-flex items-center gap-1"><Heart size={12} aria-hidden /> {compactCount(reel.likes_count)}<span className="sr-only"> likes</span></span>
         <span className="inline-flex items-center gap-1"><MessageCircle size={12} aria-hidden /> {compactCount(reel.comments_count)}<span className="sr-only"> comments</span></span>
-        <span className="inline-flex items-center gap-1"><Send size={12} aria-hidden /> {compactCount(reel.shares_count)}<span className="sr-only"> shares</span></span>
+        <span className="inline-flex items-center gap-1"><Share2 size={12} aria-hidden /> {compactCount(reel.shares_count)}<span className="sr-only"> shares</span></span>
         <span className="inline-flex items-center gap-1"><Bookmark size={12} aria-hidden /> {compactCount(reel.saves_count)}<span className="sr-only"> saves</span></span>
       </p>
     </article>

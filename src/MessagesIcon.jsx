@@ -1,9 +1,10 @@
-// The Messages tab icon: a round speech bubble with three dots inside, drawn on the same 24px grid
-// and stroke as the other tab icons (lucide). Open tab: the bubble is filled in the tab colour and the
-// dots turn white. Other tabs: an outline with dots in the muted tab colour.
-const DOTS = [8, 12, 16];
+// The Messages icon everywhere (bottom bar, Message buttons, chat rows and settings): a rounded
+// square speech bubble with its tail at the bottom right, on the same 24px grid and stroke as the
+// lucide icons (lucide's message-square, mirrored). `filled` paints it in the current colour (the
+// open Messages tab); otherwise it is an outline.
+const BUBBLE = 'M2 17a2 2 0 0 0 2 2h13.172a2 2 0 0 1 1.414.586l2.202 2.202A.71.71 0 0 0 22 21.286V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z';
 
-export default function MessagesNavIcon({ size = 24, strokeWidth = 2, filled = false, className = '' }) {
+export default function MessagesIcon({ size = 24, strokeWidth = 2, filled = false, className = '', ...rest }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -19,11 +20,9 @@ export default function MessagesNavIcon({ size = 24, strokeWidth = 2, filled = f
       focusable="false"
       data-messages-icon={filled ? 'filled' : 'outline'}
       className={className}
+      {...rest}
     >
-      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" fill={filled ? 'currentColor' : 'none'} />
-      <g fill={filled ? '#fff' : 'currentColor'} stroke="none">
-        {DOTS.map((x) => <circle key={x} cx={x} cy="12" r={filled ? 1.35 : 1.2} />)}
-      </g>
+      <path d={BUBBLE} fill={filled ? 'currentColor' : 'none'} />
     </svg>
   );
 }

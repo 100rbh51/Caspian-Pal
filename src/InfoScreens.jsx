@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, ArrowLeft, BadgeCheck, CheckCircle2, Compass, Flag, Headset, HeartHandshake,
-  MessageCircle, Phone, ShieldCheck, Users
+  Phone, ShieldCheck, Users
 } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import { mergeClasses, ui } from './travelTheme';
 import { isMissingSchemaError } from './tripUtils';
 import { userError } from './userMessages';
@@ -23,7 +24,7 @@ function SupportActions() {
   return (
     <div className="grid grid-cols-2 gap-2">
       <a href={SUPPORT_PHONE_TEL} className={`${ui.primary} h-12 text-sm`}><Phone size={17} />Call us</a>
-      <a href={SUPPORT_CHAT_URL} target="_blank" rel="noreferrer" className={`${ui.secondary} h-12 text-sm`}><MessageCircle size={17} className="text-emerald-400" />Chat with us</a>
+      <a href={SUPPORT_CHAT_URL} target="_blank" rel="noreferrer" className={`${ui.secondary} h-12 text-sm`}><MessagesIcon size={17} className="text-emerald-400" />Chat with us</a>
     </div>
   );
 }
@@ -144,7 +145,7 @@ function HelpPage({ onOpenPage }) {
   const tips = [
     [Users, 'Meet in public first', 'Meet companions at a café, bus stand or hostel lobby before the trip. Never share your home address in chat.'],
     [BadgeCheck, 'Prefer verified travellers', 'Look for the blue verified badge. Hosts can accept join requests from verified members only.'],
-    [MessageCircle, 'Keep plans in the trip chat', 'Payments, pickup points and changes should stay in the trip group chat so everyone sees them.'],
+    [MessagesIcon, 'Keep plans in the trip chat', 'Payments, pickup points and changes should stay in the trip group chat so everyone sees them.'],
     [ShieldCheck, 'Share your plan with family', 'Add an emergency contact and turn on Safety check-in in Settings and privacy → Privacy and safety → Emergency & trip safety.'],
     [AlertTriangle, 'Trust your instincts', 'If something feels wrong, leave the trip, block the person and report them. In danger, call 112.']
   ];

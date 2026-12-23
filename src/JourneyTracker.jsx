@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, CalendarDays, Check, Lightbulb, LogOut, MapPin, MessageCircle, RefreshCw, Route, Send, Star, UserMinus, Users, Wallet
+  ArrowLeft, CalendarDays, Check, Lightbulb, LogOut, MapPin, RefreshCw, Route, Send, Star, UserMinus, Users, Wallet
 } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import {
   STAGE_HINTS, TRAVELLER_COLUMNS, TRIP_COLUMNS, TRIP_STAGES,
   formatDateRange, formatINR, formatTimestamp, friendlyTripError, stageIndex, suggestNextStage, tripLengthDays, tripTiming
@@ -401,7 +402,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="flex items-center gap-1.5 text-sm font-bold"><Users size={15} className="text-cp-link" />Companions</h2>
                   <button type="button" disabled={!trip.group_chat_id} onClick={() => onOpenTripChat?.(trip.group_chat_id)} className={`${ui.secondary} h-8 px-3 text-xs`}>
-                    <MessageCircle size={14} />Trip chat
+                    <MessagesIcon size={14} />Trip chat
                   </button>
                 </div>
                 <ul className="space-y-2.5">

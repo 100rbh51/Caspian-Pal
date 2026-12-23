@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
-  Download, Share2, Repeat2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign
+  Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -28,7 +28,8 @@ import { useChatInboxPrefs } from './chatInboxPrefs';
 import { playMessageChime, readDevicePrefs, useDevicePrefs } from './devicePrefs';
 import { PRIVACY_POLICY_URL } from './privacyDefaults';
 import { APP_FRAME } from './appFrame';
-import MessagesNavIcon from './MessagesNavIcon';
+import MessagesIcon from './MessagesIcon';
+import RepostIcon from './RepostIcon';
 import ReelsIcon from './ReelsIcon';
 import { shareWithDevice } from './deviceShare';
 import {
@@ -435,7 +436,7 @@ const FeedCard = React.memo(function FeedCard({
       </div>
       {!isReel && item.repost_count > 0 && item.reposted_by_username && (
         <p className="flex items-center gap-1.5 px-4 pb-2 text-[11px] text-zinc-400">
-          <Repeat2 size={13} className="text-emerald-400" />
+          <RepostIcon size={13} className="text-cp-link" />
           Reposted by @{item.reposted_by_username.replace(/^@/, '')}
         </p>
       )}
@@ -471,16 +472,16 @@ const FeedCard = React.memo(function FeedCard({
           <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
         </button>
         <button type="button" aria-label="Comments" onClick={() => void actions.openComments(item.id, item.kind)} className="text-white"><MessageCircle size={24} /></button>
-        <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className="text-white"><Send size={23} /></button>
+        <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className="text-white"><Share2 size={23} /></button>
         {!isReel && (
           <button
             type="button"
             aria-label={isReposted ? 'Undo repost' : 'Repost'}
             aria-pressed={isReposted}
             onClick={() => actions.togglePostRepost(item.id)}
-            className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-emerald-400' : 'text-white'}`}
+            className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-cp-link' : 'text-white'}`}
           >
-            <Repeat2 size={22} />
+            <RepostIcon size={22} active={isReposted} />
             <span>{item.repost_count || 0}</span>
           </button>
         )}
@@ -3692,7 +3693,7 @@ export default function App() {
     { key: 'trips', label: 'Explore', Icon: Compass, badge: visibleTripPendingCount, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
     { key: 'reels', label: 'Reels', Icon: ReelsIcon, fillWhenActive: true },
     // Chats with unread messages, not single messages: a chatty friend counts once.
-    { key: 'message', label: 'Messages', Icon: MessagesNavIcon, fillWhenActive: true, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
+    { key: 'message', label: 'Messages', Icon: MessagesIcon, fillWhenActive: true, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
   ];
   const selectNavTab = (key) => {
     if (key === 'home') openFeedHome();

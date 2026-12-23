@@ -3,9 +3,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AtSign, Bell, BellOff, BookOpen, CheckCheck, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
-  Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageCircle, MessageSquareDashed, Moon, ShieldCheck,
+  Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageSquareDashed, Moon, ShieldCheck,
   SlidersHorizontal, Star, Sun, UserPlus, Users, Volume2, Wifi
 } from 'lucide-react';
+import MessagesIcon from '../MessagesIcon';
 import ReelsIcon from '../ReelsIcon';
 import { isMissingSchemaError, GENDER_PREFERENCES, TRAVEL_INTERESTS, hostGenderAllows } from '../tripUtils';
 import { userError } from '../userMessages';
@@ -35,7 +36,7 @@ export function NotificationsPage() {
         <ToggleRow id="only-following" icon={Users} label="Mute people you don’t follow" description="Hide activity from people you don’t follow." checked={Boolean(prefs.only_following)} disabled={paused} onChange={() => void saveNotifications({ only_following: !prefs.only_following })} />
       </SettingsSection>
       <SettingsSection title="Preferences">
-        <ToggleRow id="notify-messages" icon={MessageCircle} label="Direct messages" description="New messages and message requests." checked={prefs.direct_messages !== false} disabled={paused} onChange={() => flip('direct_messages')} />
+        <ToggleRow id="notify-messages" icon={MessagesIcon} label="Direct messages" description="New messages and message requests." checked={prefs.direct_messages !== false} disabled={paused} onChange={() => flip('direct_messages')} />
         <ToggleRow id="notify-trip-requests" icon={Luggage} label="Trip join requests" description="Requests to join trips you host, and answers to yours." checked={prefs.trip_requests !== false} disabled={paused} onChange={() => flip('trip_requests')} />
         <ToggleRow id="notify-trip-updates" icon={Compass} label="Trip updates" description="When a host moves a trip you’re on to its next stage." checked={prefs.journey_updates !== false} disabled={paused} onChange={() => flip('journey_updates')} />
         <ToggleRow id="notify-likes" icon={Heart} label="Likes & comments" description="Likes and comments on your posts, Reels and stories." checked={likesOn} disabled={paused} onChange={() => void saveNotifications({ likes: !likesOn, comments: !likesOn })} />
@@ -232,7 +233,7 @@ export function ChatPage() {
       <SettingsSection title="Notifications">
         <ToggleRow id="message-sound" icon={Volume2} label="Message sound" description="Play a sound for new messages while you’re in the app, and a sound with phone notifications." checked={device.messageSound} onChange={() => setDevicePref('messageSound', !device.messageSound)} />
         <ToggleRow id="message-banners" icon={Bell} label="In-app banners" description="Show a banner at the top of the screen when a message arrives." checked={device.messageBanners} onChange={() => setDevicePref('messageBanners', !device.messageBanners)} />
-        <ToggleRow id="message-notifications" icon={MessageCircle} label="Message notifications" description="Get notified about new messages at all." checked={settings.notifications.direct_messages !== false && !settings.notifications.paused} disabled={Boolean(settings.notifications.paused)} onChange={() => void saveNotifications({ direct_messages: settings.notifications.direct_messages === false })} />
+        <ToggleRow id="message-notifications" icon={MessagesIcon} label="Message notifications" description="Get notified about new messages at all." checked={settings.notifications.direct_messages !== false && !settings.notifications.paused} disabled={Boolean(settings.notifications.paused)} onChange={() => void saveNotifications({ direct_messages: settings.notifications.direct_messages === false })} />
         <LinkRow id="muted-chats" icon={BellOff} label="Muted chats" value={mutedCount ? `${mutedCount}` : 'None'} onClick={() => go('mute-block')} />
       </SettingsSection>
       <SettingsSection title="Message controls" footer="Chats from people you aren’t connected to wait in Requests in your inbox.">

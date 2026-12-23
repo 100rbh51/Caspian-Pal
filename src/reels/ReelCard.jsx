@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Bookmark, Heart, MessageCircle, MoreVertical, Music2, Pause, Play, RotateCcw, Send, Volume2, VolumeX } from 'lucide-react';
+import { Bookmark, Heart, MessageCircle, MoreVertical, Music2, Pause, Play, RotateCcw, Share2, Volume2, VolumeX } from 'lucide-react';
 import { VerifiedBadge } from '../travelUi';
+import RepostIcon from '../RepostIcon';
 import { captionParts, categoryLabel, compactCount, formatClock } from './reelsApi';
 
 const DOUBLE_TAP_MS = 280;
@@ -26,16 +27,19 @@ const mediaFilter = (edits = {}) => {
 const SHADOW_TEXT = '[text-shadow:0_1px_3px_rgba(0,0,0,0.75)]';
 const SHADOW_ICON = 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]';
 
+// One control in the right rail: a 22px icon in a 36px circle with its count underneath. The whole
+// button (icon and count) is the tap target, 44 x 48 px.
+const RAIL_ICON = 22;
 const RailButton = ({ label, count, pressed, onClick, children }) => (
   <button
     type="button"
     aria-label={label}
     aria-pressed={pressed}
     onClick={onClick}
-    className="pointer-events-auto flex w-12 flex-col items-center gap-0.5 text-white"
+    className="pointer-events-auto flex w-11 flex-col items-center gap-px text-white"
   >
-    <span className="flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-150 active:scale-90">{children}</span>
-    {count != null && <span className={`text-xs font-semibold tabular-nums ${SHADOW_TEXT}`}>{count}</span>}
+    <span className="flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 active:scale-90">{children}</span>
+    {count != null && <span className={`text-[11px] font-semibold leading-none tabular-nums ${SHADOW_TEXT}`}>{count}</span>}
   </button>
 );
 
@@ -46,7 +50,7 @@ const RailButton = ({ label, count, pressed, onClick, children }) => (
  */
 function ReelCard({
   reel, playing, paused, loadVideo, nearby, dataSaver, muted,
-  onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onShare, onSave, onMore,
+  onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onRepost, onShare, onSave, onMore,
   onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onAudio, onMention, onOpenProfile, followBusy = false
 }) {
   const videoRef = useRef(null);
@@ -391,36 +395,40 @@ function ReelCard({
       ))}
 
       {/* Right action rail */}
-      <div className="pointer-events-none absolute bottom-6 right-1.5 z-20 flex flex-col items-center gap-2.5">
+      {/* Like, comment, repost, share, save and more, stacked tight so all six clear the caption. */}
+      <div className="pointer-events-none absolute bottom-6 right-1.5 z-20 flex flex-col items-center gap-2">
         <button
           type="button"
           aria-label={muted ? 'Turn sound on' : 'Mute'}
           aria-pressed={!muted}
           onClick={onToggleMute}
-          className="pointer-events-auto mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white transition-transform active:scale-90"
+          className="pointer-events-auto mb-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white transition-transform active:scale-90"
         >
-          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
         </button>
         <RailButton label={reel.is_liked ? 'Unlike' : 'Like'} pressed={reel.is_liked} count={compactCount(reel.likes_count)} onClick={toggleLike}>
           <Heart
             key={likePop}
-            size={30}
-            strokeWidth={1.9}
+            size={RAIL_ICON}
+            strokeWidth={2}
             fill={reel.is_liked ? 'currentColor' : 'none'}
             className={`${reel.is_liked ? 'text-rose-500' : 'text-white'} ${likePop ? 'cp-heart-tap' : ''} ${SHADOW_ICON}`}
           />
         </RailButton>
         <RailButton label="Comments" count={compactCount(reel.comments_count)} onClick={() => onComments(reel)}>
-          <MessageCircle size={29} strokeWidth={1.9} className={SHADOW_ICON} />
+          <MessageCircle size={RAIL_ICON} strokeWidth={2} className={SHADOW_ICON} />
+        </RailButton>
+        <RailButton label={reel.is_reposted ? 'Undo repost' : 'Repost'} pressed={Boolean(reel.is_reposted)} count={compactCount(reel.reposts_count)} onClick={() => onRepost?.(reel)}>
+          <RepostIcon size={RAIL_ICON} active={Boolean(reel.is_reposted)} className={`${reel.is_reposted ? 'text-cp-link' : 'text-white'} ${SHADOW_ICON}`} />
         </RailButton>
         <RailButton label="Share" count={compactCount(reel.shares_count)} onClick={() => onShare(reel)}>
-          <Send size={27} strokeWidth={1.9} className={SHADOW_ICON} />
+          <Share2 size={RAIL_ICON} strokeWidth={2} className={SHADOW_ICON} />
         </RailButton>
         <RailButton label={reel.is_saved ? 'Remove from saved' : 'Save'} pressed={reel.is_saved} count={compactCount(reel.saves_count)} onClick={() => onSave(reel)}>
-          <Bookmark size={28} strokeWidth={1.9} fill={reel.is_saved ? 'currentColor' : 'none'} className={SHADOW_ICON} />
+          <Bookmark size={RAIL_ICON} strokeWidth={2} fill={reel.is_saved ? 'currentColor' : 'none'} className={SHADOW_ICON} />
         </RailButton>
         <RailButton label="More options" onClick={() => onMore(reel)}>
-          <MoreVertical size={26} strokeWidth={2} className={SHADOW_ICON} />
+          <MoreVertical size={RAIL_ICON} strokeWidth={2} className={SHADOW_ICON} />
         </RailButton>
       </div>
 

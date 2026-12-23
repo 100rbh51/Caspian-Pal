@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck, Bookmark, CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Compass, Flag, Flame, Inbox, LogOut, MapPin,
-  MessageCircle, Plus, RefreshCw, Route, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, Users, Wallet, X
+  Plus, RefreshCw, Route, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, Users, Wallet, X
 } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import {
   DESTINATION_REGIONS, POPULAR_ORIGINS, TRAVELLER_COLUMNS,
   cleanSearchTerm, costSplitPhrase, formatDateRange, formatINR, friendlyTripError, isPolicyError, isTripCode,
@@ -1263,7 +1264,7 @@ function TripDetail({
       {(isHost || isMember) && (
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onOpenJourney} className={`${ui.primary} h-11 text-sm`}><Route size={16} />Journey tracker</button>
-          <button type="button" disabled={!trip.group_chat_id} onClick={onOpenChat} className={`${ui.secondary} h-11 text-sm`}><MessageCircle size={16} />Trip chat</button>
+          <button type="button" disabled={!trip.group_chat_id} onClick={onOpenChat} className={`${ui.secondary} h-11 text-sm`}><MessagesIcon size={16} />Trip chat</button>
           {!trip.group_chat_id && <p className="col-span-2 text-[11px] text-cp-sub">The trip chat opens automatically when the first companion is accepted.</p>}
         </div>
       )}

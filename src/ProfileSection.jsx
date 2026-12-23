@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Repeat2, Route, Settings, Share2, Shield, Trash2, X
+  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, Trash2, X
 } from 'lucide-react';
+import RepostIcon from './RepostIcon';
 import QRCode from 'qrcode';
 import ReelsIcon from './ReelsIcon';
 import { supabase as defaultSupabase } from './supabase';
@@ -2002,8 +2003,8 @@ const ProfileSection = ({
                   <button disabled={detailBusy} onClick={() => void toggleDetailLike()} aria-label={detailLiked ? 'Unlike' : 'Like'} className={detailLiked ? 'text-rose-500' : 'text-white'}><Heart size={23} fill={detailLiked ? 'currentColor' : 'none'} /></button>
                   <span className="flex items-center gap-1 text-sm text-zinc-300"><MessageCircle size={21} />{profileDetail.comments_count || 0}</span>
                   {profileDetail.repost_kind && (
-                    <button disabled={detailBusy} onClick={() => void undoProfileRepost()} className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
-                      <Repeat2 size={18} />Undo repost
+                    <button disabled={detailBusy} onClick={() => void undoProfileRepost()} className="flex items-center gap-1.5 text-xs font-medium text-cp-link">
+                      <RepostIcon size={18} active />Undo repost
                     </button>
                   )}
                 </div>

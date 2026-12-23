@@ -3,6 +3,7 @@ import {
   ArrowLeft, Ban, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, ExternalLink, Flag, Grid3X3, Heart,
   Layers3, Lock, Luggage, MapPin, MessageCircle, MoreHorizontal, Play, UserPlus, Users, Wallet, X
 } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import ReelsIcon from './ReelsIcon';
 import { supabase as defaultSupabase } from './supabase';
 import { TRIP_COLUMNS, formatDateRange, formatINR, isMissingSchemaError, spotsLeft, todayIST, tripTiming } from './tripUtils';
@@ -524,7 +525,7 @@ const PublicProfileSection = ({
                   </button>
                   {canMessage && (
                     <button type="button" onClick={() => onMessage(profileId)} className={`${ui.secondary} h-10 text-sm`}>
-                      <MessageCircle size={16} aria-hidden />Message
+                      <MessagesIcon size={16} aria-hidden />Message
                     </button>
                   )}
                 </div>

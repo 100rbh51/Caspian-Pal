@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, MessageCircle, Plus, Search, SquarePen, UserRoundPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Plus, Search, SquarePen, UserRoundPlus, Users, X } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import { EmptyState, Sheet, Skeleton, SkeletonGroup, TravellerAvatar, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
 import { isMissingSchemaError } from './tripUtils';
@@ -113,7 +114,7 @@ function MemberRow({ traveler, followState, busy, onToggleFollow, onMessage, onO
                 onClick={() => onMessage(traveler.id)}
                 className={`${ui.secondary} h-9 max-w-[136px] flex-1 px-3 text-xs`}
               >
-                <MessageCircle size={14} aria-hidden />Message
+                <MessagesIcon size={14} aria-hidden />Message
               </button>
             )}
           </div>

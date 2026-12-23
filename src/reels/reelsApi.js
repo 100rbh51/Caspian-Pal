@@ -136,9 +136,31 @@ export function normalizeReel(row) {
     comments_count: Number(row.comments_count) || 0,
     shares_count: Number(row.shares_count) || 0,
     saves_count: Number(row.saves_count) || 0,
+    reposts_count: Number(row.reposts_count) || 0,
+    is_reposted: Boolean(row.is_reposted),
     views_count: Number(row.views_count) || 0,
     follow_status: row.follow_status || 'none'
   };
+}
+
+// Reposts live in the shared reposts table (one row per person per Reel), which profiles read for
+// their reposts too. The feed functions don't count them, so cards get the count and your own
+// repost from one query per page. A failed lookup leaves the cards at zero rather than failing.
+async function withReposts(reels) {
+  if (!reels.length) return reels;
+  const [{ data: auth }, { data, error }] = await Promise.all([
+    supabase.auth.getSession(),
+    supabase.from('reposts').select('reel_id,user_id').in('reel_id', reels.map((reel) => reel.id)).limit(5000)
+  ]);
+  if (error) return reels;
+  const me = auth?.session?.user?.id || '';
+  const counts = new Map();
+  const mine = new Set();
+  for (const row of data || []) {
+    counts.set(row.reel_id, (counts.get(row.reel_id) || 0) + 1);
+    if (row.user_id === me) mine.add(row.reel_id);
+  }
+  return reels.map((reel) => ({ ...reel, reposts_count: counts.get(reel.id) || 0, is_reposted: mine.has(reel.id) }));
 }
 
 const missingFeed = (error) => isMissingSchemaError(error) || ['PGRST202', '42883'].includes(error?.code);
@@ -154,12 +176,12 @@ export async function fetchReelsFeed({ mode, category, duration, hashtag, exclud
     p_hashtag: hashtag || null
   });
   if (error) return { reels: [], error, missing: missingFeed(error) };
-  return { reels: (data || []).map(normalizeReel), error: null, missing: false };
+  return { reels: await withReposts((data || []).map(normalizeReel)), error: null, missing: false };
 }
 
 export async function fetchReelCards(ids) {
   const { data, error } = await supabase.rpc('get_reel_cards', { p_ids: ids });
-  return { reels: (data || []).map(normalizeReel), error };
+  return { reels: await withReposts((data || []).map(normalizeReel)), error };
 }
 
 export async function loadReelPrefs(userId) {
@@ -197,6 +219,13 @@ export async function setReelLike(userId, reelId, liked) {
   const { error } = liked
     ? await supabase.from('reel_likes').insert({ reel_id: reelId, user_id: userId })
     : await supabase.from('reel_likes').delete().eq('reel_id', reelId).eq('user_id', userId);
+  return { error: error?.code === '23505' ? null : error };
+}
+
+export async function setReelRepost(userId, reelId, reposted) {
+  const { error } = reposted
+    ? await supabase.from('reposts').insert({ user_id: userId, reel_id: reelId })
+    : await supabase.from('reposts').delete().eq('user_id', userId).eq('reel_id', reelId);
   return { error: error?.code === '23505' ? null : error };
 }
 

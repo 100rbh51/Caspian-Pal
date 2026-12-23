@@ -11,7 +11,7 @@ import { CustomizeFeedSheet, ReelsTopBar } from './reels/ReelsFeedControls';
 import {
   REEL_PAGE_SIZE, categoryLabel, deleteOwnReel, fetchReelCards, fetchReelsFeed, isReelId, profileIdByUsername,
   recordReelShare, recordReelView, reelLink, resetRecommendations, sendReelFeedback, setFollow, setReelLike,
-  setReelSave, undoReelFeedback, unmuteCreator
+  setReelRepost, setReelSave, undoReelFeedback, unmuteCreator
 } from './reels/reelsApi';
 import { useDailyWatch, usePageVisible, useReelPrefs } from './reels/reelsHooks';
 
@@ -303,6 +303,28 @@ export default function ReelsSection({
     }
   }, [patchReel, userId, notify]);
 
+  // A repost goes to your profile's reposts. Your own Reels are already on your profile.
+  // One change per Reel at a time, so a quick double tap can't race an insert against a delete.
+  const repostPending = useRef(new Set());
+  const onRepost = useCallback(async (reel) => {
+    if (reel.user_id === userId) {
+      notify('Your own Reels are already on your profile.');
+      return;
+    }
+    if (repostPending.current.has(reel.id)) return;
+    repostPending.current.add(reel.id);
+    const reposted = !reel.is_reposted;
+    patchReel(reel.id, (current) => ({ is_reposted: reposted, reposts_count: Math.max(current.reposts_count + (reposted ? 1 : -1), 0) }));
+    const { error } = await setReelRepost(userId, reel.id, reposted);
+    repostPending.current.delete(reel.id);
+    if (error) {
+      patchReel(reel.id, (current) => ({ is_reposted: !reposted, reposts_count: Math.max(current.reposts_count + (reposted ? -1 : 1), 0) }));
+      notify(userError(reposted ? 'Could not repost this Reel.' : 'Could not remove your repost.', error));
+      return;
+    }
+    notify(reposted ? 'Reposted to your profile.' : 'Repost removed.');
+  }, [patchReel, userId, notify]);
+
   const onSave = useCallback(async (reel) => {
     const saved = !reel.is_saved;
     patchReel(reel.id, (current) => ({ is_saved: saved, saves_count: Math.max(current.saves_count + (saved ? 1 : -1), 0) }));
@@ -543,6 +565,7 @@ export default function ReelsSection({
               onAutoplayBlocked={onAutoplayBlocked}
               onLike={onLike}
               onComments={onComments}
+              onRepost={onRepost}
               onShare={onShare}
               onSave={onSave}
               onMore={onMore}

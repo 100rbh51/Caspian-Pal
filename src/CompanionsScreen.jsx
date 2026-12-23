@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, MessageCircle, RefreshCw, Users } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Users } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import { TRAVELLER_COLUMNS, friendlyTripError, isMissingSchemaError, statsById } from './tripUtils';
 import { ListRowSkeleton, RatingSummary, SkeletonGroup, TravellerAvatar, TripCodeBadge, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
@@ -113,7 +114,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
                   </button>
                   {onMessage && (
                     <button type="button" aria-label={`Message @${profile.username || 'traveller'}`} onClick={() => onMessage(profile.id)} className={`${ui.secondary} h-9 w-9 shrink-0`}>
-                      <MessageCircle size={16} />
+                      <MessagesIcon size={16} />
                     </button>
                   )}
                 </div>

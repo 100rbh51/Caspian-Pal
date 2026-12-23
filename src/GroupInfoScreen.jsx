@@ -7,9 +7,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlignLeft, ArrowLeft, Bell, BellOff, Camera, Check, ChevronRight, Eraser, Loader2, LogOut, MessageCircle, MoreHorizontal,
+  AlignLeft, ArrowLeft, Bell, BellOff, Camera, Check, ChevronRight, Eraser, Loader2, LogOut, MoreHorizontal,
   Palette, Pencil, Search, Share2, ShieldCheck, ShieldOff, Timer, Trash2, UserMinus, UserPlus, UserRound, Users, X
 } from 'lucide-react';
+import MessagesIcon from './MessagesIcon';
 import { APP_FRAME } from './appFrame';
 import { ListRowSkeleton, SkeletonGroup, TravellerAvatar } from './travelUi';
 import { ui } from './travelTheme';
@@ -460,7 +461,7 @@ export default function GroupInfoScreen({
         </section>
 
         <div className="mt-5 grid grid-cols-4 gap-2 px-4" data-group-quick-actions="">
-          {quickAction('Message', MessageCircle, onClose)}
+          {quickAction('Message', MessagesIcon, onClose)}
           {quickAction('Search', Search, onSearch)}
           {quickAction('Add', UserPlus, () => setAddOpen(true), !canAdd || full)}
           {quickAction('Share', Share2, () => void shareGroup())}
@@ -651,7 +652,7 @@ export default function GroupInfoScreen({
           </header>
           <div role="menu" aria-label={`${nameOf(sheetMember)} options`} className="py-1">
             {typeof onOpenProfile === 'function' && sheetAction('View profile', UserRound, () => { setMemberSheet(null); onOpenProfile(sheetMember.user_id); })}
-            {typeof onMessageMember === 'function' && sheetAction(`Message ${sheetMember.profile?.username || nameOf(sheetMember)}`, MessageCircle, () => { setMemberSheet(null); onMessageMember(sheetMember.user_id); })}
+            {typeof onMessageMember === 'function' && sheetAction(`Message ${sheetMember.profile?.username || nameOf(sheetMember)}`, MessagesIcon, () => { setMemberSheet(null); onMessageMember(sheetMember.user_id); })}
             {isAdmin && !isAdminRole(sheetMember.role) && sheetAction(`Make ${noun} admin`, ShieldCheck, () => void changeRole(sheetMember, 'admin'))}
             {isAdmin && isAdminRole(sheetMember.role) && !sheetMemberIsCreator && sheetAction(`Dismiss as ${noun} admin`, ShieldOff, () => void changeRole(sheetMember, 'member'))}
             {isAdmin && !sheetMemberIsCreator && sheetAction(`Remove from ${noun}`, UserMinus, () => { setMemberSheet(null); setConfirm({ kind: 'remove', member: sheetMember }); }, { danger: true })}
