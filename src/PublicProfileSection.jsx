@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, Ban, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, ExternalLink, Film, Flag, Grid3X3, Heart,
+  ArrowLeft, Ban, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, ExternalLink, Flag, Grid3X3, Heart,
   Layers3, Lock, Luggage, MapPin, MessageCircle, MoreHorizontal, Play, UserPlus, Users, Wallet, X
 } from 'lucide-react';
+import ReelsIcon from './ReelsIcon';
 import { supabase as defaultSupabase } from './supabase';
 import { TRIP_COLUMNS, formatDateRange, formatINR, isMissingSchemaError, spotsLeft, todayIST, tripTiming } from './tripUtils';
 import {
@@ -22,7 +23,7 @@ const TRAVEL_COLUMNS = `${BASE_COLUMNS},is_verified,travel_interests,visited_pla
 const PEOPLE_BASE_COLUMNS = 'id,username,full_name,avatar_url,blocked_users';
 const NO_ROW = { data: null, error: null };
 const NO_ROWS = { data: [], error: null };
-const CONTENT_TABS = [['reels', 'Reels', Film], ['trips', 'Trips', Luggage], ['posts', 'Posts', Grid3X3]];
+const CONTENT_TABS = [['reels', 'Reels', ReelsIcon], ['trips', 'Trips', Luggage], ['posts', 'Posts', Grid3X3]];
 
 const publicUrl = (supabase, bucket, path) => (path ? supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl : '');
 const compactCount = (value) => {
@@ -381,7 +382,7 @@ const PublicProfileSection = ({
       );
     }
     if (activeTab === 'reels') {
-      if (!reels.length) return <EmptyState icon={Film} title="No Reels yet" description={`When ${handle} shares travel Reels, they will show up here.`} />;
+      if (!reels.length) return <EmptyState icon={ReelsIcon} title="No Reels yet" description={`When ${handle} shares travel Reels, they will show up here.`} />;
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {reels.map((reel) => (
@@ -392,7 +393,7 @@ const PublicProfileSection = ({
                   ? <video src={reel.tileUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                   : reel.tileUrl
                     ? <img src={reel.tileUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                    : <span className="flex h-full items-center justify-center text-[#4B5563]"><Film size={22} /></span>}
+                    : <span className="flex h-full items-center justify-center text-[#4B5563]"><ReelsIcon size={22} /></span>}
               <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-[linear-gradient(to_top,rgba(0,0,0,0.7),transparent)]" />
               <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow">
                 <Play size={12} fill="currentColor" aria-hidden />{compactCount(Number(reel.views_count) || 0)}
@@ -586,7 +587,7 @@ const PublicProfileSection = ({
                         onClick={() => setActiveTab(key)}
                         className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
                       >
-                        <Icon size={15} strokeWidth={selected ? 2.2 : 1.8} aria-hidden />
+                        <Icon size={15} strokeWidth={selected ? 2.2 : 1.8} aria-hidden {...(Icon === ReelsIcon ? { filled: selected } : null)} />
                         <span className="truncate">{label}</span>
                         {!contentLoading && tabCounts[key] > 0 && !(key === 'trips' && tripsPrivate) && <span className="text-[10px] font-bold tabular-nums opacity-80">{tabCounts[key]}</span>}
                       </button>
@@ -666,7 +667,7 @@ const PublicProfileSection = ({
           <header className="cp-glass-header flex shrink-0 items-center gap-3 px-4 pb-3">
             <button type="button" aria-label="Close" onClick={() => setViewer(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] transition active:scale-90"><X size={18} /></button>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{handle}</span>
-            {viewer.type === 'reel' && <Film size={18} className="text-cp-sub" aria-hidden />}
+            {viewer.type === 'reel' && <ReelsIcon size={18} className="text-cp-sub" aria-hidden />}
           </header>
           <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
             {viewerIsVideo && viewerUrl ? (

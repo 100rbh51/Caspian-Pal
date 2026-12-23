@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Clapperboard, Hash, History, Music2, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Hash, History, Music2, Search, SlidersHorizontal, X } from 'lucide-react';
+import ReelsIcon from '../ReelsIcon';
 import { Sheet } from '../travelUi';
 import { ui } from '../travelTheme';
 import {
@@ -56,7 +57,7 @@ export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize,
             onClick={onHub}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-transform active:scale-90"
           >
-            <Clapperboard size={19} />
+            <ReelsIcon size={19} />
           </button>
         </div>
       </div>

@@ -183,24 +183,26 @@ export const BlockConfirm = ({ busy = false, onCancel, onConfirm, unblockFrom = 
   </div>
 );
 
-// Bottom sheet used by the trip screens. Closes on backdrop tap unless busy.
+// Bottom sheet used across the app. Closes on backdrop tap unless busy.
+// It always stays inside the phone frame: the backdrop is never wider than the frame (430px at most),
+// the panel is at most 82% of the screen tall, and only the body scrolls, so the header and footer stay put.
 export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy }) => (
-  <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 sm:items-center" onClick={() => !busy && onClose()}>
+  <div data-cp-sheet="" className="fixed inset-0 z-[85] mx-auto box-border flex w-full max-w-[min(100vw,430px)] items-end justify-center overflow-hidden bg-black/60" onClick={() => !busy && onClose()}>
     <section
       role="dialog"
       aria-modal="true"
       aria-label={labelledBy ? undefined : title}
       aria-labelledby={labelledBy}
       onClick={(event) => event.stopPropagation()}
-      className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)] sm:rounded-[20px]"
-      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      className="box-border flex max-h-[min(82dvh,82%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+      style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
     >
       <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
       <header className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-3">
         <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 break-words text-lg font-bold leading-snug tracking-[-0.02em]">{title}</h2>
         <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40"><X size={18} /></button>
       </header>
-      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-3">{children}</div>
+      <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
       {footer && <div className="shrink-0 border-t border-white/[0.08] px-5 pt-3">{footer}</div>}
     </section>
   </div>

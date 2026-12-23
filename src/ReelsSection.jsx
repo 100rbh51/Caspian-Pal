@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BarChart3, Bookmark, Clapperboard, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
+import { BarChart3, Bookmark, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
+import ReelsIcon from './ReelsIcon';
 import { supabase } from './supabase';
 import { EmptyState, Sheet, Skeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
@@ -584,9 +585,9 @@ export default function ReelsSection({
             {filtered ? (
               <EmptyState icon={SlidersHorizontal} title="No Reels match these filters" description="Try another category or length, or clear the filters." actionLabel="Clear filters" onAction={() => setFilters(NO_FILTERS)} />
             ) : mode === 'for_you' ? (
-              <EmptyState icon={Clapperboard} title={empty.title} description={empty.note} actionLabel="Create a Reel" onAction={() => setSheet({ type: 'upload' })} />
+              <EmptyState icon={ReelsIcon} title={empty.title} description={empty.note} actionLabel="Create a Reel" onAction={() => setSheet({ type: 'upload' })} />
             ) : (
-              <EmptyState icon={Clapperboard} title={empty.title} description={empty.note} actionLabel="See For you" onAction={() => setMode('for_you')} />
+              <EmptyState icon={ReelsIcon} title={empty.title} description={empty.note} actionLabel="See For you" onAction={() => setMode('for_you')} />
             )}
           </div>
         )}
@@ -599,7 +600,7 @@ export default function ReelsSection({
 
         {view.status === 'ready' && items.length > 0 && !view.hasMore && !view.loadingMore && (
           <div className="flex h-full snap-start snap-always flex-col items-center justify-center gap-3 px-8 text-center" data-reels-end="">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.08]"><Clapperboard size={24} /></span>
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.08]"><ReelsIcon size={24} /></span>
             <p className="m-0 text-base font-semibold">You're all caught up</p>
             <p className="m-0 max-w-[260px] text-sm text-white/70">{filtered ? 'That is everything for these filters.' : 'Check back later, or change what you see.'}</p>
             <div className="mt-2 flex gap-2">
@@ -725,7 +726,7 @@ export default function ReelsSection({
       {sheet?.type === 'hub' && (
         <Sheet title="Your Reels" onClose={closeSheet}>
           <div className="pb-2">
-            <MenuRow icon={Clapperboard} label="Create a Reel" note="Post a short clip, or finish a draft" onClick={() => openHubItem('upload')} />
+            <MenuRow icon={ReelsIcon} label="Create a Reel" note="Post a short clip, or finish a draft" onClick={() => openHubItem('upload')} />
             <MenuRow icon={Bookmark} label="Saved" note="All saved and your collections" onClick={() => openHubItem('saved')} />
             <MenuRow icon={History} label="Watch history" note="Reels you have watched" onClick={() => openHubItem('history')} />
             <MenuRow icon={BarChart3} label="Creator studio" note="Views, watch time, engagement and drafts" onClick={() => openHubItem('studio')} />

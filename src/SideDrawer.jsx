@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bookmark, CircleHelp, Film, LogOut, Luggage, Moon, Settings, SlidersHorizontal, Sun, UserRound, Users, X
+  Bookmark, CircleHelp, LogOut, Luggage, Moon, Settings, SlidersHorizontal, Sun, UserRound, Users, X
 } from 'lucide-react';
+import ReelsIcon from './ReelsIcon';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { toggleTheme, useTheme } from './devicePrefs';
 
 const NAV_ITEMS = [
   ['profile', 'My profile', UserRound],
   ['trips', 'My trips', Luggage],
-  ['reels', 'My Reels', Film],
+  ['reels', 'My Reels', ReelsIcon],
   ['companions', 'Companions', Users],
   ['saved', 'Saved trips and Reels', Bookmark],
   ['preferences', 'Travel preferences', SlidersHorizontal]

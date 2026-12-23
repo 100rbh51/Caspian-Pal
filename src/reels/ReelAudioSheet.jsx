@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Clapperboard, Music2 } from 'lucide-react';
+import { Music2 } from 'lucide-react';
+import ReelsIcon from '../ReelsIcon';
 import { Sheet, Skeleton, SkeletonGroup } from '../travelUi';
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
@@ -63,7 +64,7 @@ export default function ReelAudioSheet({ reel, onOpenReel, onUseAudio, onClose }
       ) : (
         <>
           <button type="button" onClick={() => onUseAudio({ name, artist })} className={`${ui.primary} h-11 w-full text-sm`}>
-            <Clapperboard size={17} aria-hidden /> Use this audio
+            <ReelsIcon size={17} aria-hidden /> Use this audio
           </button>
           <p className="m-0 mt-1.5 text-center text-[11px] text-cp-faint">Starts a new Reel with this track named on it.</p>
         </>

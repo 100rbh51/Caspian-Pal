@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Bookmark, CalendarDays, ChevronRight, Clapperboard, Compass, Eye, Film, Heart, Layers3, MapPin, Music2,
+  ArrowLeft, Bookmark, CalendarDays, ChevronRight, Compass, Eye, Heart, Layers3, MapPin, Music2,
   RefreshCw, Search, UserRound, Wallet, X
 } from 'lucide-react';
+import ReelsIcon from './ReelsIcon';
 import {
   TRIP_COLUMNS, cleanSearchTerm, formatDateRange, formatINR, isMissingSchemaError, isTripCode, normalizeTripCode, spotsLeft, todayIST
 } from './tripUtils';
@@ -89,7 +90,7 @@ function MediaGrid({ items, onOpen }) {
             <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-[linear-gradient(to_top,rgba(0,0,0,0.6),rgba(0,0,0,0))]" />
             {(isReel || isAlbum) && (
               <span aria-hidden className="absolute right-1.5 top-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
-                {isReel ? <Clapperboard size={15} /> : <Layers3 size={15} />}
+                {isReel ? <ReelsIcon size={15} filled /> : <Layers3 size={15} />}
               </span>
             )}
             <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
@@ -866,7 +867,7 @@ export default function SearchSection({
               <span className="block truncate text-sm font-semibold">@{selectedItem.username || 'member'}</span>
               {selectedItem.location && <span className="block truncate text-xs text-cp-faint">{selectedItem.location}</span>}
             </button>
-            {selectedItem.type === 'reel' && <Film size={19} className="text-zinc-300" />}
+            {selectedItem.type === 'reel' && <ReelsIcon size={19} className="text-zinc-300" />}
           </header>
           <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950">
             {selectedItemIsVideo && selectedMediaUrl ? (

@@ -22,6 +22,7 @@
     "@capacitor/core": "^8.6.3",
     "@capacitor/local-notifications": "^8.3.2",
     "@capacitor/push-notifications": "^8.1.4",
+    "@capacitor/share": "^8.0.4",
     "@livekit/components-react": "^2.9.26",
     "@livekit/components-styles": "^1.2.0",
     "@supabase/supabase-js": "^2.119.2",

@@ -120,7 +120,7 @@ export default function ChatWallpaperSheet({ userId, chatKey, onClose, onToast =
         aria-modal="true"
         aria-label="Theme and wallpaper"
         data-bubble-theme={theme}
-        className="cp-sheet-up relative max-h-[94%] w-full overflow-y-auto rounded-t-[22px] border border-white/[0.08] bg-cp-card px-5 text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[22px] border border-white/[0.08] bg-cp-card px-5 text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />

@@ -2,10 +2,11 @@
 // Additional resources.
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  AtSign, Bell, BellOff, BookOpen, CheckCheck, Clapperboard, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
+  AtSign, Bell, BellOff, BookOpen, CheckCheck, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
   Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageCircle, MessageSquareDashed, Moon, ShieldCheck,
   SlidersHorizontal, Star, Sun, UserPlus, Users, Volume2, Wifi
 } from 'lucide-react';
+import ReelsIcon from '../ReelsIcon';
 import { isMissingSchemaError, GENDER_PREFERENCES, TRAVEL_INTERESTS, hostGenderAllows } from '../tripUtils';
 import { userError } from '../userMessages';
 import { setDevicePref, setTheme, useDevicePrefs, useTheme } from '../devicePrefs';
@@ -40,7 +41,7 @@ export function NotificationsPage() {
         <ToggleRow id="notify-likes" icon={Heart} label="Likes & comments" description="Likes and comments on your posts, Reels and stories." checked={likesOn} disabled={paused} onChange={() => void saveNotifications({ likes: !likesOn, comments: !likesOn })} />
         <ToggleRow id="notify-mentions" icon={AtSign} label="Mentions" description="When someone mentions you in a Reel or a comment." checked={prefs.mentions !== false} disabled={paused} onChange={() => flip('mentions')} />
         <ToggleRow id="notify-followers" icon={UserPlus} label="New followers" description="When someone follows you or asks to." checked={prefs.new_followers !== false} disabled={paused} onChange={() => flip('new_followers')} />
-        <ToggleRow id="notify-new-reels" icon={Clapperboard} label="New Reels" description="When people you follow post a Reel." checked={prefs.new_reels !== false} disabled={paused} onChange={() => flip('new_reels')} />
+        <ToggleRow id="notify-new-reels" icon={ReelsIcon} label="New Reels" description="When people you follow post a Reel." checked={prefs.new_reels !== false} disabled={paused} onChange={() => flip('new_reels')} />
       </SettingsSection>
       <SettingsSection title="Reminders">
         <ChoiceList

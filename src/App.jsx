@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
-  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard, AtSign
+  Download, Share2, Repeat2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -29,6 +29,8 @@ import { playMessageChime, readDevicePrefs, useDevicePrefs } from './devicePrefs
 import { PRIVACY_POLICY_URL } from './privacyDefaults';
 import { APP_FRAME } from './appFrame';
 import MessagesNavIcon from './MessagesNavIcon';
+import ReelsIcon from './ReelsIcon';
+import { shareWithDevice } from './deviceShare';
 import {
   CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications, showSystemNotification
 } from './systemNotifications';
@@ -244,7 +246,7 @@ const NOTIFICATION_PREF_KEYS = {
 // Reel activity, written by the database (20261231090000_reels_phase3.sql). A tap opens the Reel,
 // with its comments when the notice is about one; phones also get these as server pushes.
 const REEL_NOTIFICATION_TYPES = new Set(['reel_like', 'reel_comment', 'reel_reply', 'reel_mention', 'reel_new']);
-const REEL_BADGE_ICONS = { reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: Clapperboard };
+const REEL_BADGE_ICONS = { reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: ReelsIcon };
 // Titles for activity on the phone's notification shade and the in-app banner.
 const ACTIVITY_TITLES = {
   trip_request: 'Trip join request',
@@ -3337,20 +3339,14 @@ export default function App() {
     }
   };
 
+  // The phone's share menu: the native sheet in the Android app, the browser's where it has one.
   const shareExternally = async () => {
-    if (!navigator.share) {
-      showToast('System sharing is not available on this device.', 'err');
-      return false;
-    }
     try {
-      await navigator.share({
-        title: shareTitle,
-        text: `${shareCaption}${shareCaption ? '\n\n' : ''}${shareUrl}`,
-        url: shareUrl
-      });
-      return true;
+      const result = await shareWithDevice({ title: shareTitle, text: shareCaption, url: shareUrl, dialogTitle: 'Share' });
+      if (result === 'unavailable') showToast('System sharing is not available on this device. Copy the link instead.', 'err');
+      return result === 'shared';
     } catch (error) {
-      if (error.name !== 'AbortError') showToast(userError('Sharing failed.', error), 'err');
+      showToast(userError('Sharing failed.', error), 'err');
       return false;
     }
   };
@@ -3694,7 +3690,7 @@ export default function App() {
     { key: 'home', label: 'Home', Icon: Home },
     { key: 'search', label: 'Search', Icon: Search },
     { key: 'trips', label: 'Explore', Icon: Compass, badge: visibleTripPendingCount, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
-    { key: 'reels', label: 'Reels', Icon: Clapperboard },
+    { key: 'reels', label: 'Reels', Icon: ReelsIcon, fillWhenActive: true },
     // Chats with unread messages, not single messages: a chatty friend counts once.
     { key: 'message', label: 'Messages', Icon: MessagesNavIcon, fillWhenActive: true, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
   ];
@@ -3734,7 +3730,9 @@ export default function App() {
   }, []);
   return (
     <div className="min-h-[100dvh] bg-cp-bg flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
-      <div className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[min(860px,calc(100dvh-2rem))] bg-cp-bg sm:rounded-[32px] relative flex flex-col overflow-hidden sm:border border-white/[0.08] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
+      {/* Layout containment makes the phone frame the containing block for `fixed` overlays, so every
+          sheet, dialog and viewer stays inside the frame on a wide screen instead of spanning the window. */}
+      <div data-app-frame="" className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[min(860px,calc(100dvh-2rem))] bg-cp-bg sm:rounded-[32px] relative flex flex-col overflow-hidden [contain:layout] sm:border border-white/[0.08] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
 
         {toast && (
           // Below the status bar on Android (edge-to-edge); 1rem from the top on the web, where the inset is 0.
@@ -3961,7 +3959,7 @@ export default function App() {
                         onAction={openCreateTrip}
                         className="pb-3"
                       />
-                      <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:bg-white/[0.04] hover:text-cp-ink active:scale-95"><Film size={16} />or post a Reel</button>
+                      <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:bg-white/[0.04] hover:text-cp-ink active:scale-95"><ReelsIcon size={16} />or post a Reel</button>
                     </div>
                   )}
                   {!feedLoading && !feedError && (feedPosts.length > 0 || feedReels.length > 0) && feed.length === 0 && (
@@ -4149,9 +4147,10 @@ export default function App() {
             </main>
 
             {!chatFullScreen && (
-            <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 px-1 pt-1.5 will-change-transform sm:absolute">
+            <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 overflow-hidden px-1 pt-1.5 will-change-transform sm:absolute">
               {/* Sliding blue pill behind the active icon. The track spans the nav, so a translate of
-                  n% moves the pill to the centre of slot n; transform keeps the slide off the layout path. */}
+                  n% moves the pill to the centre of slot n; transform keeps the slide off the layout path.
+                  The nav clips the moved track, so it never widens the frame sideways. */}
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-1 top-1.5 h-[30px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
@@ -4209,8 +4208,8 @@ export default function App() {
 
         {postComposerOpen && (
           <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => !postBusy && setPostComposerOpen(false)}>
-            <section aria-label="Create a post" className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
-              <header className="flex items-center justify-between">
+            <section aria-label="Create a post" className="box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <header className="sticky top-0 z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
                 <h2 className="m-0 text-lg font-bold text-white">New post</h2>
                 <button aria-label="Close post composer" disabled={postBusy} onClick={() => setPostComposerOpen(false)} className="text-zinc-400"><X size={20} /></button>
               </header>
@@ -4285,11 +4284,11 @@ export default function App() {
           >
             <section
               aria-label="Create a story"
-              className="max-h-[92%] w-full space-y-4 overflow-y-auto rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5"
+              className="box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5"
               style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
-              <header className="flex items-center justify-between">
+              <header className="sticky top-0 z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
                 <h2 className="m-0 text-lg font-bold text-white">New story</h2>
                 <button
                   type="button"
@@ -4583,7 +4582,7 @@ export default function App() {
 
         {commentPost && (
           <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => setCommentPostId(null)}>
-            <section aria-label="Comments" className="flex max-h-[78%] w-full flex-col rounded-t-2xl bg-cp-input pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+            <section aria-label="Comments" className="box-border flex max-h-[min(78dvh,78%)] w-full flex-col rounded-t-2xl bg-cp-input pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
               <header className="flex items-center justify-center border-b border-zinc-800 px-4 py-4">
                 <h2 className="m-0 text-sm font-bold text-white">Comments</h2>
@@ -4619,7 +4618,7 @@ export default function App() {
 
         {(sharePost || shareReel) && (
           <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => { setSharePostId(null); setShareReel(null); }}>
-            <section aria-label="Share post" className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-cp-input pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+            <section aria-label="Share post" className="box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-2xl bg-cp-input pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
               <header className="flex items-center justify-between px-4 py-4">
                 <h2 className="m-0 text-base font-bold text-white">Send {shareReel ? 'Reel' : 'post'} to Pal in DM</h2>
@@ -4679,7 +4678,7 @@ export default function App() {
           <div className="absolute inset-0 z-[60] flex items-end bg-black/60" onClick={() => setCreateChooserOpen(false)}>
             <section
               aria-label="Create"
-              className="w-full space-y-2 rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+              className="box-border max-h-[min(82dvh,82%)] w-full space-y-2 overflow-y-auto overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
               style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
@@ -4690,7 +4689,7 @@ export default function App() {
               </header>
               {[
                 [Route, 'Post a trip', 'Add your dates and budget, and see who wants to come along', openCreateTrip, true],
-                [Film, 'Post a Reel', 'A short clip of the place, the stay or the food', openReelStudio, false],
+                [ReelsIcon, 'Post a Reel', 'A short clip of the place, the stay or the food', openReelStudio, false],
                 [ImagePlus, 'Share a post', 'Photos from your trip, with a caption', () => { setCreateChooserOpen(false); openPostComposer(); }, false]
               ].map(([Icon, title, description, action, primary]) => (
                 <button

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Film, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Repeat2, Route, Settings, Share2, Shield, Trash2, X
+  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Repeat2, Route, Settings, Share2, Shield, Trash2, X
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import ReelsIcon from './ReelsIcon';
 import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
@@ -1096,7 +1097,7 @@ const ProfileSection = ({
     if (loading) return <div className="col-span-3"><SkeletonGroup label="Loading"><GridSkeleton tiles={6} /></SkeletonGroup></div>;
     if (!items.length) {
       const copy = typeof empty === 'string' ? { title: empty } : empty;
-      return <EmptyState icon={kind === 'reel' ? Film : Grid3X3} title={copy.title} description={copy.description} actionLabel={copy.actionLabel} onAction={copy.onAction} />;
+      return <EmptyState icon={kind === 'reel' ? ReelsIcon : Grid3X3} title={copy.title} description={copy.description} actionLabel={copy.actionLabel} onAction={copy.onAction} />;
     }
     const pinnedIds = Array.isArray(profile?.pinned_post_ids) ? profile.pinned_post_ids : [];
     const sortedItems = kind === 'post'
@@ -1557,7 +1558,7 @@ const ProfileSection = ({
           <section ref={tabsRef} aria-label="Profile sections" className="scroll-mt-14 px-4 pb-1 pt-3">
             <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
               {[
-                ['reels', Film, 'Reels', reelsCount],
+                ['reels', ReelsIcon, 'Reels', reelsCount],
                 ['trips', Luggage, 'Trips', 0],
                 ['journeys', Route, 'Journeys', 0],
                 ['posts', Grid3X3, 'Posts', postsCount]
@@ -1573,7 +1574,7 @@ const ProfileSection = ({
                     className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
                   >
                     <span className="flex items-center gap-1">
-                      <Icon size={17} strokeWidth={selected ? 2.2 : 1.8} />
+                      <Icon size={17} strokeWidth={selected ? 2.2 : 1.8} {...(Icon === ReelsIcon ? { filled: selected } : null)} />
                       {count > 0 && <span className="text-[10px] font-bold tabular-nums">{count > 999 ? `${(count / 1000).toFixed(1)}k` : count}</span>}
                     </span>
                     <span className="max-w-full truncate">{label}</span>
@@ -1721,7 +1722,7 @@ const ProfileSection = ({
               <button onClick={() => { setCreateMenuOpen(false); onCreateTrip(); }} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Route size={20} className="text-cp-link" />Trip</button>
             )}
             <button onClick={() => openCreate('post')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><ImagePlus size={20} />Post</button>
-            <button onClick={() => openCreate('reel')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Film size={20} />Reel</button>
+            <button onClick={() => openCreate('reel')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><ReelsIcon size={20} />Reel</button>
             <button onClick={() => openCreate('story')} className="flex w-full items-center gap-3 py-4 text-left"><CirclePlus size={20} />Story</button>
           </section>
         </div>
@@ -1842,8 +1843,8 @@ const ProfileSection = ({
       )}
 
       {!!membersPanel && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center" onClick={() => setMembersPanel('')}>
-          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70" onClick={() => setMembersPanel('')}>
+          <section className="box-border max-h-[min(80dvh,80%)] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-4" onClick={(event) => event.stopPropagation()}>
             <header className="mb-2 flex items-center justify-between"><h2 className="font-bold">{membersPanel === 'followers' ? `Followers · ${followersCount}` : membersPanel === 'following' ? `Following · ${followingCount}` : membersPanel === 'blocked' ? 'Blocked users' : 'Discover people'}</h2><button onClick={() => setMembersPanel('')} aria-label="Close"><X size={20} /></button></header>
             {followersForPanel.length ? followersForPanel.map((member) => renderMemberRow(member, membersPanel)) : <p className="py-12 text-center text-sm text-cp-faint">{membersPanel === 'followers' ? 'No followers yet.' : membersPanel === 'following' ? 'Not following anyone yet.' : 'No profiles to show.'}</p>}
           </section>
@@ -1851,8 +1852,8 @@ const ProfileSection = ({
       )}
 
       {(closeFriendsOpen || hideStoryOpen) && (
-        <div className="fixed inset-0 z-[82] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }}>
-          <section className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-4 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[82] flex items-end justify-center bg-black/75" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }}>
+          <section className="box-border max-h-[min(80dvh,80%)] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-4" onClick={(event) => event.stopPropagation()}>
             <header className="mb-3 flex items-center justify-between">
               <div><h2 className="font-bold">{closeFriendsOpen ? 'Close Friends' : 'Hide story from'}</h2><p className="mt-1 text-xs text-cp-faint">Choose from people who follow you.</p></div>
               <button onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }} aria-label="Close"><X size={20} /></button>
@@ -1874,7 +1875,7 @@ const ProfileSection = ({
       )}
 
       {deleteConfirmOpen && (
-        <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/80 p-3 sm:items-center" onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
+        <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/80 p-3" onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
           <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-cp-card p-5" onClick={(event) => event.stopPropagation()}>
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/15 text-rose-300"><Trash2 size={20} /></span>
             <h2 id="delete-account-title" className="mt-3 text-lg font-bold">Delete your account?</h2>
@@ -1891,8 +1892,8 @@ const ProfileSection = ({
       )}
 
       {editOpen && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !editSaving && setEditOpen(false)}>
-          <form onSubmit={saveProfile} className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75" onClick={() => !editSaving && setEditOpen(false)}>
+          <form onSubmit={saveProfile} className="box-border max-h-[min(82dvh,82%)] w-full max-w-lg space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-5" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="text-lg font-bold">Edit profile</h2><button type="button" onClick={() => setEditOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <div className="flex items-center gap-4">
               <Avatar profile={{ ...displayProfile, avatar_url: avatarPreview || displayProfile?.avatar_url }} size="h-16 w-16" />
@@ -1943,8 +1944,8 @@ const ProfileSection = ({
       )}
 
       {noteOpen && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !noteSaving && setNoteOpen(false)}>
-          <form onSubmit={saveNote} className="w-full max-w-md space-y-4 rounded-t-2xl border border-zinc-800 bg-cp-input p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75" onClick={() => !noteSaving && setNoteOpen(false)}>
+          <form onSubmit={saveNote} className="box-border max-h-[min(82dvh,82%)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-5" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="font-bold">Profile note</h2><button type="button" onClick={() => setNoteOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <textarea autoFocus maxLength={60} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Share a thought…" rows={3} className="w-full resize-none rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
             <p className="text-right text-xs text-cp-faint">{noteDraft.length}/60 · visible for 24 hours</p>
@@ -1955,8 +1956,8 @@ const ProfileSection = ({
       )}
 
       {highlightOpen && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 sm:items-center" onClick={() => !highlightSaving && setHighlightOpen(false)}>
-          <form onSubmit={createHighlight} className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-input p-5 sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75" onClick={() => !highlightSaving && setHighlightOpen(false)}>
+          <form onSubmit={createHighlight} className="box-border max-h-[min(82dvh,82%)] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-5" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between"><h2 className="font-bold">New highlight</h2><button type="button" onClick={() => setHighlightOpen(false)} aria-label="Close"><X size={20} /></button></header>
             <input maxLength={32} value={highlightTitle} onChange={(event) => setHighlightTitle(event.target.value)} placeholder="Highlight name" className="h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
             <label className="block text-sm font-semibold text-sky-400">Choose cover image<input type="file" accept={IMAGE_TYPES.join(',')} className="hidden" onChange={(event) => setHighlightCoverSelection(event.target.files?.[0] || null)} /></label>
@@ -1982,8 +1983,8 @@ const ProfileSection = ({
       )}
 
       {!!profileDetail && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 sm:items-center" onClick={() => setProfileDetail(null)}>
-          <section className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-zinc-800 bg-cp-card sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80" onClick={() => setProfileDetail(null)}>
+          <section className="box-border max-h-[min(82dvh,82%)] w-full max-w-2xl overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-card" onClick={(event) => event.stopPropagation()}>
             <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3"><h2 className="font-bold">{profileDetail.detail_kind === 'reel' ? 'Reel' : 'Post'}</h2><button onClick={() => setProfileDetail(null)} aria-label="Close"><X size={20} /></button></header>
             {profileDetail.media_urls?.[detailMediaIndex] && (
               <div className="relative bg-black">

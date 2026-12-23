@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Copy, CornerUpLeft, EyeOff, Pencil, Pin, PinOff, Plus, Trash2, X } from 'lucide-react';
 import { MORE_REACTIONS, REACTIONS, mediaLabel } from './chatActions';
+import { APP_FRAME } from './appFrame';
 
 // The held message's actions: a dimmed screen, a reaction bar above a copy of the message and a
 // menu below it, placed where the message is and kept inside the screen.
@@ -122,7 +123,7 @@ export default function MessageActionsOverlay({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[210]"
+      className={`${APP_FRAME} z-[210]`}
       data-bubble-theme={bubbleTheme}
       role="dialog"
       aria-modal="true"
