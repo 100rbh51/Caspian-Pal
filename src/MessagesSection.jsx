@@ -1624,7 +1624,7 @@ export default function MessagesSection({
     }
   }, [supabase, userId]);
 
-  // One reaction per person, as on Instagram: a new emoji replaces yours, the same one removes it.
+  // One reaction per person: a new emoji replaces yours, the same one removes it.
   // Shown at once; put back if it can't be saved.
   const updateReaction = useCallback(async (message, choice) => {
     if (!ALL_REACTIONS.has(choice) || !userId) return;

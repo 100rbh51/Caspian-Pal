@@ -509,7 +509,7 @@ export function SessionsPage() {
   );
 }
 
-const PROVIDER_LABELS = { google: 'Google', email: 'Email and password', apple: 'Apple', facebook: 'Facebook' };
+const PROVIDER_LABELS = { google: 'Google', email: 'Email and password', apple: 'Apple' };
 
 export function ConnectedPage() {
   const { authUser } = useSettings();

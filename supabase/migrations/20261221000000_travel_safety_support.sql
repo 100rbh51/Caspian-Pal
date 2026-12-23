@@ -251,7 +251,7 @@ begin
   from public.support_messages
   where user_id = new.user_id and created_at > now() - interval '24 hours';
   if recent_count >= 10 then
-    raise exception 'You have sent 10 messages today. Call or WhatsApp us if it is urgent.' using errcode = '22023';
+    raise exception 'You have sent 10 messages today. If it is urgent, call us or use Chat with us.' using errcode = '22023';
   end if;
   return new;
 end;

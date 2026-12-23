@@ -9,7 +9,8 @@ import { userError } from './userMessages';
 
 export const SUPPORT_PHONE_DISPLAY = '+91 6391801434';
 export const SUPPORT_PHONE_TEL = 'tel:+916391801434';
-export const SUPPORT_WHATSAPP_URL = 'https://wa.me/916391801434?text=Hi%20Caspian%20team%2C%20I%20need%20guidance%20regarding...';
+// Opens a chat with the support team in the phone's chat app.
+export const SUPPORT_CHAT_URL = 'https://wa.me/916391801434?text=Hi%20Caspian%20team%2C%20I%20need%20guidance%20regarding...';
 
 const SUPPORT_CATEGORIES = ['Trip guidance', 'Safety concern', 'Bug or problem', 'Feedback', 'Other'];
 const TITLES = { help: 'Help and safety', about: 'About Us', contact: 'Contact Us' };
@@ -22,7 +23,7 @@ function SupportActions() {
   return (
     <div className="grid grid-cols-2 gap-2">
       <a href={SUPPORT_PHONE_TEL} className={`${ui.primary} h-12 text-sm`}><Phone size={17} />Call us</a>
-      <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer" className={`${ui.secondary} h-12 text-sm`}><MessageCircle size={17} className="text-emerald-400" />Chat on WhatsApp</a>
+      <a href={SUPPORT_CHAT_URL} target="_blank" rel="noreferrer" className={`${ui.secondary} h-12 text-sm`}><MessageCircle size={17} className="text-emerald-400" />Chat with us</a>
     </div>
   );
 }
@@ -66,8 +67,10 @@ function ContactPage({ supabase, currentUser, initialTopic = '' }) {
     setBusy(false);
     if (insertError) {
       setError(isMissingSchemaError(insertError)
-        ? 'In-app messages are not set up on the server yet. Please call or WhatsApp us.'
-        : userError('Could not send your message.', insertError));
+        ? 'In-app messages are not set up on the server yet. Please call us or use Chat with us.'
+        : insertError.code === '22023'
+          ? 'You’ve sent 10 messages today. If it’s urgent, call us or use Chat with us.'
+          : userError('Could not send your message.', insertError));
       return;
     }
     setMessage('');
@@ -89,12 +92,12 @@ function ContactPage({ supabase, currentUser, initialTopic = '' }) {
           {SUPPORT_PHONE_DISPLAY}
         </a>
         <div className="mt-3"><SupportActions /></div>
-        <p className="mt-3 text-[11px] leading-relaxed text-cp-faint">Calls and WhatsApp open in your phone’s own apps. For emergencies, call 112.</p>
+        <p className="mt-3 text-[11px] leading-relaxed text-cp-faint">Calls and chats open in your phone’s own apps. For emergencies, call 112.</p>
       </Card>
 
       <Card>
         <h2 className="text-sm font-bold">Prefer to write to us here?</h2>
-        <p className="mt-0.5 text-xs text-cp-sub">Send a query or feedback from inside the app. We reply on WhatsApp or in your Caspian messages.</p>
+        <p className="mt-0.5 text-xs text-cp-sub">Send a query or feedback from inside the app. We reply in a chat with you or in your Caspian messages.</p>
         {sent ? (
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
             <CheckCircle2 size={18} className="mt-0.5 shrink-0" />

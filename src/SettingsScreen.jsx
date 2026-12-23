@@ -152,7 +152,7 @@ const SEARCH_ENTRIES = [
   ['Terms of Service', 'resources', 'terms', 'terms rules'],
   ['Community & travel safety guidelines', 'guidelines', '', 'rules community guidelines'],
   ['Help centre', 'resources', 'help-centre', 'faq help'],
-  ['Contact support', 'resources', 'contact-support', 'support whatsapp call'],
+  ['Contact support', 'resources', 'contact-support', 'support chat call'],
   ['About Caspian Pal', 'resources', 'about', 'about version']
 ];
 const SEARCH_INDEX = [
