@@ -32,3 +32,6 @@ dist-ssr
 *firebase-adminsdk*.json
 *service-account*.json
 service_account*.json
+
+# Supabase CLI cache (project ref, versions)
+supabase/.temp/
