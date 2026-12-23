@@ -2,7 +2,7 @@
 // Additional resources.
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  AtSign, Bell, BellOff, BookOpen, CheckCheck, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
+  AtSign, Bell, BellOff, BookOpen, CheckCheck, Clapperboard, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
   Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageCircle, MessageSquareDashed, Moon, ShieldCheck,
   SlidersHorizontal, Star, Sun, UserPlus, Users, Volume2, Wifi
 } from 'lucide-react';
@@ -29,7 +29,7 @@ export function NotificationsPage() {
     <>
       <Lead>Choose what Caspian Pal tells you about. Your choices apply on every device you use.</Lead>
       <ToggleRow id="pause-all" icon={BellOff} label="Pause all" description="No notifications until you turn this off. Badges still count." checked={paused} onChange={() => void saveNotifications({ paused: !paused })} />
-      <SettingsSection title="Filters" footer="Filters apply to likes, comments, follows and story likes. Trip requests and messages always come through.">
+      <SettingsSection title="Filters" footer="Filters apply to likes, comments, mentions, follows and story likes. Trip requests and messages always come through.">
         <ToggleRow id="only-verified" icon={ShieldCheck} label="Only from verified travellers" description="Hide activity from people without the blue badge." checked={Boolean(prefs.only_verified)} disabled={paused} onChange={() => void saveNotifications({ only_verified: !prefs.only_verified })} />
         <ToggleRow id="only-following" icon={Users} label="Mute people you don’t follow" description="Hide activity from people you don’t follow." checked={Boolean(prefs.only_following)} disabled={paused} onChange={() => void saveNotifications({ only_following: !prefs.only_following })} />
       </SettingsSection>
@@ -38,7 +38,9 @@ export function NotificationsPage() {
         <ToggleRow id="notify-trip-requests" icon={Luggage} label="Trip join requests" description="Requests to join trips you host, and answers to yours." checked={prefs.trip_requests !== false} disabled={paused} onChange={() => flip('trip_requests')} />
         <ToggleRow id="notify-trip-updates" icon={Compass} label="Trip updates" description="When a host moves a trip you’re on to its next stage." checked={prefs.journey_updates !== false} disabled={paused} onChange={() => flip('journey_updates')} />
         <ToggleRow id="notify-likes" icon={Heart} label="Likes & comments" description="Likes and comments on your posts, Reels and stories." checked={likesOn} disabled={paused} onChange={() => void saveNotifications({ likes: !likesOn, comments: !likesOn })} />
+        <ToggleRow id="notify-mentions" icon={AtSign} label="Mentions" description="When someone mentions you in a Reel or a comment." checked={prefs.mentions !== false} disabled={paused} onChange={() => flip('mentions')} />
         <ToggleRow id="notify-followers" icon={UserPlus} label="New followers" description="When someone follows you or asks to." checked={prefs.new_followers !== false} disabled={paused} onChange={() => flip('new_followers')} />
+        <ToggleRow id="notify-new-reels" icon={Clapperboard} label="New Reels" description="When people you follow post a Reel." checked={prefs.new_reels !== false} disabled={paused} onChange={() => flip('new_reels')} />
       </SettingsSection>
       <SettingsSection title="Reminders">
         <ChoiceList

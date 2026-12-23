@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Clapperboard, History, SlidersHorizontal, X } from 'lucide-react';
+import { Clapperboard, Hash, History, Music2, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Sheet } from '../travelUi';
 import { ui } from '../travelTheme';
-import { CATEGORIES, DAILY_LIMITS, DURATIONS, FEED_MODES, categoryLabel, loadMutedCreators, unmuteCreator } from './reelsApi';
+import {
+  CATEGORIES, DAILY_LIMITS, DURATIONS, FEED_MODES, categoryLabel, compactCount, fetchReelsTrending, loadMutedCreators,
+  parseHashtags, unmuteCreator
+} from './reelsApi';
 
 /** The bar over the feed: For you, Following and Fresh, then Customize feed and Your Reels
  *  (create, saved, watch history and Creator studio). */
@@ -98,11 +101,110 @@ const Section = ({ title, note, children }) => (
   </section>
 );
 
+const reelsCount = (count) => `${compactCount(count)} Reel${count === 1 ? '' : 's'}`;
+
+/** Discover: find a hashtag, or pick one of the hashtags and tracks used most lately. */
+function DiscoverSection({ activeTag, onHashtag, onAudio }) {
+  const [trending, setTrending] = useState({ status: 'loading', hashtags: [], audio: [] });
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchReelsTrending().then(({ hashtags, audio, error, missing }) => {
+      if (cancelled) return;
+      setTrending({ status: error && !missing ? 'error' : 'ready', hashtags, audio });
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const searchTag = parseHashtags(search)[0] || '';
+  const submit = (event) => {
+    event.preventDefault();
+    if (searchTag) onHashtag(searchTag);
+  };
+  const nothing = trending.status === 'ready' && !trending.hashtags.length && !trending.audio.length;
+
+  return (
+    <Section title="Discover" note="Trending in Reels from the last 30 days.">
+      <form onSubmit={submit} className="flex gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Find a hashtag</span>
+          <Search size={15} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cp-faint" />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            maxLength={60}
+            enterKeyHint="search"
+            placeholder="Find a hashtag"
+            className="cp-input h-10 w-full rounded-full pl-9 pr-3 text-sm"
+          />
+        </label>
+        <button type="submit" disabled={!searchTag} className={`${ui.primary} h-10 px-4 text-sm`}>Show</button>
+      </form>
+
+      {trending.status === 'loading' && (
+        <div role="status" aria-label="Loading trending" className="mt-3 flex gap-2">
+          {[0, 1, 2].map((item) => <span key={item} className="h-8 w-20 animate-pulse rounded-full bg-white/[0.06]" />)}
+        </div>
+      )}
+      {trending.status === 'error' && <p className="m-0 mt-3 text-xs text-rose-300">Trending could not load.</p>}
+      {nothing && <p className="m-0 mt-3 text-xs text-cp-sub">Nothing trending yet. Hashtags and audio from new Reels show up here.</p>}
+
+      {trending.hashtags.length > 0 && (
+        <div className="mt-3">
+          <h4 className="m-0 text-xs font-semibold text-cp-sub">Trending hashtags</h4>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {trending.hashtags.map((item) => (
+              <button
+                key={item.tag}
+                type="button"
+                aria-pressed={activeTag === item.tag}
+                aria-label={`#${item.tag}, ${reelsCount(item.reels)}`}
+                onClick={() => onHashtag(item.tag)}
+                className={`inline-flex h-8 max-w-full items-center gap-1 rounded-full px-3 text-[13px] font-semibold transition-colors duration-150 ${
+                  activeTag === item.tag ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'
+                }`}
+              >
+                <Hash size={13} aria-hidden className="shrink-0 opacity-70" />
+                <span className="truncate">{item.tag}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {trending.audio.length > 0 && (
+        <div className="mt-3">
+          <h4 className="m-0 text-xs font-semibold text-cp-sub">Trending audio</h4>
+          <div className="native-scrollbar-hidden -mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1">
+            {trending.audio.map((item) => (
+              <button
+                key={`${item.name}|${item.artist || ''}`}
+                type="button"
+                aria-label={`Audio: ${item.name}${item.artist ? ` by ${item.artist}` : ''}, ${reelsCount(item.reels)}`}
+                onClick={() => onAudio(item)}
+                className="flex w-44 shrink-0 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] p-2 text-left active:bg-white/[0.08]"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2563EB]/20 text-[#60A5FA]"><Music2 size={16} aria-hidden /></span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-semibold text-cp-ink">{item.name}</span>
+                  <span className="block truncate text-[11px] text-cp-sub">{item.artist ? `${item.artist} · ` : ''}{reelsCount(item.reels)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 const limitLabel = (minutes) => (minutes === 0 ? 'Off' : minutes < 60 ? `${minutes} min` : minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`);
 
-/** Customize feed: filters for this session, and interests, hidden topics, muted creators,
- *  data saver, a daily limit and a reset, saved to the account. */
-export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs, onReset, onUnmuted, onHistory, onClose }) {
+/** Customize feed: Discover (hashtag search, trending hashtags and audio), filters for this
+ *  session, and interests, hidden topics, muted creators, data saver, a daily limit and a reset,
+ *  saved to the account. */
+export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs, onReset, onUnmuted, onHistory, onHashtag, onAudio, onClose }) {
   const [muted, setMuted] = useState({ status: 'loading', creators: [] });
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -139,6 +241,8 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
       busy={resetting}
       footer={<button type="button" onClick={onClose} className={`${ui.primary} mb-1 h-11 w-full text-sm`}>Done</button>}
     >
+      {onHashtag && onAudio && <DiscoverSection activeTag={filters.hashtag} onHashtag={onHashtag} onAudio={onAudio} />}
+
       <Section title="Category">
         <div role="radiogroup" aria-label="Category" className="flex flex-wrap gap-2">
           <Chip role="radio" selected={filters.category === 'all'} onClick={() => onFilters({ category: 'all' })}>All</Chip>

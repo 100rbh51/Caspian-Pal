@@ -97,3 +97,21 @@ export function SearchField({ value, onChange, placeholder, label }) {
     </label>
   );
 }
+
+/** A radio card with an icon, a title and a note (who can watch, and similar choices). */
+export const Choice = ({ selected, onClick, icon: Icon, title, note, disabled = false }) => (
+  <button
+    type="button"
+    role="radio"
+    aria-checked={selected}
+    disabled={disabled}
+    onClick={onClick}
+    className={`flex flex-1 items-start gap-2.5 rounded-xl border p-3 text-left transition-colors disabled:opacity-45 ${selected ? 'border-[#2563EB] bg-[#2563EB]/15' : 'border-white/[0.08] bg-white/[0.03]'}`}
+  >
+    <Icon size={18} className={selected ? 'mt-0.5 text-[#60A5FA]' : 'mt-0.5 text-cp-sub'} aria-hidden />
+    <span className="min-w-0">
+      <span className="block text-sm font-semibold text-cp-ink">{title}</span>
+      <span className="block text-xs text-cp-sub">{note}</span>
+    </span>
+  </button>
+);

@@ -7,6 +7,8 @@ import {
   categoryLabel, formatClock, insertReel, parseHashtags, reelAuthor, reelMediaUrl, removeReelFiles, uploadReelFile
 } from './reelsApi';
 import { deleteDraft, newDraftId, saveDraft } from './reelDrafts';
+import MentionInput from './MentionInput';
+import { Choice } from './ReelTiles';
 
 const MAX_SOURCE_SECONDS = 600;
 const COVER_MAX_SIDE = 1080;
@@ -45,21 +47,6 @@ const captureFrame = (video) => new Promise((resolve) => {
   }
 });
 
-const Choice = ({ selected, onClick, icon: Icon, title, note }) => (
-  <button
-    type="button"
-    role="radio"
-    aria-checked={selected}
-    onClick={onClick}
-    className={`flex flex-1 items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${selected ? 'border-[#2563EB] bg-[#2563EB]/15' : 'border-white/[0.08] bg-white/[0.03]'}`}
-  >
-    <Icon size={18} className={selected ? 'mt-0.5 text-[#60A5FA]' : 'mt-0.5 text-cp-sub'} aria-hidden />
-    <span className="min-w-0">
-      <span className="block text-sm font-semibold text-cp-ink">{title}</span>
-      <span className="block text-xs text-cp-sub">{note}</span>
-    </span>
-  </button>
-);
 
 /**
  * Create a Reel: record or pick a video, trim it, pick a cover, add details and post. Opens a
@@ -458,11 +445,20 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
               <span className="aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg bg-black">
                 {cover.url && <img src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
               </span>
-              <label className="min-w-0 flex-1">
-                <span className="sr-only">Caption</span>
-                <textarea value={caption} onChange={(event) => setCaption(event.target.value.slice(0, REEL_CAPTION_MAX))} rows={4} placeholder="Write a caption. Add #hashtags too." className={ui.textarea} />
+              <div className="min-w-0 flex-1">
+                <MentionInput
+                  multiline
+                  userId={userId}
+                  value={caption}
+                  onChange={(text) => setCaption(text.slice(0, REEL_CAPTION_MAX))}
+                  maxLength={REEL_CAPTION_MAX}
+                  rows={4}
+                  aria-label="Caption"
+                  placeholder="Write a caption. Add #hashtags and @mentions."
+                  className={ui.textarea}
+                />
                 <span className="mt-1 block text-right text-[11px] text-cp-faint">{caption.length}/{REEL_CAPTION_MAX}</span>
-              </label>
+              </div>
             </div>
 
             <label className="block">

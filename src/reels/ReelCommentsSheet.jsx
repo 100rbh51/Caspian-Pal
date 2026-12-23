@@ -8,6 +8,7 @@ import {
   profileIdByUsername, setCommentHidden, setCommentLike, timeAgo
 } from './reelsApi';
 import { Avatar } from './ReelTiles';
+import MentionInput from './MentionInput';
 
 // Comment text with tappable @mentions.
 function CommentBody({ text, onMention }) {
@@ -20,11 +21,11 @@ function CommentBody({ text, onMention }) {
   );
 }
 
-function CommentRow({ comment, reel, userId, liked, threaded, reply = false, onLike, onReply, onOptions, onProfile, onMention }) {
+function CommentRow({ comment, reel, userId, liked, threaded, reply = false, flash = '', onLike, onReply, onOptions, onProfile, onMention }) {
   const isCreator = comment.user_id === reel.user_id;
   const canManage = comment.user_id === userId || reel.user_id === userId;
   return (
-    <div className="flex gap-3" data-comment-id={comment.id}>
+    <div className={`-mx-1.5 flex gap-3 rounded-xl px-1.5 transition-colors duration-700 ${flash === comment.id ? 'bg-[#2563EB]/15' : ''}`} data-comment-id={comment.id}>
       <button type="button" onClick={() => onProfile(comment.user_id)} aria-label={`Open ${comment.username || 'member'}'s profile`} className={`shrink-0 self-start ${comment.is_hidden ? 'opacity-60' : ''}`}>
         <Avatar person={comment} className={reply ? 'h-7 w-7 text-[11px]' : 'h-8 w-8 text-xs'} />
       </button>
@@ -72,9 +73,10 @@ function CommentRow({ comment, reel, userId, liked, threaded, reply = false, onL
 
 /**
  * Comments on a reel: oldest first, with one level of replies, likes, tappable @mentions and
- * profiles. The creator can hide or delete any comment on their own reel.
+ * profiles. The creator can hide or delete any comment on their own reel. With focusCommentId (from a
+ * notification) the sheet opens on that comment, with its thread open.
  */
-export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '', onCountChange, onOpenProfile, onClose }) {
+export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '', focusCommentId = '', onCountChange, onOpenProfile, onClose }) {
   const [state, setState] = useState({ status: 'loading', comments: [], error: '' });
   const [threaded, setThreaded] = useState(true);
   const [liked, setLiked] = useState(() => new Set());
@@ -85,6 +87,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
   const [error, setError] = useState('');
   const [options, setOptions] = useState(null);
   const [endToken, setEndToken] = useState(0);
+  const [flash, setFlash] = useState('');
   const listEnd = useRef(null);
   const input = useRef(null);
   const isOwner = reel.user_id === userId;
@@ -100,14 +103,33 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
       setThreaded(result.threaded);
       setLiked(result.liked);
       setState({ status: 'ready', comments: result.comments, error: '' });
-      setEndToken((value) => value + 1);
+      const target = focusCommentId ? result.comments.find((comment) => comment.id === focusCommentId) : null;
+      if (target) {
+        if (target.parent_id) setOpen(new Set([target.parent_id]));
+        setFlash(target.id);
+      } else {
+        setEndToken((value) => value + 1);
+      }
     });
     return () => { cancelled = true; };
-  }, [reel.id, userId]);
+  }, [reel.id, userId, focusCommentId]);
 
   useEffect(() => {
     if (endToken) listEnd.current?.scrollIntoView({ block: 'end' });
   }, [endToken]);
+
+  // The comment a notification is about: scrolled into view and lit up for a moment.
+  useEffect(() => {
+    if (!flash) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      listEnd.current?.parentElement?.querySelector(`[data-comment-id="${flash}"]`)?.scrollIntoView({ block: 'center' });
+    });
+    const timer = window.setTimeout(() => setFlash(''), 2600);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [flash]);
 
   // Top-level comments, and the replies under each (a reply whose comment is gone is left out).
   const { top, repliesOf } = useMemo(() => {
@@ -245,6 +267,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
     reel,
     userId,
     threaded,
+    flash,
     onLike: (comment) => void toggleLike(comment),
     onReply: startReply,
     onOptions: (comment) => setOptions({ comment, confirm: !threaded, busy: false }),
@@ -268,18 +291,20 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
                 </button>
               </div>
             )}
-            <form onSubmit={submit} className="flex items-center gap-2">
-              <label className="min-w-0 flex-1">
-                <span className="sr-only">{replyTo ? `Reply to ${replyTo.username}` : 'Add a comment'}</span>
-                <input
-                  ref={input}
+            <form onSubmit={submit} className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <MentionInput
+                  inputRef={input}
+                  userId={userId}
+                  placement="above"
                   value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
+                  onChange={setDraft}
                   maxLength={COMMENT_MAX}
+                  aria-label={replyTo ? `Reply to ${replyTo.username}` : 'Add a comment'}
                   placeholder={replyTo ? 'Add a reply' : 'Add a comment'}
                   className="cp-input h-11 w-full rounded-full px-4 text-sm"
                 />
-              </label>
+              </div>
               <button type="submit" disabled={busy || !draft.trim()} aria-label={replyTo ? 'Post reply' : 'Post comment'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition active:scale-95 disabled:opacity-40">
                 <Send size={18} />
               </button>

@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BarChart3, Bookmark, Clapperboard, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
+import { BarChart3, Bookmark, Clapperboard, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
 import { supabase } from './supabase';
 import { EmptyState, Sheet, Skeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
@@ -23,6 +23,7 @@ const ReelSavedPanel = lazy(() => import('./reels/ReelSaved').then((module) => (
 const ReelHistorySheet = lazy(() => import('./reels/ReelHistorySheet'));
 const ReelAudioSheet = lazy(() => import('./reels/ReelAudioSheet'));
 const CreatorStudio = lazy(() => import('./reels/CreatorStudio'));
+const ReelEditSheet = lazy(() => import('./reels/ReelEditSheet'));
 
 const MUTED_KEY = 'caspian.reels.muted';
 const NO_FILTERS = Object.freeze({ category: 'all', duration: 'all', hashtag: '' });
@@ -63,10 +64,12 @@ const MenuRow = ({ icon: Icon, label, note = '', danger = false, onClick }) => (
 /**
  * The Reels tab: a full-screen vertical feed (For you, Following, Fresh) with filters and
  * "Your control" actions, comments with replies, sharing into chats, posting and drafts,
- * saved collections, watch history, audio pages and Creator studio.
+ * saved collections, watch history, audio pages and Creator studio. A notification opens a Reel
+ * through focusReelId/focusToken, with its comments when focusComments is set.
  */
 export default function ReelsSection({
-  currentUser, isActive = true, openStudioToken = 0, openCreatorStudioToken = 0, focusReelId = '', focusToken = 0, onOpenProfile
+  currentUser, isActive = true, openStudioToken = 0, openCreatorStudioToken = 0, focusReelId = '', focusToken = 0,
+  focusComments = false, focusCommentId = '', onOpenProfile
 }) {
   const userId = currentUser?.id || '';
   const { prefs, ready: prefsReady, update: updatePrefs } = useReelPrefs(userId);
@@ -85,14 +88,19 @@ export default function ReelsSection({
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState(null);
   const [followBusy, setFollowBusy] = useState('');
-  const [focus, setFocus] = useState({ id: '', token: 0 });
+  const [focus, setFocus] = useState({ id: '', token: 0, comments: false, commentId: '' });
   const [studioSeen, setStudioSeen] = useState(0);
   const [panel, setPanel] = useState(null);
   const [creatorSeen, setCreatorSeen] = useState(0);
   const [draftsToken, setDraftsToken] = useState(0);
 
-  // A shared link (?reel=<id>) puts that reel first; the app-wide "+" → "Post a Reel" opens the editor.
-  if (focusToken && focusToken !== focus.token && isReelId(focusReelId)) setFocus({ id: focusReelId, token: focusToken });
+  // A shared link (?reel=<id>) or a notification puts that reel first (closing whatever is open);
+  // the app-wide "+" → "Post a Reel" opens the editor.
+  if (focusToken && focusToken !== focus.token && isReelId(focusReelId)) {
+    setFocus({ id: focusReelId, token: focusToken, comments: Boolean(focusComments), commentId: isReelId(focusCommentId) ? focusCommentId : '' });
+    setSheet(null);
+    setPanel(null);
+  }
   if (openStudioToken && openStudioToken !== studioSeen) {
     setStudioSeen(openStudioToken);
     setSheet({ type: 'upload' });
@@ -175,6 +183,7 @@ export default function ReelsSection({
     loadSeq.current = seq;
     loadingMore.current = false;
     const focusId = focus.token !== usedFocus.current ? focus.id : '';
+    const focusThread = Boolean(focusId) && focus.comments;
     usedFocus.current = focus.token;
     void (async () => {
       const head = focusId ? (await fetchReelCards([focusId])).reels : [];
@@ -193,6 +202,7 @@ export default function ReelsSection({
         return;
       }
       setFeed({ key: feedKey, items: [...head, ...reels], status: 'ready', error: '', hasMore: !error && reels.length >= REEL_PAGE_SIZE, loadingMore: false });
+      if (focusThread && head.length) setSheet({ type: 'comments', reel: head[0], focusCommentId: focus.commentId });
     })();
   }, [feedKey, userId, prefsReady, mode, filters, focus, notify]);
 
@@ -414,6 +424,18 @@ export default function ReelsSection({
     } catch {
       notify('Could not copy the link. Check clipboard permissions.');
     }
+  };
+
+  const onEdited = (reel, saved) => {
+    closeSheet();
+    patchReel(reel.id, {
+      caption: saved.caption ?? reel.caption,
+      hashtags: saved.hashtags || reel.hashtags,
+      category: saved.category || reel.category,
+      topic: saved.topic || reel.topic,
+      visibility: saved.visibility || reel.visibility
+    });
+    notify('Your Reel is updated.');
   };
 
   const confirmDelete = async (reel) => {
@@ -642,7 +664,7 @@ export default function ReelsSection({
 
       <Suspense fallback={null}>
         {sheet?.type === 'comments' && (
-          <ReelCommentsSheet reel={sheet.reel} userId={userId} fallbackUsername={currentUser?.username || ''} onCountChange={onCommentCount} onOpenProfile={onOpenProfile ? openProfile : undefined} onClose={closeSheet} />
+          <ReelCommentsSheet reel={sheet.reel} userId={userId} fallbackUsername={currentUser?.username || ''} focusCommentId={sheet.focusCommentId || ''} onCountChange={onCommentCount} onOpenProfile={onOpenProfile ? openProfile : undefined} onClose={closeSheet} />
         )}
         {sheet?.type === 'share' && (
           <ReelShareSheet reel={sheet.reel} userId={userId} onShared={onShared} onClose={closeSheet} notify={notify} />
@@ -658,6 +680,9 @@ export default function ReelsSection({
             onPublished={(id) => void onPublished(id)}
             onDraftSaved={onDraftSaved}
           />
+        )}
+        {sheet?.type === 'edit' && (
+          <ReelEditSheet reel={sheet.reel} userId={userId} onSaved={(saved) => onEdited(sheet.reel, saved)} onClose={closeSheet} />
         )}
         {sheet?.type === 'report' && (
           <ReportSheet supabase={supabase} currentUser={currentUser} reelId={sheet.reel.id} onClose={closeSheet} />
@@ -688,6 +713,11 @@ export default function ReelsSection({
           onReset={onReset}
           onUnmuted={() => { prefsDirty.current = true; }}
           onHistory={() => { closeCustomize(); setSheet({ type: 'history' }); }}
+          onHashtag={(tag) => { closeCustomize(); onHashtag(tag); }}
+          onAudio={(track) => {
+            closeCustomize();
+            setSheet({ type: 'audio', reel: { id: '', username: '', audio_name: track.name, audio_artist: track.artist || '', is_original_audio: false } });
+          }}
           onClose={closeCustomize}
         />
       )}
@@ -709,7 +739,10 @@ export default function ReelsSection({
             <MenuRow icon={FolderPlus} label="Save to collection" onClick={() => setSheet({ type: 'save', reel: sheet.reel })} />
             <MenuRow icon={Link2} label="Copy link" onClick={() => void copyLink(sheet.reel)} />
             {sheet.reel.follow_status === 'self' ? (
-              <MenuRow icon={Trash2} label="Delete Reel" danger onClick={() => setSheet({ type: 'delete', reel: sheet.reel })} />
+              <>
+                <MenuRow icon={PencilLine} label="Edit Reel" note="Caption, category and who can watch" onClick={() => setSheet({ type: 'edit', reel: sheet.reel })} />
+                <MenuRow icon={Trash2} label="Delete Reel" danger onClick={() => setSheet({ type: 'delete', reel: sheet.reel })} />
+              </>
             ) : (
               <>
                 <MenuRow icon={EyeOff} label="Not interested" note="See fewer Reels like this" onClick={() => void notInterested(sheet.reel)} />

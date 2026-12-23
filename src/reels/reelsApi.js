@@ -566,3 +566,95 @@ export async function fetchReelsByAudio({ name, artist = null, limit = 24, offse
   if (error) return { total: 0, reels: [], error, missing: missingFeed(error) };
   return { total: num(data?.total), reels: (data?.reels || []).map(normalizeReel), error: null, missing: false };
 }
+
+// ---------------------------------------------------------------------------
+// Phase 3: editing a posted Reel, @mention suggestions and trending
+// ---------------------------------------------------------------------------
+
+// Caption (hashtags follow it), category and visibility. Returns the saved values.
+export async function updateReelDetails({ reelId, caption, category, visibility }) {
+  const { data, error } = await supabase.rpc('update_reel_details', {
+    p_reel_id: reelId,
+    p_caption: caption,
+    p_category: category,
+    p_visibility: visibility
+  });
+  if (error) return { reel: null, error, missing: missingFeed(error) };
+  return { reel: data || null, error: null, missing: false };
+}
+
+export async function fetchAccountPrivate(userId) {
+  const { data } = await supabase.from('profiles').select('is_private').eq('id', userId).maybeSingle();
+  return Boolean(data?.is_private);
+}
+
+// Tags written in a caption, as the server reads them (letters, digits and _).
+export const captionHashtags = (caption) => {
+  const tags = [];
+  for (const part of captionParts(caption)) {
+    const tag = part.tag?.toLowerCase();
+    if (tag && /^[\p{L}\p{N}_]{1,50}$/u.test(tag) && !tags.includes(tag)) tags.push(tag);
+  }
+  return tags;
+};
+
+// What an edit saves as hashtags: tags added separately when posting stay, and the caption's own
+// tags follow the new caption (the same rule as update_reel_details).
+export const editedHashtags = (reel, caption) => {
+  const oldCaptionTags = captionHashtags(reel.caption);
+  const kept = (reel.hashtags || []).filter((tag) => !oldCaptionTags.includes(tag));
+  return [...new Set([...kept, ...captionHashtags(caption)])].slice(0, 30);
+};
+
+// The @name being typed just before the caret, if any: { start, query }.
+const MENTION_BEFORE_CARET = /(^|[^\p{L}\p{N}_.@])@([\p{L}\p{N}_.]{0,30})$/u;
+export const activeMention = (text, caret) => {
+  const before = String(text || '').slice(0, Math.max(0, caret ?? 0));
+  const match = MENTION_BEFORE_CARET.exec(before);
+  return match ? { start: before.length - match[2].length - 1, query: match[2] } : null;
+};
+
+// Puts @username in place of the name being typed (and the rest of that word), with a space after.
+export const insertMention = (text, mention, caret, username) => {
+  const value = String(text || '');
+  const rest = value.slice(caret).replace(/^[\p{L}\p{N}_.]+/u, '').replace(/^ /, '');
+  const inserted = `@${username} `;
+  return { text: `${value.slice(0, mention.start)}${inserted}${rest}`, caret: mention.start + inserted.length };
+};
+
+const mentionCache = new Map();
+// Members to suggest after @: people you follow first, then your followers, then everyone else
+// whose username or name starts with the query.
+export async function fetchMentionSuggestions(query, userId) {
+  const wanted = String(query || '').toLowerCase();
+  const key = `${userId}|${wanted}`;
+  if (mentionCache.has(key)) return { people: mentionCache.get(key), error: null };
+  let { data, error } = await supabase.rpc('caspian_mention_suggestions', { p_query: wanted, p_limit: 6 });
+  if (error && ['PGRST202', '42883'].includes(error.code)) {
+    if (!wanted) return { people: [], error: null };
+    ({ data, error } = await supabase
+      .from('profiles')
+      .select('id, username, full_name, avatar_url, is_verified')
+      .ilike('username', `${wanted.replace(/[\\%_]/g, (match) => `\\${match}`)}%`)
+      .neq('id', userId)
+      .order('username')
+      .limit(6));
+  }
+  if (error) return { people: [], error };
+  const people = (data || []).filter((person) => person?.username);
+  if (mentionCache.size > 80) mentionCache.clear();
+  mentionCache.set(key, people);
+  return { people, error: null };
+}
+
+// The hashtags and tracks used most in the last 30 days, in Reels you can see.
+export async function fetchReelsTrending() {
+  const { data, error } = await supabase.rpc('get_reels_trending', { p_days: 30, p_limit: 8 });
+  if (error) return { hashtags: [], audio: [], error, missing: missingFeed(error) };
+  return {
+    hashtags: (data?.hashtags || []).filter((item) => item?.tag),
+    audio: (data?.audio || []).filter((item) => item?.name),
+    error: null,
+    missing: false
+  };
+}

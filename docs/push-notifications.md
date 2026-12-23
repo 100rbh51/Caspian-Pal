@@ -4,10 +4,11 @@ Caspian Pal alerts people in two ways.
 
 1. **The app's own alerts** (`@capacitor/local-notifications`, `src/systemNotifications.js`). The app
    posts them itself while it is running. They cover new direct and group chat messages, trip
-   requests and answers, likes, comments and new followers.
+   requests and answers, likes, comments, mentions, new Reels and new followers.
 2. **Server push** (Firebase Cloud Messaging, `src/pushNotifications.js`). The database tells the
    `send-push` Edge Function about each new message in a direct message, group chat or travel
-   community. The function sends it to the recipients' Android phones, even when the app is closed.
+   community, and about new Reel activity (see below). The function sends it to the recipients'
+   Android phones, even when the app is closed.
 
 | Situation | New message (direct, group or community) |
 | --- | --- |
@@ -32,6 +33,21 @@ The function asks `caspian_push_targets` in the database, which skips:
 - messages more than 10 minutes old, for example rows copied in by a migration.
 
 With Message sound off (Settings → Chat and messages, on that phone), its pushes go to the quiet channel.
+
+### Reel activity
+
+`supabase/migrations/20261231090000_reels_phase3.sql` adds Reel notifications: likes, comments,
+replies, @mentions (in captions and comments) and new Reels from people you follow. Database
+triggers write them into `public.notifications`, and a statement trigger on that table
+(`caspian_push_on_insert`, `caspian_dispatch_activity_push`) sends `send-push` one call per batch
+with `{ "table": "notifications", "ids": [...] }`. `caspian_push_activity_targets` (service role only)
+then picks the phones. It follows the same rules as the app: pause, each kind's setting (Likes &
+comments, Mentions, New Reels), blocks and mutes, and the "Only from verified travellers" and "Mute
+people you don't follow" filters. It skips notices already read or more than 10 minutes old.
+
+These pushes go to the Activity channel with the tag `notification:<id>`. Tapping one opens that Reel,
+with its comments open on the comment it is about. Other activity (post likes, follows, trip
+requests) is still shown only by the app's own alerts.
 
 ### Signing out
 

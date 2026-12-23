@@ -22,10 +22,12 @@ export const DEFAULT_PRIVACY_SETTINGS = Object.freeze({
     likes: true,
     comments: true,
     new_followers: true,
+    mentions: true,
+    new_reels: true,
     direct_messages: true,
     trip_requests: true,
     journey_updates: true,
-    // Filters for likes, comments, follows and story likes. Trip requests always come through.
+    // Filters for likes, comments, mentions, follows and story likes. Trip requests always come through.
     only_verified: false,
     only_following: false
   }),

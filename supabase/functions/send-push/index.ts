@@ -1,14 +1,17 @@
 // send-push: Android push notifications through Firebase Cloud Messaging (HTTP v1) for new
-// messages in direct messages, group chats and travel communities.
+// messages in direct messages, group chats and travel communities, and for Reel activity.
 //
 // The database calls it after each new message (caspian_dispatch_push in
 // supabase/migrations/20261231050000_push_notifications.sql) with { "table": ..., "id": ... } and
 // the x-push-secret header. A Database Webhook body ({ type: 'INSERT', table, record }) works too.
+// New Reel notifications come as { "table": "notifications", "ids": [...] } (caspian_dispatch_activity_push
+// in supabase/migrations/20261231090000_reels_phase3.sql).
 // The function then:
-//   1. asks caspian_push_targets who to tell (it skips the sender, blocks, mutes, paused
-//      notifications and phones where the chat is muted, and builds the title and text);
-//   2. sends one FCM message per phone, tagged with the chat so a newer one replaces the older
-//      and the app can clear it when the chat is opened;
+//   1. asks caspian_push_targets (messages) or caspian_push_activity_targets (notifications) who
+//      to tell (they skip the sender, blocks, mutes, paused notifications, turned-off kinds and
+//      phones where the chat is muted, and build the title and text);
+//   2. sends one FCM message per phone, tagged with the chat or the notification so a newer one
+//      replaces the older and the app can clear it when it is opened;
 //   3. reports back: tokens FCM no longer knows are deleted, and phones it reached are marked.
 //
 // Secrets (supabase secrets set ...):
@@ -18,15 +21,25 @@
 // Deploy with --no-verify-jwt: the database authenticates with PUSH_WEBHOOK_SECRET instead.
 
 type ServiceAccount = { project_id: string; client_email: string; private_key: string; token_uri?: string };
-type Target = { token: string; user_id: string; chat_key: string; title: string; body: string; channel: string };
+type Target = {
+  token: string;
+  user_id: string;
+  chat_key?: string;
+  tag?: string;
+  title: string;
+  body: string;
+  channel: string;
+  data?: Record<string, unknown>;
+};
 type Outcome = 'sent' | 'dead' | 'failed';
 
-const TABLES = new Set(['direct_messages', 'group_messages', 'travel_community_messages']);
+const TABLES = new Set(['direct_messages', 'group_messages', 'travel_community_messages', 'notifications']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const CONCURRENCY = 10;
 const MAX_TARGETS = 2000;
+const MAX_NOTIFICATION_IDS = 500;
 const ACCENT = '#2563EB';
 
 const encoder = new TextEncoder();
@@ -126,6 +139,13 @@ function tokenIsDead(status: number, body: { error?: { message?: string; details
   return status === 400 && /registration token/i.test(body?.error?.message || '');
 }
 
+// FCM data values must be strings. A chat push carries the chat; a notification push carries
+// what the app needs to open it.
+function pushData(target: Target, messageId: string): Record<string, string> {
+  if (!target.data) return { kind: 'chat', chatKey: target.chat_key || '', messageId };
+  return Object.fromEntries(Object.entries(target.data).map(([key, value]) => [key, value == null ? '' : String(value)]));
+}
+
 async function sendOne(target: Target, messageId: string, attempt = 0): Promise<Outcome> {
   const { project_id: projectId } = serviceAccount();
   const response = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
@@ -141,12 +161,13 @@ async function sendOne(target: Target, messageId: string, attempt = 0): Promise<
             channel_id: target.channel,
             icon: 'ic_stat_message',
             color: ACCENT,
-            // One notification per chat: a newer message replaces it, and opening the chat clears it.
-            tag: target.chat_key
+            // One notification per chat (or per activity notice): a newer message replaces it,
+            // and opening the chat clears it.
+            tag: target.tag || target.chat_key
           }
         },
-        // The same fields the app's own alerts carry, so a tap opens the chat.
-        data: { kind: 'chat', chatKey: target.chat_key, messageId }
+        // The same fields the app's own alerts carry, so a tap opens the chat or the Reel.
+        data: pushData(target, messageId)
       }
     })
   });
@@ -174,7 +195,7 @@ Deno.serve(async (request: Request) => {
   if (!secret) return json(500, { error: 'PUSH_WEBHOOK_SECRET is not set.' });
   if (!sameSecret(request.headers.get('x-push-secret') || '', secret)) return json(401, { error: 'Not allowed.' });
 
-  let payload: { table?: string; id?: string; type?: string; record?: { id?: string } } = {};
+  let payload: { table?: string; id?: string; ids?: unknown; type?: string; record?: { id?: string } } = {};
   try {
     payload = await request.json();
   } catch {
@@ -183,10 +204,18 @@ Deno.serve(async (request: Request) => {
   if (payload.type && payload.type !== 'INSERT') return json(200, { skipped: 'Only new messages are pushed.' });
   const table = String(payload.table || '');
   const id = String(payload.id || payload.record?.id || '');
-  if (!TABLES.has(table) || !UUID.test(id)) return json(400, { error: 'Expected { table, id } of a new message.' });
+  const notificationIds = table === 'notifications'
+    ? [...new Set((Array.isArray(payload.ids) ? payload.ids : [id]).map(String).filter((value) => UUID.test(value)))].slice(0, MAX_NOTIFICATION_IDS)
+    : [];
+  if (!TABLES.has(table)) return json(400, { error: 'Expected { table, id } of a new message.' });
+  if (table === 'notifications' && !notificationIds.length) return json(400, { error: 'Expected { table, ids } of new notifications.' });
+  if (table !== 'notifications' && !UUID.test(id)) return json(400, { error: 'Expected { table, id } of a new message.' });
 
   try {
-    const targets = ((await rpc('caspian_push_targets', { p_table: table, p_id: id })) as Target[] || []).slice(0, MAX_TARGETS);
+    const found = table === 'notifications'
+      ? await rpc('caspian_push_activity_targets', { p_ids: notificationIds })
+      : await rpc('caspian_push_targets', { p_table: table, p_id: id });
+    const targets = ((found as Target[]) || []).slice(0, MAX_TARGETS);
     if (!targets.length) return json(200, { sent: 0, pruned: 0, failed: 0 });
     // One Google sign-in up front, shared by every send below.
     await accessToken();

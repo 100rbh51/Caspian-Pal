@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
-  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard
+  Download, Share2, Repeat2, Route, Film, ImagePlus, Users, ShieldCheck, Phone, Clapperboard, AtSign
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -237,7 +237,14 @@ const storyDurationMs = (story) => (story?.music_preview_url
 const STORY_LIKE_EMOJI = '\u2764\uFE0F';
 const STORY_REPLY_PREFIX = 'Replied to your story: ';
 const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
-const NOTIFICATION_PREF_KEYS = { like: 'likes', story_like: 'likes', comment: 'comments', follow: 'new_followers', trip_request: 'trip_requests' };
+const NOTIFICATION_PREF_KEYS = {
+  like: 'likes', story_like: 'likes', comment: 'comments', follow: 'new_followers', trip_request: 'trip_requests',
+  reel_like: 'likes', reel_comment: 'comments', reel_reply: 'comments', reel_mention: 'mentions', reel_new: 'new_reels'
+};
+// Reel activity, written by the database (20261231090000_reels_phase3.sql). A tap opens the Reel,
+// with its comments when the notice is about one; phones also get these as server pushes.
+const REEL_NOTIFICATION_TYPES = new Set(['reel_like', 'reel_comment', 'reel_reply', 'reel_mention', 'reel_new']);
+const REEL_BADGE_ICONS = { reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: Clapperboard };
 // Titles for activity on the phone's notification shade and the in-app banner.
 const ACTIVITY_TITLES = {
   trip_request: 'Trip join request',
@@ -246,17 +253,25 @@ const ACTIVITY_TITLES = {
   follow: 'New follower',
   like: 'New like',
   story_like: 'New like',
-  comment: 'New comment'
+  comment: 'New comment',
+  reel_like: 'New like',
+  reel_comment: 'New comment',
+  reel_reply: 'New reply',
+  reel_mention: 'New mention',
+  reel_new: 'New Reel'
 };
 // Repeats from one person read as one row in the panel: their likes within a day become
-// "liked 4 of your posts", a follow shows once, and exact repeats of anything else (the same comment
+// "liked 4 of your posts" (or Reels), new Reels from one person "posted 3 new Reels", a follow
+// shows once, and exact repeats of anything else (the same comment
 // twice, the same request again) show the newest only. Rows come in newest first; each group keeps
 // every id, so marking read and removing cover all of them.
 const GROUP_WINDOW_MS = 24 * 60 * 60 * 1000;
 const notificationGroupKey = (notification) => {
   const actor = notification.actor_id || notification.actor_username || '';
-  if (notification.type === 'like' || notification.type === 'follow') return `${notification.type}|${actor}`;
-  return [notification.type, actor, notification.post_id || '', notification.trip_id || '', notification.text || ''].join('|');
+  if (['like', 'follow', 'reel_like', 'reel_new'].includes(notification.type)) return `${notification.type}|${actor}`;
+  return [
+    notification.type, actor, notification.post_id || '', notification.trip_id || '', notification.reel_comment_id || '', notification.text || ''
+  ].join('|');
 };
 const groupNotifications = (rows) => {
   const groups = [];
@@ -277,21 +292,27 @@ const groupNotifications = (rows) => {
     latest,
     ids: items.map((item) => item.id),
     unread: items.some((item) => !item.is_read),
-    postCount: new Set(items.map((item) => item.post_id).filter(Boolean)).size
+    postCount: new Set(items.map((item) => item.post_id).filter(Boolean)).size,
+    reelCount: new Set(items.map((item) => item.reel_id).filter(Boolean)).size
   }));
 };
-const groupText = (group) => (
-  group.latest.type === 'like' && group.postCount > 1 ? `liked ${group.postCount} of your posts` : group.latest.text
-);
+const groupText = (group) => {
+  const { type, text } = group.latest;
+  if (type === 'like' && group.postCount > 1) return `liked ${group.postCount} of your posts`;
+  if (type === 'reel_like' && group.reelCount > 1) return `liked ${group.reelCount} of your Reels`;
+  if (type === 'reel_new' && group.reelCount > 1) return `posted ${group.reelCount} new Reels`;
+  return text;
+};
 // Trip notifications already name who they are about; the others read "@name liked your post".
 const activityText = (notification) => (
   TRIP_NOTIFICATION_TYPES.has(notification?.type) || !notification?.actor_username
     ? notification?.text || ''
     : `@${notification.actor_username} ${notification.text || ''}`.trim()
 );
-// Settings → Notifications → Filters: likes, comments, follows and story likes from people you don't
-// follow, or who aren't verified, can be hidden. Trip requests always come through.
-const FILTERABLE_NOTIFICATION_TYPES = new Set(['like', 'comment', 'follow', 'story_like']);
+// Settings → Notifications → Filters: likes, comments, mentions, follows and story likes from people
+// you don't follow, or who aren't verified, can be hidden. Trip requests always come through, and new
+// Reels only come from people you follow.
+const FILTERABLE_NOTIFICATION_TYPES = new Set(['like', 'comment', 'follow', 'story_like', 'reel_like', 'reel_comment', 'reel_reply', 'reel_mention']);
 // audience: { following: Set, verified: Set } of user ids.
 const notificationAllowed = (notification, prefs, audience = null) => {
   if (prefs.paused) return false;
@@ -1147,8 +1168,10 @@ export default function App() {
       .order('created_at', { ascending: false })
       .limit(50);
     const baseColumns = 'id, recipient_id, actor_id, actor_username, actor_avatar, type, post_id, text, is_read, created_at';
-    let { data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id`);
-    // Before the trip-notifications migration there are no trip columns.
+    let { data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id, reel_id, reel_comment_id`);
+    // Before the Reels phase 3 migration there are no reel columns, and before the
+    // trip-notifications migration no trip columns.
+    if (error && isMissingSchemaError(error)) ({ data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id`));
     if (error && isMissingSchemaError(error)) ({ data, error } = await loadRows(baseColumns));
     if (quiet && error) {
       console.warn('Notifications could not be refreshed in the background:', error.message);
@@ -1242,7 +1265,10 @@ export default function App() {
       }
       return;
     }
-    targetIds.forEach((id) => clearSystemNotification(`notification:${id}`));
+    targetIds.forEach((id) => {
+      clearSystemNotification(`notification:${id}`);
+      clearPushNotification(`notification:${id}`);
+    });
   }, [currentUser?.id, fetchNotifications, notifications, showToast]);
 
   // Opening the panel always refreshes the list.
@@ -2060,15 +2086,25 @@ export default function App() {
   // A notification, wherever it is tapped (the panel, a banner, the phone's notification shade),
   // is marked read and opens what it is about:
   //   join request → Explore → Requests (accept/decline in one tap); an answer → that trip;
-  //   follow → that person's profile; comment → the post's comments; like → your posts.
+  //   follow → that person's profile; comment → the post's comments; like → your posts;
+  //   Reel activity → that Reel in the Reels tab, with its comments open on the comment it is about.
   const openCommentsRef = useRef(null);
   const openNotificationTarget = useCallback((notification) => {
     if (!notification?.type) return;
     if (notification.id && !notification.is_read) void markNotificationsRead([notification.id]);
-    if (notification.id) clearSystemNotification(`notification:${notification.id}`);
+    if (notification.id) {
+      clearSystemNotification(`notification:${notification.id}`);
+      clearPushNotification(`notification:${notification.id}`);
+    }
     closeOverlays();
     const { type } = notification;
-    if (type === 'trip_request') openTripsView('requests');
+    if (REEL_NOTIFICATION_TYPES.has(type)) {
+      if (!notification.reel_id) return;
+      const commentId = notification.reel_comment_id || '';
+      setSelectedProfileId('');
+      setTab('reels');
+      setReelLinkTarget({ id: notification.reel_id, token: Date.now(), opened: true, comments: Boolean(commentId), commentId });
+    } else if (type === 'trip_request') openTripsView('requests');
     else if (TRIP_NOTIFICATION_TYPES.has(type)) {
       if (notification.trip_id) openTrip(notification.trip_id);
       else openTripsView('mine');
@@ -2198,6 +2234,8 @@ export default function App() {
       const body = activityText(notification);
       if (!body) return;
       if (document.visibilityState === 'hidden') {
+        // Reel activity also arrives as a server push on a phone push has reached before.
+        if (REEL_NOTIFICATION_TYPES.has(notification.type) && pushReachesThisPhone()) return;
         void showSystemNotification({
           key: `notification:${notification.id}`,
           title,
@@ -2209,6 +2247,8 @@ export default function App() {
             type: notification.type,
             trip_id: notification.trip_id || '',
             post_id: notification.post_id || '',
+            reel_id: notification.reel_id || '',
+            reel_comment_id: notification.reel_comment_id || '',
             actor_id: notification.actor_id || ''
           }
         });
@@ -3962,7 +4002,7 @@ export default function App() {
                 <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.4375rem+max(var(--cp-safe-bottom),10px)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -4349,7 +4389,7 @@ export default function App() {
                   <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                     <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
                     <p className="text-sm font-semibold text-white">No notifications yet</p>
-                    <p className="mt-1 text-xs text-cp-faint">Trip requests, likes, comments and new followers show up here.</p>
+                    <p className="mt-1 text-xs text-cp-faint">Trip requests, likes, comments, mentions and new followers show up here.</p>
                   </div>
                 )}
                 {visibleFollowRequests.map((request) => (
@@ -4370,6 +4410,7 @@ export default function App() {
                 {!notificationLoading && notificationGroups.map((group) => {
                   const notification = group.latest;
                   const isTrip = TRIP_NOTIFICATION_TYPES.has(notification.type);
+                  const ReelBadge = REEL_BADGE_ICONS[notification.type];
                   const text = groupText(group);
                   const avatar = (
                     <span className="relative h-11 w-11 shrink-0">
@@ -4379,6 +4420,11 @@ export default function App() {
                       {isTrip && (
                         <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-cp-card bg-[#2563EB] text-cp-card">
                           {notification.type === 'trip_request_declined' ? <X size={10} strokeWidth={3} /> : notification.type === 'trip_request_accepted' ? <Check size={10} strokeWidth={3} /> : <Users size={10} strokeWidth={2.5} />}
+                        </span>
+                      )}
+                      {ReelBadge && (
+                        <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-cp-card bg-[#2563EB] text-white">
+                          <ReelBadge size={10} strokeWidth={2.5} />
                         </span>
                       )}
                     </span>
