@@ -18,6 +18,8 @@ import ReportSheet from './ReportSheet';
 import { useBackLayer } from './backStack';
 import { CostBreakdown, ExpenseSplitter, SafetyCard, TripRouteSection } from './TripPlanPanels';
 import { STOP_COLUMNS, routeForTrip } from './tripRoute';
+import { useTripLiveTracking } from './useTripLiveTracking';
+import { stopLiveShare } from './tripLiveShare';
 import { equalShare, estimateTotalOf, formatMoney, groupSizeOf } from './tripMoney';
 
 // Edit trip reuses the Post a trip sheet.
@@ -840,6 +842,8 @@ export default function TripsSection({
       return next;
     });
     setMine((previous) => ({ ...previous, joined: previous.joined.filter((id) => id !== detailTrip.id) }));
+    // Leaving already cleared the point on the server; this lets go of the GPS too.
+    void stopLiveShare(supabase, detailTrip.id);
     await refreshTrip(detailTrip.id);
   };
 
@@ -1181,6 +1185,7 @@ function TripDetail({
   const filled = Math.min(capacity, Number(trip.companions_count) || 0);
   const canEdit = isHost && trip.status === 'Planning' && Boolean(onEdit);
   const routeStops = routeForTrip(trip, stops || []).stops;
+  const live = useTripLiveTracking({ supabase, trip, viewerId: viewer?.id, enabled: isHost || isMember });
 
   return (
     <div className="space-y-4 pt-1">
@@ -1215,7 +1220,7 @@ function TripDetail({
 
       {trip.description && <p className="whitespace-pre-wrap text-sm leading-relaxed text-cp-ink">{trip.description}</p>}
 
-      <TripRouteSection trip={trip} stops={stops} loading={stops === undefined} />
+      <TripRouteSection trip={trip} stops={stops} loading={stops === undefined} livePins={live.pins} />
       <CostBreakdown trip={trip} />
 
       <button type="button" onClick={() => onOpenProfile?.(trip.creator_id)} className={`${ui.card} flex w-full items-center gap-3 p-3 text-left`}>
@@ -1240,7 +1245,7 @@ function TripDetail({
       )}
 
       {(isHost || isMember) && supabase && <ExpenseSplitter supabase={supabase} trip={trip} userId={viewer.id} isHost={isHost} />}
-      {(isHost || isMember) && <SafetyCard trip={trip} stops={routeStops} safetySettings={safetySettings} onOpenSafetySettings={onOpenSafetySettings} />}
+      {(isHost || isMember) && <SafetyCard trip={trip} stops={routeStops} safetySettings={safetySettings} onOpenSafetySettings={onOpenSafetySettings} live={live} host={host} />}
 
       {isHost && trip.status === 'Planning' && (
         <section>

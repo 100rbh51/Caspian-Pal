@@ -2549,6 +2549,8 @@ export default function App() {
   };
 
   const logout = async () => {
+    // Live location stops on this phone, and its pins are cleared, while the session still works.
+    await import('./tripLiveShare').then(({ stopAllLiveShares }) => stopAllLiveShares(supabase)).catch(() => undefined);
     // This phone stops getting pushes for the account (its token is deleted while the session works).
     await removePushRegistration(supabase).catch(() => undefined);
     try {
@@ -3111,6 +3113,16 @@ export default function App() {
     const timer = window.setTimeout(() => { void refreshSafetyState(); }, 400);
     return () => window.clearTimeout(timer);
   }, [currentUser?.id, networkRefreshKey, refreshSafetyState, screen]);
+
+  // Live location: carry on sharing in the trips this phone was sharing in before the app closed.
+  useEffect(() => {
+    const userId = currentUser?.id;
+    if (screen !== 'dashboard' || !userId) return undefined;
+    const timer = window.setTimeout(() => {
+      void import('./tripLiveShare').then(({ resumeLiveShares }) => resumeLiveShares(supabase, userId)).catch(() => undefined);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [currentUser?.id, screen]);
 
   const confirmSafeCheckin = async () => {
     if (!currentUser?.id || checkinBusy) return;

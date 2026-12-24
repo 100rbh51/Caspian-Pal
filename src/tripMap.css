@@ -56,3 +56,73 @@
 .cp-map-pin span {
   font-variant-numeric: tabular-nums;
 }
+
+/* Companions sharing their live location: an initials badge, a pulsing ring while the point is
+   fresh (grey once it is old), and how long ago it updated underneath. */
+.cp-live-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cp-live-pin::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 9999px;
+  background: rgb(16 185 129 / 0.38);
+  opacity: 0;
+}
+.cp-live-pin.is-fresh::before {
+  animation: cp-live-pulse 2s ease-out infinite;
+}
+.cp-live-pin.is-me::before {
+  background: rgb(37 99 235 / 0.4);
+}
+.cp-live-badge {
+  position: relative;
+  display: flex;
+  height: 30px;
+  width: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  background: #059669;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.cp-live-pin.is-me .cp-live-badge {
+  background: #2563eb;
+}
+.cp-live-pin:not(.is-fresh) .cp-live-badge {
+  background: #64748b;
+}
+.cp-live-time {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  border-radius: 9999px;
+  background: rgb(10 14 23 / 0.8);
+  padding: 0 6px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes cp-live-pulse {
+  0% { transform: scale(0.65); opacity: 0.9; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-live-pin.is-fresh::before {
+    animation: none;
+    opacity: 0.5;
+  }
+}

@@ -1,13 +1,15 @@
-// The plan inside a trip: the route map and stop timeline, the host's cost estimate, the group's
-// expense splitter ("who owes whom") and the safety card.
+// The plan inside a trip: the route map and stop timeline (with live companion pins and "Open in
+// Maps" directions), the host's cost estimate, the group's expense splitter ("who owes whom") and
+// the safety card (live location sharing, emergency calls and the trip status for family).
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Check, CircleAlert, HandCoins, Phone, Plus, Route, Share2, ShieldCheck, Siren, Trash2, Undo2, UserPlus, Wallet
+  Check, CircleAlert, HandCoins, Navigation, Phone, Plus, Radio, Route, Share2, ShieldCheck, Siren, Trash2, Undo2, UserPlus, Wallet
 } from 'lucide-react';
-import { TRAVELLER_COLUMNS, formatTripDate } from './tripUtils';
+import { TRAVELLER_COLUMNS, formatTripDate, todayIST } from './tripUtils';
 import { TravellerAvatar } from './travelUi';
 import { ui } from './travelTheme';
 import { distanceKm, legsOf, routeForTrip, routeSummary, travelModeOf } from './tripRoute';
+import { directionsUrl, routeProgress, tripStatusText } from './tripLive';
 import {
   EXPENSE_CATEGORIES, equalShare, estimateBreakdown, estimateTotalOf, expenseCategoryLabel, formatMoney, groupSizeOf, guessExpenseCategory,
   splitEqually, toPaise, tripBalances
@@ -32,15 +34,31 @@ const failText = (error, fallback) => {
   return text && text.length < 200 && !/violates|syntax|relation|column|jwt|permission denied/i.test(text) ? text : fallback;
 };
 
-export function TripRouteSection({ trip, stops: rows, loading = false }) {
+const IN_PROGRESS = ['Trip Started', 'Reached Destination'];
+
+export function TripRouteSection({ trip, stops: rows, loading = false, livePins = [] }) {
   const { stops, approximate } = useMemo(() => routeForTrip(trip, rows), [rows, trip]);
   const onMap = stops.some((stop) => stop.lat !== null && stop.lat !== undefined);
+  // Directions go to where the group is now, or to the start before the trip begins.
+  const progress = routeProgress(trip, stops, todayIST());
+  const inProgress = IN_PROGRESS.includes(trip.status);
+  const target = stops[progress.index];
+  const targetHref = target ? directionsUrl(target) : '';
+  const directions = targetHref ? { href: targetHref, label: `Open in Maps: directions to ${target.place_name}` } : null;
   return (
     <section aria-label="Route" data-trip-route="">
       <SectionTitle icon={Route}>Route{stops.length > 1 ? ` · ${stops.length} stops` : ''}</SectionTitle>
-      {loading ? <MapFallback height={170} /> : onMap && (
+      {loading ? <MapFallback height={170} /> : (onMap || livePins.length > 0) && (
         <Suspense fallback={<MapFallback height={170} />}>
-          <TripRouteMap stops={stops} height={170} title={routeSummary(stops) || trip.destination} label={`Map of the route: ${routeSummary(stops)}`} />
+          <TripRouteMap
+            stops={stops}
+            height={170}
+            title={routeSummary(stops) || trip.destination}
+            label={`Map of the route: ${routeSummary(stops)}${livePins.length ? `, with ${livePins.length} live location${livePins.length === 1 ? '' : 's'}` : ''}`}
+            activeIndex={inProgress ? progress.index : -1}
+            live={livePins}
+            directions={directions}
+          />
         </Suspense>
       )}
       <ol className="mt-3 space-y-0">
@@ -49,6 +67,8 @@ export function TripRouteSection({ trip, stops: rows, loading = false }) {
           const Mode = leg ? travelModeOf(leg.mode).icon : null;
           const km = leg ? distanceKm(leg.from, leg.to) : 0;
           const dates = [stop.arrival_date && `Arrive ${formatTripDate(stop.arrival_date)}`, stop.departure_date && `Leave ${formatTripDate(stop.departure_date)}`].filter(Boolean).join(' · ');
+          const href = directionsUrl(stop);
+          const current = inProgress && index === progress.index ? (progress.phase === 'heading' ? 'Next' : 'Now') : '';
           return (
             <li key={stop.key || stop.id || index}>
               {leg && (
@@ -59,9 +79,25 @@ export function TripRouteSection({ trip, stops: rows, loading = false }) {
               <div className="flex items-center gap-2.5">
                 <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold tabular-nums text-white ${index === 0 ? 'bg-[#1D4ED8]' : 'bg-[#2563EB]'}`}>{index + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-semibold text-cp-ink">{stop.place_name}{stop.country && stop.country !== 'India' ? `, ${stop.country}` : ''}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-[13px] font-semibold text-cp-ink">{stop.place_name}{stop.country && stop.country !== 'India' ? `, ${stop.country}` : ''}</span>
+                    {current && <span data-stop-now="" className="shrink-0 rounded-full bg-[#2563EB]/15 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-cp-link">{current}</span>}
+                  </span>
                   {dates && <span className="block truncate text-[11px] tabular-nums text-cp-faint">{dates}</span>}
                 </span>
+                {href && (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open ${stop.place_name} in Maps for directions`}
+                    title="Open in Maps"
+                    data-open-in-maps="stop"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-cp-link active:scale-90"
+                  >
+                    <Navigation size={14} />
+                  </a>
+                )}
               </div>
             </li>
           );
@@ -425,18 +461,103 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
 
 // ---------- Safety ----------
 
-export function SafetyCard({ trip, stops = [], safetySettings = null, onOpenSafetySettings = null }) {
+const LiveSwitch = ({ on }) => (
+  <span aria-hidden className={`relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors duration-200 ${on ? 'bg-[#2563EB]' : 'bg-zinc-700'}`}>
+    <span className={`absolute left-[3px] top-[3px] h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-transform duration-200 ${on ? 'translate-x-[18px]' : ''}`} />
+  </span>
+);
+
+// "Share live location with trip companions": the switch, what it is doing now, and who else is
+// sharing. live comes from useTripLiveTracking.
+function LiveShareControl({ live }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  if (!live?.active) return null;
+  const { mine, otherDevice, companions, myFreshness } = live;
+  const status = mine?.status || (otherDevice ? 'other' : 'off');
+  const on = status === 'starting' || status === 'on' || status === 'other';
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNote('');
+    if (on) {
+      const { error } = await live.stop();
+      if (error) setNote(isNetworkError(error) ? 'Sharing is off on this phone. Your last pin clears when you are back online.' : 'Sharing is off on this phone. Your last pin may show for a little while.');
+    } else {
+      await live.start();
+    }
+    setBusy(false);
+  };
+  const statusText = {
+    off: 'Off. Only companions on this trip would see your pin, never other travellers.',
+    error: mine?.error || 'Live location stopped.',
+    starting: 'Finding your location…',
+    on: `Your pin: ${myFreshness?.label || 'Live · just now'}`,
+    other: 'On from another phone signed in to your account. Turn off to stop.'
+  }[status];
+  return (
+    <div data-live-share={status} className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+      <button type="button" role="switch" aria-checked={on} disabled={busy} onClick={() => void toggle()} className="flex w-full items-center gap-3 text-left disabled:opacity-60">
+        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link">
+          <Radio size={17} />
+          {status === 'on' && (
+            <span className="absolute right-0 top-0 flex h-2.5 w-2.5" data-live-pulse="">
+              <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 motion-safe:animate-ping" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            </span>
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] font-semibold leading-snug text-cp-ink">Share live location with trip companions</span>
+          <span className={`mt-0.5 block text-[11px] leading-snug ${status === 'error' ? 'text-cp-danger' : status === 'on' ? 'text-cp-good' : 'text-cp-sub'}`}>{statusText}</span>
+        </span>
+        <LiveSwitch on={on} />
+      </button>
+      {mine?.error && status !== 'error' && <p className="mt-1.5 pl-12 text-[11px] text-cp-sub">{mine.error}</p>}
+      {on && status !== 'other' && (
+        <p className="mt-1.5 pl-12 text-[11px] leading-snug text-cp-faint">Battery friendly: updates at most every 10 seconds when you move, and only while Caspian Pal is open. It turns off when the trip ends or you leave.</p>
+      )}
+      {note && <p role="status" className="mt-1.5 pl-12 text-[11px] text-cp-sub">{note}</p>}
+      {companions.length > 0 ? (
+        <ul aria-label="Companions sharing their location" className="mt-2.5 space-y-1.5 border-t border-white/[0.06] pt-2.5">
+          {companions.map((pin) => (
+            <li key={pin.id} data-live-companion={pin.fresh ? 'fresh' : 'stale'} className="flex items-center gap-2">
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white ${pin.fresh ? 'bg-emerald-600' : 'bg-slate-500'}`}>{pin.initials}</span>
+              <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-cp-ink">{pin.name}{pin.isHost ? ' · host' : ''}</span>
+              <span className={`shrink-0 text-[11px] tabular-nums ${pin.fresh ? 'text-cp-good' : 'text-cp-faint'}`}>{pin.label}</span>
+            </li>
+          ))}
+        </ul>
+      ) : on && (
+        <p className="mt-2 border-t border-white/[0.06] pt-2 text-[11px] text-cp-faint">No companions are sharing right now.</p>
+      )}
+    </div>
+  );
+}
+
+export function SafetyCard({ trip, stops = [], safetySettings = null, onOpenSafetySettings = null, live = null, host = null }) {
   const [shareNote, setShareNote] = useState('');
-  const route = routeSummary(stops) || (trip.origin_city ? `${trip.origin_city} → ${trip.destination}` : trip.destination);
-  const sharePlan = async () => {
-    const dates = trip.start_date === trip.end_date ? formatTripDate(trip.start_date, true) : `${formatTripDate(trip.start_date, true)} to ${formatTripDate(trip.end_date, true)}`;
-    const text = `My trip plan: ${trip.title}\n${route}\n${dates}\nTrip ID ${trip.trip_code} on Caspian Pal (${WEBSITE_URL})`;
+  const shareStatus = async () => {
+    const profiles = live?.profiles || {};
+    const rosterKnown = Boolean(live?.active && live.members.length);
+    const companionNames = rosterKnown
+      ? live.members.filter((member) => member.user_id !== trip.creator_id).map((member) => profiles[member.user_id]?.username).filter(Boolean)
+      : null;
+    const text = tripStatusText({
+      trip,
+      stops,
+      today: todayIST(),
+      hostName: profiles[trip.creator_id]?.username || host?.username || '',
+      companionNames,
+      point: live?.mine?.status === 'on' ? live.mine.point : null,
+      website: WEBSITE_URL
+    });
     setShareNote('');
     try {
-      const result = await shareWithDevice({ title: trip.title, text, dialogTitle: 'Share trip plan' });
+      const result = await shareWithDevice({ title: `Trip status: ${trip.title}`, text, dialogTitle: 'Share trip status' });
       if (result === 'unavailable') {
         await navigator.clipboard?.writeText?.(text);
-        setShareNote('Trip plan copied. Paste it to someone you trust.');
+        setShareNote('Trip status copied. Paste it to family or your emergency contact.');
       }
     } catch {
       setShareNote('Could not open the share menu. Try again.');
@@ -446,6 +567,7 @@ export function SafetyCard({ trip, stops = [], safetySettings = null, onOpenSafe
   return (
     <section aria-label="Trip safety" data-trip-safety="" className={`${ui.card} space-y-2.5 p-3.5`}>
       <SectionTitle icon={ShieldCheck}>Trip safety</SectionTitle>
+      <LiveShareControl live={live} />
       <div className="grid grid-cols-2 gap-2">
         <a href="tel:112" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-[13px] font-bold text-cp-danger active:scale-[0.97]">
           <Siren size={16} />Emergency 112
@@ -460,7 +582,7 @@ export function SafetyCard({ trip, stops = [], safetySettings = null, onOpenSafe
           </button>
         )}
       </div>
-      <button type="button" onClick={() => void sharePlan()} className={`${ui.secondary} h-10 w-full text-xs`}><Share2 size={14} />Share trip plan</button>
+      <button type="button" data-share-status="" onClick={() => void shareStatus()} className={`${ui.secondary} h-10 w-full text-xs`}><Share2 size={14} />Share trip status with family</button>
       {shareNote && <p role="status" className="text-[11px] text-cp-sub">{shareNote}</p>}
       <p className="text-[11px] leading-relaxed text-cp-faint">Travellers verify a government ID before they can join a trip. Meet in public places first and keep plans in the trip chat.</p>
     </section>

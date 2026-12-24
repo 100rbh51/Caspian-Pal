@@ -53,7 +53,7 @@ export function locationOf(message) {
 
 export const locationBody = ({ lat, lng, label }) => `Location: ${label || formatCoordinates(lat, lng)}\n${mapsUrl(lat, lng)}`;
 
-const LOCATION_ERRORS = {
+export const LOCATION_ERRORS = {
   1: 'Location access is off for Caspian Pal. Allow it in your phone settings to share where you are.',
   2: 'Your location is not available right now. Check that location is on and try again.',
   3: 'Finding your location took too long. Try again in the open or near a window.'
