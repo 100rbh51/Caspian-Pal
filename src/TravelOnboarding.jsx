@@ -125,7 +125,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-sm font-black text-white">CP</span>
           <span className="text-base font-extrabold tracking-[-0.02em]">Caspian</span>
         </span>
-        {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-cp-sub transition hover:text-cp-ink active:scale-95"><LogOut size={14} />Sign out</button>}
+        {onSignOut && <button type="button" onClick={onSignOut} className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-cp-sub transition hover:text-cp-ink active:scale-95 cp-hit"><LogOut size={14} />Sign out</button>}
       </div>
       <form onSubmit={save} noValidate className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-5 pb-[max(2rem,var(--cp-safe-bottom))]">
         <h1 className="mt-5 text-[28px] font-extrabold leading-[1.1] tracking-[-0.02em]">Find your travel people</h1>
@@ -168,7 +168,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
               <p className="text-[11px] text-cp-sub">Try one of these:</p>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-3 py-1.5 text-xs font-semibold text-cp-link-soft transition active:scale-95">
+                  <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-3 py-1.5 text-xs font-semibold text-cp-link-soft transition active:scale-95 cp-hit">
                     {suggestion}
                   </button>
                 ))}

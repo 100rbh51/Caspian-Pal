@@ -33,7 +33,7 @@ export function FeedModeBar({ mode, onChange, refreshing = false, onRefresh }) {
             type="button"
             aria-pressed={mode === value}
             onClick={() => onChange(value)}
-            className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${mode === value ? 'bg-[#2563EB] text-white shadow-sm' : 'text-cp-sub'}`}
+            className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${mode === value ? 'bg-[#2563EB] text-white shadow-sm' : 'text-cp-sub'} cp-hit`}
           >
             {label}
           </button>
@@ -45,7 +45,7 @@ export function FeedModeBar({ mode, onChange, refreshing = false, onRefresh }) {
         aria-busy={refreshing || undefined}
         disabled={refreshing}
         onClick={onRefresh}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-cp-card text-cp-ink transition active:scale-90 disabled:text-cp-link"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-cp-card text-cp-ink transition active:scale-90 disabled:text-cp-link cp-hit"
       >
         <RefreshCw size={16} aria-hidden className={refreshing ? 'animate-spin' : ''} />
       </button>
@@ -67,14 +67,14 @@ export function TrendingStrip({ tags = [], places = [], onTag, onPlace }) {
       <h2 className="flex items-center gap-1.5 px-4 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-cp-faint">
         <TrendingUp size={13} aria-hidden className="text-cp-link" />Trending now
       </h2>
-      <div className="native-scrollbar-hidden flex gap-2 overflow-x-auto overscroll-x-contain px-4">
+      <div className="native-scrollbar-hidden -my-1.5 flex gap-2 overflow-x-auto overscroll-x-contain px-4 py-1.5">
         {chips.map((chip) => (
           <button
             key={`${chip.kind}-${chip.value}`}
             type="button"
             onClick={() => (chip.kind === 'tag' ? onTag(chip.value) : onPlace(chip.value))}
             aria-label={chip.kind === 'tag' ? `Trending hashtag #${chip.value}` : `Trending destination ${chip.value}`}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-cp-card px-3 text-xs font-semibold text-cp-ink transition active:scale-95"
+            className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-cp-card px-3 text-xs font-semibold text-cp-ink transition active:scale-95 cp-hit"
           >
             {chip.kind === 'tag'
               ? <Hash size={12} aria-hidden className="text-cp-link" />
@@ -93,7 +93,7 @@ export function NewPostsPill({ count, onShow }) {
     <button
       type="button"
       onClick={onShow}
-      className="cp-new-posts-pill flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-bold text-white shadow-lg shadow-black/40 transition active:scale-95"
+      className="cp-new-posts-pill flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-bold text-white shadow-lg shadow-black/40 transition active:scale-95 cp-hit"
     >
       <ArrowUp size={14} aria-hidden />
       {count === 1 ? '1 new post' : count > 9 ? 'New posts' : `${count} new posts`}
@@ -139,7 +139,7 @@ export function FeedNotice({ offline = false, error = '', busy = false, onRetry 
     <div role="alert" className="mx-4 mb-3 flex items-center gap-2.5 rounded-2xl border border-rose-400/25 bg-rose-500/10 px-3 py-2.5">
       <AlertCircle size={16} aria-hidden className="shrink-0 text-rose-300" />
       <p className="min-w-0 flex-1 text-xs text-cp-ink">{error}</p>
-      <button type="button" disabled={busy} onClick={onRetry} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-60">
+      <button type="button" disabled={busy} onClick={onRetry} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-60 cp-hit">
         {busy ? 'Retrying…' : 'Retry'}
       </button>
     </div>
@@ -154,7 +154,7 @@ export function CaughtUpCard({ onBackToTop }) {
       </span>
       <p className="mt-3 text-sm font-bold text-cp-ink">You're all caught up</p>
       <p className="mt-1 text-xs text-cp-sub">That's everything for now. Pull down or tap refresh to see new posts.</p>
-      <button type="button" onClick={onBackToTop} className="mt-4 flex h-9 items-center gap-1.5 rounded-full border border-white/[0.12] px-4 text-xs font-semibold text-cp-ink transition active:scale-95">
+      <button type="button" onClick={onBackToTop} className="mt-4 flex h-9 items-center gap-1.5 rounded-full border border-white/[0.12] px-4 text-xs font-semibold text-cp-ink transition active:scale-95 cp-hit">
         <ArrowUp size={14} aria-hidden />Back to top
       </button>
     </div>
@@ -197,7 +197,7 @@ export const TripFeedCard = React.memo(function TripFeedCard({
   return (
     <article aria-label={`Trip by ${trip.username}`} data-trip-card className="relative pb-4">
       <div className="flex items-center gap-2.5 px-3 py-2">
-        <button type="button" onClick={onOpenProfile} aria-label={`Open ${trip.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
+        <button type="button" onClick={onOpenProfile} aria-label={`Open ${trip.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95 cp-hit">
           <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white ring-1 ring-white/10">
             {trip.avatar_url && !avatarFailed
               ? <img src={trip.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full rounded-full object-cover" onError={() => setAvatarFailed(true)} />
@@ -215,7 +215,7 @@ export const TripFeedCard = React.memo(function TripFeedCard({
                 disabled={followBusy}
                 aria-label={isFollowing ? `Unfollow ${trip.username}` : isPending ? `Cancel follow request to ${trip.username}` : `Follow ${trip.username}`}
                 onClick={onToggleFollow}
-                className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'}`}
+                className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'} cp-hit`}
               >
                 {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
               </button>
@@ -224,7 +224,7 @@ export const TripFeedCard = React.memo(function TripFeedCard({
           <p className="truncate text-[11px] leading-tight text-cp-sub">is planning a trip{isFollowing ? '' : ' · Suggested for you'}</p>
         </div>
         {onQuote && (
-          <button type="button" aria-label="Quote this trip" onClick={onQuote} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-ink transition active:scale-90">
+          <button type="button" aria-label="Quote this trip" onClick={onQuote} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-ink transition active:scale-90 cp-hit">
             <Quote size={19} aria-hidden />
           </button>
         )}
@@ -315,7 +315,7 @@ export function CommunityFeed({ state, hidden, onOpenCommunity, onBrowse }) {
             type="button"
             onClick={() => onOpenCommunity(community.id)}
             aria-label={`Open ${community.name}`}
-            className="flex h-9 max-w-[70%] shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-cp-card px-3 text-xs font-semibold text-cp-ink transition active:scale-95"
+            className="flex h-9 max-w-[70%] shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-cp-card px-3 text-xs font-semibold text-cp-ink transition active:scale-95 cp-hit"
           >
             <MessagesSquare size={13} aria-hidden className="shrink-0 text-cp-link" />
             <span className="min-w-0 truncate">{community.name}</span>

@@ -10,7 +10,7 @@ import {
 import { ReelPanel, ReelTile, SearchField } from './ReelTiles';
 
 const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-const MISSING = 'Collections are being set up. Please try again in a few minutes.';
+const MISSING = 'Collections are being set up. Check back in a few minutes.';
 
 function OptionRow({ icon: Icon, label, note = '', selected = false, disabled = false, dashed = false, onClick }) {
   return (
@@ -220,7 +220,7 @@ export function ReelSavedPanel({ userId, onBack, onOpenReel, onSavedChange }) {
       role="tab"
       aria-selected={activeId === id}
       onClick={() => setSelected(id)}
-      className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${activeId === id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'}`}
+      className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${activeId === id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'} cp-hit`}
     >
       {label} <span className={activeId === id ? 'text-white/75' : 'text-cp-faint'}>{count}</span>
     </button>
@@ -232,7 +232,7 @@ export function ReelSavedPanel({ userId, onBack, onOpenReel, onSavedChange }) {
       label="Saved Reels"
       onBack={onBack}
       actions={collection && (
-        <button type="button" onClick={() => setManage({ collection, name: collection.name, confirm: false, busy: false, error: '' })} aria-label={`Edit ${collection.name}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink active:bg-white/[0.06]">
+        <button type="button" onClick={() => setManage({ collection, name: collection.name, confirm: false, busy: false, error: '' })} aria-label={`Edit ${collection.name}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink active:bg-white/[0.06] cp-hit">
           <MoreHorizontal size={20} />
         </button>
       )}
@@ -243,7 +243,7 @@ export function ReelSavedPanel({ userId, onBack, onOpenReel, onSavedChange }) {
           {chip('all', 'All saved', state.reels.length)}
           {state.collections.map((item) => chip(item.id, item.name, counts.get(item.id) || 0))}
           {state.status === 'ready' && state.collections.length < COLLECTION_LIMIT && (
-            <button type="button" onClick={() => setCreating(true)} aria-label="New collection" className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-dashed border-white/[0.16] px-3 text-[13px] font-semibold text-cp-sub">
+            <button type="button" onClick={() => setCreating(true)} aria-label="New collection" className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-dashed border-white/[0.16] px-3 text-[13px] font-semibold text-cp-sub cp-hit">
               <Plus size={14} aria-hidden /> New
             </button>
           )}
@@ -259,7 +259,7 @@ export function ReelSavedPanel({ userId, onBack, onOpenReel, onSavedChange }) {
       {state.status === 'error' && (
         <div role="alert" className="px-6 py-12 text-center">
           <p className="m-0 text-sm text-rose-300">{state.error}</p>
-          <button type="button" onClick={reload} className={`${ui.secondary} mt-4 h-10 px-5 text-sm`}>Try again</button>
+          <button type="button" onClick={reload} className={`${ui.secondary} mt-4 h-10 px-5 text-sm cp-hit`}>Try again</button>
         </div>
       )}
       {state.status === 'ready' && shown.length === 0 && (
@@ -281,7 +281,7 @@ export function ReelSavedPanel({ userId, onBack, onOpenReel, onSavedChange }) {
                     type="button"
                     onClick={() => setMoving(reel)}
                     aria-label={`Move to a collection${names.get(reel.collection_id) ? `, now in ${names.get(reel.collection_id)}` : ''}`}
-                    className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white active:scale-90"
+                    className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white active:scale-90 cp-hit"
                   >
                     <FolderInput size={15} />
                   </button>

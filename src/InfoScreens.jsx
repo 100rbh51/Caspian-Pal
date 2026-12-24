@@ -68,7 +68,7 @@ function ContactPage({ supabase, currentUser, initialTopic = '' }) {
     setBusy(false);
     if (insertError) {
       setError(isMissingSchemaError(insertError)
-        ? 'In-app messages are not set up on the server yet. Please call us or use Chat with us.'
+        ? 'In-app messages are not set up on the server yet. Call us or use Chat with us.'
         : insertError.code === '22023'
           ? 'You’ve sent 10 messages today. If it’s urgent, call us or use Chat with us.'
           : userError('Could not send your message.', insertError));

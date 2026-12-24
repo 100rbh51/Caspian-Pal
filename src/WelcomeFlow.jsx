@@ -96,7 +96,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
             className="mt-4 flex h-14 w-full shrink-0 items-center justify-center gap-1 rounded-2xl bg-[#2563EB] text-base font-bold text-white transition-[transform,background-color] duration-150 hover:bg-[#1D4ED8] active:scale-[0.98]"
           >
             Get started
-            <ChevronRight size={20} strokeWidth={2.6} aria-hidden />
+            <ChevronRight size={20} strokeWidth={2.25} aria-hidden />
           </button>
         </section>
 
@@ -109,7 +109,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
               aria-label="Back"
               className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-white transition-[transform,background-color] duration-150 hover:bg-white/[0.06] active:scale-95"
             >
-              <ChevronLeft size={26} strokeWidth={2.4} aria-hidden />
+              <ChevronLeft size={26} strokeWidth={1.9} aria-hidden />
             </button>
           </div>
           <div className="native-scrollbar-hidden flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -138,7 +138,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
               <GoogleMark />
               Continue with Google
             </button>
-            <p className="text-center text-[11px] text-[#6B7280]">
+            <p className="text-center text-[11px] text-cp-sub">
               By continuing you agree to our{' '}
               <a href={privacyUrl} target="_blank" rel="noreferrer" className="font-semibold text-cp-sub underline underline-offset-2">Terms &amp; Privacy Policy</a>.
             </p>

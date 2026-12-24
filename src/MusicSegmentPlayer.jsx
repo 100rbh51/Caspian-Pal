@@ -67,7 +67,7 @@ export function MusicSegmentPlayer({
           event.stopPropagation();
           setPlaying((current) => !current);
         }}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/60 bg-black/60 text-white"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/60 bg-black/60 text-white cp-hit"
       >
         {playing ? <Volume2 size={17} /> : <Play size={16} fill="currentColor" />}
       </button>

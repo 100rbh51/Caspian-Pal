@@ -90,14 +90,14 @@ export default function CreateGroupSheet({
         aria-modal="true"
         aria-label={title}
         onSubmit={submit}
-        className="cp-sheet-up relative box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
         <header className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-2">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link"><Users size={18} /></span>
           <h2 className="m-0 min-w-0 flex-1 text-lg font-bold tracking-[-0.02em]">{title}</h2>
-          <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] active:scale-90"><X size={19} /></button>
+          <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] active:scale-90 cp-hit"><X size={19} /></button>
         </header>
 
         <div className="shrink-0 space-y-2.5 px-4 pb-2">
@@ -126,7 +126,7 @@ export default function CreateGroupSheet({
           {selected.length > 0 && (
             <div className="native-scrollbar-hidden flex gap-2 overflow-x-auto pb-0.5" aria-label="Added to the group">
               {selected.map((person) => (
-                <button key={person.id} type="button" onClick={() => toggle(person)} aria-label={`Remove ${nameOf(person)}`} className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#2563EB]/15 py-1 pl-1 pr-2.5 text-xs font-semibold text-cp-ink">
+                <button key={person.id} type="button" onClick={() => toggle(person)} aria-label={`Remove ${nameOf(person)}`} className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#2563EB]/15 py-1 pl-1 pr-2.5 text-xs font-semibold text-cp-ink cp-hit">
                   <TravellerAvatar profile={person} size="h-6 w-6" />
                   <span className="max-w-[96px] truncate">{person.username || nameOf(person)}</span>
                   <X size={12} aria-hidden />

@@ -213,15 +213,15 @@ export const isPolicyError = (error) => Boolean(error) && (
   error.code === '42501' && /row-level security/i.test(error.message || '')
 );
 
-export const friendlyTripError = (error, fallback = 'Something went wrong. Please try again.') => {
+export const friendlyTripError = (error, fallback = 'That didn’t go through. Try again.') => {
   if (!error) return fallback;
   if (isNetworkError(error)) return OFFLINE_MESSAGE;
-  if (isMissingSchemaError(error)) return 'Trips are not available right now. Please try again later.';
+  if (isMissingSchemaError(error)) return 'Trips are not available right now. Try again in a little while.';
   if (error.code === '23505') return 'You have already sent a request for this trip.';
   if (isPolicyError(error)) return fallback;
   // Keeps messages written for people (the database's own trip rules, app checks); hides technical ones.
   const reason = errorReason(error);
-  return reason === 'Please try again.' ? fallback : reason;
+  return reason === 'Try again.' ? fallback : reason;
 };
 
 export const statsById = (rows) => new Map((rows || []).map((row) => [row.user_id, row]));

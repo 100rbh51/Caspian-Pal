@@ -26,7 +26,7 @@ export default function ReelAudioSheet({ reel, onOpenReel, onUseAudio, onClose }
     void fetchReelsByAudio({ name, artist: artist || null, limit: PAGE }).then(({ total, reels, error, missing }) => {
       if (cancelled) return;
       if (error) {
-        setState({ status: 'error', total: 0, reels: [], more: false, error: missing ? 'Audio pages are being set up. Please try again in a few minutes.' : userError('Reels with this audio could not load.', error) });
+        setState({ status: 'error', total: 0, reels: [], more: false, error: missing ? 'Audio pages are being set up. Check back in a few minutes.' : userError('Reels with this audio could not load.', error) });
         return;
       }
       setState({ status: 'ready', total, reels, error: '', more: false });

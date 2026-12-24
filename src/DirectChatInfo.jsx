@@ -52,7 +52,7 @@ export default function DirectChatInfo({
   return createPortal(
     <div className={`${APP_FRAME} z-[140] flex flex-col bg-black text-white`} data-direct-info="">
       <header className="cp-chat-top relative z-10 flex shrink-0 items-center bg-black pb-1 pl-1 pr-1.5">
-        <button type="button" aria-label="Back to chat" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
+        <button type="button" aria-label="Back to chat" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15 cp-hit"><ArrowLeft size={22} /></button>
         <h1 className="m-0 min-w-0 flex-1 truncate pl-1 text-[17px] font-bold tracking-[-0.01em]">Chat info</h1>
       </header>
 

@@ -169,8 +169,8 @@ const oauthErrorMessage = (url) => {
   if (description) return `Google sign-in failed. ${description}`;
   if (!code) return '';
   return code === 'access_denied'
-    ? 'Google sign-in was cancelled. Please try again.'
-    : 'Google sign-in failed. Please try again.';
+    ? 'Google sign-in was cancelled. Try again.'
+    : 'Google sign-in failed. Try again.';
 };
 
 const hasOAuthCallbackUrl = () => {
@@ -501,6 +501,20 @@ const FeedCard = React.memo(function FeedCard({
   const textOnly = !hasMedia;
   const seenRef = useRef(null);
   useSeenOnce(seenRef, () => actions.recordFeedPostView(item.id), { enabled: textOnly });
+  // The post menu opens below its button, or above it when a post low on the screen would push it
+  // under the bottom bar. Measured before paint, so it never jumps.
+  const menuRef = useRef(null);
+  const [menuUp, setMenuUp] = useState(false);
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menuOpen || !menu) { setMenuUp(false); return; }
+    const frame = menu.closest('[data-app-frame]')?.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const anchor = menu.parentElement.getBoundingClientRect();
+    const roomBelow = (frame ? frame.bottom : window.innerHeight) - 96 - anchor.bottom;
+    const roomAbove = anchor.top - (frame ? frame.top : 0) - 64;
+    setMenuUp(box.height > roomBelow && box.height <= roomAbove);
+  }, [menuOpen]);
   const itemKey = `${item.kind}-${item.id}`;
   const isVideo = isReel && item.media_type !== 'slideshow';
   const likesCount = Number(item.likes_count) || 0;
@@ -512,7 +526,7 @@ const FeedCard = React.memo(function FeedCard({
   return (
     <article aria-label={`${isReel ? 'Reel' : 'Post'} by ${item.username}`} className="relative pb-4">
       <div className="flex items-center gap-2.5 px-3 py-2">
-        <button type="button" onClick={openAuthor} aria-label={`Open ${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
+        <button type="button" onClick={openAuthor} aria-label={`Open ${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95 cp-hit">
           <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white ring-1 ring-white/10">
             <AvatarImage src={item.avatar_url} initial={(item.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
           </span>
@@ -529,7 +543,7 @@ const FeedCard = React.memo(function FeedCard({
                 disabled={followBusy}
                 aria-label={isFollowing ? `Unfollow ${item.username}` : isPending ? `Cancel follow request to ${item.username}` : `Follow ${item.username}`}
                 onClick={() => void actions.toggleFeedFollow(item.user_id)}
-                className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'}`}
+                className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'} cp-hit`}
               >
                 {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
               </button>
@@ -545,7 +559,7 @@ const FeedCard = React.memo(function FeedCard({
           {/* Reel cards: the badge keeps its size and the audio name shortens, so they never overlap. */}
           {isReel && (
             <div data-reel-subheader className="mt-0.5 flex min-w-0 items-center gap-1.5">
-              <span data-reel-badge className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-[#2563EB]/15 px-1.5 text-[10px] font-bold text-cp-link">
+              <span data-reel-badge className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-[#2563EB]/15 px-1.5 text-[10px] font-bold text-cp-link-soft">
                 <Play size={9} fill="currentColor" aria-hidden />Reel
               </span>
               <span className="flex min-w-0 items-center gap-1 text-[10px] text-zinc-300">
@@ -556,21 +570,21 @@ const FeedCard = React.memo(function FeedCard({
           )}
         </div>
         <div className="relative" data-post-menu-open={menuOpen ? 'true' : undefined}>
-          <button type="button" aria-label={`More options for ${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="p-2 text-white">
+          <button type="button" aria-label={`More options for ${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="cp-hit p-2 text-white">
             <MoreHorizontal size={22} />
           </button>
           {menuOpen && (
-            <div className="absolute right-0 top-full z-20 w-52 overflow-hidden rounded-xl border border-zinc-800 bg-cp-input py-1 shadow-2xl">
-              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full truncate px-3 py-2.5 text-left text-xs font-semibold text-zinc-100 hover:bg-white/5">{isFollowing ? `Unfollow ${item.username}` : isPending ? 'Cancel follow request' : `Follow ${item.username}`}</button>}
-              <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
-              <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-              {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
-              {isOwn && !isReel && <button onClick={() => actions.editPost(item)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Edit post</button>}
-              <button onClick={() => void actions.copyItemLink(item)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Copy link</button>
-              {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
-              {!isOwn && <button onClick={() => { void actions.markNotInterested(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Not interested in this {isReel ? 'Reel' : 'post'}</button>}
-              {!isOwn && <button onClick={() => actions.reportItem(item)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Report {isReel ? 'Reel' : 'post'}</button>}
-              {!isOwn && <button onClick={() => { void actions.hidePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>}
+            <div ref={menuRef} className={`absolute right-0 z-20 w-52 overflow-hidden rounded-xl border border-zinc-800 bg-cp-input py-1 shadow-2xl ${menuUp ? 'bottom-full' : 'top-full'}`}>
+              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full truncate px-3.5 py-3 text-left text-[13px] leading-5 font-semibold text-zinc-100 hover:bg-white/5">{isFollowing ? `Unfollow ${item.username}` : isPending ? 'Cancel follow request' : `Follow ${item.username}`}</button>}
+              <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
+              <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+              {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
+              {isOwn && !isReel && <button onClick={() => actions.editPost(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Edit post</button>}
+              <button onClick={() => void actions.copyItemLink(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Copy link</button>
+              {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
+              {!isOwn && <button onClick={() => { void actions.markNotInterested(item); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Not interested in this {isReel ? 'Reel' : 'post'}</button>}
+              {!isOwn && <button onClick={() => actions.reportItem(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-rose-300 hover:bg-white/5">Report {isReel ? 'Reel' : 'post'}</button>}
+              {!isOwn && <button onClick={() => { void actions.hidePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-rose-300 hover:bg-white/5">Hide</button>}
             </div>
           )}
         </div>
@@ -616,28 +630,28 @@ const FeedCard = React.memo(function FeedCard({
         </FeedMedia>
       </div>}
 
-      <div className="flex items-center gap-4 px-3 pt-2.5">
-        <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`transition-transform active:scale-90 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
+      <div className="flex items-center gap-5 px-3 pt-2.5">
+        <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`cp-hit transition-transform active:scale-90 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
           <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
         </button>
-        <button type="button" aria-label="Comments" onClick={() => void actions.openComments(item.id, item.kind)} className="text-white"><MessageCircle size={24} /></button>
-        <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className="text-white"><Share2 size={23} /></button>
+        <button type="button" aria-label="Comments" onClick={() => void actions.openComments(item.id, item.kind)} className="cp-hit text-white"><MessageCircle size={24} /></button>
+        <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className="cp-hit text-white"><Share2 size={23} /></button>
         <button
           type="button"
           aria-label={isReposted ? 'Undo repost' : 'Repost'}
           aria-pressed={isReposted}
           onClick={() => (isReel ? actions.toggleReelRepost(item.id) : actions.openRepostChoice(item))}
-          className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-cp-link' : 'text-white'}`}
+          className={`cp-hit flex items-center gap-1 text-[10px] ${isReposted ? 'text-cp-link' : 'text-white'}`}
         >
           <RepostIcon size={22} active={isReposted} />
           <span>{(isReel ? Number(item.reposts_count) : item.repost_count) || 0}</span>
         </button>
         {isReel && (
-          <button type="button" aria-label="Open in Reels" onClick={() => actions.openFeedReel(item.id)} className="text-white">
+          <button type="button" aria-label="Open in Reels" onClick={() => actions.openFeedReel(item.id)} className="cp-hit text-white">
             <ReelsIcon size={23} />
           </button>
         )}
-        <button type="button" data-save-button aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="ml-auto text-white">
+        <button type="button" data-save-button aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="cp-hit ml-auto text-white">
           <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
         </button>
       </div>
@@ -661,7 +675,7 @@ const FeedCard = React.memo(function FeedCard({
           </p>
         )}
         {!isReel && item.trip && (
-          <button type="button" onClick={() => actions.openTrip(item.trip.id)} className="mt-1.5 flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.12] px-2.5 py-1 text-[11px] font-semibold text-cp-link">
+          <button type="button" onClick={() => actions.openTrip(item.trip.id)} className="mt-1.5 flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.12] px-2.5 py-1 text-[11px] font-semibold text-cp-link cp-hit">
             <Route size={12} aria-hidden className="shrink-0" />
             <span className="truncate">{[item.trip.title, item.trip.destination].filter(Boolean).join(' · ') || 'Trip'}</span>
           </button>
@@ -2425,7 +2439,7 @@ export default function App() {
         }
 
         if (active) {
-          showToast('Google sign-in did not return a session. Please try again.', 'err');
+          showToast('Google sign-in did not return a session. Try again.', 'err');
           setOauthSignIn(false);
         }
       } catch (callbackError) {
@@ -2465,7 +2479,7 @@ export default function App() {
       if (event === 'INITIAL_SESSION') {
         if (hasInitialOAuthCallback) {
           cleanOAuthCallbackUrl();
-          showToast(initialOAuthError || 'Google sign-in did not finish. Please try again.', 'err');
+          showToast(initialOAuthError || 'Google sign-in did not finish. Try again.', 'err');
           setOauthSignIn(false);
         }
         // No usable session at launch. If one is still saved, Supabase only couldn't reach the
@@ -4073,7 +4087,7 @@ export default function App() {
           const check = await supabase.from('story_reactions').select('story_id')
             .eq('story_id', storyId).eq('user_id', userId).eq('emoji', STORY_LIKE_EMOJI).limit(1);
           if (check.error) error = check.error;
-          else if (check.data?.length) error = new Error('Please try again.');
+          else if (check.data?.length) error = new Error('Try again.');
         }
       } catch (thrown) {
         error = thrown;
@@ -4451,7 +4465,7 @@ export default function App() {
       const mediaType = sourceBlob.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(sourcePath)
         ? 'video' : 'image';
       if (mediaType === 'video' && sourceBlob.size > MAX_VIDEO_UPLOAD_BYTES) {
-        throw new Error('Please choose a video under 25 MB');
+        throw new Error('Choose a video under 25 MB');
       }
       const preparedBlob = await prepareMediaForUpload(sourceBlob);
       const extension = preparedBlob.type.startsWith('image/')
@@ -4948,7 +4962,7 @@ export default function App() {
           <div
             role={toast.type === 'ok' ? 'status' : 'alert'}
             aria-live={toast.type === 'ok' ? 'polite' : 'assertive'}
-            className={`pointer-events-none absolute left-4 right-4 z-[200] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-cp-card text-cp-ink [&>svg]:text-cp-link' : 'bg-rose-500 text-white'}`}
+            className={`pointer-events-none absolute left-4 right-4 z-[200] px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg ${toast.type === 'ok' ? 'border border-[#2563EB]/40 bg-cp-card text-cp-ink [&>svg]:text-cp-link' : 'bg-rose-600 text-white'}`}
             // In a full-screen chat it sits above the composer, clear of the chat header.
             style={chatFullScreen
               ? { bottom: 'calc(max(var(--cp-safe-bottom), 8px) + 4rem)' }
@@ -5001,7 +5015,7 @@ export default function App() {
                     aria-haspopup="dialog"
                     aria-expanded={drawerOpen}
                     onClick={() => setDrawerOpen(true)}
-                    className="relative h-9 w-9 justify-self-start transition-transform duration-150 active:scale-90"
+                    className="relative h-9 w-9 justify-self-start transition-transform duration-150 active:scale-90 cp-hit"
                   >
                     <span className={`flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white ring-offset-2 ring-offset-cp-bg transition-shadow duration-300 ${menuBadgeCount > 0
                       ? 'ring-2 ring-[#2563EB]'
@@ -5009,7 +5023,7 @@ export default function App() {
                       <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                     </span>
                   </button>
-                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="flex min-w-0 items-center justify-center text-cp-ink transition-transform duration-150 active:scale-95">
+                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="cp-hit flex min-w-0 items-center justify-center justify-self-center text-cp-ink transition-transform duration-150 active:scale-95">
                     <span className="truncate text-[19px] font-extrabold tracking-[-0.02em]">Caspian</span>
                   </button>
                   <div className="flex items-center gap-1 justify-self-end">
@@ -5019,12 +5033,12 @@ export default function App() {
                       aria-haspopup="dialog"
                       aria-expanded={notificationOpen}
                       onClick={openNotifications}
-                      className="relative flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
+                      className="relative flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition-transform duration-150 hover:bg-white/[0.06] active:scale-90 cp-hit"
                     >
                       <Heart size={22} strokeWidth={1.9} />
                       {/* Unread notifications, follow requests and trip requests waiting for an answer. */}
                       {menuBadgeCount > 0 && (
-                        <span aria-hidden="true" data-badge="notifications" className="absolute -right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none tabular-nums text-white ring-2 ring-cp-bg">
+                        <span aria-hidden="true" data-badge="notifications" className="absolute -right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none tabular-nums text-white ring-2 ring-cp-bg">
                           {menuBadgeCount > 9 ? '9+' : menuBadgeCount}
                         </span>
                       )}
@@ -5035,7 +5049,7 @@ export default function App() {
                       aria-haspopup="dialog"
                       aria-expanded={connectOpen}
                       onClick={() => setConnectOpen(true)}
-                      className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-cp-ink transition-transform duration-150 hover:bg-white/[0.06] active:scale-90"
+                      className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-cp-ink transition-transform duration-150 hover:bg-white/[0.06] active:scale-90 cp-hit"
                     >
                       <Users size={22} strokeWidth={1.9} />
                     </button>
@@ -5200,7 +5214,7 @@ export default function App() {
                         onAction={openCreateTrip}
                         className="pb-3"
                       />
-                      <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:bg-white/[0.04] hover:text-cp-ink active:scale-95"><ReelsIcon size={16} />or post a Reel</button>
+                      <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:bg-white/[0.04] hover:text-cp-ink active:scale-95 cp-hit"><ReelsIcon size={16} />or post a Reel</button>
                     </div>
                   )}
                   {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (feedMode === 'Trips' || (feedMode === 'Communities' && communityHome.communities.length > 0)) && (
@@ -5212,7 +5226,7 @@ export default function App() {
                   {(feedLoading || (feedRefreshing && feed.length === 0)) && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
                   {feedLoadingMore && <SkeletonGroup label="Loading more posts"><PostSkeleton /></SkeletonGroup>}
                   {!feedLoadingMore && feedHasMore && !feedError && feed.length > 0 && (
-                    <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block rounded-full border border-zinc-700 px-5 py-2 text-xs font-semibold text-zinc-300">
+                    <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block rounded-full border border-zinc-700 px-5 py-2 text-xs font-semibold text-zinc-300 cp-hit">
                       Load more
                     </button>
                   )}
@@ -5270,8 +5284,8 @@ export default function App() {
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
                   <div className={chatFullScreen || (messageMode === 'community' && openCommunityId) ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
-                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Trip chats &amp; DMs</button>
-                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'}`}>Community</button>
+                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'} cp-hit`}>Trip chats &amp; DMs</button>
+                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'} cp-hit`}>Community</button>
                   </div>
                   {messageMode === 'direct' ? (
                         <div className="min-h-0 flex-1">
@@ -5440,13 +5454,13 @@ export default function App() {
                   >
                     <Icon
                       size={22}
-                      strokeWidth={active ? 2.3 : 1.9}
+                      strokeWidth={active ? 2 : 1.9}
                       className={`transition-transform duration-200 ${active ? 'scale-[1.21]' : ''}`}
                       {...(fillWhenActive ? { filled: active } : null)}
                     />
                     <span aria-hidden="true" className="max-w-full truncate">{label}</span>
                     {badge > 0 && (
-                      <span aria-hidden="true" data-badge={key} className={`absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full ${key === 'message' ? 'bg-rose-500' : 'bg-[#2563EB]'} px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-cp-bg`}>
+                      <span aria-hidden="true" data-badge={key} className={`absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full ${key === 'message' ? 'bg-rose-600' : 'bg-[#2563EB]'} px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-cp-bg`}>
                         {badge > 9 ? '9+' : badge}
                       </span>
                     )}
@@ -5472,10 +5486,11 @@ export default function App() {
         )}
 
         {postComposerOpen && (
-          <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => !postBusy && setPostComposerOpen(false)}>
-            <section aria-label="Create a post" className="box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+          <div className="cp-fade-in absolute inset-0 z-[60] flex items-end bg-black/60" onClick={() => !postBusy && setPostComposerOpen(false)}>
+            <section role="dialog" aria-modal="true" aria-label="Create a post" className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
               {/* Sticks at the section's top edge (above its 1.25rem padding), so it never covers the photo picker. */}
               <header className="sticky top-[-1.25rem] z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
+                <div aria-hidden className="pointer-events-none absolute left-1/2 top-2 h-1.5 w-10 -translate-x-1/2 rounded-full bg-white/20" />
                 <h2 className="m-0 text-lg font-bold text-white">{postQuote ? 'Quote' : 'New post'}</h2>
                 <button aria-label="Close post composer" disabled={postBusy} onClick={() => setPostComposerOpen(false)} className="text-zinc-400"><X size={20} /></button>
               </header>
@@ -5487,7 +5502,7 @@ export default function App() {
                     aria-label={`Remove the quoted ${postQuote.kind}`}
                     disabled={postBusy}
                     onClick={() => setPostQuote(null)}
-                    className="absolute right-1.5 top-3.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white disabled:opacity-50"
+                    className="absolute right-1.5 top-3.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white disabled:opacity-50 cp-hit"
                   >
                     <X size={14} aria-hidden />
                   </button>
@@ -5530,7 +5545,7 @@ export default function App() {
                         aria-label={`Remove ${file.name}`}
                         disabled={postBusy}
                         onClick={() => replacePostFiles(postFiles.filter((_, fileIndex) => fileIndex !== index))}
-                        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white disabled:opacity-50"
+                        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white disabled:opacity-50 cp-hit"
                       >
                         <X size={15} />
                       </button>
@@ -5587,7 +5602,7 @@ export default function App() {
 
         {storyComposerOpen && (
           <div
-            className="absolute inset-0 z-[65] flex items-end bg-black/70"
+            className="cp-fade-in absolute inset-0 z-[65] flex items-end bg-black/60"
             onClick={() => {
               if (!storyBusy) {
                 setStoryComposerOpen(false);
@@ -5597,12 +5612,15 @@ export default function App() {
             }}
           >
             <section
+              role="dialog"
+              aria-modal="true"
               aria-label="Create a story"
-              className="box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5"
-              style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+              className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5"
+              style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
               <header className="sticky top-[-1.25rem] z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
+                <div aria-hidden className="pointer-events-none absolute left-1/2 top-2 h-1.5 w-10 -translate-x-1/2 rounded-full bg-white/20" />
                 <h2 className="m-0 text-lg font-bold text-white">New story</h2>
                 <button
                   type="button"
@@ -5626,7 +5644,7 @@ export default function App() {
                     aria-label="Remove story photo"
                     disabled={storyBusy}
                     onClick={() => { replaceStoryFiles([]); setStoryError(''); }}
-                    className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white disabled:opacity-50"
+                    className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white disabled:opacity-50 cp-hit"
                   >
                     <X size={17} />
                   </button>
@@ -5669,17 +5687,17 @@ export default function App() {
             <section aria-label="Notifications" data-notifications-drawer="" className="ml-auto flex h-full w-[270px] max-w-[74%] flex-col overflow-hidden rounded-l-[24px] border-l border-zinc-800 bg-cp-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
               <header className="safe-top-header flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 pl-4 pr-1.5">
                 <h2 className="m-0 min-w-0 truncate text-[17px] font-bold text-white">Notifications</h2>
-                <div className="flex shrink-0 items-center">
+                <div className="flex shrink-0 items-center gap-1">
                   {notificationGroups.length > 0 && (
                     <button
                       type="button"
                       onClick={() => void deleteNotifications([], { clearAll: true })}
-                      className="rounded-full px-2.5 py-1.5 text-[13px] font-semibold text-cp-link-soft transition-colors hover:bg-white/[0.06] active:bg-white/[0.1]"
+                      className="rounded-full px-2.5 py-1.5 text-[13px] font-semibold text-cp-link-soft transition-colors hover:bg-white/[0.06] active:bg-white/[0.1] cp-hit"
                     >
                       Clear all
                     </button>
                   )}
-                  <button type="button" aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-300 transition-colors hover:bg-white/[0.06] active:bg-white/[0.1]"><X size={20} /></button>
+                  <button type="button" aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-300 transition-colors hover:bg-white/[0.06] active:bg-white/[0.1] cp-hit"><X size={20} /></button>
                 </div>
               </header>
               <div className="flex-1 overflow-y-auto">
@@ -5775,7 +5793,7 @@ export default function App() {
                         aria-label={`Remove notification: ${who}${text}`}
                         data-notification-remove
                         onClick={() => void deleteNotifications(group.ids)}
-                        className="mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#6B7280] transition-colors hover:bg-white/[0.06] hover:text-zinc-200 active:bg-white/[0.1]"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#6B7280] transition-colors hover:bg-white/[0.06] hover:text-zinc-200 active:bg-white/[0.1]"
                       >
                         <X size={15} />
                       </button>
@@ -5845,7 +5863,7 @@ export default function App() {
                   <span className="text-sm font-bold text-white">{activeStory.isOwn ? 'Your story' : activeStory.username}</span>
                   {activeStory.created_at && <time dateTime={activeStory.created_at} className="text-xs text-white/70">{timeAgo(activeStory.created_at)}</time>}
                 </div>
-                <button aria-label="Close story" onClick={() => showStory(null)} className="p-1 text-white"><X size={24} /></button>
+                <button aria-label="Close story" onClick={() => showStory(null)} className="cp-hit p-1 text-white"><X size={24} /></button>
               </div>
               {activeStory.music_title && <div className="mt-2 flex items-center gap-1 overflow-hidden text-[11px] text-white/90"><Music2 size={13} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{activeStory.music_title}{activeStory.music_artist ? ` · ${activeStory.music_artist}` : ''}</span></div>}
               {activeStory.music_preview_url && <MusicSegmentPlayer
@@ -5904,7 +5922,7 @@ export default function App() {
                       aria-label={`React ${emoji}`}
                       disabled={storyReplyBusy}
                       onClick={() => void sendStoryReply(emoji)}
-                      className="flex h-10 w-12 items-center justify-center rounded-full border border-white/25 bg-black/30 text-xl transition-transform duration-150 active:scale-90 disabled:opacity-60"
+                      className="flex h-10 w-12 items-center justify-center rounded-full border border-white/25 bg-black/30 text-xl transition-transform duration-150 active:scale-90 disabled:opacity-60 cp-hit"
                     >
                       <span key={pops ? storyReactionPop.n : 'still'} className={pops ? 'cp-heart-tap' : undefined}>{emoji}</span>
                     </button>
@@ -6003,12 +6021,12 @@ export default function App() {
         )}
 
         {(sharePost || shareReel) && (
-          <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => { setSharePostId(null); setShareReel(null); }}>
-            <section aria-label={shareReel ? 'Share Reel' : 'Share post'} className="box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-white/[0.08] bg-cp-card pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+          <div className="cp-fade-in absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => { setSharePostId(null); setShareReel(null); }}>
+            <section role="dialog" aria-modal="true" aria-label={shareReel ? 'Share Reel' : 'Share post'} className="cp-sheet-up box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-white/[0.08] bg-cp-card pb-4" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
               <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
               <header className="flex items-center justify-between px-4 pb-1 pt-3">
                 <h2 className="m-0 text-lg font-bold text-cp-ink">{shareReel ? 'Share Reel' : 'Share post'}</h2>
-                <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition active:scale-90"><X size={18} /></button>
+                <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition active:scale-90 cp-hit"><X size={18} /></button>
               </header>
               <p className="px-4 pb-3 text-xs text-cp-sub">Send it to a pal, a group or a community, or share it outside Caspian.</p>
               <label className="cp-input mx-4 mb-3 flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-cp-faint">
@@ -6132,17 +6150,19 @@ export default function App() {
 
         {/* CREATE (+) CHOOSER */}
         {createChooserOpen && (
-          <div className="absolute inset-0 z-[60] flex items-end bg-black/60" onClick={() => setCreateChooserOpen(false)}>
+          <div className="cp-fade-in absolute inset-0 z-[60] flex items-end bg-black/60" onClick={() => setCreateChooserOpen(false)}>
             <section
+              role="dialog"
+              aria-modal="true"
               aria-label="Create"
-              className="box-border max-h-[min(82dvh,82%)] w-full space-y-2 overflow-y-auto overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+              className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full space-y-2 overflow-y-auto overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
               style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
               <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-white/20" />
               <header className="mb-1 flex items-center justify-between">
                 <h2 className="m-0 text-lg font-bold text-cp-ink">Create</h2>
-                <button type="button" aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:text-cp-ink active:scale-90"><X size={17} /></button>
+                <button type="button" aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:text-cp-ink active:scale-90 cp-hit"><X size={17} /></button>
               </header>
               {[
                 [Route, 'Post a trip', 'Add your dates and budget, and see who wants to come along', openCreateTrip, true],

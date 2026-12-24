@@ -182,7 +182,7 @@ function DraftCover({ draft }) {
     };
   }, [draft.cover]);
   return url
-    ? <img src={url} alt="" className="h-full w-full object-cover" />
+    ? <img decoding="async" src={url} alt="" className="h-full w-full object-cover" />
     : <span className="flex h-full w-full items-center justify-center text-cp-faint"><FileVideo size={18} aria-hidden /></span>;
 }
 
@@ -240,7 +240,7 @@ function Drafts({ userId, token, onEditDraft, onCreate }) {
                   ) : (
                     <div className="mt-2 flex gap-2">
                       <button type="button" onClick={() => onEditDraft(draft)} className={`${ui.primary} h-9 flex-1 text-xs`}>Continue editing</button>
-                      <button type="button" onClick={() => setConfirm(draft.id)} aria-label="Delete draft" className={`${ui.secondary} h-9 w-9 shrink-0`}><Trash2 size={15} /></button>
+                      <button type="button" onClick={() => setConfirm(draft.id)} aria-label="Delete draft" className={`${ui.secondary} h-9 w-9 shrink-0 cp-hit`}><Trash2 size={15} /></button>
                     </div>
                   )}
                 </div>
@@ -268,7 +268,7 @@ export default function CreatorStudio({ userId, draftsToken = 0, initialTab = 'o
     void fetchCreatorAnalytics().then(({ stats, error, missing }) => {
       if (cancelled) return;
       setState(error
-        ? { status: 'error', stats: null, error: missing ? 'Creator stats are being set up. Please try again in a few minutes.' : userError('Your stats could not load.', error) }
+        ? { status: 'error', stats: null, error: missing ? 'Creator stats are being set up. Check back in a few minutes.' : userError('Your stats could not load.', error) }
         : { status: 'ready', stats, error: '' });
     });
     return () => { cancelled = true; };
@@ -290,7 +290,7 @@ export default function CreatorStudio({ userId, draftsToken = 0, initialTab = 'o
       title="Creator studio"
       onBack={onBack}
       actions={(
-        <button type="button" onClick={onCreate} aria-label="Create a Reel" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink active:bg-white/[0.06]">
+        <button type="button" onClick={onCreate} aria-label="Create a Reel" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink active:bg-white/[0.06] cp-hit">
           <Plus size={21} />
         </button>
       )}
@@ -322,7 +322,7 @@ export default function CreatorStudio({ userId, draftsToken = 0, initialTab = 'o
       {tab !== 'drafts' && state.status === 'error' && (
         <div role="alert" className="px-6 py-12 text-center">
           <p className="m-0 text-sm text-rose-300">{state.error}</p>
-          <button type="button" onClick={reload} className={`${ui.secondary} mt-4 h-10 px-5 text-sm`}><RotateCcw size={15} /> Try again</button>
+          <button type="button" onClick={reload} className={`${ui.secondary} mt-4 h-10 px-5 text-sm cp-hit`}><RotateCcw size={15} /> Try again</button>
         </div>
       )}
       {tab !== 'drafts' && state.status === 'ready' && state.stats.totals.reels === 0 && (
@@ -347,7 +347,7 @@ export default function CreatorStudio({ userId, draftsToken = 0, initialTab = 'o
                 role="radio"
                 aria-checked={sort === item.id}
                 onClick={() => setSort(item.id)}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold ${sort === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'}`}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold ${sort === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'} cp-hit`}
               >
                 {item.label}
               </button>

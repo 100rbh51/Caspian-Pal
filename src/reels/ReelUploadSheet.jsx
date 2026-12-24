@@ -342,15 +342,15 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   return (
     <div className="fixed inset-0 z-[90] flex flex-col bg-cp-bg text-cp-ink" role="dialog" aria-modal="true" aria-label="Create a Reel">
       <header className="flex shrink-0 items-center gap-2 px-3 pb-2" style={{ paddingTop: 'max(calc(0.5rem + var(--cp-safe-top)), 12px)' }}>
-        <button type="button" disabled={busy} onClick={step === 'pick' || step === 'uploading' ? onClose : back} aria-label={step === 'pick' || step === 'uploading' ? 'Close' : 'Back'} className="flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition active:scale-90 disabled:opacity-40">
+        <button type="button" disabled={busy} onClick={step === 'pick' || step === 'uploading' ? onClose : back} aria-label={step === 'pick' || step === 'uploading' ? 'Close' : 'Back'} className="flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition active:scale-90 disabled:opacity-40 cp-hit">
           {step === 'pick' || step === 'uploading' ? <X size={22} /> : <ArrowLeft size={22} />}
         </button>
         <h2 className="m-0 min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
         {step === 'edit' && (
-          <button type="button" disabled={!cover.blob || tooLong || !length} onClick={() => { videoRef.current?.pause(); setPreviewPlaying(false); setStep('details'); }} className={`${ui.primary} h-9 px-4 text-sm`}>Next</button>
+          <button type="button" disabled={!cover.blob || tooLong || !length} onClick={() => { videoRef.current?.pause(); setPreviewPlaying(false); setStep('details'); }} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Next</button>
         )}
         {step === 'details' && (
-          <button type="button" disabled={!cover.blob || tooLong} onClick={() => void publish()} className={`${ui.primary} h-9 px-4 text-sm`}>Share</button>
+          <button type="button" disabled={!cover.blob || tooLong} onClick={() => void publish()} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Share</button>
         )}
       </header>
 
@@ -422,7 +422,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="relative aspect-[9/16] w-14 shrink-0 overflow-hidden rounded-lg bg-black">
-                    {cover.url && <img src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
+                    {cover.url && <img decoding="async" src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
                   </span>
                   <label className="min-w-0 flex-1">
                     <span className={ui.label}>Cover frame</span>
@@ -443,7 +443,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
           <div className="space-y-5 pb-4 pt-2">
             <div className="flex gap-3">
               <span className="aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg bg-black">
-                {cover.url && <img src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
+                {cover.url && <img decoding="async" src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
               </span>
               <div className="min-w-0 flex-1">
                 <MentionInput
@@ -476,7 +476,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
               <div role="radiogroup" aria-label="Category" className="mt-2 flex flex-wrap gap-2">
                 {CATEGORIES.map((item) => (
                   <button key={item.id} type="button" role="radio" aria-checked={category === item.id} onClick={() => setCategory(item.id)}
-                    className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${category === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'}`}>
+                    className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${category === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'} cp-hit`}>
                     {item.label}
                   </button>
                 ))}
@@ -515,13 +515,13 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
 
         {step === 'uploading' && (
           <div className="flex flex-col items-center gap-4 pt-16 text-center">
-            {cover.url && <img src={cover.url} alt="" className="aspect-[9/16] w-24 rounded-xl object-cover" />}
+            {cover.url && <img decoding="async" src={cover.url} alt="" className="aspect-[9/16] w-24 rounded-xl object-cover" />}
             {uploadError ? (
               <>
                 <p role="alert" className="m-0 max-w-[280px] text-sm text-rose-300">{uploadError}</p>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setStep('details')} className={`${ui.secondary} h-10 px-4 text-sm`}>Back</button>
-                  <button type="button" onClick={() => void publish()} className={`${ui.primary} h-10 px-4 text-sm`}>Try again</button>
+                  <button type="button" onClick={() => setStep('details')} className={`${ui.secondary} h-10 px-4 text-sm cp-hit`}>Back</button>
+                  <button type="button" onClick={() => void publish()} className={`${ui.primary} h-10 px-4 text-sm cp-hit`}>Try again</button>
                 </div>
               </>
             ) : (
@@ -531,7 +531,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
                   <div className="h-full origin-left rounded-full bg-[#2563EB] transition-transform duration-200" style={{ transform: `scaleX(${progress})` }} />
                 </div>
                 <p className="m-0 text-xs tabular-nums text-cp-sub">{Math.round(progress * 100)}%</p>
-                <button type="button" onClick={() => abortRef.current?.abort()} className={`${ui.secondary} h-9 px-4 text-xs`}>Cancel</button>
+                <button type="button" onClick={() => abortRef.current?.abort()} className={`${ui.secondary} h-9 px-4 text-xs cp-hit`}>Cancel</button>
               </>
             )}
           </div>
@@ -554,7 +554,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
             <div className="mt-4 flex flex-col gap-2">
               <button type="button" disabled={draftState.busy} onClick={() => void saveAsDraft()} className={`${ui.primary} h-11 text-sm`}>{draftState.busy ? 'Saving…' : 'Save draft'}</button>
               <button type="button" disabled={draftState.busy} onClick={discardVideo} className={`${ui.secondary} h-11 text-sm`}>{draft ? 'Close without saving' : 'Discard video'}</button>
-              <button type="button" disabled={draftState.busy} onClick={() => setLeaving(false)} className="h-10 text-sm font-semibold text-cp-sub">Keep editing</button>
+              <button type="button" disabled={draftState.busy} onClick={() => setLeaving(false)} className="h-10 text-sm font-semibold text-cp-sub cp-hit">Keep editing</button>
             </div>
           </section>
         </div>

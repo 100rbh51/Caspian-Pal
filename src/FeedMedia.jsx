@@ -249,14 +249,14 @@ export function FeedMedia({
           <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white">{slide + 1}/{urls.length}</span>
           {slide > 0 && (
             <span className="absolute inset-y-0 left-2 flex items-center">
-              <button type="button" aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); goToSlide(slide - 1); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white">
+              <button type="button" aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); goToSlide(slide - 1); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white cp-hit">
                 <ChevronLeft size={18} aria-hidden />
               </button>
             </span>
           )}
           {slide < urls.length - 1 && (
             <span className="absolute inset-y-0 right-2 flex items-center">
-              <button type="button" aria-label="Next photo" onClick={(event) => { event.stopPropagation(); goToSlide(slide + 1); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white">
+              <button type="button" aria-label="Next photo" onClick={(event) => { event.stopPropagation(); goToSlide(slide + 1); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white cp-hit">
                 <ChevronRight size={18} aria-hidden />
               </button>
             </span>
@@ -286,7 +286,7 @@ export function FeedMedia({
           aria-label={muted ? 'Turn sound on' : 'Mute'}
           aria-pressed={!muted}
           onClick={(event) => { event.stopPropagation(); onToggleMute(); }}
-          className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition active:scale-90"
+          className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition active:scale-90 cp-hit"
         >
           {muted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
         </button>

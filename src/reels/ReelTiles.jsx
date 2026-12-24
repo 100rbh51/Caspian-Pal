@@ -6,7 +6,7 @@ import { compactCount } from './reelsApi';
 export const Avatar = ({ person, className = 'h-8 w-8 text-xs' }) => (
   <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 font-bold text-white ${className}`}>
     {person?.avatar_url
-      ? <img src={person.avatar_url} alt="" className="h-full w-full object-cover" />
+      ? <img decoding="async" src={person.avatar_url} alt="" className="h-full w-full object-cover" />
       : (person?.username || 'M').slice(0, 1).toUpperCase()}
   </span>
 );
@@ -14,7 +14,7 @@ export const Avatar = ({ person, className = 'h-8 w-8 text-xs' }) => (
 /** A reel's still: its cover, else its first photo, else the first frame of the video. */
 export function ReelPoster({ reel, className = '' }) {
   const poster = reel.posterSrc || reel.thumbnail_url || '';
-  if (poster) return <img src={poster} alt="" loading="lazy" className={`h-full w-full object-cover ${className}`} />;
+  if (poster) return <img decoding="async" src={poster} alt="" loading="lazy" className={`h-full w-full object-cover ${className}`} />;
   if (reel.isVideo && reel.videoSrc) {
     return (
       <video
@@ -65,7 +65,7 @@ export function ReelPanel({ title, onBack, actions = null, children, label }) {
       className="cp-pop-in absolute inset-0 z-[38] flex flex-col bg-cp-bg text-cp-ink"
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-white/[0.06] px-2 pb-2" style={{ paddingTop: 'max(calc(0.5rem + var(--cp-safe-top)), 12px)' }}>
-        <button type="button" onClick={onBack} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition active:scale-90 active:bg-white/[0.06]">
+        <button type="button" onClick={onBack} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition active:scale-90 active:bg-white/[0.06] cp-hit">
           <ArrowLeft size={21} />
         </button>
         <h2 className="m-0 min-w-0 flex-1 truncate text-lg font-bold tracking-[-0.02em]">{title}</h2>
@@ -90,7 +90,7 @@ export function SearchField({ value, onChange, placeholder, label }) {
         className="cp-input h-10 w-full rounded-full pl-10 pr-10 text-sm"
       />
       {value && (
-        <button type="button" onClick={() => onChange('')} aria-label="Clear search" className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06]">
+        <button type="button" onClick={() => onChange('')} aria-label="Clear search" className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06] cp-hit">
           <X size={15} />
         </button>
       )}

@@ -8,7 +8,7 @@ export const MAX_VIDEO_UPLOAD_BYTES = 25 * 1024 * 1024;
 const canvasBlob = (canvas, type, quality) => new Promise((resolve, reject) => {
   canvas.toBlob((blob) => {
     if (blob) resolve(blob);
-    else reject(new Error('Could not compress this image. Please try another photo.'));
+    else reject(new Error('Could not compress this image. Try another photo.'));
   }, type, quality);
 });
 
@@ -30,7 +30,7 @@ const loadBitmap = async (file) => {
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('Could not read this image. Please try another photo.'));
+      reject(new Error('Could not read this image. Try another photo.'));
     };
     image.src = url;
   });
@@ -104,7 +104,7 @@ export const compressImageFile = async (file) => {
 export const prepareMediaForUpload = async (file) => {
   if (!file) throw new Error('Choose a file to upload.');
   if (file.type.startsWith('video/') && file.size > MAX_VIDEO_UPLOAD_BYTES) {
-    throw new Error('Please choose a video under 25 MB');
+    throw new Error('Choose a video under 25 MB');
   }
   return file.type.startsWith('image/') ? compressImageFile(file) : file;
 };

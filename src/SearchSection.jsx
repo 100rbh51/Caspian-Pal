@@ -211,7 +211,7 @@ function HubCard({ name, trips, counts, onOpenTrip, onTab }) {
       )}
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[['Trips', trips.length], ['Reels', counts.reels], ['Posts', counts.posts]].map(([label, count]) => (
-          <button key={label} type="button" onClick={() => onTab(label)} className="h-9 min-w-0 rounded-xl bg-white/[0.06] px-2 text-xs font-semibold text-white active:scale-95">
+          <button key={label} type="button" onClick={() => onTab(label)} className="h-9 min-w-0 rounded-xl bg-white/[0.06] px-2 text-xs font-semibold text-white active:scale-95 cp-hit">
             {label} <span className="text-cp-faint">{compactCount(count || 0)}</span>
           </button>
         ))}
@@ -668,14 +668,14 @@ export default function SearchSection({
           )}
         </div>
         {showExplore && (
-          <div role="group" aria-label="Explore topics" className="native-scrollbar-hidden -mx-3 mt-2.5 flex gap-2 overflow-x-auto px-3">
+          <div role="group" aria-label="Explore topics" className="native-scrollbar-hidden -mx-3 -mb-1.5 mt-1 flex gap-2 overflow-x-auto px-3 py-1.5">
             {EXPLORE_CHIPS.map((name) => (
               <button
                 key={name}
                 type="button"
                 aria-pressed={chip === name}
                 onClick={() => pickChip(name)}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${chip === name ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-3 hover:text-white'}`}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${chip === name ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-3 hover:text-white'} cp-hit`}
               >
                 {name}
               </button>
@@ -700,7 +700,7 @@ export default function SearchSection({
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-zinc-400"><RefreshCw size={15} aria-hidden /></span>
                     <span className="truncate text-sm text-zinc-200">{item}</span>
                   </button>
-                  <button type="button" aria-label={`Remove ${item} from recent searches`} onMouseDown={(event) => event.preventDefault()} onClick={() => saveRecent(recent.filter((entry) => entry !== item))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06]">
+                  <button type="button" aria-label={`Remove ${item} from recent searches`} onMouseDown={(event) => event.preventDefault()} onClick={() => saveRecent(recent.filter((entry) => entry !== item))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06] cp-hit">
                     <X size={17} aria-hidden />
                   </button>
                 </li>

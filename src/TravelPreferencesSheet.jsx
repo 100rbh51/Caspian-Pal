@@ -29,7 +29,7 @@ export default function TravelPreferencesSheet({ supabase, currentUser, onClose,
       if (loadError || !data) {
         if (loadError) console.error('Travel preferences load error:', loadError);
         setError(isMissingSchemaError(loadError)
-          ? 'Travel preferences are not available right now. Please try again later.'
+          ? 'Travel preferences are not available right now. Try again in a little while.'
           : userError('Could not load your preferences.', loadError));
         return;
       }

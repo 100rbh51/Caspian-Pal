@@ -178,7 +178,7 @@ export default function ReelShareSheet({ reel, userId, onShared, onClose, notify
     <Sheet title={view === 'more' ? 'More options' : 'Share Reel'} onClose={onClose}>
       {view === 'more' ? (
         <div className="pb-1">
-          <button type="button" onClick={() => setView('send')} className="-ml-1 mb-1 inline-flex h-9 items-center gap-1 rounded-full pl-1 pr-3 text-sm font-semibold text-cp-sub transition-colors hover:text-cp-ink">
+          <button type="button" onClick={() => setView('send')} className="-ml-1 mb-1 inline-flex h-9 items-center gap-1 rounded-full pl-1 pr-3 text-sm font-semibold text-cp-sub transition-colors hover:text-cp-ink cp-hit">
             <ChevronLeft size={18} aria-hidden /> Back to Share Reel
           </button>
           <p className="m-0 mb-2 truncate rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs text-cp-sub" title={link}>{link}</p>
@@ -236,7 +236,7 @@ export default function ReelShareSheet({ reel, userId, onShared, onClose, notify
               return (
                 <li key={item.id} className="flex items-center gap-3 py-2">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                    {item.avatar ? <img src={item.avatar} alt="" className="h-full w-full object-cover" /> : tab === 'dm' ? item.name.slice(0, 1).toUpperCase() : <Users size={18} />}
+                    {item.avatar ? <img decoding="async" src={item.avatar} alt="" className="h-full w-full object-cover" /> : tab === 'dm' ? item.name.slice(0, 1).toUpperCase() : <Users size={18} />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-cp-ink">{item.name}</span>
@@ -247,7 +247,7 @@ export default function ReelShareSheet({ reel, userId, onShared, onClose, notify
                     disabled={Boolean(sending) || done}
                     onClick={() => void send(item)}
                     aria-label={done ? `Sent to ${item.name}` : `Send to ${item.name}`}
-                    className={`${done ? ui.secondary : ui.primary} h-8 min-w-[72px] px-3 text-xs`}
+                    className={`${done ? ui.secondary : ui.primary} h-8 min-w-[72px] px-3 text-xs cp-hit`}
                   >
                     {done ? <><Check size={14} /> Sent</> : sending === key ? 'Sending…' : 'Send'}
                   </button>

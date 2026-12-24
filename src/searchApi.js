@@ -41,7 +41,7 @@ export function toTile(supabase, row, kind = row.kind) {
   };
 }
 
-const missingNote = 'Search is being updated. Please try again in a few minutes.';
+const missingNote = 'Search is being updated. Check back in a few minutes.';
 
 /** One page of the Explore grid for a chip. */
 export async function fetchExploreGrid(supabase, { chip = 'For You', offset = 0, limit = EXPLORE_PAGE } = {}) {

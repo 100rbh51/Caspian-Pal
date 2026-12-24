@@ -96,7 +96,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
             <Users size={40} className="text-[#3A3A3A]" />
             <p className="mt-3 text-sm font-semibold">No companions yet</p>
             <p className="mt-1 text-xs text-cp-sub">Join or host a trip. Everyone you travel with will show up here.</p>
-            {onExplore && <button type="button" onClick={onExplore} className={`${ui.primary} mt-4 h-10 px-4 text-sm`}>Explore trips</button>}
+            {onExplore && <button type="button" onClick={onExplore} className={`${ui.primary} mt-4 h-10 px-4 text-sm cp-hit`}>Explore trips</button>}
           </div>
         )}
         {state === 'ready' && companions.length > 0 && (
@@ -113,7 +113,7 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
                     </span>
                   </button>
                   {onMessage && (
-                    <button type="button" aria-label={`Message ${profile.username || 'traveller'}`} onClick={() => onMessage(profile.id)} className={`${ui.secondary} h-9 w-9 shrink-0`}>
+                    <button type="button" aria-label={`Message ${profile.username || 'traveller'}`} onClick={() => onMessage(profile.id)} className={`${ui.secondary} h-9 w-9 shrink-0 cp-hit`}>
                       <MessagesIcon size={16} />
                     </button>
                   )}

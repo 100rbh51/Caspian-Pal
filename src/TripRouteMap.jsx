@@ -229,7 +229,7 @@ export default function TripRouteMap({
     return () => window.cancelAnimationFrame(frame);
   }, [expanded]);
 
-  const control = 'pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white shadow-md transition active:scale-90';
+  const control = 'cp-hit pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white shadow-md transition active:scale-90';
   return (
     <div
       className={expanded
@@ -244,17 +244,21 @@ export default function TripRouteMap({
             <p className="truncate text-[15px] font-bold">{title}</p>
             <p className="truncate text-[11px] text-cp-sub">{onPick ? 'Tap the map to drop a pin for the next stop' : 'Drag to move, pinch to zoom'}</p>
           </div>
-          <button type="button" onClick={collapse} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-cp-ink active:scale-95">
+          <button type="button" onClick={collapse} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-cp-ink active:scale-95 cp-hit">
             <Minimize2 size={15} />Done
           </button>
         </div>
       )}
       <div className={`cp-map relative min-h-0 ${expanded ? 'flex-1' : 'h-full'}`}>
         <div ref={containerRef} role="region" aria-label={label} className="h-full w-full" />
-        <div className="pointer-events-none absolute right-2 top-2 z-[500] flex flex-col gap-1">
-          {!expanded && (
+        {/* Full screen sits in its own corner, so the zoom stack stays short enough for the small map
+            and every control keeps a 44px tap area clear of its neighbours. */}
+        {!expanded && (
+          <div className="pointer-events-none absolute left-2 top-2 z-[500]">
             <button type="button" aria-label="Open the map full screen" onClick={() => setExpanded(true)} className={control}><Maximize2 size={14} /></button>
-          )}
+          </div>
+        )}
+        <div className="pointer-events-none absolute right-2 top-2 z-[500] flex flex-col gap-3">
           <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()} className={control}><Plus size={15} /></button>
           <button type="button" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut()} className={control}><Minus size={15} /></button>
           {points.length > 0 && (expanded || !livePoints.length || framing === 'companions') && (
@@ -271,7 +275,7 @@ export default function TripRouteMap({
             rel="noreferrer"
             aria-label={directions.label || 'Open in Maps for directions'}
             data-open-in-maps="map"
-            className="absolute bottom-2 left-2 z-[500] flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-3 text-[11px] font-bold text-white shadow-md active:scale-95"
+            className="absolute bottom-2 left-2 z-[500] flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-3 text-[11px] font-bold text-white shadow-md active:scale-95 cp-hit"
           >
             <Navigation size={13} />Open in Maps
           </a>

@@ -247,7 +247,7 @@ export default function ReelsSection({
       if (error && !head.length) {
         setFeed({
           key: feedKey, items: [], status: 'error', hasMore: false, loadingMore: false,
-          error: missing ? 'Reels are being updated. Please try again in a few minutes.' : userError('Reels could not load.', error)
+          error: missing ? 'Reels are being updated. Check back in a few minutes.' : userError('Reels could not load.', error)
         });
         return;
       }
@@ -662,7 +662,7 @@ export default function ReelsSection({
         {view.status === 'error' && (
           <div role="alert" className="flex h-full snap-start flex-col items-center justify-center gap-4 px-8 text-center">
             <p className="m-0 text-sm text-rose-300">{view.error}</p>
-            <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-black active:scale-95">
+            <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-black active:scale-95 cp-hit">
               <RotateCcw size={15} /> Try again
             </button>
           </div>
@@ -694,8 +694,8 @@ export default function ReelsSection({
             <p className="m-0 text-base font-semibold">You're all caught up</p>
             <p className="m-0 max-w-[260px] text-sm text-white/70">{filtered ? 'That is everything for these filters.' : 'Check back later, or change what you see.'}</p>
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => goTo(0)} className="h-10 rounded-full bg-white px-4 text-sm font-bold text-black active:scale-95">Back to top</button>
-              <button type="button" onClick={() => setSheet({ type: 'customize' })} className="h-10 rounded-full bg-white/15 px-4 text-sm font-semibold text-white active:scale-95">Customize feed</button>
+              <button type="button" onClick={() => goTo(0)} className="h-10 rounded-full bg-white px-4 text-sm font-bold text-black active:scale-95 cp-hit">Back to top</button>
+              <button type="button" onClick={() => setSheet({ type: 'customize' })} className="h-10 rounded-full bg-white/15 px-4 text-sm font-semibold text-white active:scale-95 cp-hit">Customize feed</button>
             </div>
           </div>
         )}
@@ -704,7 +704,7 @@ export default function ReelsSection({
       {viewer ? (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 px-3" style={{ paddingTop: 'max(calc(0.5rem + var(--cp-safe-top)), 12px)' }}>
           <div className="flex min-w-0 items-center gap-2">
-            <button type="button" aria-label="Back" onClick={() => onClose?.()} className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition active:scale-95">
+            <button type="button" aria-label="Back" onClick={() => onClose?.()} className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition active:scale-95 cp-hit">
               <ArrowLeft size={20} aria-hidden />
             </button>
             {playlist.title && (
@@ -759,8 +759,8 @@ export default function ReelsSection({
             <p className="m-0 mt-3 text-base font-semibold">Time for a break</p>
             <p className="m-0 mt-1 text-sm text-white/70">You have reached your daily Reels limit of {prefs.dailyLimit} minutes.</p>
             <div className="mt-4 flex flex-col gap-2">
-              <button type="button" onClick={daily.snooze} className={`${ui.primary} h-10 text-sm`}>Keep watching for 15 minutes</button>
-              <button type="button" onClick={() => setSheet({ type: 'customize' })} className="h-10 rounded-xl text-sm font-semibold text-white/80">Change the limit</button>
+              <button type="button" onClick={daily.snooze} className={`${ui.primary} h-10 text-sm cp-hit`}>Keep watching for 15 minutes</button>
+              <button type="button" onClick={() => setSheet({ type: 'customize' })} className="h-10 rounded-xl text-sm font-semibold text-white/80 cp-hit">Change the limit</button>
             </div>
           </div>
         </div>

@@ -18,7 +18,7 @@ export function FollowButton({ state = 'follow', busy = false, username = '', on
       disabled={busy}
       onClick={onClick}
       aria-label={username ? `${verb} ${username}` : undefined}
-      className={`${state === 'follow' ? ui.primary : ui.secondary} h-9 px-3 text-xs ${className}`}
+      className={`${state === 'follow' ? ui.primary : ui.secondary} h-9 px-3 text-xs ${className} cp-hit`}
     >
       <Icon size={14} strokeWidth={2.4} aria-hidden />
       {busy ? '…' : label}
@@ -96,7 +96,7 @@ export function TravelerRow({ traveler, followState, busy, onToggleFollow, onMes
       <div className={`mt-3 grid gap-2 ${traveler.canMessage ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <FollowButton state={followState} busy={busy} username={traveler.username} onClick={() => void onToggleFollow(traveler.id)} />
         {traveler.canMessage && (
-          <button type="button" onClick={() => onMessage(traveler.id)} className={`${ui.secondary} h-9 px-3 text-xs`}>
+          <button type="button" onClick={() => onMessage(traveler.id)} className={`${ui.secondary} h-9 px-3 text-xs cp-hit`}>
             <MessagesIcon size={14} aria-hidden />Message
           </button>
         )}
@@ -117,7 +117,7 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
         type="button"
         onClick={() => onDismiss(traveler.id)}
         aria-label={`Hide suggestion ${traveler.username}`}
-        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-cp-faint transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90"
+        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-cp-faint transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90 cp-hit"
       >
         <X size={14} aria-hidden />
       </button>

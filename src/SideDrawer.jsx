@@ -26,7 +26,7 @@ const DrawerRow = ({ open, label, Icon, onClick }) => (
     type="button"
     tabIndex={open ? 0 : -1}
     onClick={onClick}
-    className="group flex w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
+    className="group flex min-h-11 w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
   >
     <Icon size={19} strokeWidth={1.9} className="shrink-0 text-cp-ink transition group-active:scale-90" />
     <span className="min-w-0 flex-1 truncate text-[14.5px] font-semibold tracking-[-0.01em]">{label}</span>
@@ -102,7 +102,7 @@ function SideDrawer({
             <button type="button" tabIndex={open ? 0 : -1} aria-label="My profile" onClick={() => onSelect('profile')} className="rounded-full transition-transform duration-150 active:scale-95">
               <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-11 w-11" />
             </button>
-            <button type="button" tabIndex={open ? 0 : -1} aria-label="Close menu" onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={17} /></button>
+            <button type="button" tabIndex={open ? 0 : -1} aria-label="Close menu" onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90 cp-hit"><X size={17} /></button>
           </div>
           <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="mt-2.5 block max-w-full text-left">
             <span className="flex items-center gap-1 text-[16px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
@@ -139,7 +139,7 @@ function SideDrawer({
               title={lightTheme ? 'Dark mode' : 'Light mode'}
               data-theme-toggle={theme}
               onClick={toggleTheme}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.1] text-cp-ink transition duration-150 hover:bg-white/[0.06] active:scale-90"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.1] text-cp-ink transition duration-150 hover:bg-white/[0.06] active:scale-90 cp-hit"
             >
               <ThemeIcon size={18} strokeWidth={1.9} />
             </button>
@@ -148,7 +148,7 @@ function SideDrawer({
             type="button"
             tabIndex={open ? 0 : -1}
             onClick={() => setConfirmLogout(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
           >
             <LogOut size={19} strokeWidth={1.9} className="shrink-0" />
             <span className="text-[14.5px] font-semibold">Log out</span>

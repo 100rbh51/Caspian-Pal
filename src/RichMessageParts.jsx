@@ -42,7 +42,7 @@ export function BottomSheet({ label, busy = false, onClose, children, data = '' 
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
@@ -128,13 +128,13 @@ export function PollBuilderSheet({ busy = false, onSubmit, onClose }) {
                 className={inputClass}
               />
               {options.length > POLL_MIN_OPTIONS && (
-                <button type="button" aria-label={`Remove option ${index + 1}`} onClick={() => setOptions((current) => current.filter((item) => item.key !== option.key))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06]"><X size={17} /></button>
+                <button type="button" aria-label={`Remove option ${index + 1}`} onClick={() => setOptions((current) => current.filter((item) => item.key !== option.key))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] cp-hit"><X size={17} /></button>
               )}
             </div>
           ))}
         </div>
         {options.length < POLL_MAX_OPTIONS && (
-          <button type="button" data-poll-add-option="" onClick={() => setOptions((current) => [...current, blankOption()])} className="mt-2 flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm font-semibold text-cp-link transition hover:bg-white/[0.05]">
+          <button type="button" data-poll-add-option="" onClick={() => setOptions((current) => [...current, blankOption()])} className="mt-2 flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm font-semibold text-cp-link transition hover:bg-white/[0.05] cp-hit">
             <Plus size={16} strokeWidth={2.4} /> Add option
           </button>
         )}
@@ -313,8 +313,8 @@ export function MediaLightbox({ media, onClose }) {
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={media.type === 'video' ? 'Video' : 'Photo'} data-media-lightbox={media.type} className={`${APP_FRAME} z-[170] flex flex-col bg-black`}>
       <div className="cp-chat-top flex shrink-0 items-center justify-between px-1.5 pb-1">
-        <button type="button" aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10"><X size={22} /></button>
-        <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Open original" className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10"><ExternalLink size={19} /></a>
+        <button type="button" aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 cp-hit"><X size={22} /></button>
+        <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Open original" className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 cp-hit"><ExternalLink size={19} /></a>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center px-2" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
         {media.type === 'video'
@@ -514,7 +514,7 @@ export function RichMessageContent({ message, mine = false, userId, votePending 
       <>
         <div className="relative -mx-1 -mt-0.5 overflow-hidden rounded-2xl">
           <video src={url} controls playsInline preload="metadata" className="max-h-64 w-full max-w-60" />
-          <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => onOpenMedia?.({ url, type: 'video', caption })} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white"><Maximize2 size={15} /></button>
+          <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => onOpenMedia?.({ url, type: 'video', caption })} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white cp-hit"><Maximize2 size={15} /></button>
         </div>
         {caption && <p className="m-0 mt-1.5 whitespace-pre-wrap break-words">{caption}</p>}
       </>

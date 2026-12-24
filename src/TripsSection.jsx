@@ -159,7 +159,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
             <button
               type="button"
               onClick={onCta}
-              className={`pointer-events-auto h-9 shrink-0 px-3.5 text-[13px] ${action === 'request' ? ui.primary : ui.secondary} ${action === 'sent' ? 'text-emerald-300' : ''}`}
+              className={`pointer-events-auto h-9 shrink-0 px-3.5 text-[13px] ${action === 'request' ? ui.primary : ui.secondary} ${action === 'sent' ? 'text-emerald-300' : ''} cp-hit`}
             >
               {action === 'sent' && <Check size={14} />}
               {action === 'verify' && <IdCard size={14} className="text-cp-link" />}
@@ -197,8 +197,8 @@ function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenPr
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" disabled={busy} onClick={() => onRespond(request, false)} className={`${ui.secondary} h-9 text-xs`}>Decline</button>
-        <button type="button" disabled={busy} onClick={() => onRespond(request, true)} className={`${ui.primary} h-9 text-xs`}>{busy ? 'Saving…' : 'Accept'}</button>
+        <button type="button" disabled={busy} onClick={() => onRespond(request, false)} className={`${ui.secondary} h-9 text-xs cp-hit`}>Decline</button>
+        <button type="button" disabled={busy} onClick={() => onRespond(request, true)} className={`${ui.primary} h-9 text-xs cp-hit`}>{busy ? 'Saving…' : 'Accept'}</button>
       </div>
     </article>
   );
@@ -229,7 +229,7 @@ function JoinComposer({ trip, note, onNoteChange, busy, onSend }) {
               type="button"
               aria-pressed={selected}
               onClick={() => toggle(phrase)}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-cp-input text-cp-ink-2 hover:border-white/[0.16]'}`}
+              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-cp-input text-cp-ink-2 hover:border-white/[0.16]'} cp-hit`}
             >
               {phrase}
             </button>
@@ -718,7 +718,7 @@ export default function TripsSection({
       });
       console.error('Saved trip update error:', saveError);
       setActionError(isMissingSchemaError(saveError)
-        ? 'Saving trips is not available right now. Please try again later.'
+        ? 'Saving trips is not available right now. Try again in a little while.'
         : friendlyTripError(saveError, 'Could not update saved trips.'));
     }
   };
@@ -912,9 +912,9 @@ export default function TripsSection({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {isAdmin && onOpenAdminReview && (
-              <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className={`${ui.secondary} h-10 w-10 shrink-0`} data-admin-review-open><ShieldCheck size={18} /></button>
+              <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className={`${ui.secondary} h-10 w-10 shrink-0 cp-hit`} data-admin-review-open><ShieldCheck size={18} /></button>
             )}
-            <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-10 shrink-0 px-3.5 text-sm`}><Plus size={17} />Post a trip</button>
+            <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-10 shrink-0 px-3.5 text-sm cp-hit`}><Plus size={17} />Post a trip</button>
           </div>
         </div>
         <div role="tablist" aria-label="Trips views" className="mt-3 grid grid-cols-3 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
@@ -925,9 +925,9 @@ export default function TripsSection({
               role="tab"
               aria-selected={view === key}
               onClick={() => setView(key)}
-              className={`truncate rounded-xl py-2 text-xs font-semibold tabular-nums transition duration-200 active:scale-95 ${view === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
+              className={`min-w-0 rounded-xl py-2 text-xs font-semibold tabular-nums transition duration-200 active:scale-95 ${view === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'} cp-hit`}
             >
-              {label}{key === 'requests' && (incomingLoaded ? incoming.length : pendingCount) > 0 ? ` · ${incomingLoaded ? incoming.length : pendingCount}` : ''}
+              <span className="block truncate">{label}{key === 'requests' && (incomingLoaded ? incoming.length : pendingCount) > 0 ? ` · ${incomingLoaded ? incoming.length : pendingCount}` : ''}</span>
             </button>
           ))}
         </div>
@@ -961,14 +961,14 @@ export default function TripsSection({
                 )}
               </div>
             )}
-            <div className="native-scrollbar-hidden -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
+            <div className="native-scrollbar-hidden -mx-4 -mb-2 mt-1 flex gap-2 overflow-x-auto px-4 py-2">
               {REGIONS.map((name) => (
                 <button
                   key={name}
                   type="button"
                   aria-pressed={region === name}
                   onClick={() => setRegion(name)}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${region === name ? 'border-[#2563EB]/60 bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-white/[0.02] text-cp-sub hover:text-cp-ink'}`}
+                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${region === name ? 'border-[#2563EB]/60 bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-white/[0.02] text-cp-sub hover:text-cp-ink'} cp-hit`}
                 >
                   {name}
                 </button>
@@ -1151,7 +1151,7 @@ export default function TripsSection({
             <div className="flex items-center justify-between gap-3 pb-1">
               <button type="button" disabled={Boolean(actionBusy)} onClick={() => openDetail(joinTrip.id)} className="text-xs font-semibold text-cp-link disabled:opacity-40">See trip details</button>
               {myRequests[joinTrip.id]?.status === 'pending' && (
-                <button type="button" disabled={Boolean(actionBusy)} onClick={closeJoin} className={`${ui.secondary} h-9 px-5 text-xs`}>Done</button>
+                <button type="button" disabled={Boolean(actionBusy)} onClick={closeJoin} className={`${ui.secondary} h-9 px-5 text-xs cp-hit`}>Done</button>
               )}
             </div>
           </div>
@@ -1197,7 +1197,7 @@ function TripDetail({
           {hasTripTags(trip) && <div className="flex flex-wrap items-center gap-1.5"><TripTags trip={trip} /></div>}
         </div>
         {onToggleSave && (
-          <button type="button" aria-pressed={saved} aria-label={saved ? 'Remove from saved trips' : 'Save trip'} onClick={onToggleSave} className={`-mt-1 shrink-0 rounded-full p-1.5 ${saved ? 'text-cp-link' : 'text-cp-sub'}`}>
+          <button type="button" aria-pressed={saved} aria-label={saved ? 'Remove from saved trips' : 'Save trip'} onClick={onToggleSave} className={`cp-hit -mt-1 shrink-0 rounded-full p-1.5 ${saved ? 'text-cp-link' : 'text-cp-sub'}`}>
             <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
           </button>
         )}
@@ -1241,7 +1241,7 @@ function TripDetail({
           <button type="button" onClick={onOpenJourney} className={`${ui.primary} h-11 text-sm`}><Route size={16} />Journey tracker</button>
           <button type="button" disabled={!trip.group_chat_id} onClick={onOpenChat} className={`${ui.secondary} h-11 text-sm`}><MessagesIcon size={16} />Trip chat</button>
           {!trip.group_chat_id && <p className="col-span-2 text-[11px] text-cp-sub">The trip chat opens automatically when the first companion is accepted.</p>}
-          {canEdit && <button type="button" onClick={onEdit} className={`${ui.secondary} col-span-2 h-10 text-sm`} data-trip-edit><Pencil size={15} />Edit trip</button>}
+          {canEdit && <button type="button" onClick={onEdit} className={`${ui.secondary} col-span-2 h-10 text-sm cp-hit`} data-trip-edit><Pencil size={15} />Edit trip</button>}
         </div>
       )}
 

@@ -62,7 +62,7 @@ export function TagPeopleSheet({ userId, selected, onChange, onClose, isActive =
         <ul aria-label="Tagged" className="m-0 mt-3 flex list-none flex-wrap gap-2 p-0">
           {selected.map((person) => (
             <li key={person.id}>
-              <button type="button" onClick={() => toggle(person)} aria-label={`Remove ${person.username}`} className="flex h-8 items-center gap-1.5 rounded-full bg-[#2563EB]/15 pl-1 pr-2.5 text-xs font-semibold text-cp-link">
+              <button type="button" onClick={() => toggle(person)} aria-label={`Remove ${person.username}`} className="flex h-8 items-center gap-1.5 rounded-full bg-[#2563EB]/15 pl-1 pr-2.5 text-xs font-semibold text-cp-link cp-hit">
                 <Avatar person={person} className="h-6 w-6 text-[10px]" />
                 {person.username}
                 <X size={13} aria-hidden />

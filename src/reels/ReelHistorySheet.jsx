@@ -148,7 +148,7 @@ export default function ReelHistorySheet({ userId, onOpenReel, onClose }) {
                     <span className="block truncate text-[11px] text-cp-faint">{watchedText(item)} · {timeAgo(item.viewed_at)}</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => void remove(item)} aria-label={`Remove Reel by ${item.username || 'member'} from watch history`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06]">
+                <button type="button" onClick={() => void remove(item)} aria-label={`Remove Reel by ${item.username || 'member'} from watch history`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06] cp-hit">
                   <X size={16} />
                 </button>
               </li>

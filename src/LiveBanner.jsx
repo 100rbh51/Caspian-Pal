@@ -79,7 +79,7 @@ export default function LiveBanner({ alert, onOpen, onDismiss }) {
           type="button"
           aria-label="Dismiss"
           onClick={onDismiss}
-          className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-faint hover:bg-white/[0.06] hover:text-white"
+          className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-faint hover:bg-white/[0.06] hover:text-white cp-hit"
         >
           <X size={17} />
         </button>

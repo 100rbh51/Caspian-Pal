@@ -87,7 +87,7 @@ const CommunityMessage = React.memo(function CommunityMessage({
       type="button"
       aria-label="Message actions"
       onClick={openActions}
-      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex"
+      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex cp-hit"
     >
       <MoreHorizontal size={16} />
     </button>
@@ -165,7 +165,7 @@ function CreateCommunityGroupSheet({ communityName, busy, onCreate, onClose }) {
         </label>
         <div className="native-scrollbar-hidden mt-2 flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Suggested names">
           {COMMUNITY_GROUP_SUGGESTIONS.map((option) => (
-            <button key={option} type="button" aria-pressed={trimmed === option} onClick={() => setName(option)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${trimmed === option ? 'bg-[#2563EB] text-white' : 'bg-white/[0.06] text-cp-sub'}`}>
+            <button key={option} type="button" aria-pressed={trimmed === option} onClick={() => setName(option)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${trimmed === option ? 'bg-[#2563EB] text-white' : 'bg-white/[0.06] text-cp-sub'} cp-hit`}>
               {option}
             </button>
           ))}
@@ -193,7 +193,7 @@ function CommunityGroupsSection({ state, busyId, onCreate, onOpen }) {
       ) : (
         <>
           <button type="button" data-create-community-group="" onClick={onCreate} className={rowClass}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Plus size={21} strokeWidth={2.4} /></span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Plus size={21} strokeWidth={2.2} /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-semibold text-cp-link">Create group in community</span>
               <span className="block truncate text-xs text-zinc-400">Topics, trips, ride shares</span>
@@ -598,7 +598,7 @@ export default function CommunityRoom({
   const copyMessage = async (message) => {
     setActionMenu(null);
     if (await copyToClipboard(message.body || '')) toast('Message copied.');
-    else toast('Message could not be copied. Please try again.', 'err');
+    else toast('Message could not be copied. Try again.', 'err');
   };
   const togglePin = async (message, on) => {
     setActionMenu(null);
@@ -826,7 +826,7 @@ export default function CommunityRoom({
   return (
     <section aria-label={community.name} data-community-room={community.name} data-bubble-theme={theme.id} className="flex min-h-0 flex-1 flex-col bg-black">
       <header className="cp-chat-top relative z-20 flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black pb-2 pl-1 pr-1.5">
-        <button type="button" aria-label="Back to communities" onClick={onBack} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
+        <button type="button" aria-label="Back to communities" onClick={onBack} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15 cp-hit"><ArrowLeft size={22} /></button>
         <button type="button" data-chat-header-target="" onClick={openInfo} aria-label={`${community.name}: community info`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 pr-2 text-left">
           <CommunityIcon community={community} size="h-9 w-9" rounded="rounded-full" />
           <span className="min-w-0">
@@ -840,7 +840,7 @@ export default function CommunityRoom({
           </span>
         </button>
         <div className="relative shrink-0">
-          <button type="button" aria-label="More chat options" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${menuOpen ? 'bg-white/10 text-white' : 'text-zinc-200'}`}><MoreHorizontal size={22} /></button>
+          <button type="button" aria-label="More chat options" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${menuOpen ? 'bg-white/10 text-white' : 'text-zinc-200'} cp-hit`}><MoreHorizontal size={22} /></button>
           {menuOpen && (
             <>
               <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
@@ -885,16 +885,16 @@ export default function CommunityRoom({
           <span aria-live="polite" data-chat-search-count="" className="shrink-0 px-1 text-xs tabular-nums text-zinc-400">
             {searchMatches.length ? `${searchAt + 1} of ${searchMatches.length}` : search.trim() ? 'No results' : ''}
           </span>
-          <button type="button" aria-label="Older match" disabled={!searchMatches.length} onClick={() => stepSearch(1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronUp size={18} /></button>
-          <button type="button" aria-label="Newer match" disabled={!searchMatches.length} onClick={() => stepSearch(-1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronDown size={18} /></button>
-          <button type="button" aria-label="Close search" onClick={() => setSearch(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={17} /></button>
+          <button type="button" aria-label="Older match" disabled={!searchMatches.length} onClick={() => stepSearch(1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30 cp-hit"><ChevronUp size={18} /></button>
+          <button type="button" aria-label="Newer match" disabled={!searchMatches.length} onClick={() => stepSearch(-1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30 cp-hit"><ChevronDown size={18} /></button>
+          <button type="button" aria-label="Close search" onClick={() => setSearch(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 cp-hit"><X size={17} /></button>
         </div>
       )}
       {confirmLeave && (
         <div role="alertdialog" aria-label="Leave community" className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-rose-500/10 px-4 py-2.5">
           <p className="min-w-0 flex-1 text-xs text-cp-ink">Leave {community.name}? You can join again later.</p>
-          <button type="button" onClick={() => setConfirmLeave(false)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-cp-sub">Cancel</button>
-          <button type="button" disabled={leaving} onClick={() => void leave()} className="rounded-full bg-rose-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">Leave</button>
+          <button type="button" onClick={() => setConfirmLeave(false)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-cp-sub cp-hit">Cancel</button>
+          <button type="button" disabled={leaving} onClick={() => void leave()} className="rounded-full bg-rose-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50 cp-hit">Leave</button>
         </div>
       )}
       <PinnedBanner pins={pinBanner} onJump={jumpOrSay} />
@@ -948,7 +948,7 @@ export default function CommunityRoom({
               <p className="m-0 truncate text-xs font-semibold text-zinc-200">{replyTo.user_id === userId ? 'Replying to yourself' : `Replying to ${senderOf(replyTo)}`}</p>
               <p className="m-0 truncate text-xs text-zinc-400">{quoteText(replyTo)}</p>
             </div>
-            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 cp-hit"><X size={16} /></button>
           </div>
         )}
         <ChatComposer

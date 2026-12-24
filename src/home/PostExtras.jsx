@@ -91,14 +91,14 @@ export function PollEditor({ options, onChange, disabled = false }) {
             className="h-10 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-cp-card px-3 text-sm text-cp-ink placeholder:text-cp-faint outline-none focus:border-[#2563EB]"
           />
           {options.length > POLL_MIN && (
-            <button type="button" aria-label={`Remove option ${index + 1}`} onClick={() => remove(index)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-cp-sub transition active:scale-90">
+            <button type="button" aria-label={`Remove option ${index + 1}`} onClick={() => remove(index)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-cp-sub transition active:scale-90 cp-hit">
               <X size={15} aria-hidden />
             </button>
           )}
         </div>
       ))}
       {options.length < POLL_MAX && (
-        <button type="button" onClick={() => onChange([...options, ''])} className="flex h-9 items-center gap-1.5 rounded-lg px-1 text-xs font-semibold text-cp-link">
+        <button type="button" onClick={() => onChange([...options, ''])} className="flex h-9 items-center gap-1.5 rounded-lg px-1 text-xs font-semibold text-cp-link cp-hit">
           <Plus size={14} aria-hidden />Add an option
         </button>
       )}

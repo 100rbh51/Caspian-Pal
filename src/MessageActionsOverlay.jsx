@@ -145,7 +145,7 @@ export default function MessageActionsOverlay({
               <div data-reaction-picker="true" className="cp-pop-in w-[296px] max-w-full rounded-3xl border border-white/10 bg-zinc-900 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'bottom right' : 'bottom left' }}>
                 <div className="mb-1 flex items-center justify-between pl-2">
                   <p className="text-xs font-semibold text-zinc-400">All reactions</p>
-                  <button type="button" aria-label="Close all reactions" onClick={() => setPickerOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+                  <button type="button" aria-label="Close all reactions" onClick={() => setPickerOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 cp-hit"><X size={16} /></button>
                 </div>
                 <div className="grid grid-cols-8 gap-0.5 text-[22px]">
                   {[...REACTIONS, ...MORE_REACTIONS].map((emoji) => reactionButton(emoji, 'h-9 w-full'))}
@@ -154,7 +154,7 @@ export default function MessageActionsOverlay({
             ) : (
               <div data-reaction-bar="true" className="cp-pop-in flex items-center gap-0.5 rounded-full border border-white/10 bg-zinc-900 p-1 text-[24px] shadow-[0_12px_40px_rgba(0,0,0,0.6)]" style={{ transformOrigin: mine ? 'bottom right' : 'bottom left' }}>
                 {REACTIONS.map((emoji) => reactionButton(emoji, 'h-10 w-10'))}
-                <button type="button" aria-label="More reactions" onClick={() => setPickerOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700"><Plus size={20} /></button>
+                <button type="button" aria-label="More reactions" onClick={() => setPickerOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700 cp-hit"><Plus size={20} /></button>
               </div>
             )}
           </div>
@@ -165,7 +165,7 @@ export default function MessageActionsOverlay({
             className={`pointer-events-none max-h-[36vh] max-w-full overflow-hidden rounded-[20px] px-3 py-2 text-[15px] leading-snug shadow-[0_8px_30px_rgba(0,0,0,0.45)] ${mine ? 'cp-bubble-mine rounded-br-md' : 'rounded-bl-md bg-zinc-800 text-zinc-100'}`}
           >
             {senderLabel && <p className="mb-0.5 text-xs font-semibold opacity-80">{senderLabel}</p>}
-            {message.media_type === 'image' && message.media_url && !message.is_view_once && <img src={message.media_url} alt="" draggable={false} className="mb-1 max-h-40 rounded-lg object-cover" />}
+            {message.media_type === 'image' && message.media_url && !message.is_view_once && <img decoding="async" src={message.media_url} alt="" draggable={false} className="mb-1 max-h-40 rounded-lg object-cover" />}
             {mediaLabel(message) && message.message_type !== 'poll' && message.media_type !== 'image' && <p className="text-xs font-medium opacity-80">{mediaLabel(message)}</p>}
             {message.body && message.media_type !== 'audio' && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
             <p className={`mt-0.5 text-[9px] ${mine ? 'text-right text-white/65' : 'text-cp-faint'}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
@@ -181,7 +181,7 @@ export default function MessageActionsOverlay({
           ) : (
             <div key="more" role="menu" aria-label="More options" className="cp-slide-in w-56 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.6)]">
               <div className="flex items-center px-1.5 py-1.5">
-                <button type="button" aria-label="Back to message options" onClick={() => { setView('main'); setConfirmEveryone(false); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><ChevronLeft size={18} /></button>
+                <button type="button" aria-label="Back to message options" onClick={() => { setView('main'); setConfirmEveryone(false); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 cp-hit"><ChevronLeft size={18} /></button>
                 <p className="flex-1 pr-8 text-center text-xs font-medium text-zinc-400">{timeLabel}</p>
               </div>
               {typeof onDeleteForYou === 'function' && row('Delete for you', EyeOff, onDeleteForYou)}

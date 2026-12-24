@@ -214,7 +214,7 @@ export default function PostViewer({
   return (
     <div className={`cp-keep-dark fixed inset-0 ${layer} flex flex-col bg-black text-white`} role="dialog" aria-modal="true" aria-label={post ? `Post by ${username}` : 'Post'}>
       <header className="safe-top-header flex shrink-0 items-center gap-2.5 border-b border-white/[0.06] bg-black px-3 pb-2.5">
-        <button type="button" aria-label="Back" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 active:bg-white/10">
+        <button type="button" aria-label="Back" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 active:bg-white/10 cp-hit">
           <ArrowLeft size={21} aria-hidden />
         </button>
         {showPost ? (
@@ -232,13 +232,13 @@ export default function PostViewer({
             disabled={followPending}
             aria-label={follow === 'following' ? `Unfollow ${username}` : follow === 'requested' ? `Cancel follow request to ${username}` : `Follow ${username}`}
             onClick={() => void onToggleFollow(post.user_id)}
-            className={`flex h-8 shrink-0 items-center rounded-full px-3.5 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${follow === 'follow' ? 'bg-[#2563EB] text-white' : 'border border-white/[0.14] text-cp-ink-3'}`}
+            className={`flex h-8 shrink-0 items-center rounded-full px-3.5 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${follow === 'follow' ? 'bg-[#2563EB] text-white' : 'border border-white/[0.14] text-cp-ink-3'} cp-hit`}
           >
             {followPending ? '…' : followLabel}
           </button>
         )}
         {showPost && state.status === 'ready' && (
-          <button type="button" aria-label="Post options" onClick={() => setSheet('menu')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 active:bg-white/10">
+          <button type="button" aria-label="Post options" onClick={() => setSheet('menu')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 active:bg-white/10 cp-hit">
             <MoreHorizontal size={21} aria-hidden />
           </button>
         )}
@@ -307,7 +307,7 @@ export default function PostViewer({
                 </p>
               )}
               {post.trip && (
-                <button type="button" disabled={!onOpenTrip} onClick={() => onOpenTrip?.(post.trip.id)} className="mt-2 flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.12] px-3 py-1.5 text-[12px] font-semibold text-cp-link">
+                <button type="button" disabled={!onOpenTrip} onClick={() => onOpenTrip?.(post.trip.id)} className="mt-2 flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.12] px-3 py-1.5 text-[12px] font-semibold text-cp-link cp-hit">
                   <Route size={13} aria-hidden className="shrink-0" />
                   <span className="truncate">{[post.trip.title, post.trip.destination].filter(Boolean).join(' · ') || 'Trip'}</span>
                 </button>

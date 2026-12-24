@@ -27,7 +27,7 @@ const providersOf = (authUser) => [...new Set([
 
 const failText = (fallback, error) => {
   const reason = errorReason(error);
-  return reason === 'Please try again.' ? fallback : `${fallback} ${reason}`;
+  return reason === 'Try again.' ? fallback : `${fallback} ${reason}`;
 };
 
 /* ---------------- Your account ---------------- */
@@ -305,7 +305,7 @@ export function DeactivatePage() {
     if (error) {
       setBusy(false);
       toast(isMissingSchemaError(error)
-        ? 'Deactivation requests aren’t set up on the server yet. Please contact support.'
+        ? 'Deactivation requests aren’t set up on the server yet. Contact support.'
         : failText('Could not send your deactivation request.', error), 'error');
       return;
     }
@@ -321,7 +321,7 @@ export function DeactivatePage() {
     const { error } = await supabase.functions.invoke('delete-account', { body: { confirmation: 'DELETE' } });
     if (error) {
       setBusy(false);
-      toast(failText('Account deletion is unavailable right now. Please contact support.', error), 'error');
+      toast(failText('Account deletion is unavailable right now. Contact support.', error), 'error');
       return;
     }
     setBusy(false);

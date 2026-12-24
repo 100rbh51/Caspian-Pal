@@ -421,7 +421,7 @@ export default function MediaEditorStudio({
       <header className="safe-top-header flex shrink-0 items-center justify-between border-b border-zinc-800 bg-black px-4 pb-3">
         <button type="button" aria-label="Close media editor" onClick={onClose} className="flex items-center gap-2 text-sm text-zinc-300"><ArrowLeft size={19} />Back</button>
         <h2 className="m-0 text-sm font-bold">Creative Studio · {mode}</h2>
-        <button type="button" disabled={working} onClick={() => void applyEdits()} className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold disabled:opacity-50">{working ? 'Exporting…' : 'Done'}</button>
+        <button type="button" disabled={working} onClick={() => void applyEdits()} className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold disabled:opacity-50 cp-hit">{working ? 'Exporting…' : 'Done'}</button>
       </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -450,7 +450,7 @@ export default function MediaEditorStudio({
                     className="h-full w-full object-contain"
                     style={{ filter: previewFilter }}
                   />
-                : currentPreview && <img src={currentPreview} alt="Selected media preview" className="h-full w-full object-contain" style={{ filter: previewFilter }} />}
+                : currentPreview && <img decoding="async" src={currentPreview} alt="Selected media preview" className="h-full w-full object-contain" style={{ filter: previewFilter }} />}
               {(overlayText || overlayEmoji) && <span
                 onPointerDown={beginOverlayDrag}
                 onPointerMove={(event) => { if (dragPointerRef.current === event.pointerId) updateOverlayFromPointer(event); }}
@@ -491,7 +491,7 @@ export default function MediaEditorStudio({
                 <label className="mt-4 block text-[11px] text-zinc-400">Clip length · {clipDuration}s</label>
                 {!selectedTrack.file && <p className="mt-1 text-[10px] text-cp-faint">Apple provides 30-second previews; use My audio for clips up to 90 seconds.</p>}
                 <div className="mt-1 flex flex-wrap gap-2">
-                  {CLIP_LENGTHS.map((length) => <button key={length} type="button" disabled={length > clipSourceLength} onClick={() => { setClipDuration(length); setMusicStart((value) => Math.min(value, Math.max(0, clipSourceLength - length))); }} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35 ${clipDuration === length ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-300'}`}>{length}s</button>)}
+                  {CLIP_LENGTHS.map((length) => <button key={length} type="button" disabled={length > clipSourceLength} onClick={() => { setClipDuration(length); setMusicStart((value) => Math.min(value, Math.max(0, clipSourceLength - length))); }} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35 ${clipDuration === length ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-300'} cp-hit`}>{length}s</button>)}
                 </div>
                 <label className="mt-4 block text-[11px] text-zinc-400">Drag to choose the starting second · {musicStart.toFixed(1)}s</label>
                 <div className="mt-2 flex h-9 items-center gap-[2px] overflow-hidden rounded-md bg-zinc-900 px-2">
@@ -518,7 +518,7 @@ export default function MediaEditorStudio({
             {!isVideo && <section className="space-y-3 rounded-xl border border-zinc-800 p-3">
               <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><SlidersHorizontal size={14} />Photo filters & crop</h3>
               <div className="grid grid-cols-4 gap-2">
-                {Object.keys(FILTERS).map((name) => <button key={name} type="button" onClick={() => setFilter(name)} className={`rounded-lg px-2 py-2 text-[10px] ${filter === name ? 'bg-sky-500' : 'bg-zinc-900'}`}>{name}</button>)}
+                {Object.keys(FILTERS).map((name) => <button key={name} type="button" onClick={() => setFilter(name)} className={`rounded-lg px-2 py-2 text-[10px] ${filter === name ? 'bg-sky-500' : 'bg-zinc-900'} cp-hit`}>{name}</button>)}
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-2">
                 {[['Brightness', brightness, setBrightness], ['Contrast', contrast, setContrast], ['Saturation', saturation, setSaturation], ['Vignette', vignette, setVignette]].map(([label, value, setter]) => <label key={label} className="text-[10px] text-zinc-400">{label} · {value}{label === 'Vignette' ? '%' : '%'}<input type="range" min={label === 'Vignette' ? 0 : 50} max={label === 'Vignette' ? 100 : 150} value={value} onChange={(event) => setter(Number(event.target.value))} className="w-full accent-sky-500" /></label>)}
@@ -571,7 +571,7 @@ export default function MediaEditorStudio({
       }} className="hidden" />}
       <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800 px-4 pt-3 text-[10px] text-cp-faint" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
         <span className="min-w-0">{files.length} media item{files.length === 1 ? '' : 's'} · Edits are saved with your post</span>
-        <button type="button" onClick={onClose} className="shrink-0 rounded-lg bg-zinc-800 px-3 py-2 text-zinc-300">Cancel</button>
+        <button type="button" onClick={onClose} className="shrink-0 rounded-lg bg-zinc-800 px-3 py-2 text-zinc-300 cp-hit">Cancel</button>
       </footer>
     </div>
   );

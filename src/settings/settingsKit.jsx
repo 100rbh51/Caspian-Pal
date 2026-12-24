@@ -39,12 +39,24 @@ export function SettingsSection({ id = '', title, footer, children }) {
 export const Divider = () => <div role="separator" className="my-2 h-px bg-white/[0.08]" />;
 
 /** A row that opens a page, an app screen or a web page. */
-export function LinkRow({ id = '', icon: Icon = null, label, description = '', value = '', onClick, href = '', tone = '', disabled = false }) {
+const STATUS_TONES = {
+  good: 'border-emerald-500/30 bg-emerald-500/10 text-cp-good',
+  accent: 'border-[#2563EB]/35 bg-[#2563EB]/10 text-cp-link',
+  neutral: 'border-white/[0.1] bg-white/[0.04] text-cp-sub'
+};
+
+/** A small status pill at the end of a row: "ID verified", "Private", "Paused". */
+export const StatusPill = ({ text, tone = 'neutral' }) => (
+  <span data-status-pill={tone} className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-4 ${STATUS_TONES[tone] || STATUS_TONES.neutral}`}>{text}</span>
+);
+
+export function LinkRow({ id = '', icon: Icon = null, label, description = '', value = '', status = null, onClick, href = '', tone = '', disabled = false }) {
   const lit = useHighlight(id);
   const content = (
     <>
       {Icon && <Icon size={21} strokeWidth={1.8} className={`shrink-0 ${tone === 'danger' ? 'text-cp-danger' : 'text-cp-ink'}`} />}
       <RowText label={label} description={description} tone={tone} />
+      {status && <StatusPill text={status.text} tone={status.tone} />}
       {value && <span className="max-w-[45%] shrink-0 truncate text-sm text-cp-sub">{value}</span>}
       {href && <ExternalLink size={15} className="shrink-0 text-cp-faint" aria-hidden />}
     </>
@@ -121,7 +133,7 @@ export function PersonRow({ person, subtitle = '', actionLabel = '', onAction = 
         <span className="block truncate text-xs text-cp-sub">{subtitle || (person?.username ? person.username : '')}</span>
       </span>
       {onAction && (
-        <button type="button" disabled={busy} onClick={onAction} className="h-8 shrink-0 rounded-full border border-white/[0.16] px-3.5 text-xs font-bold text-cp-ink transition active:scale-95 disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={onAction} className="h-8 shrink-0 rounded-full border border-white/[0.16] px-3.5 text-xs font-bold text-cp-ink transition active:scale-95 disabled:opacity-50 cp-hit">
           {busy ? '…' : actionLabel}
         </button>
       )}
@@ -161,7 +173,7 @@ export function SearchField({ value, onChange, placeholder, label = placeholder,
         className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-cp-ink outline-none placeholder:text-cp-faint [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
-        <button type="button" aria-label="Clear search" onClick={() => onChange('')} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/[0.1] text-cp-sub"><X size={13} /></button>
+        <button type="button" aria-label="Clear search" onClick={() => onChange('')} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/[0.1] text-cp-sub cp-hit"><X size={13} /></button>
       )}
     </label>
   );
@@ -246,7 +258,7 @@ export function ConfirmDialog({ title, children, confirmLabel, tone = 'danger', 
         <h2 className="text-base font-bold text-cp-ink">{title}</h2>
         {children && <div className="mt-1.5 text-sm leading-relaxed text-cp-sub">{children}</div>}
         <div className="mt-5 space-y-2">
-          <ActionButton tone={tone} disabled={busy} onClick={onConfirm}>{busy ? 'Please wait…' : confirmLabel}</ActionButton>
+          <ActionButton tone={tone} disabled={busy} onClick={onConfirm}>{busy ? 'One moment…' : confirmLabel}</ActionButton>
           <ActionButton tone="secondary" disabled={busy} onClick={onCancel}>Cancel</ActionButton>
         </div>
       </section>

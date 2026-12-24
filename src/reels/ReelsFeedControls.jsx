@@ -32,7 +32,7 @@ export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize,
                 role="tab"
                 aria-selected={selected}
                 onClick={() => onMode(item.id)}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${selected ? 'bg-white text-black' : 'text-white/85 active:bg-white/10'}`}
+                className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${selected ? 'bg-white text-black' : 'text-white/85 active:bg-white/10'} cp-hit`}
               >
                 {item.label}
               </button>
@@ -45,7 +45,7 @@ export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize,
             aria-label={chips.length ? `Customize feed, ${chips.length} filter${chips.length === 1 ? '' : 's'} on` : 'Customize feed'}
             aria-haspopup="dialog"
             onClick={onCustomize}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-transform active:scale-90"
+            className="relative flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-transform active:scale-90 cp-hit"
           >
             <SlidersHorizontal size={19} />
             {chips.length > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-black/60" />}
@@ -55,7 +55,7 @@ export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize,
             aria-label="Your Reels"
             aria-haspopup="dialog"
             onClick={onHub}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-transform active:scale-90"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-transform active:scale-90 cp-hit"
           >
             <ReelsIcon size={19} />
           </button>
@@ -69,7 +69,7 @@ export function ReelsTopBar({ mode, onMode, filters, onClearFilter, onCustomize,
               type="button"
               onClick={() => onClearFilter(chip.key)}
               aria-label={`Remove filter ${chip.label}`}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-white/90 pl-3 pr-2 text-xs font-semibold text-black"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-white/90 pl-3 pr-2 text-xs font-semibold text-black cp-hit"
             >
               {chip.label} <X size={13} aria-hidden />
             </button>
@@ -88,7 +88,7 @@ const Chip = ({ selected, onClick, children, role = 'checkbox' }) => (
     onClick={onClick}
     className={`h-8 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${
       selected ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'
-    }`}
+    } cp-hit`}
   >
     {children}
   </button>
@@ -140,7 +140,7 @@ function DiscoverSection({ activeTag, onHashtag, onAudio }) {
             className="cp-input h-10 w-full rounded-full pl-9 pr-3 text-sm"
           />
         </label>
-        <button type="submit" disabled={!searchTag} className={`${ui.primary} h-10 px-4 text-sm`}>Show</button>
+        <button type="submit" disabled={!searchTag} className={`${ui.primary} h-10 px-4 text-sm cp-hit`}>Show</button>
       </form>
 
       {trending.status === 'loading' && (
@@ -164,7 +164,7 @@ function DiscoverSection({ activeTag, onHashtag, onAudio }) {
                 onClick={() => onHashtag(item.tag)}
                 className={`inline-flex h-8 max-w-full items-center gap-1 rounded-full px-3 text-[13px] font-semibold transition-colors duration-150 ${
                   activeTag === item.tag ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'
-                }`}
+                } cp-hit`}
               >
                 <Hash size={13} aria-hidden className="shrink-0 opacity-70" />
                 <span className="truncate">{item.tag}</span>
@@ -295,10 +295,10 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
             {muted.creators.map((creator) => (
               <li key={creator.id} className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                  {creator.avatar_url ? <img src={creator.avatar_url} alt="" className="h-full w-full object-cover" /> : (creator.username || 'M').slice(0, 1).toUpperCase()}
+                  {creator.avatar_url ? <img decoding="async" src={creator.avatar_url} alt="" className="h-full w-full object-cover" /> : (creator.username || 'M').slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-cp-ink">{creator.username || 'Member'}</span>
-                <button type="button" onClick={() => void unmute(creator)} className={`${ui.secondary} h-8 px-3 text-xs`}>Unmute</button>
+                <button type="button" onClick={() => void unmute(creator)} className={`${ui.secondary} h-8 px-3 text-xs cp-hit`}>Unmute</button>
               </li>
             ))}
           </ul>
@@ -316,7 +316,7 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
           aria-checked={prefs.dataSaver}
           aria-label="Data saver"
           onClick={() => onPrefs({ dataSaver: !prefs.dataSaver })}
-          className={`relative h-7 w-12 rounded-full transition-colors duration-150 ${prefs.dataSaver ? 'bg-[#2563EB]' : 'bg-white/15'}`}
+          className={`relative h-7 w-12 rounded-full transition-colors duration-150 ${prefs.dataSaver ? 'bg-[#2563EB]' : 'bg-white/15'} cp-hit`}
         >
           <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-transform duration-150 ${prefs.dataSaver ? 'translate-x-6' : 'translate-x-1'}`} style={{ left: 0 }} />
         </button>

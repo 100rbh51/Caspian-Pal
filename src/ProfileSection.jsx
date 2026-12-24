@@ -56,7 +56,7 @@ const Avatar = ({ profile, size = 'h-10 w-10', ring = false, className = '' }) =
 // The fallback says what failed; a reason is added only when it helps (offline, or the app's own message).
 const formatError = (error, fallback) => {
   const reason = errorReason(error);
-  return reason === 'Please try again.' ? fallback : `${fallback} ${reason}`;
+  return reason === 'Try again.' ? fallback : `${fallback} ${reason}`;
 };
 
 const toHttpUrl = (value) => {
@@ -851,7 +851,7 @@ const ProfileSection = ({
       console.error('Account deletion error:', deleteError?.message || deleteError);
       setMessage(isNetworkError(deleteError)
         ? userError('Could not delete your account.', deleteError)
-        : formatError(deleteError, 'Account deletion is unavailable. Please contact support.'), true);
+        : formatError(deleteError, 'Account deletion is unavailable. Contact support.'), true);
     } finally {
       setDeleteAccountBusy(false);
     }
@@ -1162,7 +1162,10 @@ const ProfileSection = ({
                   : itemKind === 'post' && item.caption
                     ? <TextPostTile post={item} />
                     : <span className="flex h-full w-full items-center justify-center text-zinc-600"><ImagePlus size={24} /></span>}
-              {itemKind === 'reel' && <span className="absolute bottom-2 left-2 flex items-center gap-1 text-xs font-medium text-white drop-shadow"><Eye size={14} />{item.views_count || 0}</span>}
+              {itemKind === 'reel' && <>
+                <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-[linear-gradient(to_top,rgba(0,0,0,0.7),transparent)]" />
+                <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow"><Eye size={13} aria-hidden />{item.views_count || 0}</span>
+              </>}
               {itemKind === 'post' && pinnedIds.includes(item.id) && <Pin size={16} className="absolute right-2 top-2 fill-white text-white drop-shadow" />}
               {item.media_urls?.length > 1 && <span className="absolute right-2 top-2 rounded bg-black/55 px-1.5 py-1 text-[10px] text-white">▧</span>}
               <span className="absolute inset-0 flex items-center justify-center gap-5 bg-black/35 text-sm font-semibold text-white opacity-0 transition group-hover:opacity-100">
@@ -1210,10 +1213,10 @@ const ProfileSection = ({
           : info}
         {/* Action buttons stop propagation so they never also open the profile. */}
         {kind === 'followers'
-          ? <button type="button" disabled={membersBusyId === member.id} onClick={(event) => { event.stopPropagation(); void removeFollower(member.id); }} className="shrink-0 rounded-full border border-zinc-700 px-3.5 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Remove</button>
+          ? <button type="button" disabled={membersBusyId === member.id} onClick={(event) => { event.stopPropagation(); void removeFollower(member.id); }} className="shrink-0 rounded-full border border-zinc-700 px-3.5 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50 cp-hit">Remove</button>
           : kind === 'blocked'
-            ? <button type="button" disabled={membersBusyId === member.id} onClick={(event) => { event.stopPropagation(); void toggleBlocked(member); }} className="shrink-0 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50">Unblock</button>
-            : <button type="button" disabled={followBusyId === member.id} onClick={(event) => { event.stopPropagation(); void updateFollow(member.id); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${isFollowing || requestPending ? 'border border-zinc-700 text-zinc-100' : 'bg-sky-500 text-white'}`}>
+            ? <button type="button" disabled={membersBusyId === member.id} onClick={(event) => { event.stopPropagation(); void toggleBlocked(member); }} className="shrink-0 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50 cp-hit">Unblock</button>
+            : <button type="button" disabled={followBusyId === member.id} onClick={(event) => { event.stopPropagation(); void updateFollow(member.id); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${isFollowing || requestPending ? 'border border-zinc-700 text-zinc-100' : 'bg-sky-500 text-white'} cp-hit`}>
               {isFollowing ? 'Following' : requestPending ? 'Requested' : 'Follow'}
             </button>}
         {/* Blocking lives on the public profile; only the Discover people list keeps this shortcut. */}
@@ -1474,7 +1477,7 @@ const ProfileSection = ({
     <div className="relative min-h-full bg-black pb-20 text-white">
       <header className="safe-top-header sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-black px-4 pb-3 will-change-transform">
         <div ref={accountMenuRef} className="relative">
-          <button onClick={() => setAccountMenuOpen((open) => !open)} className="flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
+          <button type="button" onClick={() => setAccountMenuOpen((open) => !open)} className="cp-hit flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
             <span className="max-w-[200px] truncate text-lg font-bold">{username ? username : 'Set username'}</span>
             {profile?.is_private && <Lock size={15} className="text-zinc-300" />}
             <ChevronDown size={17} className={`transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
@@ -1489,8 +1492,8 @@ const ProfileSection = ({
           )}
         </div>
         <div className="flex items-center gap-5">
-          <button aria-label="Create" onClick={() => setCreateMenuOpen(true)} className="text-white"><Plus size={24} /></button>
-          <button aria-label="Profile control center" onClick={() => openControl('control')} className="text-white"><Menu size={25} /></button>
+          <button aria-label="Create" onClick={() => setCreateMenuOpen(true)} className="cp-hit text-white"><Plus size={24} /></button>
+          <button aria-label="Profile control center" onClick={() => openControl('control')} className="cp-hit text-white"><Menu size={25} /></button>
         </div>
       </header>
 
@@ -1559,10 +1562,10 @@ const ProfileSection = ({
               )}
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={openEditor} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold">Edit profile</button>
-              <button onClick={() => void shareProfile()} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold">Share profile</button>
+              <button onClick={openEditor} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">Edit profile</button>
+              <button onClick={() => void shareProfile()} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">Share profile</button>
               {typeof onOpenCreatorStudio === 'function' && (
-                <button onClick={onOpenCreatorStudio} className="col-span-2 flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold">
+                <button onClick={onOpenCreatorStudio} className="col-span-2 flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">
                   <BarChart3 size={15} aria-hidden /> Creator studio
                 </button>
               )}
@@ -1609,10 +1612,10 @@ const ProfileSection = ({
                     onClick={() => setActiveTab(tab)}
                     aria-pressed={selected}
                     aria-label={count ? `${label}, ${count}` : label}
-                    className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
+                    className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'} cp-hit`}
                   >
                     <span className="flex items-center gap-1">
-                      <Icon size={17} strokeWidth={selected ? 2.2 : 1.8} {...(Icon === ReelsIcon ? { filled: selected } : null)} />
+                      <Icon size={17} strokeWidth={selected ? 2 : 1.75} absoluteStrokeWidth {...(Icon === ReelsIcon ? { filled: selected } : null)} />
                       {count > 0 && <span className="text-[10px] font-bold tabular-nums">{count > 999 ? `${(count / 1000).toFixed(1)}k` : count}</span>}
                     </span>
                     <span className="max-w-full truncate">{label}</span>
@@ -1692,8 +1695,8 @@ const ProfileSection = ({
                             {post.media_urls?.[0] && <img src={post.media_urls[0]} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                           </button>
                           <p className="m-0 min-w-0 flex-1 truncate text-xs text-cp-ink"><span className="font-semibold">{post.username || 'member'}</span> tagged you</p>
-                          <button type="button" disabled={busy} onClick={() => void answerTag(post, true)} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3 text-xs font-bold text-white disabled:opacity-50">Approve</button>
-                          <button type="button" disabled={busy} onClick={() => void answerTag(post, false)} className="h-8 shrink-0 rounded-full border border-white/[0.14] px-3 text-xs font-semibold text-cp-ink-3 disabled:opacity-50">Remove</button>
+                          <button type="button" disabled={busy} onClick={() => void answerTag(post, true)} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3 text-xs font-bold text-white disabled:opacity-50 cp-hit">Approve</button>
+                          <button type="button" disabled={busy} onClick={() => void answerTag(post, false)} className="h-8 shrink-0 rounded-full border border-white/[0.14] px-3 text-xs font-semibold text-cp-ink-3 disabled:opacity-50 cp-hit">Remove</button>
                         </li>
                       );
                     })}
@@ -1783,10 +1786,10 @@ const ProfileSection = ({
       {notice && <div role={error ? 'alert' : 'status'} className={`fixed bottom-20 left-1/2 z-[100] -translate-x-1/2 rounded-lg px-4 py-2 text-sm shadow-xl ${error ? 'bg-rose-900 text-white' : 'bg-zinc-100 text-zinc-950'}`}>{notice}</div>}
 
       {createMenuOpen && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 p-3" onClick={() => setCreateMenuOpen(false)}>
-          <section className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-cp-input p-4" onClick={(event) => event.stopPropagation()}>
-            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-zinc-600" />
-            <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Create</h2><button onClick={() => setCreateMenuOpen(false)} aria-label="Close"><X size={20} /></button></div>
+        <div className="cp-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-black/60 p-3" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }} onClick={() => setCreateMenuOpen(false)}>
+          <section role="dialog" aria-modal="true" aria-label="Create" className="cp-sheet-up w-full max-w-lg rounded-[20px] border border-white/[0.08] bg-cp-card p-4" onClick={(event) => event.stopPropagation()}>
+            <div aria-hidden className="mx-auto -mt-1.5 mb-3 h-1.5 w-10 rounded-full bg-white/20" />
+            <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Create</h2><button type="button" onClick={() => setCreateMenuOpen(false)} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button></div>
             {typeof onCreateTrip === 'function' && (
               <button onClick={() => { setCreateMenuOpen(false); onCreateTrip(); }} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Route size={20} className="text-cp-link" />Trip</button>
             )}
@@ -1801,7 +1804,7 @@ const ProfileSection = ({
         <div className="fixed inset-0 z-[75] flex justify-end bg-black/70" onClick={() => setControlPanel('')}>
           <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-cp-card p-4" onClick={(event) => event.stopPropagation()}>
             <header className="safe-top-header mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
-              <button onClick={() => setControlPanel('')} aria-label="Close control centre"><ArrowLeft size={20} /></button>
+              <button type="button" onClick={() => setControlPanel('')} aria-label="Close control centre" className="cp-hit rounded-full"><ArrowLeft size={20} /></button>
               <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control centre' : controlPanel === 'saved' ? 'Saved Trips & Reels' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : 'Profile QR code'}</h2>
             </header>
             {controlPanel === 'control' && (
@@ -1870,7 +1873,7 @@ const ProfileSection = ({
                 )) : <p className="py-4 text-sm text-cp-faint">No archived posts.</p>}
                 <h3 className="mb-2 mt-6 text-sm font-semibold">Expired stories</h3>
                 {expiredStories.length
-                  ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold">Restore to profile</button></div>)}</div>
+                  ? <div className="space-y-2">{expiredStories.map((story) => <div key={story.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-2"><button onClick={() => setHighlightDetail({ title: 'Expired story', stories: [story] })} className="h-14 w-14 shrink-0 overflow-hidden rounded bg-zinc-900"><img src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /></button><span className="min-w-0 flex-1 text-xs text-zinc-400">{relativeTime(story.created_at)}</span><button onClick={() => void restoreExpiredStory(story)} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold cp-hit">Restore to profile</button></div>)}</div>
                   : <p className="py-4 text-sm text-cp-faint">No expired stories to show.</p>}
               </div>
             )}
@@ -1899,11 +1902,11 @@ const ProfileSection = ({
             {controlPanel === 'qr' && (
               <div className="flex flex-col items-center py-4 text-center">
                 <p className="text-sm text-zinc-400">{username ? `Share ${username}'s profile` : 'Add a username to create a profile link.'}</p>
-                {qrLoading ? <p className="my-8 text-sm text-cp-faint">Generating QR code…</p> : qrDataUrl && <img src={qrDataUrl} alt={`QR code for ${profileLink}`} className="my-6 h-60 w-60 rounded-xl bg-white p-2" />}
+                {qrLoading ? <p className="my-8 text-sm text-cp-faint">Generating QR code…</p> : qrDataUrl && <img decoding="async" src={qrDataUrl} alt={`QR code for ${profileLink}`} className="my-6 h-60 w-60 rounded-xl bg-white p-2" />}
                 {profileLink && <p className="mb-4 break-all text-sm font-semibold">{profileLink}</p>}
                 <div className="grid w-full grid-cols-2 gap-2">
-                  <button disabled={!profileLink} onClick={() => void copyProfileLink()} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold disabled:opacity-40"><Copy size={16} />Copy link</button>
-                  <button disabled={!profileLink} onClick={() => void shareProfile()} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-sky-500 text-sm font-semibold disabled:opacity-40"><Share2 size={16} />Share</button>
+                  <button disabled={!profileLink} onClick={() => void copyProfileLink()} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold disabled:opacity-40 cp-hit"><Copy size={16} />Copy link</button>
+                  <button disabled={!profileLink} onClick={() => void shareProfile()} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-sky-500 text-sm font-semibold disabled:opacity-40 cp-hit"><Share2 size={16} />Share</button>
                 </div>
               </div>
             )}
@@ -1912,20 +1915,22 @@ const ProfileSection = ({
       )}
 
       {!!membersPanel && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70" onClick={() => setMembersPanel('')}>
-          <section className="box-border max-h-[min(80dvh,80%)] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-4" onClick={(event) => event.stopPropagation()}>
-            <header className="mb-2 flex items-center justify-between"><h2 className="font-bold">{membersPanel === 'followers' ? `Followers · ${followersCount}` : membersPanel === 'following' ? `Following · ${followingCount}` : membersPanel === 'blocked' ? 'Blocked users' : 'Discover people'}</h2><button onClick={() => setMembersPanel('')} aria-label="Close"><X size={20} /></button></header>
+        <div className="cp-fade-in fixed inset-0 z-[80] flex items-end justify-center bg-black/60" onClick={() => setMembersPanel('')}>
+          <section role="dialog" aria-modal="true" className="cp-sheet-up box-border max-h-[min(80dvh,80%)] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card p-4" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div aria-hidden className="mx-auto -mt-1.5 mb-3 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
+            <header className="mb-2 flex items-center justify-between"><h2 className="font-bold">{membersPanel === 'followers' ? `Followers · ${followersCount}` : membersPanel === 'following' ? `Following · ${followingCount}` : membersPanel === 'blocked' ? 'Blocked users' : 'Discover people'}</h2><button type="button" onClick={() => setMembersPanel('')} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button></header>
             {followersForPanel.length ? followersForPanel.map((member) => renderMemberRow(member, membersPanel)) : <p className="py-12 text-center text-sm text-cp-faint">{membersPanel === 'followers' ? 'No followers yet.' : membersPanel === 'following' ? 'Not following anyone yet.' : 'No profiles to show.'}</p>}
           </section>
         </div>
       )}
 
       {(closeFriendsOpen || hideStoryOpen) && (
-        <div className="fixed inset-0 z-[82] flex items-end justify-center bg-black/75" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }}>
-          <section className="box-border max-h-[min(80dvh,80%)] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-4" onClick={(event) => event.stopPropagation()}>
+        <div className="cp-fade-in fixed inset-0 z-[82] flex items-end justify-center bg-black/60" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }}>
+          <section role="dialog" aria-modal="true" className="cp-sheet-up box-border max-h-[min(80dvh,80%)] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card p-4" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div aria-hidden className="mx-auto -mt-1.5 mb-3 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
             <header className="mb-3 flex items-center justify-between">
               <div><h2 className="font-bold">{closeFriendsOpen ? 'Close Friends' : 'Hide story from'}</h2><p className="mt-1 text-xs text-cp-faint">Choose from people who follow you.</p></div>
-              <button onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }} aria-label="Close"><X size={20} /></button>
+              <button type="button" onClick={() => { setCloseFriendsOpen(false); setHideStoryOpen(false); }} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button>
             </header>
             {followerRows.length ? followerRows.map((member) => {
               const selected = closeFriendsOpen
@@ -1944,8 +1949,8 @@ const ProfileSection = ({
       )}
 
       {deleteConfirmOpen && (
-        <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/80 p-3" onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
-          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-sm rounded-2xl border border-rose-500/30 bg-cp-card p-5" onClick={(event) => event.stopPropagation()}>
+        <div className="cp-fade-in fixed inset-0 z-[86] flex items-end justify-center bg-black/60 p-3" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }} onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="cp-sheet-up w-full max-w-sm rounded-[20px] border border-rose-500/30 bg-cp-card p-5" onClick={(event) => event.stopPropagation()}>
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/15 text-rose-300"><Trash2 size={20} /></span>
             <h2 id="delete-account-title" className="mt-3 text-lg font-bold">Delete your account?</h2>
             <p className="mt-2 text-sm leading-6 text-zinc-300">Your profile, Reels, posts, messages and trips will be permanently deleted. Companions on your trips will no longer see you. This cannot be undone.</p>
@@ -1961,14 +1966,15 @@ const ProfileSection = ({
       )}
 
       {editOpen && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75" onClick={() => !editSaving && setEditOpen(false)}>
-          <form onSubmit={saveProfile} className="box-border max-h-[min(82dvh,82%)] w-full max-w-lg space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-5" onClick={(event) => event.stopPropagation()}>
-            <header className="flex items-center justify-between"><h2 className="text-lg font-bold">Edit profile</h2><button type="button" onClick={() => setEditOpen(false)} aria-label="Close"><X size={20} /></button></header>
+        <div className="cp-fade-in fixed inset-0 z-[85] flex items-end justify-center bg-black/60" onClick={() => !editSaving && setEditOpen(false)}>
+          <form onSubmit={saveProfile} role="dialog" aria-modal="true" className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full max-w-lg space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div aria-hidden className="mx-auto -mt-2.5 mb-3 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
+            <header className="flex items-center justify-between"><h2 className="text-lg font-bold">Edit profile</h2><button type="button" onClick={() => setEditOpen(false)} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button></header>
             <div className="flex items-center gap-4">
               <Avatar profile={{ ...displayProfile, avatar_url: avatarPreview || displayProfile?.avatar_url }} size="h-16 w-16" />
               <label className="cursor-pointer text-sm font-semibold text-sky-400">Change profile photo<input type="file" accept={IMAGE_TYPES.join(',')} className="hidden" onChange={(event) => setAvatarSelection(event.target.files?.[0] || null)} /></label>
             </div>
-            {avatarPreview && <div className="flex items-center gap-3"><img src={avatarPreview} alt="Selected avatar preview" className="h-16 w-16 rounded-full object-cover" /><button type="button" onClick={() => setAvatarSelection(null)} className="text-sm text-rose-300">Remove</button></div>}
+            {avatarPreview && <div className="flex items-center gap-3"><img decoding="async" src={avatarPreview} alt="Selected avatar preview" className="h-16 w-16 rounded-full object-cover" /><button type="button" onClick={() => setAvatarSelection(null)} className="text-sm text-rose-300">Remove</button></div>}
             {[
               ['username', 'Username', USERNAME_MAX],
               ['full_name', 'Display name', 100],
@@ -2015,9 +2021,10 @@ const ProfileSection = ({
       )}
 
       {noteOpen && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75" onClick={() => !noteSaving && setNoteOpen(false)}>
-          <form onSubmit={saveNote} className="box-border max-h-[min(82dvh,82%)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-5" onClick={(event) => event.stopPropagation()}>
-            <header className="flex items-center justify-between"><h2 className="font-bold">Profile note</h2><button type="button" onClick={() => setNoteOpen(false)} aria-label="Close"><X size={20} /></button></header>
+        <div className="cp-fade-in fixed inset-0 z-[85] flex items-end justify-center bg-black/60" onClick={() => !noteSaving && setNoteOpen(false)}>
+          <form onSubmit={saveNote} role="dialog" aria-modal="true" className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div aria-hidden className="mx-auto -mt-2.5 mb-3 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
+            <header className="flex items-center justify-between"><h2 className="font-bold">Profile note</h2><button type="button" onClick={() => setNoteOpen(false)} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button></header>
             <textarea autoFocus maxLength={60} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Share a thought…" rows={3} className="w-full resize-none rounded-lg border border-zinc-700 bg-black p-3 text-sm outline-none focus:border-sky-500" />
             <p className="text-right text-xs text-cp-faint">{noteDraft.length}/60 · visible for 24 hours</p>
             <button disabled={noteSaving} className="h-11 w-full rounded-lg bg-sky-500 font-semibold disabled:opacity-50">{noteSaving ? 'Saving…' : 'Share note'}</button>
@@ -2027,12 +2034,13 @@ const ProfileSection = ({
       )}
 
       {highlightOpen && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75" onClick={() => !highlightSaving && setHighlightOpen(false)}>
-          <form onSubmit={createHighlight} className="box-border max-h-[min(82dvh,82%)] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-input p-5" onClick={(event) => event.stopPropagation()}>
-            <header className="flex items-center justify-between"><h2 className="font-bold">New highlight</h2><button type="button" onClick={() => setHighlightOpen(false)} aria-label="Close"><X size={20} /></button></header>
+        <div className="cp-fade-in fixed inset-0 z-[85] flex items-end justify-center bg-black/60" onClick={() => !highlightSaving && setHighlightOpen(false)}>
+          <form onSubmit={createHighlight} role="dialog" aria-modal="true" className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full max-w-md space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div aria-hidden className="mx-auto -mt-2.5 mb-3 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
+            <header className="flex items-center justify-between"><h2 className="font-bold">New highlight</h2><button type="button" onClick={() => setHighlightOpen(false)} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button></header>
             <input maxLength={32} value={highlightTitle} onChange={(event) => setHighlightTitle(event.target.value)} placeholder="Highlight name" className="h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm outline-none focus:border-sky-500" />
             <label className="block text-sm font-semibold text-sky-400">Choose cover image<input type="file" accept={IMAGE_TYPES.join(',')} className="hidden" onChange={(event) => setHighlightCoverSelection(event.target.files?.[0] || null)} /></label>
-            {highlightCoverPreview && <div className="flex items-center gap-3"><img src={highlightCoverPreview} alt="Highlight cover preview" className="h-16 w-16 rounded-full object-cover" /><button type="button" onClick={() => setHighlightCoverSelection(null)} className="text-sm text-rose-300">Remove</button></div>}
+            {highlightCoverPreview && <div className="flex items-center gap-3"><img decoding="async" src={highlightCoverPreview} alt="Highlight cover preview" className="h-16 w-16 rounded-full object-cover" /><button type="button" onClick={() => setHighlightCoverSelection(null)} className="text-sm text-rose-300">Remove</button></div>}
             <p className="text-xs text-zinc-400">Select stories to include. Expired stories remain available to you for highlights.</p>
             {[...activeStories, ...expiredStories].length
               ? <div className="grid grid-cols-3 gap-2">{[...activeStories, ...expiredStories].map((story) => (
@@ -2054,9 +2062,9 @@ const ProfileSection = ({
       )}
 
       {!!profileDetail && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80" onClick={() => setProfileDetail(null)}>
-          <section className="box-border max-h-[min(82dvh,82%)] w-full max-w-2xl overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-2xl border border-zinc-800 bg-cp-card" onClick={(event) => event.stopPropagation()}>
-            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3"><h2 className="font-bold">{profileDetail.detail_kind === 'reel' ? 'Reel' : 'Post'}</h2><button onClick={() => setProfileDetail(null)} aria-label="Close"><X size={20} /></button></header>
+        <div className="cp-fade-in fixed inset-0 z-[90] flex items-end justify-center bg-black/60" onClick={() => setProfileDetail(null)}>
+          <section role="dialog" aria-modal="true" className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full max-w-2xl overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card" style={{ paddingBottom: 'var(--cp-safe-bottom)' }} onClick={(event) => event.stopPropagation()}>
+            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3"><h2 className="font-bold">{profileDetail.detail_kind === 'reel' ? 'Reel' : 'Post'}</h2><button type="button" onClick={() => setProfileDetail(null)} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button></header>
             {profileDetail.media_urls?.[detailMediaIndex] && (
               <div className="relative bg-black">
                 {(profileDetail.detail_kind === 'reel'
@@ -2109,7 +2117,7 @@ const ProfileSection = ({
         <div className="cp-keep-dark fixed inset-0 z-[92] flex items-center justify-center bg-black" onClick={() => setHighlightDetail(null)}>
           <section className="relative flex h-full w-full max-w-lg flex-col justify-center" onClick={(event) => event.stopPropagation()}>
             <header className="safe-top-header absolute left-0 right-0 top-0 z-10 flex items-center gap-3 px-4 pb-4">
-              <button onClick={() => setHighlightDetail(null)} aria-label="Close"><ChevronLeft size={24} /></button>
+              <button type="button" onClick={() => setHighlightDetail(null)} aria-label="Close" className="cp-hit rounded-full"><ChevronLeft size={24} /></button>
               <Avatar profile={displayProfile} size="h-9 w-9" />
               <div><p className="text-sm font-semibold">{username ? username : displayProfile?.full_name}</p><p className="text-xs text-zinc-400">{highlightDetail.title}</p></div>
             </header>

@@ -75,7 +75,7 @@ function ProfileTripCard({ trip, cta, onOpen }) {
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className="min-w-0 truncate text-[11px] text-cp-faint">{timing.label}</span>
         {cta && (
-          <button type="button" onClick={() => onOpen(trip.id)} className={`${isRequest ? ui.primary : ui.secondary} h-9 shrink-0 px-3.5 text-xs`}>
+          <button type="button" onClick={() => onOpen(trip.id)} className={`${isRequest ? ui.primary : ui.secondary} h-9 shrink-0 px-3.5 text-xs cp-hit`}>
             {cta === 'Requested' && <Clock3 size={13} aria-hidden />}
             {cta}
             {!isRequest && cta !== 'Requested' && <ChevronRight size={14} aria-hidden />}
@@ -474,7 +474,7 @@ const PublicProfileSection = ({
     <section className="cp-ambient flex h-full min-h-0 flex-col overflow-y-auto text-cp-ink">
       <header className="cp-glass-header sticky top-0 z-20 shrink-0 px-3 pb-2.5">
         <div className="mx-auto flex w-full max-w-lg items-center gap-2">
-          <button type="button" onClick={() => onClose?.()} aria-label="Close profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] transition-transform duration-150 hover:bg-white/[0.1] active:scale-90">
+          <button type="button" onClick={() => onClose?.()} aria-label="Close profile" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] transition-transform duration-150 hover:bg-white/[0.1] active:scale-90 cp-hit">
             <ArrowLeft size={19} />
           </button>
           <span className="flex min-w-0 flex-1 items-center gap-1 text-base font-bold tracking-[-0.02em]">
@@ -482,7 +482,7 @@ const PublicProfileSection = ({
             <VerifiedBadge verified={Boolean(profile?.is_verified) && !isBlocked} size={15} />
           </span>
           {!isOwnProfile && profile && (
-            <button type="button" onClick={() => { setConfirmBlock(false); setMenuOpen(true); }} aria-label={`More options for ${handle}`} aria-haspopup="dialog" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90">
+            <button type="button" onClick={() => { setConfirmBlock(false); setMenuOpen(true); }} aria-label={`More options for ${handle}`} aria-haspopup="dialog" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90 cp-hit">
               <MoreHorizontal size={20} />
             </button>
           )}
@@ -510,7 +510,7 @@ const PublicProfileSection = ({
                         disabled={!canSeeContent}
                         onClick={() => openCounter(key)}
                         aria-label={`${label}: ${key === 'trips' && tripsPrivate ? 'private' : value ?? 'unavailable'}`}
-                        className="rounded-xl py-1.5 transition hover:bg-white/[0.04] active:scale-95 disabled:cursor-default disabled:hover:bg-transparent disabled:active:scale-100"
+                        className="rounded-xl py-1.5 transition hover:bg-white/[0.04] active:scale-95 disabled:cursor-default disabled:hover:bg-transparent disabled:active:scale-100 cp-hit"
                       >
                         <span className="flex items-center justify-center gap-0.5 text-lg font-extrabold tabular-nums tracking-[-0.02em]">
                           {key === 'trips' && tripsPrivate ? <Lock size={14} className="text-cp-sub" aria-hidden /> : compactCount(value)}
@@ -541,12 +541,12 @@ const PublicProfileSection = ({
 
               {!isOwnProfile && !isBlocked && (
                 <div className={`mt-4 grid gap-2 ${canMessage ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                  <button type="button" disabled={busy} onClick={() => void toggleFollow()} className={`${isFollowing || isPending ? ui.secondary : ui.primary} h-10 text-sm`}>
+                  <button type="button" disabled={busy} onClick={() => void toggleFollow()} className={`${isFollowing || isPending ? ui.secondary : ui.primary} h-10 text-sm cp-hit`}>
                     {isFollowing ? <Check size={16} aria-hidden /> : isPending ? <Clock3 size={16} aria-hidden /> : <UserPlus size={16} aria-hidden />}
                     {busy ? 'Updating…' : isFollowing ? 'Following' : isPending ? 'Requested' : profile?.is_private ? 'Request to follow' : 'Follow'}
                   </button>
                   {canMessage && (
-                    <button type="button" onClick={() => onMessage(profileId)} className={`${ui.secondary} h-10 text-sm`}>
+                    <button type="button" onClick={() => onMessage(profileId)} className={`${ui.secondary} h-10 text-sm cp-hit`}>
                       <MessagesIcon size={16} aria-hidden />Message
                     </button>
                   )}
@@ -608,11 +608,11 @@ const PublicProfileSection = ({
                         role="tab"
                         aria-selected={selected}
                         onClick={() => setActiveTab(key)}
-                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'}`}
+                        className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'} cp-hit`}
                       >
-                        <Icon size={15} strokeWidth={selected ? 2.2 : 1.8} aria-hidden {...(Icon === ReelsIcon ? { filled: selected } : null)} />
+                        <Icon size={15} strokeWidth={selected ? 2 : 1.75} absoluteStrokeWidth aria-hidden {...(Icon === ReelsIcon ? { filled: selected } : null)} />
                         <span className="truncate">{label}</span>
-                        {!contentLoading && tabCounts[key] > 0 && !(key === 'trips' && tripsPrivate) && <span className="text-[10px] font-bold tabular-nums opacity-80">{tabCounts[key]}</span>}
+                        {!contentLoading && tabCounts[key] > 0 && !(key === 'trips' && tripsPrivate) && <span className="text-[10px] font-bold tabular-nums">{tabCounts[key]}</span>}
                       </button>
                     );
                   })}
@@ -688,7 +688,7 @@ const PublicProfileSection = ({
       {viewer && (
         <div role="dialog" aria-modal="true" aria-label={viewer.type === 'reel' ? `Reel by ${handle}` : `Post by ${handle}`} className="fixed inset-0 z-[60] flex flex-col bg-black">
           <header className="cp-glass-header flex shrink-0 items-center gap-3 px-4 pb-3">
-            <button type="button" aria-label="Close" onClick={() => setViewer(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] transition active:scale-90"><X size={18} /></button>
+            <button type="button" aria-label="Close" onClick={() => setViewer(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] transition active:scale-90 cp-hit"><X size={18} /></button>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{handle}</span>
             {viewer.type === 'reel' && <ReelsIcon size={18} className="text-cp-sub" aria-hidden />}
           </header>
@@ -701,10 +701,10 @@ const PublicProfileSection = ({
             {!viewerIsVideo && viewerMedia.length > 1 && (
               <>
                 {viewer.slide > 0 && (
-                  <button type="button" aria-label="Previous" onClick={() => setViewer((current) => ({ ...current, slide: current.slide - 1 }))} className="absolute left-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 backdrop-blur"><ChevronLeft size={20} /></button>
+                  <button type="button" aria-label="Previous" onClick={() => setViewer((current) => ({ ...current, slide: current.slide - 1 }))} className="absolute left-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 backdrop-blur cp-hit"><ChevronLeft size={20} /></button>
                 )}
                 {viewer.slide < viewerMedia.length - 1 && (
-                  <button type="button" aria-label="Next" onClick={() => setViewer((current) => ({ ...current, slide: current.slide + 1 }))} className="absolute right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 backdrop-blur"><ChevronRight size={20} /></button>
+                  <button type="button" aria-label="Next" onClick={() => setViewer((current) => ({ ...current, slide: current.slide + 1 }))} className="absolute right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 backdrop-blur cp-hit"><ChevronRight size={20} /></button>
                 )}
               </>
             )}

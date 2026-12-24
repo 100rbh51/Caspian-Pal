@@ -32,7 +32,7 @@ const dateLabel = (value) => {
 const messageFor = (error, fallback) => {
   if (!error) return fallback;
   if (isNetworkError(error)) return OFFLINE_MESSAGE;
-  if (isMissingSchemaError(error)) return 'ID verification is not available right now. Please try again later.';
+  if (isMissingSchemaError(error)) return 'ID verification is not available right now. Try again in a little while.';
   const text = String(error.message || '').trim();
   // The database explains its own rules in plain words; anything technical gets the fallback.
   return text && text.length < 200 && !/violates|syntax|function|relation|column|jwt|permission denied/i.test(text) ? text : fallback;
@@ -109,7 +109,7 @@ function PhotoTile({ kind, label, hint, capture, photo, busy, onPick }) {
       >
         {photo?.url ? (
           <>
-            <img src={photo.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <img decoding="async" src={photo.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
             <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white"><RotateCcw size={10} />Retake</span>
             <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white"><CheckCircle2 size={12} /></span>
           </>
@@ -265,7 +265,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
       console.error('ID verification error:', submitError?.message || submitError);
       setError(submitError?.photoUpload
         ? (isNetworkError(submitError) ? OFFLINE_MESSAGE : 'The photos could not be uploaded. Check your connection and try again.')
-        : messageFor(submitError, 'Could not send your ID for review. Please try again.'));
+        : messageFor(submitError, 'Could not send your ID for review. Try again.'));
       if (submitError?.code === '23505' && /already being reviewed/i.test(submitError.message || '')) void load();
     } finally {
       setBusy('');
@@ -273,7 +273,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   };
 
   if (state === 'loading') return <p className="py-6 text-center text-sm text-cp-faint">Checking your verification…</p>;
-  if (state === 'missing') return <p className="py-6 text-center text-sm text-cp-faint">ID verification is not available right now. Please try again later.</p>;
+  if (state === 'missing') return <p className="py-6 text-center text-sm text-cp-faint">ID verification is not available right now. Try again in a little while.</p>;
   if (state === 'error') {
     return (
       <p className="py-6 text-center text-sm text-cp-faint">
@@ -299,7 +299,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
             {(intent === 'host' || intent === 'join') && <VerifyGateBanner intent={intent} />}
             {lastDecision && (
               <StatusCard tone="bad" icon={CircleAlert} title={lastDecision.status === 'revoked' ? 'Your verified badge was removed' : 'Your last ID check was not approved'}>
-                {lastDecision.rejection_reason || 'Please try again with clear photos.'}
+                {lastDecision.rejection_reason || 'Try again with clear, well-lit photos.'}
               </StatusCard>
             )}
             {intent !== 'host' && intent !== 'join' && !lastDecision && (
@@ -328,7 +328,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   return (
     <div className="space-y-4" data-verify-step={step}>
       <div className="flex items-center gap-2">
-        <button type="button" aria-label="Back" disabled={Boolean(busy)} onClick={stepBack} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub disabled:opacity-40"><ChevronLeft size={17} /></button>
+        <button type="button" aria-label="Back" disabled={Boolean(busy)} onClick={stepBack} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub disabled:opacity-40 cp-hit"><ChevronLeft size={17} /></button>
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-cp-faint">Step {stepNumber} of 3</p>
           <p className="text-sm font-bold text-cp-ink">{STEP_TITLES[step]}</p>
@@ -349,7 +349,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
                   type="button"
                   aria-pressed={form.type === type.key}
                   onClick={() => setField('type', type.key)}
-                  className={`h-10 truncate rounded-xl border px-2 text-xs font-semibold transition active:scale-95 ${form.type === type.key ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
+                  className={`h-10 truncate rounded-xl border px-2 text-xs font-semibold transition active:scale-95 ${form.type === type.key ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
                 >
                   {type.label}
                 </button>
@@ -447,7 +447,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
           </dl>
           <div className="grid grid-cols-3 gap-2">
             {photoKinds.map((kind) => (
-              <img key={kind} src={photos[kind]?.url} alt={kind === 'selfie' ? 'Selfie' : `${kind === 'front' ? 'Front' : 'Back'} of ID`} className="aspect-[4/3] w-full rounded-lg border border-white/[0.08] object-cover" />
+              <img decoding="async" key={kind} src={photos[kind]?.url} alt={kind === 'selfie' ? 'Selfie' : `${kind === 'front' ? 'Front' : 'Back'} of ID`} className="aspect-[4/3] w-full rounded-lg border border-white/[0.08] object-cover" />
             ))}
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.08] bg-cp-input p-3">

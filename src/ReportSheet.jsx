@@ -40,7 +40,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
     setBusy(false);
     if (insertError) {
       setError(isMissingSchemaError(insertError)
-        ? 'Reporting is not set up on the server yet. Please contact us instead.'
+        ? 'Reporting is not set up on the server yet. Contact us instead.'
         : userError('Could not send your report.', insertError));
       return;
     }
@@ -67,7 +67,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
                   type="button"
                   aria-pressed={reason === option}
                   onClick={() => setReason(option)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${reason === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${reason === option ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
                 >
                   {option}
                 </button>

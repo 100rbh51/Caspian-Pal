@@ -113,7 +113,7 @@ function ModePicker({ value, onChange, legLabel }) {
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(mode.key)}
-            className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink-3 hover:border-white/[0.16]'}`}
+            className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink-3 hover:border-white/[0.16]'} cp-hit`}
           >
             <Icon size={12} />{mode.label}
           </button>

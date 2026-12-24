@@ -64,14 +64,14 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
         aria-label="Create community"
         onSubmit={submit}
         noValidate
-        className="cp-sheet-up relative box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
         <header className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-2">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link"><Globe size={18} /></span>
           <h2 className="m-0 min-w-0 flex-1 text-lg font-bold tracking-[-0.02em]">Create community</h2>
-          <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] active:scale-90"><X size={19} /></button>
+          <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] active:scale-90 cp-hit"><X size={19} /></button>
         </header>
 
         <div className="native-scrollbar-hidden min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-3 pt-2">
@@ -99,7 +99,7 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
             </label>
             <div className="native-scrollbar-hidden mt-2 flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Suggested tags">
               {COMMUNITY_TAGS.map((option) => (
-                <button key={option} type="button" aria-pressed={tag === option} onClick={() => setTag(tag === option ? '' : option)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${tag === option ? 'bg-[#2563EB] text-white' : 'bg-white/[0.06] text-cp-sub'}`}>
+                <button key={option} type="button" aria-pressed={tag === option} onClick={() => setTag(tag === option ? '' : option)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${tag === option ? 'bg-[#2563EB] text-white' : 'bg-white/[0.06] text-cp-sub'} cp-hit`}>
                   {option}
                 </button>
               ))}
@@ -222,7 +222,7 @@ export default function CommunitiesSection({
         toast(COMMUNITIES_PENDING, 'err');
         return '';
       }
-      return communityError('Community not created.', error, 'Please sign in again and try once more.');
+      return communityError('Community not created.', error, 'Sign in again, then try once more.');
     }
     setDirectory((previous) => ({ ...previous, communities: [community, ...previous.communities.filter((item) => item.id !== community.id)] }));
     setCreateOpen(false);
@@ -298,7 +298,7 @@ export default function CommunitiesSection({
           data-create-community-button=""
           disabled={directory.missing}
           onClick={() => setCreateOpen(true)}
-          className="flex shrink-0 items-center gap-1 rounded-full bg-[#2563EB] py-2 pl-2.5 pr-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-40"
+          className="flex shrink-0 items-center gap-1 rounded-full bg-[#2563EB] py-2 pl-2.5 pr-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-40 cp-hit"
         >
           <Plus size={16} strokeWidth={2.6} /> Create community
         </button>
@@ -331,7 +331,7 @@ export default function CommunitiesSection({
             {directory.status === 'ready' && !filtered.length && (
               <div className="px-6 py-8 text-center" data-communities-empty="">
                 <p className="text-sm text-cp-sub">{term ? `None of your communities match “${query.trim()}”.` : 'You are not in a community yet. Communities are private: start one for your favourite region, or ask a member to add you.'}</p>
-                {!term && <button type="button" onClick={() => setCreateOpen(true)} className="mt-3 rounded-full bg-white/[0.07] px-4 py-2 text-xs font-bold text-cp-ink">Create community</button>}
+                {!term && <button type="button" onClick={() => setCreateOpen(true)} className="mt-3 rounded-full bg-white/[0.07] px-4 py-2 text-xs font-bold text-cp-ink cp-hit">Create community</button>}
               </div>
             )}
           </>

@@ -14,7 +14,7 @@ import { privacySettingsOf } from './privacyDefaults';
 import { userError } from './userMessages';
 import { useTheme } from './devicePrefs';
 import { SETTINGS_BACK_EVENT, SettingsContext } from './settings/settingsContext';
-import { LinkRow, SearchField } from './settings/settingsKit';
+import { LinkRow, SearchField, SettingsSection } from './settings/settingsKit';
 import {
   AccountInfoPage, AccountPage, ArchivePage, ConnectedPage, DeactivatePage, PasswordPage, SecurityPage, SessionsPage,
   VerificationPage
@@ -78,6 +78,13 @@ const AREAS = [
   ['appearance', Palette, 'Dark mode or Light mode.'],
   ['storage', Database, 'See and clear the app cache, and save mobile data.'],
   ['resources', Info, 'Terms, policies, guidelines and support.']
+];
+// The first page groups the areas so it scans at a glance.
+const AREA_GROUPS = [
+  ['Account', ['account', 'security']],
+  ['Privacy and contact', ['privacy', 'notifications', 'chat']],
+  ['App preferences', ['trips', 'appearance', 'storage']],
+  ['Support', ['resources']]
 ];
 
 // Every setting search can find: [label, page, row id on that page, extra words].
@@ -356,13 +363,19 @@ export default function SettingsScreen({
   const results = atRoot ? searchSettings(query, isAdmin) : [];
   const searching = atRoot && query.trim().length > 0;
   const username = profile?.username || currentUser?.username || '';
+  // Where each area stands, shown as a pill on the first page.
+  const areaStatus = {
+    security: profile ? (profile.is_verified ? { text: 'ID verified', tone: 'good' } : { text: 'Not verified', tone: 'neutral' }) : null,
+    privacy: profile ? (profile.is_private ? { text: 'Private', tone: 'accent' } : { text: 'Public', tone: 'neutral' }) : null,
+    notifications: settings.notifications?.paused ? { text: 'Paused', tone: 'neutral' } : { text: 'On', tone: 'good' }
+  };
 
   return (
     <SettingsContext.Provider value={context}>
       <div role="dialog" aria-modal="true" aria-label="Settings and privacy" data-settings-screen="" data-settings-page={top} className="absolute inset-0 z-[87] flex flex-col bg-cp-bg text-cp-ink">
         <header className="safe-top-header shrink-0 border-b border-white/[0.06]">
           <div className="flex items-center gap-2 px-2 pb-2">
-            <button type="button" aria-label={atRoot ? 'Close settings' : 'Back'} onClick={back} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-90 active:bg-white/[0.1]">
+            <button type="button" aria-label={atRoot ? 'Close settings' : 'Back'} onClick={back} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-90 active:bg-white/[0.1] cp-hit">
               <ArrowLeft size={22} />
             </button>
             <div className="min-w-0 flex-1">
@@ -400,17 +413,22 @@ export default function SettingsScreen({
           )}
           {atRoot && !searching && (
             <>
-              <nav aria-label="Settings" className="py-1">
-                {AREAS.map(([page, Icon, description]) => (
-                  <LinkRow
-                    key={page}
-                    id={page}
-                    icon={Icon}
-                    label={PAGES[page][0]}
-                    description={description}
-                    value={page === 'account' && username ? username : page === 'appearance' ? (theme === 'light' ? 'Light' : 'Dark') : ''}
-                    onClick={() => go(page)}
-                  />
+              <nav aria-label="Settings" className="pb-1">
+                {AREA_GROUPS.map(([groupTitle, pages]) => (
+                  <SettingsSection key={groupTitle} title={groupTitle}>
+                    {AREAS.filter(([page]) => pages.includes(page)).map(([page, Icon, description]) => (
+                      <LinkRow
+                        key={page}
+                        id={page}
+                        icon={Icon}
+                        label={PAGES[page][0]}
+                        description={description}
+                        value={page === 'account' && username ? username : page === 'appearance' ? (theme === 'light' ? 'Light' : 'Dark') : ''}
+                        status={areaStatus[page] || null}
+                        onClick={() => go(page)}
+                      />
+                    ))}
+                  </SettingsSection>
                 ))}
               </nav>
               <p className="px-4 pb-2 pt-6 text-center text-xs text-cp-faint" data-app-version="">Caspian Pal · v{APP_VERSION}</p>

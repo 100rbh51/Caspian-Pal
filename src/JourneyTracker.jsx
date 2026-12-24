@@ -171,7 +171,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
   return (
     <div className="cp-ambient absolute inset-0 z-[88] flex flex-col text-cp-ink">
       <header className="cp-glass-header relative z-10 flex shrink-0 items-center gap-3 px-3 pb-3">
-        <button type="button" aria-label="Close journey tracker" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-ink transition-transform duration-150 hover:bg-white/[0.1] active:scale-90"><ArrowLeft size={20} /></button>
+        <button type="button" aria-label="Close journey tracker" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-ink transition-transform duration-150 hover:bg-white/[0.1] active:scale-90 cp-hit"><ArrowLeft size={20} /></button>
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cp-sub">Caspian Journey</p>
           <h1 className="m-0 truncate text-base font-bold tracking-[-0.02em]">{trip?.title || 'Journey tracker'}</h1>
@@ -281,7 +281,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link-soft"><Lightbulb size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-cp-ink">{suggestion.reason}</p>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void postUpdate(suggestion.stage, '', null)} className={`${ui.primary} mt-2 h-9 px-3 text-xs`}>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void postUpdate(suggestion.stage, '', null)} className={`${ui.primary} mt-2 h-9 px-3 text-xs cp-hit`}>
                     {busy === 'stage' ? 'Updating…' : `Mark “${suggestion.stage}”`}
                   </button>
                 </div>
@@ -401,7 +401,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
               <section className={`${ui.card} p-4`} aria-label="Companions">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="flex items-center gap-1.5 text-sm font-bold"><Users size={15} className="text-cp-link" />Companions</h2>
-                  <button type="button" disabled={!trip.group_chat_id} onClick={() => onOpenTripChat?.(trip.group_chat_id)} className={`${ui.secondary} h-8 px-3 text-xs`}>
+                  <button type="button" disabled={!trip.group_chat_id} onClick={() => onOpenTripChat?.(trip.group_chat_id)} className={`${ui.secondary} h-8 px-3 text-xs cp-hit`}>
                     <MessagesIcon size={14} />Trip chat
                   </button>
                 </div>
@@ -419,7 +419,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                           </span>
                         </button>
                         {canRemove && (
-                          <button type="button" disabled={Boolean(busy)} onClick={() => void removeMember(member.user_id)} className={`${ui.danger} h-8 shrink-0 px-2.5 text-[11px]`}>
+                          <button type="button" disabled={Boolean(busy)} onClick={() => void removeMember(member.user_id)} className={`${ui.danger} h-8 shrink-0 px-2.5 text-[11px] cp-hit`}>
                             <UserMinus size={13} />{confirmRemoveId === member.user_id ? 'Confirm' : 'Remove'}
                           </button>
                         )}

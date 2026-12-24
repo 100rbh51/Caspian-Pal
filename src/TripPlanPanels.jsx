@@ -93,7 +93,7 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
                     aria-label={`Open ${stop.place_name} in Maps for directions`}
                     title="Open in Maps"
                     data-open-in-maps="stop"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-cp-link active:scale-90"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-cp-link active:scale-90 cp-hit"
                   >
                     <Navigation size={14} />
                   </a>
@@ -190,7 +190,7 @@ function AddExpense({ members, profiles, userId, isHost, busy, onSave, onCancel 
       </div>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Category">
         {EXPENSE_CATEGORIES.map((item) => (
-          <button key={item.key} type="button" role="radio" aria-checked={category === item.key} onClick={() => setPicked(item.key)} className={`h-8 rounded-full border px-3 text-[11px] font-semibold ${category === item.key ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink-3'}`}>{item.label}</button>
+          <button key={item.key} type="button" role="radio" aria-checked={category === item.key} onClick={() => setPicked(item.key)} className={`h-8 rounded-full border px-3 text-[11px] font-semibold ${category === item.key ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink-3'} cp-hit`}>{item.label}</button>
         ))}
       </div>
       {isHost && (
@@ -202,7 +202,7 @@ function AddExpense({ members, profiles, userId, isHost, busy, onSave, onCancel 
       )}
       <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.06] bg-white/[0.03] p-1" role="radiogroup" aria-label="How to split">
         {[['equal', 'Split equally'], ['custom', 'Custom amounts']].map(([key, label]) => (
-          <button key={key} type="button" role="radio" aria-checked={split === key} onClick={() => setSplit(key)} className={`rounded-lg py-1.5 text-xs font-semibold ${split === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub'}`}>{label}</button>
+          <button key={key} type="button" role="radio" aria-checked={split === key} onClick={() => setSplit(key)} className={`rounded-lg py-1.5 text-xs font-semibold ${split === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub'} cp-hit`}>{label}</button>
         ))}
       </div>
       <ul className="space-y-1.5">
@@ -250,8 +250,8 @@ function AddExpense({ members, profiles, userId, isHost, busy, onSave, onCancel 
       )}
       {error && <p role="alert" className="text-[11px] text-cp-danger">{error}</p>}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" disabled={busy} onClick={onCancel} className={`${ui.secondary} h-10 text-xs`}>Cancel</button>
-        <button type="button" disabled={busy} onClick={save} className={`${ui.primary} h-10 text-xs`} data-expense-save>{busy ? 'Saving…' : 'Add expense'}</button>
+        <button type="button" disabled={busy} onClick={onCancel} className={`${ui.secondary} h-10 text-xs cp-hit`}>Cancel</button>
+        <button type="button" disabled={busy} onClick={save} className={`${ui.primary} h-10 text-xs cp-hit`} data-expense-save>{busy ? 'Saving…' : 'Add expense'}</button>
       </div>
     </div>
   );
@@ -402,7 +402,7 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
                         <span className="block text-[13px] font-bold tabular-nums text-cp-link">{formatMoney(debt.amount)}</span>
                       </p>
                       {canSettle ? (
-                        <button type="button" disabled={Boolean(busy)} onClick={() => void settle(debt)} className={`${ui.secondary} h-8 shrink-0 px-2.5 text-[11px]`}>{busy === key ? 'Saving…' : 'Mark paid'}</button>
+                        <button type="button" disabled={Boolean(busy)} onClick={() => void settle(debt)} className={`${ui.secondary} h-8 shrink-0 px-2.5 text-[11px] cp-hit`}>{busy === key ? 'Saving…' : 'Mark paid'}</button>
                       ) : debt.from === userId ? (
                         <span className="shrink-0 text-[10px] text-cp-faint">They mark it paid</span>
                       ) : null}

@@ -310,7 +310,7 @@ const ChatMessage = React.memo(function ChatMessage({
       type="button"
       aria-label="Message actions"
       onClick={openActions}
-      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex"
+      className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex cp-hit"
     >
       <MoreHorizontal size={16} />
     </button>
@@ -376,7 +376,7 @@ const ChatMessage = React.memo(function ChatMessage({
                 {message.media_url && message.media_type === 'video' && (
                   <div className="relative">
                     <video src={message.media_url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" onPlay={() => void onVideoPlay(message, mine)} />
-                    {!message.is_view_once && <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => void onOpenImage(message)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white"><Maximize2 size={15} /></button>}
+                    {!message.is_view_once && <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => void onOpenImage(message)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white cp-hit"><Maximize2 size={15} /></button>}
                   </div>
                 )}
                 {story
@@ -508,7 +508,7 @@ const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unre
         aria-label={`Chat options for ${handle}`}
         aria-haspopup="dialog"
         onClick={openActions}
-        className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex"
+        className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 opacity-0 transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:flex cp-hit"
       >
         <MoreHorizontal size={18} />
       </button>
@@ -565,7 +565,7 @@ function ChatActionsSheet({
         aria-modal="true"
         aria-label={title}
         data-chat-actions={view}
-        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
@@ -1311,7 +1311,7 @@ export default function MessagesSection({
         documentMeta = uploaded.metadata;
       } else if (file) {
         if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
-          throw new Error('Please choose a video under 25 MB');
+          throw new Error('Choose a video under 25 MB');
         }
         if (!file.type.startsWith('video/') && file.size > MAX_UPLOAD_BYTES) {
           throw new Error('Media files must be 50 MB or smaller.');
@@ -1774,7 +1774,7 @@ export default function MessagesSection({
       setMessages((previous) => upsertMessages(previous, [message]));
       reportError(deleteError
         ? userError('Message could not be deleted for everyone.', deleteError)
-        : 'Message could not be deleted for everyone. Please try again.');
+        : 'Message could not be deleted for everyone. Try again.');
       return;
     }
     onToastRef.current?.('Message deleted for everyone.');
@@ -1812,7 +1812,7 @@ export default function MessagesSection({
     setActionMenu(null);
     const copied = await copyToClipboard(message.body || '');
     if (copied) onToastRef.current?.('Message copied.');
-    else reportError('Message could not be copied. Please try again.');
+    else reportError('Message could not be copied. Try again.');
   }, [reportError]);
 
   const startReply = useCallback((message) => {
@@ -1882,7 +1882,7 @@ export default function MessagesSection({
   const uploadMedia = useCallback(async (file) => {
     if (file.type.startsWith('video/') && file.size > MAX_VIDEO_BYTES) {
       setMediaFile(null);
-      setError('Please choose a video under 25 MB');
+      setError('Choose a video under 25 MB');
       return;
     }
     if (!isMediaFile(file)) {
@@ -2764,7 +2764,7 @@ export default function MessagesSection({
               <div className="cp-keep-dark absolute inset-0 z-10 flex flex-col bg-black">
                 <header className="flex items-center justify-between p-3"><span className="truncate text-sm">{watchItem.caption || 'Watch together'}</span><button aria-label="Close shared media" onClick={() => setWatchItem(null)}><X size={20} /></button></header>
                 <div className="flex min-h-0 flex-1 items-center justify-center">
-                  {watchItem.type === 'reel' ? <video ref={watchVideoRef} src={watchItem.mediaUrl} controls playsInline className="max-h-full max-w-full" onPlay={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'play', current_time: event.currentTarget.currentTime }); }} onPause={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'pause', current_time: event.currentTarget.currentTime }); }} /> : <img src={watchItem.mediaUrl} alt={watchItem.caption || ''} className="max-h-full max-w-full object-contain" />}
+                  {watchItem.type === 'reel' ? <video ref={watchVideoRef} src={watchItem.mediaUrl} controls playsInline className="max-h-full max-w-full" onPlay={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'play', current_time: event.currentTarget.currentTime }); }} onPause={(event) => { if (!remoteWatchControlRef.current) void publishSignal(activeCall.partnerId, { kind: 'watch-play', call_id: activeCall.callId, action: 'pause', current_time: event.currentTarget.currentTime }); }} /> : <img decoding="async" src={watchItem.mediaUrl} alt={watchItem.caption || ''} className="max-h-full max-w-full object-contain" />}
                 </div>
               </div>
             )}
@@ -2777,8 +2777,8 @@ export default function MessagesSection({
             <button aria-label="End call" onClick={() => void endCall()} className="rounded-full bg-rose-600 p-4"><Phone size={21} /></button>
           </div>
           {watchOpen && (
-            <div className="absolute inset-x-0 bottom-20 z-20 max-h-[60%] overflow-y-auto rounded-t-2xl border border-zinc-800 bg-zinc-950 p-4">
-              <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Watch together</h3><button onClick={() => setWatchOpen(false)} aria-label="Close watch together"><X size={18} /></button></div>
+            <div className="absolute inset-x-0 bottom-20 z-20 max-h-[60%] overflow-y-auto rounded-t-[20px] border border-white/[0.08] bg-zinc-950 p-4">
+              <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Watch together</h3><button type="button" onClick={() => setWatchOpen(false)} aria-label="Close watch together" className="cp-hit rounded-full text-cp-sub"><X size={18} /></button></div>
               <input value={watchSearch} onChange={(event) => setWatchSearch(event.target.value)} placeholder="Search public posts and Reels" className="mb-3 h-10 w-full rounded-lg bg-zinc-900 px-3 text-sm outline-none" />
               {watchItems.filter((item) => `${item.caption || ''} ${item.username || ''} ${item.location || ''}`.toLowerCase().includes(watchSearch.toLowerCase())).map((item) => (
                 <button key={`${item.type}-${item.id}`} onClick={() => void selectWatchItem(item)} className="flex w-full items-center gap-3 border-b border-zinc-900 py-2 text-left">
@@ -2798,7 +2798,7 @@ export default function MessagesSection({
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-zinc-800">{pendingCall.call_type === 'video' ? <Video /> : <Phone />}</div>
             <h2 className="mt-4 font-semibold">Incoming {pendingCall.call_type} call</h2>
             <p className="mt-1 text-sm text-zinc-400">{profiles.find((profile) => profile.id === pendingCall.from_id)?.username || 'Account'}</p>
-            <div className="mt-5 flex justify-center gap-3"><button onClick={() => void declineCall()} className="rounded-lg bg-zinc-800 px-5 py-2 text-sm">Decline</button><button onClick={() => void acceptCall()} className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold">Accept</button></div>
+            <div className="mt-5 flex justify-center gap-3"><button onClick={() => void declineCall()} className="rounded-lg bg-zinc-800 px-5 py-2 text-sm cp-hit">Decline</button><button onClick={() => void acceptCall()} className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold cp-hit">Accept</button></div>
           </div>
         </div>
       )}
@@ -2845,10 +2845,10 @@ export default function MessagesSection({
           {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-cp-faint">Search for a registered account to start a chat.</p>}
           <div className="flex shrink-0 border-b border-zinc-900">
             {['Primary', 'Groups', 'Requests'].map((filter) => (
-              <button key={filter} onClick={() => setTab(filter)} className={`flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}>
+              <button key={filter} onClick={() => setTab(filter)} className={`min-h-11 flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}>
                 {filter}
                 {filter === 'Requests' && pendingRequests.length > 0 && (
-                  <span data-requests-badge="" aria-label={`${pendingRequests.length} new`} className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{pendingRequests.length}</span>
+                  <span data-requests-badge="" aria-label={`${pendingRequests.length} new`} className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{pendingRequests.length}</span>
                 )}
               </button>
             ))}
@@ -2866,7 +2866,7 @@ export default function MessagesSection({
                   <span className="block text-sm font-semibold text-white">Message requests</span>
                   <span className="block truncate text-xs text-zinc-400">{pendingRequests.length === 1 ? '1 person wants to message you' : `${pendingRequests.length} people want to message you`}</span>
                 </span>
-                <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{pendingRequests.length}</span>
+                <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">{pendingRequests.length}</span>
               </button>
             )}
             {tab === 'Primary' && primaryThreads.map((thread) => {
@@ -2887,7 +2887,7 @@ export default function MessagesSection({
             })}
             {tab === 'Groups' && (
               <button type="button" data-new-group="" onClick={() => setGroupComposerOpen(true)} className="flex w-full items-center gap-3 border-b border-zinc-900 px-4 py-3 text-left transition hover:bg-white/5 active:bg-white/[0.07]">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Plus size={22} strokeWidth={2.4} /></span>
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Plus size={22} strokeWidth={2.2} /></span>
                 <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">New group</span><span className="block truncate text-xs text-cp-faint">Plan a trip together in one chat</span></span>
               </button>
             )}
@@ -2953,7 +2953,7 @@ export default function MessagesSection({
         {conversationOpen && (
           <section aria-label="Conversation" data-bubble-theme={chatTheme.id} className="flex min-h-0 w-full flex-col">
             <header className="cp-chat-top relative z-20 flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black pb-2 pl-1 pr-1.5">
-              <button type="button" aria-label="Back to inbox" onClick={closeConversation} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
+              <button type="button" aria-label="Back to inbox" onClick={closeConversation} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15 cp-hit"><ArrowLeft size={22} /></button>
               <button
                 type="button"
                 disabled={isGroupChat && !activeGroup}
@@ -2979,7 +2979,7 @@ export default function MessagesSection({
               </button>
               {FEATURES.calls && !isGroupChat && <><button aria-label="Start audio call" onClick={() => void startCall('audio')} className="p-2"><Phone size={19} /></button><button aria-label="Start video call" onClick={() => void startCall('video')} className="p-2"><Video size={20} /></button></>}
               <div className="relative shrink-0">
-                <button type="button" aria-label="More chat options" aria-haspopup="menu" aria-expanded={threadMenuOpen} onClick={() => setThreadMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${threadMenuOpen ? 'bg-white/10 text-white' : 'text-zinc-200'}`}><MoreHorizontal size={22} /></button>
+                <button type="button" aria-label="More chat options" aria-haspopup="menu" aria-expanded={threadMenuOpen} onClick={() => setThreadMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${threadMenuOpen ? 'bg-white/10 text-white' : 'text-zinc-200'} cp-hit`}><MoreHorizontal size={22} /></button>
                 {threadMenuOpen && (
                   <>
                     <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setThreadMenuOpen(false)} />
@@ -3055,9 +3055,9 @@ export default function MessagesSection({
                 <span aria-live="polite" data-chat-search-count="" className="shrink-0 px-1 text-xs tabular-nums text-zinc-400">
                   {chatSearchMatches.length ? `${chatSearchAt + 1} of ${chatSearchMatches.length}` : chatSearch.trim() ? 'No results' : ''}
                 </span>
-                <button type="button" aria-label="Older match" disabled={!chatSearchMatches.length} onClick={() => stepChatSearch(1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronUp size={18} /></button>
-                <button type="button" aria-label="Newer match" disabled={!chatSearchMatches.length} onClick={() => stepChatSearch(-1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30"><ChevronDown size={18} /></button>
-                <button type="button" aria-label="Close search" onClick={() => setChatSearch(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={17} /></button>
+                <button type="button" aria-label="Older match" disabled={!chatSearchMatches.length} onClick={() => stepChatSearch(1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30 cp-hit"><ChevronUp size={18} /></button>
+                <button type="button" aria-label="Newer match" disabled={!chatSearchMatches.length} onClick={() => stepChatSearch(-1)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 disabled:opacity-30 cp-hit"><ChevronDown size={18} /></button>
+                <button type="button" aria-label="Close search" onClick={() => setChatSearch(null)} className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 cp-hit"><X size={17} /></button>
               </div>
             )}
             <PinnedBanner key={activeChatKey} pins={pinBanner} onJump={(id) => { if (!jumpToMessage(id)) toast('This message is further back in the chat.'); }} />
@@ -3131,7 +3131,7 @@ export default function MessagesSection({
                     <p className="truncate text-xs font-semibold text-zinc-200">{replyTarget}</p>
                     <p className="truncate text-xs text-zinc-400">{messageSnippet(replyMessage)}</p>
                   </div>
-                  <button type="button" onClick={() => setReplyMessage(null)} aria-label="Cancel reply" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+                  <button type="button" onClick={() => setReplyMessage(null)} aria-label="Cancel reply" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 cp-hit"><X size={16} /></button>
                 </div>
               )}
               {editingMessage && (
@@ -3141,7 +3141,7 @@ export default function MessagesSection({
                     <p className="text-xs font-semibold text-zinc-200">Editing message</p>
                     <p className="truncate text-xs text-zinc-400">{editingMessage.body}</p>
                   </div>
-                  <button type="button" onClick={cancelEdit} aria-label="Cancel editing" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10"><X size={16} /></button>
+                  <button type="button" onClick={cancelEdit} aria-label="Cancel editing" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 cp-hit"><X size={16} /></button>
                 </div>
               )}
               {openRequest ? (

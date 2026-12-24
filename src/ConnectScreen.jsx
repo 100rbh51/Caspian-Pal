@@ -125,7 +125,7 @@ function RecommendationCard({ person, reason, followState, busy, onToggleFollow,
         type="button"
         onClick={() => onDismiss(person.id)}
         aria-label={`Hide suggestion ${person.username}`}
-        className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-faint transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90"
+        className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-faint transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90 cp-hit"
       >
         <X size={14} aria-hidden />
       </button>
@@ -162,7 +162,7 @@ function PersonRow({ person, reason, followState, busy, onToggleFollow, onMessag
         <div className="flex shrink-0 flex-col gap-1.5">
           <FollowButton className="w-[104px]" state={followState} busy={busy} username={person.username} onClick={() => void onToggleFollow(person.id)} />
           {person.messages_open && (
-            <button type="button" aria-label={`Message ${person.username}`} onClick={() => onMessage(person.id)} className={`${ui.secondary} h-9 w-[104px] px-2 text-xs`}>
+            <button type="button" aria-label={`Message ${person.username}`} onClick={() => onMessage(person.id)} className={`${ui.secondary} h-9 w-[104px] px-2 text-xs cp-hit`}>
               <MessagesIcon size={14} aria-hidden />Message
             </button>
           )}
@@ -185,10 +185,10 @@ function RequestRow({ request, busy, onRespond, onOpenProfile }) {
         </span>
       </button>
       <div className="flex shrink-0 gap-1.5">
-        <button type="button" disabled={busy} onClick={() => void onRespond(request, true)} aria-label={`Confirm ${person.username || 'member'}`} className={`${ui.primary} h-9 px-3 text-xs`}>
+        <button type="button" disabled={busy} onClick={() => void onRespond(request, true)} aria-label={`Confirm ${person.username || 'member'}`} className={`${ui.primary} h-9 px-3 text-xs cp-hit`}>
           {busy ? '…' : 'Confirm'}
         </button>
-        <button type="button" disabled={busy} onClick={() => void onRespond(request, false)} aria-label={`Delete request from ${person.username || 'member'}`} className={`${ui.secondary} h-9 px-3 text-xs`}>
+        <button type="button" disabled={busy} onClick={() => void onRespond(request, false)} aria-label={`Delete request from ${person.username || 'member'}`} className={`${ui.secondary} h-9 px-3 text-xs cp-hit`}>
           Delete
         </button>
       </div>
@@ -389,11 +389,11 @@ export default function ConnectScreen({
     <section aria-label="Connect" className="cp-ambient flex h-full min-h-0 flex-col text-cp-ink">
       <header className="cp-glass-header shrink-0 px-3 pb-2">
         <div className="mx-auto flex h-11 w-full max-w-lg items-center gap-2">
-          <button type="button" onClick={() => onClose?.()} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] active:scale-90">
+          <button type="button" onClick={() => onClose?.()} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] active:scale-90 cp-hit">
             <ArrowLeft size={21} />
           </button>
           <h1 className="min-w-0 flex-1 truncate text-[17px] font-extrabold tracking-[-0.02em]">{displayName ? `${displayName}` : 'Connect'}</h1>
-          <button type="button" onClick={() => onCompose?.()} aria-label="New message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] active:scale-90">
+          <button type="button" onClick={() => onCompose?.()} aria-label="New message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] active:scale-90 cp-hit">
             <SquarePen size={21} strokeWidth={1.9} />
           </button>
         </div>
@@ -416,7 +416,7 @@ export default function ConnectScreen({
                 className={`cp-input h-11 w-full rounded-xl pl-9 text-sm placeholder:text-[13px] [&::-webkit-search-cancel-button]:hidden ${term ? 'pr-10' : 'pr-2.5'}`}
               />
               {term && (
-                <button type="button" onClick={() => setTerm('')} aria-label="Clear search" className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub hover:text-cp-ink">
+                <button type="button" onClick={() => setTerm('')} aria-label="Clear search" className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub hover:text-cp-ink cp-hit">
                   <X size={15} />
                 </button>
               )}
@@ -496,7 +496,7 @@ export default function ConnectScreen({
                 ))}
               </section>
 
-              <div role="group" aria-label="Show" className="native-scrollbar-hidden flex gap-2 overflow-x-auto px-4 pb-1 pt-4">
+              <div role="group" aria-label="Show" className="native-scrollbar-hidden -mb-0.5 flex gap-2 overflow-x-auto px-4 pb-1.5 pt-4">
                 {FILTERS.map((item) => {
                   const on = filter === item.id;
                   return (
@@ -508,7 +508,7 @@ export default function ConnectScreen({
                       onClick={() => setFilter(item.id)}
                       className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition active:scale-95 ${on
                         ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                        : 'border-white/[0.1] bg-white/[0.04] text-cp-ink-2 hover:bg-white/[0.07]'}`}
+                        : 'border-white/[0.1] bg-white/[0.04] text-cp-ink-2 hover:bg-white/[0.07]'} cp-hit`}
                     >
                       {item.label}
                       {item.id === 'requests' && requests.length > 0 && (
@@ -535,7 +535,7 @@ export default function ConnectScreen({
                           Follow requests<span className="ml-1.5 text-xs font-semibold tabular-nums text-cp-sub">{requests.length}</span>
                         </h2>
                         {requests.length > REQUESTS_PREVIEW && (
-                          <button type="button" onClick={() => setFilter('requests')} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-cp-link-soft transition hover:bg-white/[0.04] active:scale-95">See all</button>
+                          <button type="button" onClick={() => setFilter('requests')} className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-cp-link-soft transition hover:bg-white/[0.04] active:scale-95 cp-hit">See all</button>
                         )}
                       </div>
                       <div className="pt-1">{requestRows(requests.slice(0, REQUESTS_PREVIEW))}</div>

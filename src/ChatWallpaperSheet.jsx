@@ -120,7 +120,7 @@ export default function ChatWallpaperSheet({ userId, chatKey, onClose, onToast =
         aria-modal="true"
         aria-label="Theme and wallpaper"
         data-bubble-theme={theme}
-        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[22px] border border-white/[0.08] bg-cp-card px-5 text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[20px] border border-white/[0.08] bg-cp-card px-5 text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
@@ -129,7 +129,7 @@ export default function ChatWallpaperSheet({ userId, chatKey, onClose, onToast =
             <h2 className="m-0 text-lg font-bold tracking-[-0.02em]">Theme & wallpaper</h2>
             <p className="m-0 mt-0.5 text-xs text-cp-sub" data-wallpaper-status="">{status}</p>
           </div>
-          <button type="button" aria-label="Close" disabled={Boolean(busy)} onClick={onClose} className="-mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-sub hover:bg-white/10 disabled:opacity-40"><X size={19} /></button>
+          <button type="button" aria-label="Close" disabled={Boolean(busy)} onClick={onClose} className="-mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-sub hover:bg-white/10 disabled:opacity-40 cp-hit"><X size={19} /></button>
         </div>
 
         <div data-wallpaper-preview={photo ? 'new' : active ? active.scope : 'none'} className="relative mt-3 h-[220px] overflow-hidden rounded-2xl border border-white/[0.08] bg-black" style={preview}>
@@ -162,7 +162,7 @@ export default function ChatWallpaperSheet({ userId, chatKey, onClose, onToast =
                 data-bubble-theme-option={option.id}
                 disabled={Boolean(busy)}
                 onClick={() => setTheme(option.id)}
-                className="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 transition active:scale-95 disabled:opacity-40"
+                className="flex min-w-0 flex-col items-center gap-1 rounded-xl py-1 transition active:scale-95 disabled:opacity-40 cp-hit"
               >
                 <span aria-hidden className={`flex h-9 w-9 items-center justify-center rounded-full ring-offset-2 ring-offset-cp-card ${chosen ? 'ring-2 ring-cp-ink' : ''}`} style={{ backgroundColor: option.swatch }}>
                   {chosen && <Check size={16} strokeWidth={3} className="text-[#fff]" />}

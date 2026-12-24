@@ -36,7 +36,7 @@ function CommentRow({ comment, reel, userId, liked, threaded, ownerBadge, canRep
   const canManage = comment.user_id === userId || reel.user_id === userId || canReport;
   return (
     <div className={`-mx-1.5 flex gap-3 rounded-xl px-1.5 transition-colors duration-700 ${flash === comment.id ? 'bg-[#2563EB]/15' : ''}`} data-comment-id={comment.id}>
-      <button type="button" onClick={() => onProfile(comment.user_id)} aria-label={`Open ${comment.username || 'member'}'s profile`} className={`shrink-0 self-start ${comment.is_hidden ? 'opacity-60' : ''}`}>
+      <button type="button" onClick={() => onProfile(comment.user_id)} aria-label={`Open ${comment.username || 'member'}'s profile`} className={`cp-hit shrink-0 self-start ${comment.is_hidden ? 'opacity-60' : ''}`}>
         <Avatar person={comment} className={reply ? 'h-7 w-7 text-[11px]' : 'h-8 w-8 text-xs'} />
       </button>
       <div className="min-w-0 flex-1">
@@ -54,7 +54,7 @@ function CommentRow({ comment, reel, userId, liked, threaded, ownerBadge, canRep
           <div className="mt-1 flex items-center gap-4 text-xs font-semibold text-cp-sub">
             {!comment.is_hidden && <button type="button" onClick={() => onReply(comment)} className="py-1">Reply</button>}
             {canManage && (
-              <button type="button" onClick={() => onOptions(comment)} aria-label="Comment options" className="flex h-6 w-6 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06]">
+              <button type="button" onClick={() => onOptions(comment)} aria-label="Comment options" className="flex h-6 w-6 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06] cp-hit">
                 <MoreHorizontal size={15} />
               </button>
             )}
@@ -71,7 +71,7 @@ function CommentRow({ comment, reel, userId, liked, threaded, ownerBadge, canRep
           onClick={() => onLike(comment)}
           aria-pressed={liked}
           aria-label={liked ? 'Unlike comment' : 'Like comment'}
-          className="flex w-8 shrink-0 flex-col items-center self-start pt-1 text-cp-faint disabled:opacity-40"
+          className="cp-hit flex w-8 shrink-0 flex-col items-center self-start pt-1 text-cp-faint disabled:opacity-40"
         >
           <Heart size={15} className={liked ? 'fill-rose-500 text-rose-500' : ''} aria-hidden />
           {comment.likes_count > 0 && <span className="mt-0.5 text-[10px] tabular-nums">{compactCount(comment.likes_count)}</span>}
@@ -306,7 +306,7 @@ export default function ReelCommentsSheet({
             {replyTo && (
               <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-white/[0.04] px-3 py-1.5 text-xs text-cp-sub">
                 <span className="min-w-0 truncate">Replying to <span className="font-semibold text-cp-ink">{replyTo.username}</span></span>
-                <button type="button" onClick={cancelReply} aria-label="Cancel reply" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-white/[0.06]">
+                <button type="button" onClick={cancelReply} aria-label="Cancel reply" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-white/[0.06] cp-hit">
                   <X size={14} />
                 </button>
               </div>

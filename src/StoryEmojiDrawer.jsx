@@ -63,12 +63,12 @@ export default function StoryEmojiDrawer({ initialMode = 'react', busy = false, 
             className="h-9 w-full min-w-0 rounded-full border border-white/[0.12] bg-white/[0.06] pl-8 pr-8 text-[13px] text-white placeholder:text-white/50 outline-none focus:border-[#2563EB]"
           />
           {query && (
-            <button type="button" onClick={() => setQuery('')} aria-label="Clear emoji search" className="absolute right-1 flex h-7 w-7 items-center justify-center rounded-full text-white/70">
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear emoji search" className="absolute right-1 flex h-7 w-7 items-center justify-center rounded-full text-white/70 cp-hit">
               <X size={14} aria-hidden />
             </button>
           )}
         </label>
-        <button type="button" onClick={onClose} aria-label="Close emoji" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10">
+        <button type="button" onClick={onClose} aria-label="Close emoji" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10 cp-hit">
           <X size={18} aria-hidden />
         </button>
       </div>

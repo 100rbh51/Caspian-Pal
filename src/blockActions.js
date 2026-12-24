@@ -6,7 +6,7 @@ import { noteBlocked } from './hiddenAuthors';
 // If the second fails, the first is put back so the two never disagree.
 // Returns { updated (your saved profile row), restored (your profile after a rollback), error }.
 export async function setAccountBlocked(supabase, { userId, targetId, blocking }) {
-  if (!userId || !targetId || userId === targetId) return { updated: null, restored: null, error: new Error('Please try again.') };
+  if (!userId || !targetId || userId === targetId) return { updated: null, restored: null, error: new Error('Try again.') };
   const { data: own, error: ownError } = await supabase.from('profiles').select('blocked_users').eq('id', userId).single();
   if (ownError) return { updated: null, restored: null, error: ownError };
   const previousIds = Array.isArray(own?.blocked_users) ? own.blocked_users : [];

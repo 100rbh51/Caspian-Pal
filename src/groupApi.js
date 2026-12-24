@@ -179,12 +179,12 @@ export async function removeUploadedPhoto(supabase, path) {
  */
 export function groupErrorText(firstSentence, error, migrationPending = false) {
   const reason = errorReason(error);
-  if (reason !== 'Please try again.') return `${firstSentence} ${reason}`;
+  if (reason !== 'Try again.') return `${firstSentence} ${reason}`;
   const code = error?.code || '';
   if (migrationPending && (code === '42501' || MISSING_SCHEMA_CODES.includes(code))) {
     return `${firstSentence} Group chats need a database update (error ${code}).`;
   }
-  return code ? `${firstSentence} Please try again (error ${code}).` : `${firstSentence} Please try again.`;
+  return code ? `${firstSentence} Try again (error ${code}).` : `${firstSentence} Try again.`;
 }
 
 export const groupCreateErrorText = (error, migrationPending = false) => groupErrorText('Group chat could not be created.', error, migrationPending);

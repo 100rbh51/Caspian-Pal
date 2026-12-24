@@ -104,7 +104,7 @@ export function FeedTopicsPage() {
         {TRAVEL_INTERESTS.map((topic) => {
           const on = selected.includes(topic);
           return (
-            <button key={topic} type="button" aria-pressed={on} onClick={() => void savePrivacy('feed_topics', on ? selected.filter((item) => item !== topic) : [...selected, topic])} className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition active:scale-95 ${on ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.12] text-cp-ink'}`}>
+            <button key={topic} type="button" aria-pressed={on} onClick={() => void savePrivacy('feed_topics', on ? selected.filter((item) => item !== topic) : [...selected, topic])} className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition active:scale-95 ${on ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.12] text-cp-ink'} cp-hit`}>
               {topic}
             </button>
           );

@@ -84,6 +84,10 @@
   input::placeholder, textarea::placeholder { opacity: 1; color: #9ca3af; }
   button, [role="button"] { cursor: pointer; }
   :disabled { cursor: default; }
+  /* Pressed state. The system tap highlight is off, so every button and link that doesn't draw its
+     own pressed look (an active: class) dims under the finger and comes back as it lifts. */
+  :where(button, a[href]) { transition: opacity 120ms ease; }
+  :where(button, a[href]):not([class*='active:']):not(:disabled):active { opacity: 0.7; }
   [type="search"] { -webkit-appearance: textfield; outline-offset: -2px; }
 
   html, body, #root {
@@ -202,10 +206,10 @@
   --cp-sub: #526071;
   --cp-faint: #667085;
   --cp-link: #2563EB;
-  --cp-link-soft: #2563EB;
+  --cp-link-soft: #1E40AF;
   --cp-accent-text: #2563EB;
   --cp-danger: #E11D48;
-  --cp-good: #047857;
+  --cp-good: #065F46;
   --cp-skeleton: #E4E8EF;
   --cp-shimmer: rgba(255, 255, 255, 0.7);
   --cp-glass-header: rgb(243 245 249 / 0.92);
@@ -233,6 +237,38 @@
   .bg-cp-bg, .bg-cp-card, .bg-cp-input, .bg-cp-raised, .bg-black, .bg-zinc-800, .bg-zinc-900, .bg-zinc-950,
   .cp-surface, .cp-surface-flat, .cp-ambient, .cp-input
 ) { --color-white: var(--cp-ink); }
+/* Pale rose, emerald and amber text (errors, verified and live states) is drawn for the dark canvas.
+   On light surfaces it takes the deep tone of the same hue (5:1 or better on white); over scrims,
+   photos and colour fills, and inside .cp-keep-dark, it keeps the pale tone it was drawn with. */
+:root[data-theme='light'],
+:root[data-theme='light'] :is(
+  .bg-cp-bg, .bg-cp-card, .bg-cp-input, .bg-cp-raised, .bg-black, .bg-zinc-800, .bg-zinc-900, .bg-zinc-950,
+  .cp-surface, .cp-surface-flat, .cp-ambient, .cp-input
+):not(.cp-keep-dark, .cp-keep-dark *) {
+  --color-rose-100: #9f1239;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #065f46;
+  --color-emerald-400: #047857;
+  --color-amber-300: #b45309;
+}
+:root[data-theme='light'] :is(
+  .cp-keep-dark, .cp-bubble-mine, [class*='bg-black/'], [class*='bg-[linear-gradient'],
+  .bg-\[\#2563EB\], .bg-\[\#3B82F6\], .bg-\[\#1D4ED8\], .bg-rose-500, .bg-rose-600, .bg-emerald-500, .bg-emerald-600
+) {
+  --color-rose-100: #ffe4e6;
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-amber-300: oklch(87.9% 0.169 91.605);
+}
+/* Counts, views and likes drawn over photos and video (with a drop shadow) stay white in Light mode. */
+:root[data-theme='light'] [class*='drop-shadow'] { --color-white: #fff; }
 
 /* App classes sit in the components layer, so a Tailwind utility on the same element wins. */
 @layer components {
@@ -325,6 +361,18 @@
   }
   .cp-fab:hover { background-color: #3B82F6; }
   .cp-fab:focus-visible { outline: 2px solid #60A5FA; outline-offset: 3px; }
+
+  /* Touch targets: a control drawn smaller than a fingertip (icon buttons, close buttons, pills)
+     still answers a 44x44 tap. The transparent ::after grows the hit area around the control and
+     never shrinks a bigger one, so the look stays exactly as drawn. Only for leaf controls with room
+     around them: the grown area must not reach a neighbouring control. */
+  .cp-hit { position: relative; }
+  .cp-hit::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2));
+    border-radius: 9999px;
+  }
 
   /* Solid blue ring around unseen stories. */
   .cp-story-ring {
@@ -510,7 +558,7 @@
     from { opacity: 0; transform: translateX(12px); }
     to { opacity: 1; transform: translateX(0); }
   }
-  .cp-fade-in { animation: cpFadeIn 150ms ease-out both; }
+  .cp-fade-in { animation: cpFadeIn 180ms ease-out both; }
   .cp-pop-in { animation: cpPopIn 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .cp-slide-in { animation: cpSlideIn 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
@@ -521,12 +569,15 @@
   }
   .cp-drop-in { animation: cpDropIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
-  /* Bottom action sheets: rise from the bottom edge. */
+  /* Bottom sheets: rise from the bottom edge on the compositor (transform only), easing out like a
+     native sheet settling into place. Closing is instant, so Android back never waits on motion.
+     It fills backwards only: no transform stays on the sheet afterwards, because a transform would
+     trap full-screen layers opened inside it (the expanded route map, confirmations). */
   @keyframes cpSheetUp {
-    from { transform: translateY(100%); }
-    to { transform: translateY(0); }
+    from { transform: translate3d(0, 100%, 0); }
+    to { transform: translate3d(0, 0, 0); }
   }
-  .cp-sheet-up { animation: cpSheetUp 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .cp-sheet-up { animation: cpSheetUp 300ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
 
   @media (prefers-reduced-motion: reduce) {
     .cp-fade-in,

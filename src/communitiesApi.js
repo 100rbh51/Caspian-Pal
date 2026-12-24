@@ -52,10 +52,10 @@ export function communityError(firstSentence, error, policyReason = '') {
 export function communityInfoErrorText(firstSentence, error, migrationPending = false) {
   if (error?.code === '23505') return `${firstSentence} A community with that name already exists.`;
   const reason = errorReason(error);
-  if (reason !== 'Please try again.') return `${firstSentence} ${reason}`;
+  if (reason !== 'Try again.') return `${firstSentence} ${reason}`;
   const code = error?.code || '';
   if (migrationPending || isMissingSchemaError(error)) return `${firstSentence} ${UPDATE_NEEDED} (error ${code || 'PGRST202'}).`;
-  return code ? `${firstSentence} Please try again (error ${code}).` : `${firstSentence} Please try again.`;
+  return code ? `${firstSentence} Try again (error ${code}).` : `${firstSentence} Try again.`;
 }
 
 // Which columns this database has: the newest set first, falling back once a column is missing.
@@ -252,7 +252,7 @@ export async function uploadCommunityMedia(supabase, userId, file) {
   const isVideo = file?.type?.startsWith('video/');
   const isAudio = file?.type?.startsWith('audio/');
   if (!file || !(isVideo || isAudio || file.type?.startsWith('image/'))) throw new Error('Choose a photo or a video.');
-  if (isVideo && file.size > MAX_VIDEO_UPLOAD_BYTES) throw new Error('Please choose a video under 25 MB.');
+  if (isVideo && file.size > MAX_VIDEO_UPLOAD_BYTES) throw new Error('Choose a video under 25 MB.');
   if (!isVideo && file.size > MAX_IMAGE_BYTES) throw new Error('Photos must be 50 MB or smaller.');
   const upload = isAudio ? file : await prepareMediaForUpload(file);
   const path = `${userId}/messages/${newMessageId()}-${String(upload.name || 'media').replace(/[^\w.-]/g, '_')}`;

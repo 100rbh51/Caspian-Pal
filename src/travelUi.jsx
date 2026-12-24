@@ -51,7 +51,7 @@ export const CostSplitTags = ({ trip }) => costSplitOf(trip).map((option) => (
 ));
 
 export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label }) => (
-  <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+  <div role="group" aria-label={label} className="flex flex-wrap gap-x-2 gap-y-2.5">
     {options.map((option) => {
       const selected = value.includes(option);
       const disabled = !selected && value.length >= max;
@@ -62,9 +62,9 @@ export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label
           aria-pressed={selected}
           disabled={disabled}
           onClick={() => onChange(selected ? value.filter((item) => item !== option) : [...value, option])}
-          className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-40 ${selected
+          className={`rounded-full border px-3.5 py-2 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-40 ${selected
             ? 'border-[#2563EB] bg-[#2563EB] text-white'
-            : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
+            : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
         >
           {option}
         </button>
@@ -187,20 +187,20 @@ export const BlockConfirm = ({ busy = false, onCancel, onConfirm, unblockFrom = 
 // It always stays inside the phone frame: the backdrop is never wider than the frame (430px at most),
 // the panel is at most 82% of the screen tall, and only the body scrolls, so the header and footer stay put.
 export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy }) => (
-  <div data-cp-sheet="" className="fixed inset-0 z-[85] mx-auto box-border flex w-full max-w-[min(100vw,430px)] items-end justify-center overflow-hidden bg-black/60" onClick={() => !busy && onClose()}>
+  <div data-cp-sheet="" className="cp-fade-in fixed inset-0 z-[85] mx-auto box-border flex w-full max-w-[min(100vw,430px)] items-end justify-center overflow-hidden bg-black/60" onClick={() => !busy && onClose()}>
     <section
       role="dialog"
       aria-modal="true"
       aria-label={labelledBy ? undefined : title}
       aria-labelledby={labelledBy}
       onClick={(event) => event.stopPropagation()}
-      className="box-border flex max-h-[min(82dvh,82%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+      className="cp-sheet-up box-border flex max-h-[min(82dvh,82%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
       style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
     >
       <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
       <header className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-3">
         <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 break-words text-lg font-bold leading-snug tracking-[-0.02em]">{title}</h2>
-        <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40"><X size={18} /></button>
+        <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40 cp-hit"><X size={18} /></button>
       </header>
       <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
       {footer && <div className="shrink-0 border-t border-white/[0.08] px-5 pt-3">{footer}</div>}

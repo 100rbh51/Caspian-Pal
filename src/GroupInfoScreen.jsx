@@ -35,7 +35,7 @@ function GroupSheet({ label, busy = false, onClose, children, data = '' }) {
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[22px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
@@ -399,10 +399,10 @@ export default function GroupInfoScreen({
   return createPortal(
     <div className={`${APP_FRAME} z-[140] flex flex-col bg-black text-white`} data-group-info={noun}>
       <header className="cp-chat-top relative z-10 flex shrink-0 items-center justify-between bg-black pb-1 pl-1 pr-1.5">
-        <button type="button" aria-label="Back to chat" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15"><ArrowLeft size={22} /></button>
+        <button type="button" aria-label="Back to chat" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 active:bg-white/15 cp-hit"><ArrowLeft size={22} /></button>
         <h1 className="sr-only">{Noun} info</h1>
         <div className="relative">
-          <button type="button" aria-label={`${Noun} options`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${menuOpen ? 'bg-white/10' : ''}`}><MoreHorizontal size={22} /></button>
+          <button type="button" aria-label={`${Noun} options`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-white/10 ${menuOpen ? 'bg-white/10' : ''} cp-hit`}><MoreHorizontal size={22} /></button>
           {menuOpen && (
             <>
               <div aria-hidden="true" className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
@@ -441,7 +441,7 @@ export default function GroupInfoScreen({
           <div className="mt-3.5 flex max-w-full items-center justify-center gap-1">
             <h2 data-group-info-title="" className="m-0 min-w-0 break-words text-[22px] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
             {canEditInfo && (
-              <button type="button" aria-label={`Edit ${noun} name`} onClick={() => setEditing('name')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white">
+              <button type="button" aria-label={`Edit ${noun} name`} onClick={() => setEditing('name')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white cp-hit">
                 <Pencil size={16} strokeWidth={2} />
               </button>
             )}
@@ -449,14 +449,14 @@ export default function GroupInfoScreen({
           <p className="m-0 mt-0.5 text-[13px] text-zinc-400" data-info-subtitle="">{Noun} · {memberCount}</p>
           {group.description ? (
             canEditInfo ? (
-              <button type="button" data-group-description="" onClick={() => setEditing('description')} aria-label={`Description: ${group.description}. Tap to edit`} className="mt-2.5 max-w-full whitespace-pre-line break-words rounded-xl px-2 py-1 text-sm leading-snug text-zinc-300 transition-colors hover:bg-white/[0.05]">
+              <button type="button" data-group-description="" onClick={() => setEditing('description')} aria-label={`Description: ${group.description}. Tap to edit`} className="mt-2.5 max-w-full whitespace-pre-line break-words rounded-xl px-2 py-1 text-sm leading-snug text-zinc-300 transition-colors hover:bg-white/[0.05] cp-hit">
                 {group.description}
               </button>
             ) : (
               <p data-group-description="" className="m-0 mt-2.5 max-w-full whitespace-pre-line break-words text-sm leading-snug text-zinc-300">{group.description}</p>
             )
           ) : canEditInfo && (
-            <button type="button" data-add-description="" onClick={() => setEditing('description')} className="mt-2 rounded-full px-3 py-1 text-sm font-semibold text-cp-link transition-colors hover:bg-white/[0.05]">Add {noun} description</button>
+            <button type="button" data-add-description="" onClick={() => setEditing('description')} className="mt-2 rounded-full px-3 py-1 text-sm font-semibold text-cp-link transition-colors hover:bg-white/[0.05] cp-hit">Add {noun} description</button>
           )}
         </section>
 
@@ -474,7 +474,7 @@ export default function GroupInfoScreen({
         <section aria-label="Members" className="mx-4 mt-5 overflow-hidden rounded-2xl border border-white/[0.06] bg-cp-card">
           <div className="flex items-center justify-between pb-1 pl-4 pr-2 pt-2.5">
             <h3 className="m-0 text-[15px] font-bold text-cp-ink">{memberCount}</h3>
-            <button type="button" aria-label={memberQuery === null ? 'Search members' : 'Close member search'} aria-pressed={memberQuery !== null} onClick={() => setMemberQuery((current) => (current === null ? '' : null))} className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white">
+            <button type="button" aria-label={memberQuery === null ? 'Search members' : 'Close member search'} aria-pressed={memberQuery !== null} onClick={() => setMemberQuery((current) => (current === null ? '' : null))} className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white cp-hit">
               {memberQuery === null ? <Search size={18} /> : <X size={18} />}
             </button>
           </div>

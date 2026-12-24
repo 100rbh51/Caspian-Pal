@@ -36,7 +36,7 @@ const RailButton = ({ label, count, pressed, onClick, children }) => (
     aria-label={label}
     aria-pressed={pressed}
     onClick={onClick}
-    className="pointer-events-auto flex w-11 flex-col items-center gap-px text-white"
+    className="cp-hit pointer-events-auto flex w-11 flex-col items-center gap-px text-white"
   >
     <span className="flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 active:scale-90">{children}</span>
     {count != null && <span className={`text-[11px] font-semibold leading-none tabular-nums ${SHADOW_TEXT}`}>{count}</span>}
@@ -370,7 +370,7 @@ function ReelCard({
       {failed && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/60 px-8 text-center" role="alert">
           <p className="text-sm font-semibold text-white">This video can't play right now.</p>
-          <button type="button" onClick={() => { setFailed(false); setRetryKey((value) => value + 1); }} className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-black active:scale-95">
+          <button type="button" onClick={() => { setFailed(false); setRetryKey((value) => value + 1); }} className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-black active:scale-95 cp-hit">
             <RotateCcw size={14} /> Try again
           </button>
         </div>
@@ -402,7 +402,7 @@ function ReelCard({
           aria-label={muted ? 'Turn sound on' : 'Mute'}
           aria-pressed={!muted}
           onClick={onToggleMute}
-          className="pointer-events-auto mb-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white transition-transform active:scale-90"
+          className="pointer-events-auto mb-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white transition-transform active:scale-90 cp-hit"
         >
           {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
         </button>
@@ -444,7 +444,7 @@ function ReelCard({
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/40 bg-zinc-700 text-sm font-bold">
               {reel.avatar_url
-                ? <img src={reel.avatar_url} alt="" className="h-full w-full object-cover" />
+                ? <img decoding="async" src={reel.avatar_url} alt="" className="h-full w-full object-cover" />
                 : (reel.username || 'M').slice(0, 1).toUpperCase()}
             </span>
             <span className={`min-w-0 truncate text-sm font-bold ${SHADOW_TEXT}`}>{reel.username || 'Member'}</span>
@@ -458,7 +458,7 @@ function ReelCard({
               aria-pressed={reel.follow_status !== 'none'}
               className={`pointer-events-auto h-7 shrink-0 rounded-lg px-3 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${
                 reel.follow_status === 'none' ? 'border border-white/80 text-white' : 'bg-white/20 text-white'
-              }`}
+              } cp-hit`}
             >
               {reel.follow_status === 'following' ? 'Following' : reel.follow_status === 'requested' ? 'Requested' : 'Follow'}
             </button>
@@ -483,7 +483,7 @@ function ReelCard({
         )}
 
         <div className="mt-2 flex min-w-0 items-center gap-2">
-          <button type="button" onClick={() => onCategory(reel.category)} className="pointer-events-auto h-6 shrink-0 rounded-full bg-white/20 px-2.5 text-[11px] font-semibold text-white">
+          <button type="button" onClick={() => onCategory(reel.category)} className="pointer-events-auto h-6 shrink-0 rounded-full bg-white/20 px-2.5 text-[11px] font-semibold text-white cp-hit">
             {categoryLabel(reel.category)}
           </button>
           <button

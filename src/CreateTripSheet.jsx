@@ -209,14 +209,14 @@ export default function CreateTripSheet({
       : await supabase.from('trips').insert({ ...tripFields(), creator_id: currentUser.id, verified_only: true }).select(columns).single();
     if (error) {
       setBusy(false);
-      setServerError(friendlyTripError(error, editing ? 'Could not save your changes. Please try again.' : 'Could not create the trip. Please try again.'));
+      setServerError(friendlyTripError(error, editing ? 'Could not save your changes. Try again.' : 'Could not create the trip. Try again.'));
       return;
     }
     const stopsError = await saveStops(data.id);
     setBusy(false);
     if (editing) {
       if (stopsError) {
-        setServerError(friendlyTripError(stopsError, 'The trip was saved, but the route could not be. Please try again.'));
+        setServerError(friendlyTripError(stopsError, 'The trip was saved, but the route could not be. Try again.'));
         onSaved?.(data, null);
         return;
       }
@@ -356,7 +356,7 @@ export default function CreateTripSheet({
                         onClick={() => update('cost_split', selected
                           ? form.cost_split.filter((key) => key !== option.key)
                           : COST_SPLIT_OPTIONS.map((item) => item.key).filter((key) => key === option.key || form.cost_split.includes(key)))}
-                        className={`flex h-9 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-semibold transition active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
+                        className={`flex h-9 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-semibold transition active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
                       >
                         <CostSplitIcon splitKey={option.key} size={13} />{option.label}
                       </button>
@@ -381,7 +381,7 @@ export default function CreateTripSheet({
                       aria-pressed={selected}
                       disabled={!allowed}
                       onClick={() => update('gender_preference', preference)}
-                      className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
+                      className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
                     >
                       {preference}
                     </button>
@@ -414,7 +414,7 @@ export default function CreateTripSheet({
               {fieldError(errors.title)}
             </label>
             {!form.title.trim() && titleIdea && (
-              <button type="button" onClick={() => update('title', titleIdea)} className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-2.5 py-1 text-[11px] font-semibold text-cp-link-soft">
+              <button type="button" onClick={() => update('title', titleIdea)} className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-2.5 py-1 text-[11px] font-semibold text-cp-link-soft cp-hit">
                 <Sparkles size={11} />Use “{titleIdea}”
               </button>
             )}

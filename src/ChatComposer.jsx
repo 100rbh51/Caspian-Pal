@@ -47,14 +47,14 @@ function PendingAttachment({ pending, extra, disabled, onClear }) {
   return (
     <div data-pending-media={kind} className="mb-1.5 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-2.5 py-2 text-xs text-zinc-300">
       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-800 text-zinc-300">
-        {preview ? <img src={preview} alt="" data-pending-preview="" className="h-full w-full object-cover" /> : <Icon size={20} aria-hidden />}
+        {preview ? <img decoding="async" src={preview} alt="" data-pending-preview="" className="h-full w-full object-cover" /> : <Icon size={20} aria-hidden />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-zinc-200">{KIND_LABELS[kind] || 'File'} ready to send</span>
         <span className="block truncate text-zinc-500">{[file.name, formatBytes(file.size)].filter(Boolean).join(' · ')}</span>
       </span>
       {extra}
-      <button type="button" disabled={disabled} onClick={onClear} aria-label="Remove attachment" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 disabled:opacity-40"><X size={16} /></button>
+      <button type="button" disabled={disabled} onClick={onClear} aria-label="Remove attachment" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 disabled:opacity-40 cp-hit"><X size={16} /></button>
     </div>
   );
 }
@@ -98,7 +98,7 @@ function EmojiPanel({ onPick }) {
   );
 }
 
-const iconButton = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/10 active:scale-90';
+const iconButton = 'cp-hit flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/10 active:scale-90';
 
 export default function ChatComposer({
   ref,
@@ -221,7 +221,7 @@ export default function ChatComposer({
         className="flex min-h-[48px] items-center gap-1 rounded-full border border-white/[0.08] bg-zinc-900 py-1 pl-1 pr-1"
       >
         {!editing && onFile && (
-          <button type="button" data-composer-camera="" aria-label="Take a photo" onClick={() => cameraRef.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition-transform active:scale-90">
+          <button type="button" data-composer-camera="" aria-label="Take a photo" onClick={() => cameraRef.current?.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition-transform active:scale-90 cp-hit">
             <Camera size={18} />
           </button>
         )}
@@ -242,7 +242,7 @@ export default function ChatComposer({
           placeholder={placeholder}
           className={`h-9 min-w-0 flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-500 ${editing || !onFile ? 'pl-3' : 'pl-1.5'}`}
         />
-        <span className="flex shrink-0 items-center gap-0.5">
+        <span className="flex shrink-0 items-center gap-2">
           {!editing && typeof onOpenAttachments === 'function' && (
             <button type="button" data-attach-button="" aria-label="Attach" aria-haspopup="dialog" onClick={() => { setEmojiOpen(false); onOpenAttachments(); }} className={iconButton}>
               <Paperclip size={20} />
@@ -262,7 +262,7 @@ export default function ChatComposer({
                 aria-hidden={sendShown || undefined}
                 tabIndex={sendShown ? -1 : 0}
                 onClick={() => onToggleRecording()}
-                className={`absolute inset-0 flex items-center justify-center rounded-full transition-[transform,opacity,background-color] duration-200 ${sendShown ? 'pointer-events-none scale-50 opacity-0' : 'scale-100 opacity-100'} ${recording ? 'animate-pulse bg-rose-600 text-white' : 'text-zinc-300 hover:bg-white/10'}`}
+                className={`cp-hit absolute inset-0 flex items-center justify-center rounded-full transition-[transform,opacity,background-color] duration-200 ${sendShown ? 'pointer-events-none scale-50 opacity-0' : 'scale-100 opacity-100'} ${recording ? 'animate-pulse bg-rose-600 text-white' : 'text-zinc-300 hover:bg-white/10'}`}
               >
                 {recording ? <Square size={14} fill="currentColor" /> : <Mic size={20} />}
               </button>
@@ -274,7 +274,7 @@ export default function ChatComposer({
               aria-label={editing ? 'Save edit' : 'Send message'}
               aria-hidden={!sendShown || undefined}
               tabIndex={sendShown ? 0 : -1}
-              className={`absolute inset-0 flex items-center justify-center rounded-full bg-[#2563EB] text-white transition-[transform,opacity] duration-200 active:scale-90 disabled:opacity-40 ${sendShown ? 'scale-100 opacity-100' : 'pointer-events-none scale-50 !opacity-0'}`}
+              className={`cp-hit absolute inset-0 flex items-center justify-center rounded-full bg-[#2563EB] text-white transition-[transform,opacity] duration-200 active:scale-90 disabled:opacity-40 ${sendShown ? 'scale-100 opacity-100' : 'pointer-events-none scale-50 !opacity-0'}`}
             >
               {sending && !editing ? <Loader2 size={17} className="animate-spin" /> : editing ? <Check size={18} /> : <Send size={17} />}
             </button>

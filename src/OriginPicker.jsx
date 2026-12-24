@@ -221,7 +221,7 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
           {!value && <ChevronDown size={15} aria-hidden className="shrink-0 text-cp-sub" />}
         </button>
         {value && (
-          <button type="button" aria-label="Show trips from anywhere" onClick={() => onChange(null)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] hover:text-cp-ink">
+          <button type="button" aria-label="Show trips from anywhere" onClick={() => onChange(null)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] hover:text-cp-ink cp-hit">
             <X size={15} />
           </button>
         )}

@@ -44,7 +44,7 @@ export default function ReelEditSheet({ reel, userId, onSaved, onClose }) {
     });
     setBusy(false);
     if (saveError) {
-      setError(missing ? 'Editing Reels is being set up. Please try again in a few minutes.' : userError('Your changes could not be saved.', saveError));
+      setError(missing ? 'Editing Reels is being set up. Check back in a few minutes.' : userError('Your changes could not be saved.', saveError));
       return;
     }
     onSaved(saved || { caption: caption.trim(), category, visibility: chosenVisibility, hashtags: tags });
@@ -95,7 +95,7 @@ export default function ReelEditSheet({ reel, userId, onSaved, onClose }) {
                 role="radio"
                 aria-checked={category === item.id}
                 onClick={() => setCategory(item.id)}
-                className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${category === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'}`}
+                className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${category === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'} cp-hit`}
               >
                 {item.label}
               </button>

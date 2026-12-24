@@ -28,15 +28,15 @@ function isServerError(error) {
 /** What to say after the first sentence: why it failed, in plain words. */
 export function errorReason(error) {
   if (isNetworkError(error)) return OFFLINE_REASON;
-  if (!error) return 'Please try again.';
+  if (!error) return 'Try again.';
   if (typeof error === 'string') return error;
   // Caspian's database functions raise P0001 with messages written for people (e.g. "Trip title must be 3–80 characters.").
   if (error.code === 'P0001' && error.message) return error.message;
   // Server errors and JavaScript runtime errors ("Cannot read properties of undefined") mean nothing to people.
   if (isServerError(error) || error instanceof TypeError || error instanceof ReferenceError
-    || error instanceof RangeError || error instanceof SyntaxError) return 'Please try again.';
+    || error instanceof RangeError || error instanceof SyntaxError) return 'Try again.';
   // The app's own errors (validation, file size, "That username is already taken.") are already meant to be read.
-  return error.message || 'Please try again.';
+  return error.message || 'Try again.';
 }
 
 /** e.g. userError('Like could not be saved.', error) → "Like could not be saved. Check your internet connection and try again." */

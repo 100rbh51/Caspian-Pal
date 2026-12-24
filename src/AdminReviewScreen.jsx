@@ -18,7 +18,7 @@ const REJECT_REASONS = [
   'The selfie does not match the photo on the ID.',
   'The name or date of birth does not match the ID.',
   'The ID looks edited, or is a photocopy or screenshot.',
-  'Please verify with a government ID.'
+  'This document isn’t one of the accepted government IDs.'
 ];
 const REVOKE_REASONS = [
   'The ID was found to belong to someone else.',
@@ -45,7 +45,7 @@ function DocPhoto({ label, url, onOpen }) {
     <figure className="min-w-0">
       {url ? (
         <button type="button" onClick={() => onOpen(url, label)} aria-label={`Open ${label}`} className="block w-full overflow-hidden rounded-lg border border-white/[0.08] bg-black/80">
-          <img src={url} alt={label} className="aspect-[3/4] w-full object-cover" />
+          <img decoding="async" src={url} alt={label} className="aspect-[3/4] w-full object-cover" />
         </button>
       ) : (
         <span className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/[0.12] text-[10px] text-cp-faint">
@@ -67,7 +67,7 @@ function ReasonPicker({ reasons, value, onChange }) {
             type="button"
             aria-pressed={value === reason}
             onClick={() => onChange(reason)}
-            className={`rounded-full border px-2.5 py-1 text-left text-[11px] font-medium transition active:scale-95 ${value === reason ? 'border-[#2563EB] bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-cp-input text-cp-ink-3'}`}
+            className={`rounded-full border px-2.5 py-1 text-left text-[11px] font-medium transition active:scale-95 ${value === reason ? 'border-[#2563EB] bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-cp-input text-cp-ink-3'} cp-hit`}
           >
             {reason}
           </button>
@@ -145,8 +145,8 @@ function RequestCard({ row, urls, busy, onDecide, onOpenPhoto, onOpenProfile }) 
 
       {row.status === 'pending' && !mode && (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={busy} onClick={() => { setMode('reject'); setReason(hasId ? '' : REJECT_REASONS[4]); }} className={`${ui.danger} h-10 text-xs`}><Ban size={14} />Reject</button>
-          <button type="button" disabled={busy || !hasId} onClick={() => decide('approve')} className={`${ui.primary} h-10 text-xs`} data-review-approve>
+          <button type="button" disabled={busy} onClick={() => { setMode('reject'); setReason(hasId ? '' : REJECT_REASONS[4]); }} className={`${ui.danger} h-10 text-xs cp-hit`}><Ban size={14} />Reject</button>
+          <button type="button" disabled={busy || !hasId} onClick={() => decide('approve')} className={`${ui.primary} h-10 text-xs cp-hit`} data-review-approve>
             <ShieldCheck size={14} />{busy ? 'Saving…' : 'Approve'}
           </button>
         </div>
@@ -159,8 +159,8 @@ function RequestCard({ row, urls, busy, onDecide, onOpenPhoto, onOpenProfile }) 
           <p className="text-xs font-semibold text-cp-ink">{mode === 'reject' ? 'Why is it not approved?' : 'Why is the badge being removed?'}</p>
           <ReasonPicker reasons={mode === 'reject' ? REJECT_REASONS : REVOKE_REASONS} value={reason} onChange={setReason} />
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={() => setMode('')} className={`${ui.secondary} h-9 text-xs`}>Cancel</button>
-            <button type="button" disabled={busy || reason.trim().length < 3} onClick={() => decide(mode)} className={`${ui.danger} h-9 text-xs`}>
+            <button type="button" disabled={busy} onClick={() => setMode('')} className={`${ui.secondary} h-9 text-xs cp-hit`}>Cancel</button>
+            <button type="button" disabled={busy || reason.trim().length < 3} onClick={() => decide(mode)} className={`${ui.danger} h-9 text-xs cp-hit`}>
               {busy ? 'Saving…' : mode === 'reject' ? 'Reject' : 'Revoke'}
             </button>
           </div>
@@ -230,16 +230,16 @@ export default function AdminReviewScreen({ supabase, onClose, onOpenProfile }) 
     <div role="dialog" aria-modal="true" aria-label="ID review" data-admin-review="" className="fixed inset-0 z-[94] mx-auto flex w-full max-w-[min(100vw,430px)] flex-col bg-cp-bg text-cp-ink">
       <header className="safe-top shrink-0 border-b border-white/[0.08] bg-cp-card px-3 pb-2 pt-2">
         <div className="flex items-center gap-2">
-          <button type="button" aria-label="Close ID review" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub hover:bg-white/[0.06]"><ChevronLeft size={20} /></button>
+          <button type="button" aria-label="Close ID review" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub hover:bg-white/[0.06] cp-hit"><ChevronLeft size={20} /></button>
           <div className="min-w-0 flex-1">
             <h1 className="m-0 truncate text-[17px] font-bold">ID review</h1>
             <p className="truncate text-[11px] text-cp-sub">Approve real people. Reject anything you are unsure about.</p>
           </div>
-          <button type="button" aria-label="Refresh" onClick={() => void load(tab)} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub hover:bg-white/[0.06]"><RefreshCw size={17} /></button>
+          <button type="button" aria-label="Refresh" onClick={() => void load(tab)} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub hover:bg-white/[0.06] cp-hit"><RefreshCw size={17} /></button>
         </div>
         <div role="tablist" aria-label="Requests" className="mt-2 grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
           {TABS.map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`truncate rounded-xl py-1.5 text-[11px] font-semibold transition ${tab === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub'}`}>
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`truncate rounded-xl py-1.5 text-[11px] font-semibold transition ${tab === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub'} cp-hit`}>
               {label}{key === tab && state === 'ready' ? ` · ${rows.length}` : ''}
             </button>
           ))}
@@ -272,9 +272,9 @@ export default function AdminReviewScreen({ supabase, onClose, onOpenProfile }) 
         <div role="dialog" aria-modal="true" aria-label={photo.label} className="fixed inset-0 z-[97] mx-auto flex w-full max-w-[min(100vw,430px)] flex-col bg-black/95" onClick={() => setPhoto(null)}>
           <div className="safe-top flex shrink-0 items-center justify-between px-3 py-2 text-white">
             <p className="text-sm font-semibold">{photo.label}</p>
-            <button type="button" aria-label="Close photo" onClick={() => setPhoto(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><X size={18} /></button>
+            <button type="button" aria-label="Close photo" onClick={() => setPhoto(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 cp-hit"><X size={18} /></button>
           </div>
-          <img src={photo.url} alt={photo.label} className="min-h-0 flex-1 object-contain" />
+          <img decoding="async" src={photo.url} alt={photo.label} className="min-h-0 flex-1 object-contain" />
         </div>
       )}
     </div>
