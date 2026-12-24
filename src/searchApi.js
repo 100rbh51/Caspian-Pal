@@ -2,15 +2,11 @@
 // Both run with the viewer's own rights, so blocked people, muted creators and private accounts
 // they don't follow never show up.
 import { POPULAR_DESTINATIONS, isMissingSchemaError } from './tripUtils';
+import { FOR_YOU_CHIP } from './reels/reelCategories';
 
 export const POSTS_BUCKET = 'social-media';
 export const REELS_BUCKET = 'reels';
 export const EXPLORE_PAGE = 30;
-export const EXPLORE_CHIPS = [
-  'For You', 'Travel', 'Mountains', 'Beach', 'Trekking', 'Road Trips', 'Food & Culture', 'Solo Travel', 'Educational', 'Tech'
-];
-// Reel categories with an Explore chip of their own.
-export const CATEGORY_CHIPS = { travel: 'Travel', educational: 'Educational', tech: 'Tech' };
 export const SEARCH_TABS = ['Top', 'Accounts', 'Trips', 'Reels', 'Posts', 'Places', 'Tags', 'Audio'];
 
 const publicUrl = (supabase, bucket, path) => {
@@ -44,7 +40,7 @@ export function toTile(supabase, row, kind = row.kind) {
 const missingNote = 'Search is being updated. Check back in a few minutes.';
 
 /** One page of the Explore grid for a chip. */
-export async function fetchExploreGrid(supabase, { chip = 'For You', offset = 0, limit = EXPLORE_PAGE } = {}) {
+export async function fetchExploreGrid(supabase, { chip = FOR_YOU_CHIP, offset = 0, limit = EXPLORE_PAGE } = {}) {
   const { data, error } = await supabase.rpc('get_explore_grid', { p_chip: chip, p_limit: limit, p_offset: offset });
   if (error) return { items: [], error, note: isMissingSchemaError(error) ? missingNote : '' };
   return { items: (data || []).map((row) => toTile(supabase, row)), error: null, note: '' };

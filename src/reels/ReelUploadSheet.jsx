@@ -3,11 +3,12 @@ import { ArrowLeft, Camera, Globe2, ImagePlus, Lock, Music2, Play, Save, Users, 
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
 import {
-  CATEGORIES, REEL_CAPTION_MAX, REEL_MAX_BYTES, REEL_MAX_SECONDS, REEL_VIDEO_TYPES,
-  categoryLabel, formatClock, insertReel, parseHashtags, reelAuthor, reelMediaUrl, removeReelFiles, uploadReelFile
+  DEFAULT_CATEGORY, REEL_CAPTION_MAX, REEL_MAX_BYTES, REEL_MAX_SECONDS, REEL_VIDEO_TYPES,
+  categoryLabel, formatClock, insertReel, isCategory, parseHashtags, reelAuthor, reelMediaUrl, removeReelFiles, uploadReelFile
 } from './reelsApi';
 import { deleteDraft, newDraftId, saveDraft } from './reelDrafts';
 import MentionInput from './MentionInput';
+import ReelCategoryPicker from './ReelCategoryPicker';
 import { Choice } from './ReelTiles';
 
 const MAX_SOURCE_SECONDS = 600;
@@ -65,7 +66,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [caption, setCaption] = useState(draft?.caption || '');
   const [tags, setTags] = useState(draft?.tags || '');
-  const [category, setCategory] = useState(draft?.category || 'travel');
+  const [category, setCategory] = useState(isCategory(draft?.category) ? draft.category : DEFAULT_CATEGORY);
   const [originalAudio, setOriginalAudio] = useState(() => (presetAudio?.name ? false : draft ? draft.audio?.original !== false : true));
   const [audioName, setAudioName] = useState(presetAudio?.name || draft?.audio?.name || '');
   const [audioArtist, setAudioArtist] = useState(presetAudio?.name ? presetAudio.artist || '' : draft?.audio?.artist || '');
@@ -471,17 +472,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
               )}
             </label>
 
-            <fieldset className="m-0 border-0 p-0">
-              <legend className={ui.label}>Category</legend>
-              <div role="radiogroup" aria-label="Category" className="mt-2 flex flex-wrap gap-2">
-                {CATEGORIES.map((item) => (
-                  <button key={item.id} type="button" role="radio" aria-checked={category === item.id} onClick={() => setCategory(item.id)}
-                    className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${category === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'} cp-hit`}>
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            <ReelCategoryPicker value={category} onChange={setCategory} />
 
             <fieldset className="m-0 border-0 p-0">
               <legend className={ui.label}>Audio</legend>

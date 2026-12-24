@@ -25,9 +25,9 @@ import { useBackLayer } from './backStack';
 import MentionInput from './reels/MentionInput';
 import { profileIdByUsername, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
 import {
-  HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchHomeTrending, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
+  HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
 } from './home/homeApi';
-import { CaughtUpCard, CommunityFeed, FeedModeBar, FeedNotice, ModeEmpty, NewPostsPill, PullIndicator, RepostChoiceSheet, TrendingStrip, TripFeedCard } from './home/HomeFeedParts';
+import { CaughtUpCard, CommunityFeed, FeedModeBar, FeedNotice, ModeEmpty, NewPostsPill, PullIndicator, RepostChoiceSheet, TripFeedCard } from './home/HomeFeedParts';
 import { PollEditor, PostPoll, QuoteEmbed } from './home/PostExtras';
 import { useSeenOnce } from './home/usePostExtras';
 import {
@@ -767,7 +767,6 @@ export default function App() {
   const [feedRefreshing, setFeedRefreshing] = useState(false);
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const [newPostsCount, setNewPostsCount] = useState(0);
-  const [homeTrending, setHomeTrending] = useState({ tags: [], places: [] });
   // Polls on the posts loaded (post id to poll), the originals quoted (id to item, null when gone
   // or not yours to see), and the latest talk in your communities for the Communities stream.
   const [feedPolls, setFeedPolls] = useState({});
@@ -1533,18 +1532,6 @@ export default function App() {
     }
   }, [currentUser?.id, feedError, feedHasMore, feedLoading, fetchSocialData]);
 
-  // Trending now on Home: hashtags and destinations, loaded with the feed and on every refresh.
-  const loadHomeTrending = useCallback(async () => {
-    const { tags, places, error } = await fetchHomeTrending(8);
-    if (error) {
-      console.warn('Trending could not be loaded:', error.message);
-      return;
-    }
-    setHomeTrending((previous) => (previous.tags.join() === tags.join() && previous.places.join() === places.join()
-      ? previous
-      : { tags, places }));
-  }, []);
-
   // Communities on Home: your travel communities and their latest talk (posts come from the feed).
   const loadCommunityHome = useCallback(async () => {
     const userId = currentUser?.id;
@@ -1603,14 +1590,13 @@ export default function App() {
     try {
       await Promise.all([
         fetchSocialData(userId, false, false, { refresh: true }),
-        loadHomeTrending(),
         feedStreamRef.current === 'communities' ? loadCommunityHome() : null
       ]);
     } finally {
       feedRefreshCountRef.current = Math.max(0, feedRefreshCountRef.current - 1);
       if (!feedRefreshCountRef.current) setFeedRefreshing(false);
     }
-  }, [currentUser?.id, fetchSocialData, loadCommunityHome, loadHomeTrending]);
+  }, [currentUser?.id, fetchSocialData, loadCommunityHome]);
 
   // For you, Following or Favorites. Cards already loaded that fit the new mode stay up while its
   // own stream loads, so switching never flashes an empty feed.
@@ -1653,12 +1639,6 @@ export default function App() {
     }
     await hardRefreshFeed();
   }, [hardRefreshFeed]);
-
-  useEffect(() => {
-    if (screen !== 'dashboard' || !currentUser?.id) return;
-    // oxlint-disable-next-line react/set-state-in-effect -- loads Trending now for this session and after reconnecting.
-    void loadHomeTrending();
-  }, [currentUser?.id, loadHomeTrending, networkRefreshKey, screen]);
 
   const pullDistance = usePullToRefresh(feedScrollRef, {
     enabled: screen === 'dashboard' && tab === 'home',
@@ -3644,15 +3624,6 @@ export default function App() {
     setReelLinkTarget({ id: reelId, token: Date.now(), opened: true });
   };
 
-  // A trending destination opens Search on that place.
-  const openTrendingPlace = (place) => {
-    if (!place) return;
-    setPostViewer(null);
-    setSelectedProfileId('');
-    setSearchTagRequest({ place, key: Date.now() });
-    setTab('search');
-  };
-
   const toggleFavorite = async (userId) => {
     if (!currentUser?.id || userId === currentUser.id) return;
     const wasFavorite = favoriteUserIds.includes(userId);
@@ -5126,9 +5097,6 @@ export default function App() {
                   )}
 
                   <FeedModeBar mode={feedMode} onChange={changeFeedMode} refreshing={feedRefreshing} onRefresh={() => void hardRefreshFeed()} />
-                  {feedMode === 'Home' && (
-                    <TrendingStrip tags={homeTrending.tags} places={homeTrending.places} onTag={openTag} onPlace={openTrendingPlace} />
-                  )}
                   {hasFeedItems && (
                     <FeedNotice offline={isOffline} error={isOffline ? '' : feedError} busy={feedRefreshing} onRetry={() => void hardRefreshFeed()} />
                   )}

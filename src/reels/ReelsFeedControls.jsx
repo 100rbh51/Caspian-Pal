@@ -4,7 +4,7 @@ import ReelsIcon from '../ReelsIcon';
 import { Sheet } from '../travelUi';
 import { ui } from '../travelTheme';
 import {
-  CATEGORIES, DAILY_LIMITS, DURATIONS, FEED_MODES, categoryLabel, compactCount, fetchReelsTrending, loadMutedCreators,
+  DAILY_LIMITS, DURATIONS, FEED_MODES, categoryChoices, categoryLabel, compactCount, fetchReelsTrending, loadMutedCreators,
   parseHashtags, unmuteCreator
 } from './reelsApi';
 
@@ -235,6 +235,9 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
     if (ok) setConfirmReset(false);
   };
 
+  // Older categories stay listed while a filter or saved setting still uses one, so it can be undone.
+  const categories = categoryChoices(filters.category, prefs.preferred, prefs.hidden);
+
   return (
     <Sheet
       title="Customize feed"
@@ -247,7 +250,7 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
       <Section title="Category">
         <div role="radiogroup" aria-label="Category" className="flex flex-wrap gap-2">
           <Chip role="radio" selected={filters.category === 'all'} onClick={() => onFilters({ category: 'all' })}>All</Chip>
-          {CATEGORIES.map((item) => (
+          {categories.map((item) => (
             <Chip key={item.id} role="radio" selected={filters.category === item.id} onClick={() => onFilters({ category: item.id })}>{item.label}</Chip>
           ))}
         </div>
@@ -263,7 +266,7 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
 
       <Section title="Select interests" note="Reels about these come first in For you.">
         <div className="flex flex-wrap gap-2" aria-label="Interests">
-          {CATEGORIES.filter((item) => !prefs.hidden.includes(item.id)).map((item) => (
+          {categories.filter((item) => !prefs.hidden.includes(item.id)).map((item) => (
             <Chip key={item.id} selected={prefs.preferred.includes(item.id)} onClick={() => onPrefs({ preferred: toggleIn(prefs.preferred, item.id) })}>{item.label}</Chip>
           ))}
         </div>
@@ -271,7 +274,7 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
 
       <Section title="Hide topics" note="You won't see these unless you pick the category above.">
         <div className="flex flex-wrap gap-2" aria-label="Hidden topics">
-          {CATEGORIES.map((item) => (
+          {categories.map((item) => (
             <Chip
               key={item.id}
               selected={prefs.hidden.includes(item.id)}

@@ -3,8 +3,9 @@ import { Globe2, Lock, Users } from 'lucide-react';
 import { Sheet } from '../travelUi';
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
-import { CATEGORIES, REEL_CAPTION_MAX, editedHashtags, fetchAccountPrivate, updateReelDetails } from './reelsApi';
+import { DEFAULT_CATEGORY, REEL_CAPTION_MAX, editedHashtags, fetchAccountPrivate, updateReelDetails } from './reelsApi';
 import MentionInput from './MentionInput';
+import ReelCategoryPicker from './ReelCategoryPicker';
 import { Choice } from './ReelTiles';
 
 /**
@@ -14,7 +15,7 @@ import { Choice } from './ReelTiles';
 export default function ReelEditSheet({ reel, userId, onSaved, onClose }) {
   const startVisibility = ['followers', 'private'].includes(reel.visibility) ? reel.visibility : 'public';
   const [caption, setCaption] = useState(reel.caption || '');
-  const [category, setCategory] = useState(reel.category || 'lifestyle');
+  const [category, setCategory] = useState(reel.category || DEFAULT_CATEGORY);
   const [visibility, setVisibility] = useState(startVisibility);
   const [privateAccount, setPrivateAccount] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,23 +86,7 @@ export default function ReelEditSheet({ reel, userId, onSaved, onClose }) {
           )}
         </div>
 
-        <fieldset className="m-0 border-0 p-0">
-          <legend className={ui.label}>Category</legend>
-          <div role="radiogroup" aria-label="Category" className="mt-2 flex flex-wrap gap-2">
-            {CATEGORIES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="radio"
-                aria-checked={category === item.id}
-                onClick={() => setCategory(item.id)}
-                className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${category === item.id ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.06] text-cp-ink'} cp-hit`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <ReelCategoryPicker value={category} onChange={setCategory} keep={reel.category} />
 
         <fieldset className="m-0 border-0 p-0">
           <legend className={ui.label}>Who can watch</legend>

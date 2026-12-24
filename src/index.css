@@ -478,6 +478,18 @@
     display: none;
   }
 
+  /* A horizontal scroller that fades out at an edge only while there is more to scroll to that way.
+     The component sets data-more-start and data-more-end as it scrolls. */
+  .cp-edge-fade {
+    --cp-fade-start: 0px;
+    --cp-fade-end: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--cp-fade-start), #000 calc(100% - var(--cp-fade-end)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--cp-fade-start), #000 calc(100% - var(--cp-fade-end)), transparent);
+  }
+
+  .cp-edge-fade[data-more-start] { --cp-fade-start: 20px; }
+  .cp-edge-fade[data-more-end] { --cp-fade-end: 28px; }
+
   /* Grows with a transform rather than width, so the fill never triggers layout. The viewer sets
      each story's length and pauses the fill while a reply is being typed. */
   @keyframes storyProgress {

@@ -1,10 +1,9 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, CalendarDays, ChevronRight, Compass, Eye, Hash, Heart, Layers3, MapPin, Music2, RefreshCw, Search, TrendingUp, Wallet, X
+  Bookmark, CalendarDays, Check, ChevronDown, ChevronRight, Compass, Eye, Hash, Heart, MapPin, Music2, RefreshCw, Search, TrendingUp, Wallet, X
 } from 'lucide-react';
-import ReelsIcon from './ReelsIcon';
 import {
-  EmptyState, GridSkeleton, ListRowSkeleton, SkeletonGroup, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge
+  EmptyState, GridSkeleton, ListRowSkeleton, Sheet, SkeletonGroup, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge
 } from './travelUi';
 import { FollowButton } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
@@ -13,9 +12,11 @@ import { userError } from './userMessages';
 import { useBackLayer } from './backStack';
 import { useHiddenAuthors } from './hiddenAuthors';
 import {
-  CATEGORY_CHIPS, EMPTY_RESULTS, EXPLORE_CHIPS, EXPLORE_PAGE, SEARCH_TABS, destinationFor, fetchExploreGrid, mixTiles, searchCaspian
+  EMPTY_RESULTS, EXPLORE_PAGE, SEARCH_TABS, destinationFor, fetchExploreGrid, mixTiles, searchCaspian
 } from './searchApi';
 import { categoryLabel, compactCount } from './reels/reelsApi';
+import { CATEGORIES, FOR_YOU_CHIP, searchChipFor } from './reels/reelCategories';
+import { CategoryIcon } from './reels/ReelCategoryPicker';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const PostViewer = lazy(() => import('./PostViewer'));
@@ -51,6 +52,7 @@ const plural = (count, one, many = `${one}s`) => `${compactCount(count)} ${Numbe
 const plain = (value) => String(value || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim();
 const countLine = (parts) => parts.filter(([count]) => Number(count) > 0).map(([count, one, many]) => plural(count, one, many)).join(' · ');
 
+// Tiles stay uniform: the picture and a small view or like count, nothing in the corners.
 function MediaGrid({ items, onOpen }) {
   return (
     <div className="grid grid-cols-3 gap-0.5">
@@ -60,7 +62,7 @@ function MediaGrid({ items, onOpen }) {
           <button
             key={`${item.kind}-${item.id}`}
             type="button"
-            aria-label={`Open ${item.isReel ? 'Reel' : 'post'} by ${item.username || 'member'}`}
+            aria-label={`Open ${item.isReel ? 'Reel' : isAlbum ? 'album' : 'post'} by ${item.username || 'member'}`}
             onClick={() => onOpen(item)}
             className="relative aspect-[3/4] min-w-0 overflow-hidden bg-zinc-900 text-left active:opacity-80"
           >
@@ -72,12 +74,7 @@ function MediaGrid({ items, onOpen }) {
                 <img src={item.tileUrl} alt={item.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover" />
               )
             ) : <span className="flex h-full items-center justify-center text-zinc-600"><Compass size={22} aria-hidden /></span>}
-            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-black/35" />
-            {(item.isReel || isAlbum) && (
-              <span aria-hidden className="absolute right-1.5 top-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
-                {item.isReel ? <ReelsIcon size={15} filled /> : <Layers3 size={15} />}
-              </span>
-            )}
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-[linear-gradient(to_top,rgba(0,0,0,0.55),rgba(0,0,0,0))]" />
             <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">
               {item.isReel ? <Eye size={13} aria-hidden /> : <Heart size={12} fill="currentColor" aria-hidden />}
               {compactCount(item.isReel ? item.views_count : item.likes_count)}
@@ -87,6 +84,40 @@ function MediaGrid({ items, onOpen }) {
         );
       })}
     </div>
+  );
+}
+
+const MENU_ITEMS = [{ id: '', label: 'All', note: FOR_YOU_CHIP, chip: FOR_YOU_CHIP }, ...CATEGORIES.map((item) => ({ ...item, chip: item.label }))];
+
+/** Every Search category in one list: All (For You) first, the active one ticked. */
+function CategoryMenu({ chip, onPick, onClose }) {
+  return (
+    <Sheet title="Choose a category" onClose={onClose}>
+      <div role="radiogroup" aria-label="Category" className="-mx-2 pb-1">
+        {MENU_ITEMS.map((item) => {
+          const on = chip === item.chip;
+          return (
+            <button
+              key={item.chip}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onPick(item.chip)}
+              className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-1 text-left transition-colors duration-150 active:bg-white/[0.08] ${on ? 'bg-[#2563EB]/[0.14]' : 'hover:bg-white/[0.04]'}`}
+            >
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${on ? 'bg-[#2563EB] text-white' : 'bg-white/[0.06] text-cp-ink-2'}`}>
+                <CategoryIcon id={item.id} size={17} strokeWidth={2} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold leading-5 text-cp-ink">{item.label}</span>
+                {item.note && <span className="block truncate text-xs leading-4 text-cp-sub">{item.note}</span>}
+              </span>
+              {on && <Check size={18} strokeWidth={2.4} className="shrink-0 text-cp-link" aria-hidden />}
+            </button>
+          );
+        })}
+      </div>
+    </Sheet>
   );
 }
 
@@ -221,7 +252,7 @@ function HubCard({ name, trips, counts, onOpenTrip, onTab }) {
 }
 
 /**
- * The Search tab. Explore: ten topic chips over a ranked grid of posts and Reels. Focused with
+ * The Search tab. Explore: For You and a category menu over a ranked grid of posts and Reels. Focused with
  * nothing typed: recent searches (kept per account on this device) and trending destinations and
  * hashtags. Typing searches accounts, trips, places, Reels, posts, tags and named audio, with a
  * Destination Hub for a place like Manali. Reels open in the full Reels player and posts in a
@@ -246,7 +277,8 @@ export default function SearchSection({
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [tab, setTab] = useState('Top');
-  const [chip, setChip] = useState('For You');
+  const [chip, setChip] = useState(FOR_YOU_CHIP);
+  const [categoryMenu, setCategoryMenu] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [explore, setExplore] = useState(EXPLORE_LOADING);
   const [results, setResults] = useState({ ...EMPTY_RESULTS, status: 'idle', error: '' });
@@ -351,6 +383,7 @@ export default function SearchSection({
   }, [chip, supabase]);
 
   const showExplore = !searching && !focused;
+  const activeCategory = CATEGORIES.find((item) => item.label === chip) || null;
   useEffect(() => {
     const node = sentinelRef.current;
     if (!showExplore || !node || typeof IntersectionObserver === 'undefined') return undefined;
@@ -362,6 +395,7 @@ export default function SearchSection({
   }, [exploreView.hasMore, exploreView.status, loadMoreExplore, showExplore]);
 
   const pickChip = useCallback((next) => {
+    setCategoryMenu(false);
     setChip(next);
     scrollRef.current?.scrollTo({ top: 0 });
   }, []);
@@ -467,9 +501,10 @@ export default function SearchSection({
     setReelViewer(null);
     setPostViewer(null);
     setAudioSheet(null);
-    if (CATEGORY_CHIPS[category]) {
+    const categoryChip = searchChipFor(category);
+    if (categoryChip) {
       cancelSearch();
-      pickChip(CATEGORY_CHIPS[category]);
+      pickChip(categoryChip);
     } else {
       runSearch(categoryLabel(category));
     }
@@ -488,9 +523,10 @@ export default function SearchSection({
     setAudioSheet({ name: track.name, artist: track.artist || '' });
   };
 
-  // Android back and Escape: the audio sheet, then the search itself. The players handle their own.
-  useBackLayer(isActive && !reelViewer && !postViewer && (Boolean(audioSheet) || focused || searching), () => {
-    if (audioSheet) setAudioSheet(null);
+  // Android back and Escape: the category menu, the audio sheet, then the search itself. The players handle their own.
+  useBackLayer(isActive && !reelViewer && !postViewer && (categoryMenu || Boolean(audioSheet) || focused || searching), () => {
+    if (categoryMenu) setCategoryMenu(false);
+    else if (audioSheet) setAudioSheet(null);
     else cancelSearch();
   });
 
@@ -668,18 +704,27 @@ export default function SearchSection({
           )}
         </div>
         {showExplore && (
-          <div role="group" aria-label="Explore topics" className="native-scrollbar-hidden -mx-3 -mb-1.5 mt-1 flex gap-2 overflow-x-auto px-3 py-1.5">
-            {EXPLORE_CHIPS.map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={chip === name}
-                onClick={() => pickChip(name)}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition duration-150 active:scale-95 ${chip === name ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-3 hover:text-white'} cp-hit`}
-              >
-                {name}
-              </button>
-            ))}
+          <div role="group" aria-label="Explore" className="mt-2.5 flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={!activeCategory}
+              onClick={() => pickChip(FOR_YOU_CHIP)}
+              className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-3 hover:text-white' : 'bg-[#2563EB] text-white'} cp-hit`}
+            >
+              For You
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={categoryMenu}
+              aria-label={activeCategory ? `Category, ${activeCategory.label}. Change category` : 'Choose a category'}
+              onClick={() => setCategoryMenu(true)}
+              className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-2 hover:text-white'} cp-hit`}
+            >
+              {activeCategory && <CategoryIcon id={activeCategory.id} size={15} strokeWidth={2} aria-hidden className="shrink-0" />}
+              <span className="min-w-0 truncate">{activeCategory ? activeCategory.label : 'Category'}</span>
+              <ChevronDown size={16} strokeWidth={2.2} aria-hidden className="shrink-0" />
+            </button>
           </div>
         )}
       </header>
@@ -774,18 +819,20 @@ export default function SearchSection({
           <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="font-semibold text-white underline">Retry</button>
         </div>
       ) : exploreView.items.length === 0 ? (
-        chip === 'For You' ? (
+        chip === FOR_YOU_CHIP ? (
           <EmptyState icon={Compass} title="Nothing to explore yet" description="Photos and Reels that travellers share publicly will show up here." className="flex-1 py-16" />
         ) : (
-          <EmptyState icon={Compass} title={`No ${chip} posts or Reels yet`} description="Try another topic, or post something from your last trip." actionLabel="Show For You" onAction={() => pickChip('For You')} className="flex-1 py-16" />
+          <EmptyState icon={Compass} title={`No ${chip} posts or Reels yet`} description="Try another category, or post something from your last trip." actionLabel="Show For You" onAction={() => pickChip(FOR_YOU_CHIP)} className="flex-1 py-16" />
         )
       ) : (
         <div className="mt-0.5">
-          <MediaGrid items={exploreView.items} onOpen={openTile(exploreView.items, chip === 'For You' ? 'Explore' : chip)} />
+          <MediaGrid items={exploreView.items} onOpen={openTile(exploreView.items, chip === FOR_YOU_CHIP ? 'Explore' : chip)} />
           {exploreView.hasMore && <div ref={sentinelRef} aria-hidden className="h-px" />}
           {exploreView.loadingMore && <SkeletonGroup label="Loading more" className="mt-0.5"><GridSkeleton tiles={6} /></SkeletonGroup>}
         </div>
       )}
+
+      {categoryMenu && showExplore && <CategoryMenu chip={chip} onPick={pickChip} onClose={() => setCategoryMenu(false)} />}
 
       <Suspense fallback={null}>
         {audioSheet && (

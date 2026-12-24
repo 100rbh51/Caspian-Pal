@@ -181,22 +181,6 @@ export async function fetchHomeFeed({ mode = 'for_you', limit = HOME_FEED_PAGE, 
   return { rows, asOf: rows[0]?.feed_as_of || asOf || null, error: null, missing: false };
 }
 
-// "Trending now" on Home: the most used #hashtags and the busiest destinations this week, from
-// the same search the Search tab uses (it already leaves out blocked and muted people).
-export async function fetchHomeTrending(limit = 8) {
-  const { data, error } = await supabase.rpc('search_caspian', { p_query: '', p_limit: limit });
-  if (error) return { tags: [], places: [], error: isMissingSchemaError(error) ? null : error };
-  const tags = (data?.trending_tags || [])
-    .map((row) => String(row?.tag || '').replace(/^#/, '').trim())
-    .filter(Boolean)
-    .slice(0, limit);
-  const places = (data?.trending_destinations || [])
-    .map((row) => String(row?.name || '').trim())
-    .filter(Boolean)
-    .slice(0, limit);
-  return { tags, places, error: null };
-}
-
 // ---------------------------------------------------------------------------
 // Comments on posts: one level of replies, likes, owner hide and delete
 // ---------------------------------------------------------------------------

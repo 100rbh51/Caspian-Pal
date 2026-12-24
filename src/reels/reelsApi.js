@@ -14,17 +14,7 @@ export const REEL_CAPTION_MAX = 2200;
 export const REEL_PAGE_SIZE = 8;
 export const SITE_URL = 'https://caspianpal.me';
 
-export const CATEGORIES = [
-  { id: 'travel', label: 'Travel' },
-  { id: 'educational', label: 'Educational' },
-  { id: 'tech', label: 'Tech' },
-  { id: 'comedy', label: 'Comedy' },
-  { id: 'music', label: 'Music' },
-  { id: 'gaming', label: 'Gaming' },
-  { id: 'lifestyle', label: 'Lifestyle' }
-];
-export const CATEGORY_IDS = CATEGORIES.map((item) => item.id);
-export const categoryLabel = (id) => CATEGORIES.find((item) => item.id === id)?.label || 'Lifestyle';
+export { CATEGORIES, CATEGORY_IDS, DEFAULT_CATEGORY, categoryChoices, categoryLabel, isCategory } from './reelCategories';
 
 export const FEED_MODES = [
   { id: 'for_you', label: 'For you' },

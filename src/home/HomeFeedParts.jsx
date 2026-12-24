@@ -1,43 +1,73 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowUp, CalendarDays, Check, CheckCircle2, Hash, MapPin, MessagesSquare, Quote, RefreshCw, Route, TrendingUp, Users, WifiOff } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, ArrowUp, CalendarDays, Check, CheckCircle2, MapPin, MessagesSquare, Quote, RefreshCw, Route, Users, WifiOff } from 'lucide-react';
 import { EmptyState, Sheet, VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
 import { formatDateRange, formatINR, spotsLeft } from '../tripUtils';
 import { PULL_THRESHOLD } from './usePullToRefresh';
 
 // The pieces around the Home feed: the For you / Following / Favorites / Trips / Communities switch
-// with Refresh, Trending now, the "New posts" pill, the pull-to-refresh spinner, the offline and
+// with Refresh, the "New posts" pill, the pull-to-refresh spinner, the offline and
 // retry banner, the end of the feed, the card for an open trip, the latest talk in your
 // communities, and the Repost or Quote choice.
 
 const MODES = [['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites'], ['Trips', 'Trips'], ['Communities', 'Communities']];
 
+// How far the edge fade reaches (see .cp-edge-fade); a chosen mode is scrolled clear of it.
+const EDGE_FADE = 28;
+
 export function FeedModeBar({ mode, onChange, refreshing = false, onRefresh }) {
   const barRef = useRef(null);
-  // The chosen mode scrolls into view, so Communities is never left half hidden at the edge.
+  // The bar fades out only on a side with more modes to scroll to, so a word is never cut off hard.
+  const markEdges = useCallback(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const end = bar.scrollWidth - bar.clientWidth;
+    bar.toggleAttribute('data-more-start', bar.scrollLeft > 1);
+    bar.toggleAttribute('data-more-end', bar.scrollLeft < end - 1);
+  }, []);
+  useEffect(() => {
+    const bar = barRef.current;
+    markEdges();
+    if (!bar || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(markEdges);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [markEdges]);
+  // The chosen mode scrolls fully into view, clear of the fade.
   useEffect(() => {
     const bar = barRef.current;
     const active = bar?.querySelector('[aria-pressed="true"]');
     if (!bar || !active) return;
     const left = active.offsetLeft - bar.offsetLeft;
     const right = left + active.offsetWidth;
-    if (left < bar.scrollLeft) bar.scrollTo({ left: Math.max(0, left - 8), behavior: 'smooth' });
-    else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: right - bar.clientWidth + 8, behavior: 'smooth' });
+    if (left - EDGE_FADE < bar.scrollLeft) bar.scrollTo({ left: Math.max(0, left - EDGE_FADE), behavior: 'smooth' });
+    else if (right + EDGE_FADE > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: right - bar.clientWidth + EDGE_FADE, behavior: 'smooth' });
   }, [mode]);
   return (
     <div className="flex items-center gap-2 px-4 pb-2">
-      <div ref={barRef} role="group" aria-label="Feed" className="no-scrollbar flex min-w-0 flex-1 gap-0.5 overflow-x-auto overscroll-x-contain rounded-full border border-white/[0.08] bg-cp-card p-0.5">
-        {MODES.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={mode === value}
-            onClick={() => onChange(value)}
-            className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${mode === value ? 'bg-[#2563EB] text-white shadow-sm' : 'text-cp-sub'} cp-hit`}
-          >
-            {label}
-          </button>
-        ))}
+      {/* The outline sits on its own layer, so it stays crisp while the modes fade under it. The scroller
+          reaches 6px past it above and below, which keeps each mode's full 44px tap area. */}
+      <div className="relative flex min-w-0 flex-1">
+        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/[0.08] bg-cp-card" />
+        <div
+          ref={barRef}
+          role="group"
+          aria-label="Feed"
+          onScroll={markEdges}
+          className="cp-edge-fade no-scrollbar relative -my-1.5 flex min-w-0 flex-1 snap-x snap-proximity scroll-px-[3px] gap-0.5 overflow-x-auto overscroll-x-contain px-[3px] py-[9px]"
+        >
+          {MODES.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              onClick={() => onChange(value)}
+              className={`h-8 shrink-0 snap-start whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${mode === value ? 'bg-[#2563EB] text-white shadow-sm' : 'text-cp-sub'} cp-hit`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <button
         type="button"
@@ -50,40 +80,6 @@ export function FeedModeBar({ mode, onChange, refreshing = false, onRefresh }) {
         <RefreshCw size={16} aria-hidden className={refreshing ? 'animate-spin' : ''} />
       </button>
     </div>
-  );
-}
-
-export function TrendingStrip({ tags = [], places = [], onTag, onPlace }) {
-  if (!tags.length && !places.length) return null;
-  const chips = [];
-  const longest = Math.max(tags.length, places.length);
-  // Hashtags and places take turns so both show on a small screen.
-  for (let index = 0; index < longest; index += 1) {
-    if (tags[index]) chips.push({ kind: 'tag', value: tags[index] });
-    if (places[index]) chips.push({ kind: 'place', value: places[index] });
-  }
-  return (
-    <section aria-label="Trending now" className="pb-2.5">
-      <h2 className="flex items-center gap-1.5 px-4 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-cp-faint">
-        <TrendingUp size={13} aria-hidden className="text-cp-link" />Trending now
-      </h2>
-      <div className="native-scrollbar-hidden -my-1.5 flex gap-2 overflow-x-auto overscroll-x-contain px-4 py-1.5">
-        {chips.map((chip) => (
-          <button
-            key={`${chip.kind}-${chip.value}`}
-            type="button"
-            onClick={() => (chip.kind === 'tag' ? onTag(chip.value) : onPlace(chip.value))}
-            aria-label={chip.kind === 'tag' ? `Trending hashtag #${chip.value}` : `Trending destination ${chip.value}`}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-cp-card px-3 text-xs font-semibold text-cp-ink transition active:scale-95 cp-hit"
-          >
-            {chip.kind === 'tag'
-              ? <Hash size={12} aria-hidden className="text-cp-link" />
-              : <MapPin size={12} aria-hidden className="text-cp-link" />}
-            <span className="max-w-36 truncate">{chip.value}</span>
-          </button>
-        ))}
-      </div>
-    </section>
   );
 }
 
