@@ -11,6 +11,8 @@ export const POST_TAG_LIMIT = 20;
 const SOCIAL_MEDIA_BUCKET = 'social-media';
 const POST_COLUMNS_LEGACY = 'id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at';
 const POST_COLUMNS = `${POST_COLUMNS_LEGACY}, trip_id, edited_at`;
+// Polls, quotes and views (20261231130000).
+const POST_COLUMNS_SOCIAL = `${POST_COLUMNS}, has_poll, quote_kind, quoted_post_id, quoted_trip_id, views_count`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isPostId = (value) => UUID.test(String(value || ''));
@@ -53,7 +55,10 @@ export async function fetchTripTitles(tripIds) {
 // gone or you may not see it (a private account you don't follow, a block).
 export async function fetchPostById(postId) {
   if (!isPostId(postId)) return { post: null, error: null };
-  let result = await supabase.from('posts').select(POST_COLUMNS).eq('id', postId).maybeSingle();
+  let result = await supabase.from('posts').select(POST_COLUMNS_SOCIAL).eq('id', postId).maybeSingle();
+  if (result.error && isMissingSchemaError(result.error)) {
+    result = await supabase.from('posts').select(POST_COLUMNS).eq('id', postId).maybeSingle();
+  }
   if (result.error && isMissingSchemaError(result.error)) {
     result = await supabase.from('posts').select(POST_COLUMNS_LEGACY).eq('id', postId).maybeSingle();
   }
@@ -153,11 +158,12 @@ export async function setMuted(targetId, muted) {
 }
 
 // ---------------------------------------------------------------------------
-// The Home feed: one ranked stream of posts, Reels and open trips (get_home_feed)
+// The Home feed: one ranked stream of posts, Reels and open trips (get_home_feed). Trips is open
+// trips with posts linked to a trip; Communities is what fellow community members share.
 // ---------------------------------------------------------------------------
 
 export const HOME_FEED_PAGE = 15;
-const HOME_FEED_MODES = { Home: 'for_you', Following: 'following', Favorites: 'favorites' };
+const HOME_FEED_MODES = { Home: 'for_you', Following: 'following', Favorites: 'favorites', Trips: 'trips', Communities: 'communities' };
 export const homeFeedMode = (feedMode) => HOME_FEED_MODES[feedMode] || 'for_you';
 
 // One page of the feed. asOf pins later pages to the moment the first page was read, so new posts

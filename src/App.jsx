@@ -5,7 +5,8 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
-  Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus
+  Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus,
+  CircleFadingPlus, ListChecks, Play
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -21,11 +22,17 @@ import { selectGroupChats } from './groupApi';
 import { listCommunities, sendCommunityMessage } from './communitiesApi';
 import { useBackLayer } from './backStack';
 import MentionInput from './reels/MentionInput';
-import { profileIdByUsername, reelLink, setReelRepost, timeAgo } from './reels/reelsApi';
+import { profileIdByUsername, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
 import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchHomeTrending, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
 } from './home/homeApi';
-import { CaughtUpCard, FeedModeBar, FeedNotice, NewPostsPill, PullIndicator, TrendingStrip, TripFeedCard } from './home/HomeFeedParts';
+import { CaughtUpCard, CommunityFeed, FeedModeBar, FeedNotice, ModeEmpty, NewPostsPill, PullIndicator, RepostChoiceSheet, TrendingStrip, TripFeedCard } from './home/HomeFeedParts';
+import { PollEditor, PostPoll, QuoteEmbed } from './home/PostExtras';
+import { useSeenOnce } from './home/usePostExtras';
+import {
+  POLL_MAX, POLL_MIN, cleanPollOptions, dbReason, fetchCommunityDiscussions, fetchPostPolls, fetchQuotedItems, pollWithVote,
+  recordPostView, requestTripJoin, setPostNotInterested, setPostPoll, votePostPoll
+} from './home/socialApi';
 import { usePullToRefresh } from './home/usePullToRefresh';
 import { resetHiddenAuthors, setHiddenAuthors, useHiddenAuthors } from './hiddenAuthors';
 import SideDrawer from './SideDrawer';
@@ -230,10 +237,12 @@ const forYouScore = (item, viewerId, taste) => {
 const FEED_PAGE_SIZE = 10;
 // Live changes that only update a card in place, and the quiet wait before a first-page refresh
 // for new posts, stories and follows (several changes close together share one refresh).
-const LIVE_POST_FIELDS = ['likes_count', 'comments_count', 'caption', 'location', 'trip_id', 'edited_at'];
+const LIVE_POST_FIELDS = ['likes_count', 'comments_count', 'caption', 'location', 'trip_id', 'edited_at', 'views_count'];
 const LIVE_REFRESH_MS = 4000;
 const FEED_POST_COLUMNS_LEGACY = 'id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at';
 const FEED_POST_COLUMNS = `${FEED_POST_COLUMNS_LEGACY}, trip_id, edited_at`;
+// Polls, quotes and views (20261231130000).
+const FEED_POST_COLUMNS_SOCIAL = `${FEED_POST_COLUMNS}, has_poll, quote_kind, quoted_post_id, quoted_trip_id, views_count`;
 const FEED_PROFILE_COLUMNS = 'id, username, full_name, avatar_url, is_private, privacy_settings, blocked_users, muted_users, close_friends';
 const FEED_REEL_COLUMNS = 'id, user_id, username, avatar_url, media_type, media_paths, video_path, cover_path, caption, topic, location, audio_track, trial_reel, likes_count, comments_count, views_count, created_at';
 
@@ -470,9 +479,17 @@ const FeedCard = React.memo(function FeedCard({
   menuOpen,
   feedMuted,
   feedVideoPaused,
+  poll,
+  pollBusy = false,
+  quoted,
   actions
 }) {
   const isReel = item.kind === 'reel';
+  // A poll or a quote can be words only: then the words lead the card and stand in for photos.
+  const hasMedia = isReel || (item.media?.length || 0) > 0;
+  const textOnly = !hasMedia;
+  const seenRef = useRef(null);
+  useSeenOnce(seenRef, () => actions.recordFeedPostView(item.id), { enabled: textOnly });
   const itemKey = `${item.kind}-${item.id}`;
   const isVideo = isReel && item.media_type !== 'slideshow';
   const likesCount = Number(item.likes_count) || 0;
@@ -508,22 +525,39 @@ const FeedCard = React.memo(function FeedCard({
             )}
           </div>
           {subtitle && <p className="truncate text-[11px] leading-tight text-zinc-400">{subtitle}</p>}
-          {!isReel && item.music_title && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{item.music_title}{item.music_artist ? ` · ${item.music_artist}` : ''}</span></div>}
-          {isReel && item.audio_track && <div className="flex max-w-48 items-center gap-1 overflow-hidden text-[10px] text-zinc-300"><Music2 size={11} className="shrink-0" /><span className="truncate">{item.audio_track}</span></div>}
+          {!isReel && item.music_title && (
+            <div className="flex min-w-0 max-w-full items-center gap-1 text-[10px] text-zinc-300">
+              <Music2 size={11} aria-hidden className="shrink-0" />
+              <span className="min-w-0 overflow-hidden"><span className="reel-marquee inline-block whitespace-nowrap">{item.music_title}{item.music_artist ? ` · ${item.music_artist}` : ''}</span></span>
+            </div>
+          )}
+          {/* Reel cards: the badge keeps its size and the audio name shortens, so they never overlap. */}
+          {isReel && (
+            <div data-reel-subheader className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              <span data-reel-badge className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-[#2563EB]/15 px-1.5 text-[10px] font-bold text-cp-link">
+                <Play size={9} fill="currentColor" aria-hidden />Reel
+              </span>
+              <span className="flex min-w-0 items-center gap-1 text-[10px] text-zinc-300">
+                <Music2 size={11} aria-hidden className="shrink-0" />
+                <span data-reel-audio className="min-w-0 truncate">{item.audio_track || 'Original audio'}</span>
+              </span>
+            </div>
+          )}
         </div>
         <div className="relative" data-post-menu-open={menuOpen ? 'true' : undefined}>
           <button type="button" aria-label={`More options for @${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="p-2 text-white">
             <MoreHorizontal size={22} />
           </button>
           {menuOpen && (
-            <div className="absolute right-0 top-full z-20 w-44 overflow-hidden rounded-xl border border-zinc-800 bg-cp-input py-1 shadow-2xl">
+            <div className="absolute right-0 top-full z-20 w-52 overflow-hidden rounded-xl border border-zinc-800 bg-cp-input py-1 shadow-2xl">
+              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full truncate px-3 py-2.5 text-left text-xs font-semibold text-zinc-100 hover:bg-white/5">{isFollowing ? `Unfollow @${item.username}` : isPending ? 'Cancel follow request' : `Follow @${item.username}`}</button>}
               <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
               <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : isPending ? 'Cancel follow request' : 'Follow'}</button>}
               {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
               {isOwn && !isReel && <button onClick={() => actions.editPost(item)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Edit post</button>}
               <button onClick={() => void actions.copyItemLink(item)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Copy link</button>
               {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
+              {!isOwn && <button onClick={() => { void actions.markNotInterested(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Not interested in this {isReel ? 'Reel' : 'post'}</button>}
               {!isOwn && <button onClick={() => actions.reportItem(item)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Report {isReel ? 'Reel' : 'post'}</button>}
               {!isOwn && <button onClick={() => { void actions.hidePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>}
             </div>
@@ -537,7 +571,14 @@ const FeedCard = React.memo(function FeedCard({
         </p>
       )}
 
-      <div className="px-2">
+      {textOnly && (
+        <div ref={seenRef} data-text-post className="px-3 pb-1">
+          <ExpandableCaption lead username={item.username} text={item.caption} onOpenTag={actions.openTag} onOpenMention={(name) => void actions.openMention(name)} />
+          {item.has_poll && <PostPoll poll={poll} busy={pollBusy} isOwn={isOwn} onVote={(optionId) => void actions.votePoll(item.id, optionId)} />}
+          {item.quote_kind && <QuoteEmbed kind={item.quote_kind} original={quoted} onOpen={quoted ? () => actions.openQuoted(item.quote_kind, quoted) : null} />}
+        </div>
+      )}
+      {hasMedia && <div className="px-2">
         <FeedMedia
           kind={item.kind}
           urls={isReel ? item.media_urls : item.media}
@@ -549,7 +590,7 @@ const FeedCard = React.memo(function FeedCard({
           onMuteRequired={() => actions.setFeedMuted(true)}
           paused={feedVideoPaused}
           onDoubleTap={() => { if (!isLiked) void likeItem(); }}
-          onView={isReel ? () => void actions.recordFeedReelView(item.id) : null}
+          onView={isReel ? () => void actions.recordFeedReelView(item.id) : () => actions.recordFeedPostView(item.id)}
           onOpen={isReel ? () => actions.openFeedReel(item.id) : null}
         >
           {!isReel && item.music_preview_url && <MusicSegmentPlayer
@@ -562,7 +603,7 @@ const FeedCard = React.memo(function FeedCard({
             className="absolute bottom-3 right-3 z-10"
           />}
         </FeedMedia>
-      </div>
+      </div>}
 
       <div className="flex items-center gap-4 px-3 pt-2.5">
         <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`transition-transform active:scale-90 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
@@ -574,7 +615,7 @@ const FeedCard = React.memo(function FeedCard({
           type="button"
           aria-label={isReposted ? 'Undo repost' : 'Repost'}
           aria-pressed={isReposted}
-          onClick={() => (isReel ? actions.toggleReelRepost(item.id) : actions.togglePostRepost(item.id))}
+          onClick={() => (isReel ? actions.toggleReelRepost(item.id) : actions.openRepostChoice(item))}
           className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-cp-link' : 'text-white'}`}
         >
           <RepostIcon size={22} active={isReposted} />
@@ -592,9 +633,11 @@ const FeedCard = React.memo(function FeedCard({
       <div className="px-3 pt-2">
         <p className="text-left text-[13px] font-bold text-white">
           {item.hide_like_counts && !isOwn ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}
-          {isReel && <span className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} views</span>}
+          {(isReel || item.views_count != null) && <span data-views className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} {Number(item.views_count) === 1 ? 'view' : 'views'}</span>}
         </p>
-        <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} onOpenTag={actions.openTag} onOpenMention={(name) => void actions.openMention(name)} />
+        {hasMedia && <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} onOpenTag={actions.openTag} onOpenMention={(name) => void actions.openMention(name)} />}
+        {hasMedia && !isReel && item.has_poll && <PostPoll poll={poll} busy={pollBusy} isOwn={isOwn} onVote={(optionId) => void actions.votePoll(item.id, optionId)} />}
+        {hasMedia && !isReel && item.quote_kind && <QuoteEmbed kind={item.quote_kind} original={quoted} onOpen={quoted ? () => actions.openQuoted(item.quote_kind, quoted) : null} />}
         {!isReel && item.tagged?.length > 0 && (
           <p className="mt-1 text-left text-[12px] text-zinc-400">
             With{' '}
@@ -697,6 +740,16 @@ export default function App() {
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const [newPostsCount, setNewPostsCount] = useState(0);
   const [homeTrending, setHomeTrending] = useState({ tags: [], places: [] });
+  // Polls on the posts loaded (post id to poll), the originals quoted (id to item, null when gone
+  // or not yours to see), and the latest talk in your communities for the Communities stream.
+  const [feedPolls, setFeedPolls] = useState({});
+  const [pollBusyIds, setPollBusyIds] = useState([]);
+  const [quotedItems, setQuotedItems] = useState({ posts: {}, trips: {} });
+  const [communityHome, setCommunityHome] = useState({ status: 'idle', communities: [], discussions: [] });
+  const [repostChoice, setRepostChoice] = useState(null);
+  const [tripJoinBusyIds, setTripJoinBusyIds] = useState([]);
+  const extrasRequestedRef = useRef({ polls: new Set(), posts: new Set(), trips: new Set() });
+  const viewedFeedPostIds = useRef(new Set());
   // The stream on screen ('for_you', 'following' or 'favorites'); the moment its first page was read
   // (later pages are pinned to it) and how many rows it has loaded; whether the database has
   // get_home_feed (null: not asked yet, false: read the tables as before).
@@ -752,6 +805,10 @@ export default function App() {
   const [postFiles, setPostFiles] = useState([]);
   const [postPreviewUrls, setPostPreviewUrls] = useState([]);
   const [postCaption, setPostCaption] = useState('');
+  // A poll (2 to 4 options) and a quoted post or trip ({ kind, item }) for the post being written.
+  const [postPollOn, setPostPollOn] = useState(false);
+  const [postPollOptions, setPostPollOptions] = useState(['', '']);
+  const [postQuote, setPostQuote] = useState(null);
   const [postLocation, setPostLocation] = useState('');
   const [postError, setPostError] = useState('');
   const [postBusy, setPostBusy] = useState(false);
@@ -1182,6 +1239,7 @@ export default function App() {
     // What the "New posts" pill promised goes first, wherever the ranking placed it on this page.
     const pinnedIds = refresh && !page ? new Set(newPostIdsRef.current) : new Set();
     const rankFields = (item) => ({
+      rank_stream: stream,
       rank_page: pinnedIds.has(item.id) ? -1 : page,
       rank_loaded_at: loadedAt,
       rank_position: Number(item.rank_position) || null,
@@ -1446,6 +1504,53 @@ export default function App() {
       : { tags, places }));
   }, []);
 
+  // Communities on Home: your travel communities and their latest talk (posts come from the feed).
+  const loadCommunityHome = useCallback(async () => {
+    const userId = currentUser?.id;
+    if (!userId) return;
+    setCommunityHome((previous) => ({ ...previous, status: 'loading' }));
+    const result = await fetchCommunityDiscussions(userId);
+    if (result.error) console.warn('Community talk could not be loaded:', result.error.message);
+    setCommunityHome({
+      status: result.error ? 'error' : 'ready',
+      communities: result.communities,
+      discussions: result.discussions
+    });
+  }, [currentUser?.id]);
+
+  // Polls and quoted originals for posts that arrive, once each (a refresh reloads poll counts).
+  useEffect(() => {
+    const asked = extrasRequestedRef.current;
+    const pollIds = feedPosts.filter((post) => post.has_poll && !asked.polls.has(post.id)).map((post) => post.id);
+    const postIds = feedPosts.filter((post) => post.quote_kind === 'post' && post.quoted_post_id && !asked.posts.has(post.quoted_post_id)).map((post) => post.quoted_post_id);
+    const tripIds = feedPosts.filter((post) => post.quote_kind === 'trip' && post.quoted_trip_id && !asked.trips.has(post.quoted_trip_id)).map((post) => post.quoted_trip_id);
+    if (!pollIds.length && !postIds.length && !tripIds.length) return;
+    pollIds.forEach((id) => asked.polls.add(id));
+    postIds.forEach((id) => asked.posts.add(id));
+    tripIds.forEach((id) => asked.trips.add(id));
+    void (async () => {
+      const [polls, quoted] = await Promise.all([
+        pollIds.length ? fetchPostPolls(pollIds) : null,
+        postIds.length || tripIds.length ? fetchQuotedItems({ postIds, tripIds }) : null
+      ]);
+      if (polls) {
+        if (polls.error) pollIds.forEach((id) => asked.polls.delete(id));
+        else setFeedPolls((previous) => ({ ...previous, ...Object.fromEntries(pollIds.map((id) => [id, polls.polls.get(id) || null])) }));
+      }
+      if (quoted) {
+        if (quoted.error) {
+          postIds.forEach((id) => asked.posts.delete(id));
+          tripIds.forEach((id) => asked.trips.delete(id));
+          return;
+        }
+        setQuotedItems((previous) => ({
+          posts: { ...previous.posts, ...Object.fromEntries(postIds.map((id) => [id, quoted.posts.get(id) || null])) },
+          trips: { ...previous.trips, ...Object.fromEntries(tripIds.map((id) => [id, quoted.trips.get(id) || null])) }
+        }));
+      }
+    })();
+  }, [feedPosts]);
+
   // Refresh, pull-to-refresh, the "New posts" pill and a new feed mode: the newest cards replace
   // the feed (no skeleton), and the button spins until they are in.
   const hardRefreshFeed = useCallback(async () => {
@@ -1453,13 +1558,18 @@ export default function App() {
     if (!userId) return;
     feedRefreshCountRef.current += 1;
     setFeedRefreshing(true);
+    extrasRequestedRef.current.polls = new Set();
     try {
-      await Promise.all([fetchSocialData(userId, false, false, { refresh: true }), loadHomeTrending()]);
+      await Promise.all([
+        fetchSocialData(userId, false, false, { refresh: true }),
+        loadHomeTrending(),
+        feedStreamRef.current === 'communities' ? loadCommunityHome() : null
+      ]);
     } finally {
       feedRefreshCountRef.current = Math.max(0, feedRefreshCountRef.current - 1);
       if (!feedRefreshCountRef.current) setFeedRefreshing(false);
     }
-  }, [currentUser?.id, fetchSocialData, loadHomeTrending]);
+  }, [currentUser?.id, fetchSocialData, loadCommunityHome, loadHomeTrending]);
 
   // For you, Following or Favorites. Cards already loaded that fit the new mode stay up while its
   // own stream loads, so switching never flashes an empty feed.
@@ -1477,6 +1587,13 @@ export default function App() {
     node?.scrollTo({ top: 0 });
     void hardRefreshFeed();
   }, [feedMode, hardRefreshFeed]);
+
+  // The Communities list in Messages, for "Open Communities".
+  const openCommunitiesList = useCallback(() => {
+    setSelectedProfileId('');
+    setMessageMode('community');
+    setTab('message');
+  }, []);
 
   // The "New posts" pill: glide back to the top first, then load, so nothing moves under you.
   const showNewPosts = useCallback(async () => {
@@ -1814,6 +1931,17 @@ export default function App() {
           return next;
         });
       })
+      // A vote anywhere moves the counts on polls you can see.
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'post_poll_options' }, (payload) => {
+        const row = payload.new;
+        if (!row?.post_id || !row.id) return;
+        setFeedPolls((previous) => {
+          const current = previous[row.post_id];
+          if (!current?.options?.some((option) => option.id === row.id && option.votes !== Number(row.votes_count))) return previous;
+          const options = current.options.map((option) => (option.id === row.id ? { ...option, votes: Number(row.votes_count) || 0 } : option));
+          return { ...previous, [row.post_id]: { ...current, options, total: options.reduce((sum, option) => sum + option.votes, 0) } };
+        });
+      })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'posts' }, (payload) => {
         const postId = payload.old?.id;
         if (!postId) return;
@@ -2081,6 +2209,15 @@ export default function App() {
     newPostIdsRef.current = new Set();
     setFeedTrips([]);
     setNewPostsCount(0);
+    setFeedPolls({});
+    setQuotedItems({ posts: {}, trips: {} });
+    extrasRequestedRef.current = { polls: new Set(), posts: new Set(), trips: new Set() };
+    viewedFeedPostIds.current = new Set();
+    setCommunityHome({ status: 'idle', communities: [], discussions: [] });
+    setRepostChoice(null);
+    setPostQuote(null);
+    setPostPollOn(false);
+    setPostPollOptions(['', '']);
     setMountedTabs({ home: true });
     onboardingCheckedFor.current = '';
     setTravellerProfile(null);
@@ -3086,7 +3223,9 @@ export default function App() {
   // Home feed: posts, Reels and open trips together.
   //   For you  - in the order get_home_feed ranked them (rank_position), or by forYouScore when the
   //              database doesn't have it yet; pages stay in load order so "load more" only appends.
+  //   Trips    - ranked too: open trips and posts linked to a trip.
   //   Following / Favorites - newest first, only from those people (and your own in Following).
+  //   Communities - newest first, from fellow members of your travel communities.
   // Anyone you block or mute leaves at once, wherever you did it.
   const feed = useMemo(() => {
     const viewerId = currentUser?.id || '';
@@ -3106,10 +3245,13 @@ export default function App() {
       if (hiddenItems.has(item.id) || (item.user_id !== viewerId && hiddenPeople.has(item.user_id))) return false;
       if (feedMode === 'Following') return item.user_id === viewerId || following.has(item.user_id);
       if (feedMode === 'Favorites') return favorites.has(item.user_id);
+      // Until its own stream is in, Trips keeps only trips and trip posts already loaded.
+      if (feedMode === 'Trips') return item.kind === 'trip' || (item.kind === 'post' && Boolean(item.trip_id));
+      if (feedMode === 'Communities') return item.rank_stream === 'communities';
       return true;
     });
     const newestFirst = (first, second) => new Date(second.created_at).getTime() - new Date(first.created_at).getTime();
-    if (feedMode !== 'Home') return items.sort(newestFirst);
+    if (feedMode !== 'Home' && feedMode !== 'Trips') return items.sort(newestFirst);
     const taste = {
       interests: [...new Set([
         ...(privacyProfile?.travel_interests || []),
@@ -3132,6 +3274,16 @@ export default function App() {
   }, [currentUser?.id, feedMode, feedPosts, feedReels, feedTrips, favoriteUserIds, followingUserIds, hiddenAuthors, hiddenPostIds, privacyProfile]);
 
   const hasFeedItems = feedPosts.length > 0 || feedReels.length > 0 || feedTrips.length > 0;
+
+  const quotedOriginal = (item) => {
+    if (!item.quote_kind) return null;
+    const id = item.quote_kind === 'trip' ? item.quoted_trip_id : item.quoted_post_id;
+    if (!id) return null;
+    const store = item.quote_kind === 'trip' ? quotedItems.trips : quotedItems.posts;
+    const original = store[id];
+    if (original && hiddenAuthors.hidden.has(original.user_id)) return null;
+    return original;
+  };
 
   const getCurrentProfile = async () => {
     if (!currentUser?.id) return { profile: null, error: new Error('Sign in before creating a post or story.') };
@@ -3315,6 +3467,85 @@ export default function App() {
       showToast(userError(`Repost could not be updated.`, result.error), 'err');
     }
     // On success the live reposts update refreshes the "reposted by" line and count.
+  };
+
+  // A post or Reel you are not interested in leaves at once; posts like it rank a little lower.
+  const markNotInterested = async (item) => {
+    if (!currentUser?.id || !item?.id) return;
+    const isReel = item.kind === 'reel';
+    setHiddenPostIds((previous) => [...new Set([...previous, item.id])]);
+    const { error } = isReel
+      ? await sendReelFeedback(item.id, 'not_interested')
+      : await setPostNotInterested(currentUser.id, item.id, true);
+    if (error && error.code !== '23505') {
+      setHiddenPostIds((previous) => previous.filter((id) => id !== item.id));
+      showToast(userError('That could not be saved.', error), 'err');
+      return;
+    }
+    showToast(`Got it. You'll see fewer ${isReel ? 'Reels' : 'posts'} like this.`);
+  };
+
+  // A post seen on Home counts one view (yours don't count; the database knows).
+  const recordFeedPostView = async (postId) => {
+    if (!currentUser?.id || !postId || viewedFeedPostIds.current.has(postId)) return;
+    viewedFeedPostIds.current.add(postId);
+    const { error } = await recordPostView(postId);
+    if (error) {
+      viewedFeedPostIds.current.delete(postId);
+      console.error('Post view count error:', error.message);
+    }
+  };
+
+  // Vote, switch or take back a vote; the bars move at once and settle on the saved counts.
+  const votePoll = async (postId, optionId) => {
+    if (!currentUser?.id || pollBusyIds.includes(postId)) return;
+    const before = feedPolls[postId];
+    setPollBusyIds((previous) => [...previous, postId]);
+    setFeedPolls((previous) => ({ ...previous, [postId]: pollWithVote(previous[postId], optionId) }));
+    const { poll, error } = await votePostPoll(postId, optionId);
+    setPollBusyIds((previous) => previous.filter((id) => id !== postId));
+    if (error) {
+      setFeedPolls((previous) => ({ ...previous, [postId]: before }));
+      showToast(dbReason(error) || userError('Your vote could not be saved.', error), 'err');
+      return;
+    }
+    setFeedPolls((previous) => ({ ...previous, [postId]: poll }));
+  };
+
+  // Repost on a post: repost it now, or quote it with your own words.
+  const openRepostChoice = (item) => {
+    if (!currentUser?.id || !item?.id) return;
+    setOpenPostMenuId(null);
+    setRepostChoice(item);
+  };
+
+  // Opens the composer with a post or a trip to quote.
+  const quoteItem = (kind, item) => {
+    if (!item?.id) return;
+    setRepostChoice(null);
+    setPostQuote({ kind, item });
+    setPostError('');
+    setPostComposerOpen(true);
+  };
+
+  const openQuoted = (kind, original) => {
+    if (!original?.id) return;
+    if (kind === 'trip') openTrip(original.id);
+    else setPostViewer({ id: original.id, commentId: '', key: Date.now() });
+  };
+
+  // "Request to join" on a trip card: sent at once, no note; the trip's own rules can say no.
+  const requestFeedTripJoin = async (trip) => {
+    if (!currentUser?.id || !trip?.id || tripJoinBusyIds.includes(trip.id)) return;
+    setTripJoinBusyIds((previous) => [...previous, trip.id]);
+    const result = await requestTripJoin(currentUser.id, trip.id);
+    setTripJoinBusyIds((previous) => previous.filter((id) => id !== trip.id));
+    if (result.error) {
+      showToast(result.reason || userError('Your request could not be sent.', result.error), 'err');
+      return;
+    }
+    setFeedTrips((previous) => previous.map((item) => (item.id === trip.id ? { ...item, trip_request_status: result.status || 'pending' } : item)));
+    showToast('Request sent. The host will get back to you.');
   };
 
   // Repost a Reel from its Home card (the same reposts the Reels tab uses).
@@ -4231,8 +4462,14 @@ export default function App() {
       setPostError('Sign in before creating a post.');
       return;
     }
-    if (!postFiles.length) {
-      setPostError('Choose at least one photo.');
+    // Photos are optional for a poll or a quote: then the caption is the post.
+    const pollLabels = postPollOn ? cleanPollOptions(postPollOptions) : [];
+    if (!postFiles.length && !postPollOn && !postQuote) {
+      setPostError('Choose at least one photo, or add a poll.');
+      return;
+    }
+    if (postPollOn && (pollLabels.length < POLL_MIN || pollLabels.length > POLL_MAX)) {
+      setPostError(`Add ${POLL_MIN} to ${POLL_MAX} different options to your poll.`);
       return;
     }
     if (postFiles.length > MAX_POST_IMAGES) {
@@ -4240,7 +4477,7 @@ export default function App() {
       return;
     }
     if (!postCaption.trim()) {
-      setPostError('Add a caption before sharing.');
+      setPostError(postPollOn ? 'Write your question in the caption.' : 'Add a caption before sharing.');
       return;
     }
     if (postCaption.length > 2200 || postLocation.length > 120) {
@@ -4311,6 +4548,12 @@ export default function App() {
       musicPreviewUrl = supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(uploadedMusicPath).data.publicUrl;
     }
 
+    const socialFields = {
+      ...(postPollOn ? { has_poll: true } : {}),
+      ...(postQuote?.kind === 'post' ? { quote_kind: 'post', quoted_post_id: postQuote.item.id } : {}),
+      ...(postQuote?.kind === 'trip' ? { quote_kind: 'trip', quoted_trip_id: postQuote.item.id } : {})
+    };
+    const usesSocial = Object.keys(socialFields).length > 0;
     const { data, error } = await supabase.from('posts').insert({
       user_id: currentUser.id,
       username: profile.username,
@@ -4319,6 +4562,7 @@ export default function App() {
       caption: postCaption.trim(),
       location: postLocation.trim() || null,
       ...(postTrip?.id ? { trip_id: postTrip.id } : {}),
+      ...socialFields,
       likes_count: 0,
       comments_count: 0,
       music_title: postMusic?.title || null,
@@ -4331,14 +4575,38 @@ export default function App() {
         ...postMediaEdits,
         ...(uploadedMusicPath ? { music_storage_path: uploadedMusicPath } : {})
       }
-    }).select(postTrip?.id ? FEED_POST_COLUMNS : FEED_POST_COLUMNS_LEGACY).single();
+    }).select(usesSocial ? FEED_POST_COLUMNS_SOCIAL : postTrip?.id ? FEED_POST_COLUMNS : FEED_POST_COLUMNS_LEGACY).single();
 
     if (error) {
       const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
       if (cleanupError) console.error('Failed to remove orphaned post images:', cleanupError.message);
       setPostBusy(false);
-      setPostError(userError(`Post could not be saved.`, error));
+      setPostError(dbReason(error) || userError(`Post could not be saved.`, error));
       return;
+    }
+
+    // The options go on right after the post; a post that can't get them is taken back.
+    let createdPoll = null;
+    if (postPollOn) {
+      const { poll, error: pollError } = await setPostPoll(data.id, pollLabels);
+      if (pollError) {
+        const { error: undoError } = await supabase.from('posts').delete().eq('id', data.id).eq('user_id', currentUser.id);
+        if (undoError) console.error('Failed to remove a post without its poll:', undoError.message);
+        const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
+        if (cleanupError) console.error('Failed to remove orphaned post images:', cleanupError.message);
+        setPostBusy(false);
+        setPostError(dbReason(pollError) || userError('Your poll could not be saved.', pollError));
+        return;
+      }
+      createdPoll = poll;
+    }
+    extrasRequestedRef.current.polls.add(data.id);
+    if (createdPoll) setFeedPolls((previous) => ({ ...previous, [data.id]: createdPoll }));
+    if (postQuote) {
+      const quotedId = postQuote.item.id;
+      const bucket = postQuote.kind === 'trip' ? 'trips' : 'posts';
+      extrasRequestedRef.current[bucket].add(quotedId);
+      setQuotedItems((previous) => ({ ...previous, [bucket]: { ...previous[bucket], [quotedId]: postQuote.item } }));
     }
 
     // Tags go on once the post exists; someone who doesn't allow tags from you is left out.
@@ -4361,6 +4629,9 @@ export default function App() {
     setPostTrip(null);
     setPostMusic(null);
     setPostMediaEdits({});
+    setPostPollOn(false);
+    setPostPollOptions(['', '']);
+    setPostQuote(null);
     setPostComposerOpen(false);
     setFeedMode('Home');
     setTab('home');
@@ -4379,8 +4650,16 @@ export default function App() {
     setTab('home');
   };
 
+  // "Add a story" on the Create sheet: the same photo picker as the + on your story ring.
+  const openStoryFromCreate = () => {
+    setCreateChooserOpen(false);
+    storyFileRef.current?.click();
+  };
+
+  // From the Create sheet a post starts without a quote (Quote opens it with one).
   const openPostComposer = () => {
     setPostError('');
+    setPostQuote(null);
     setPostComposerOpen(true);
   };
 
@@ -4450,7 +4729,7 @@ export default function App() {
       toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
       deletePost, hidePost, recordFeedReelView, openComments, openReelShare, openShare, togglePostRepost,
       handleDrawerSelect, logout, openTag, openMention, copyItemLink, reportItem, editPost, openTrip,
-      toggleReelRepost, openFeedReel
+      toggleReelRepost, openFeedReel, markNotInterested, recordFeedPostView, votePoll, openRepostChoice, openQuoted
     };
   });
   // Android back (and Escape) closes Home's sheets and viewers, the one opened last first.
@@ -4459,6 +4738,7 @@ export default function App() {
   useBackLayer(Boolean(commentPost) && commentKind === 'reel', closeComments);
   useBackLayer(Boolean(activeStory) && !storyViewersOpen, () => showStory(null));
   useBackLayer(Boolean(reportTarget), () => setReportTarget(null));
+  useBackLayer(Boolean(repostChoice), () => setRepostChoice(null));
 
   // The + button floats over the feed's right edge, above the bottom bar. When a card's Save button
   // would sit under it, it slides up just past that button (at most about 80px), so it stays in
@@ -4564,6 +4844,11 @@ export default function App() {
       openTrip: call('openTrip'),
       toggleReelRepost: call('toggleReelRepost'),
       openFeedReel: call('openFeedReel'),
+      markNotInterested: call('markNotInterested'),
+      recordFeedPostView: call('recordFeedPostView'),
+      votePoll: call('votePoll'),
+      openRepostChoice: call('openRepostChoice'),
+      openQuoted: call('openQuoted'),
       setSelectedProfileId,
       setOpenPostMenuId,
       setFeedMuted
@@ -4751,6 +5036,9 @@ export default function App() {
                   {hasFeedItems && (
                     <FeedNotice offline={isOffline} error={isOffline ? '' : feedError} busy={feedRefreshing} onRetry={() => void hardRefreshFeed()} />
                   )}
+                  {feedMode === 'Communities' && (
+                    <CommunityFeed state={communityHome} hidden={hiddenAuthors.hidden} onOpenCommunity={openCommunityChat} onBrowse={openCommunitiesList} />
+                  )}
 
                   {feed.map((item) => {
                     if (item.kind === 'trip') {
@@ -4768,6 +5056,22 @@ export default function App() {
                           onOpenProfile={() => setSelectedProfileId(item.user_id)}
                           onOpenTrip={() => openTrip(item.id)}
                           onToggleFollow={() => void toggleFeedFollow(item.user_id)}
+                          joinBusy={tripJoinBusyIds.includes(item.id)}
+                          onJoin={() => void requestFeedTripJoin(item)}
+                          onQuote={() => quoteItem('trip', {
+                            id: item.id,
+                            creator_id: item.user_id,
+                            username: item.username,
+                            title: item.trip_title,
+                            destination: item.trip_destination,
+                            origin_city: item.trip_origin,
+                            start_date: item.trip_start,
+                            end_date: item.trip_end,
+                            status: item.trip_status,
+                            budget_per_person: item.trip_budget,
+                            max_companions: item.trip_max_companions,
+                            companions_count: item.trip_companions
+                          })}
                         />
                       );
                     }
@@ -4797,6 +5101,9 @@ export default function App() {
                         menuOpen={openPostMenuId === itemKey}
                         feedMuted={feedMuted}
                         feedVideoPaused={isReel ? feedVideoPaused : false}
+                        poll={isReel ? null : feedPolls[item.id]}
+                        pollBusy={pollBusyIds.includes(item.id)}
+                        quoted={isReel ? null : quotedOriginal(item)}
                         actions={feedActions}
                       />
                     );
@@ -4814,7 +5121,10 @@ export default function App() {
                       <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:bg-white/[0.04] hover:text-cp-ink active:scale-95"><ReelsIcon size={16} />or post a Reel</button>
                     </div>
                   )}
-                  {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (hasFeedItems || feedMode !== 'Home') && (
+                  {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (feedMode === 'Trips' || (feedMode === 'Communities' && communityHome.communities.length > 0)) && (
+                    <ModeEmpty mode={feedMode} onCreateTrip={openCreateTrip} />
+                  )}
+                  {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (hasFeedItems || feedMode !== 'Home') && feedMode !== 'Trips' && feedMode !== 'Communities' && (
                     <p className="mx-4 my-6 rounded-2xl border border-dashed border-white/[0.08] px-6 py-10 text-center text-sm text-cp-sub">{feedMode === 'Home' ? 'Nothing to show right now.' : feedMode === 'Following' ? 'No posts or Reels from people you follow yet.' : 'No posts or Reels from your favorites yet.'}</p>
                   )}
                   {(feedLoading || (feedRefreshing && feed.length === 0)) && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
@@ -4851,7 +5161,7 @@ export default function App() {
                 <button
                   type="button"
                   ref={fabRef}
-                  aria-label="New trip, Reel or post"
+                  aria-label="New trip, Reel, post or story"
                   aria-haspopup="dialog"
                   data-fab-lift={fabLift || undefined}
                   onClick={() => setCreateChooserOpen(true)}
@@ -5080,9 +5390,23 @@ export default function App() {
             <section aria-label="Create a post" className="box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
               {/* Sticks at the section's top edge (above its 1.25rem padding), so it never covers the photo picker. */}
               <header className="sticky top-[-1.25rem] z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
-                <h2 className="m-0 text-lg font-bold text-white">New post</h2>
+                <h2 className="m-0 text-lg font-bold text-white">{postQuote ? 'Quote' : 'New post'}</h2>
                 <button aria-label="Close post composer" disabled={postBusy} onClick={() => setPostComposerOpen(false)} className="text-zinc-400"><X size={20} /></button>
               </header>
+              {postQuote && (
+                <div data-composer-quote className="relative">
+                  <QuoteEmbed kind={postQuote.kind} original={postQuote.item} />
+                  <button
+                    type="button"
+                    aria-label={`Remove the quoted ${postQuote.kind}`}
+                    disabled={postBusy}
+                    onClick={() => setPostQuote(null)}
+                    className="absolute right-1.5 top-3.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white disabled:opacity-50"
+                  >
+                    <X size={14} aria-hidden />
+                  </button>
+                </div>
+              )}
               <input
                 ref={postFileRef}
                 type="file"
@@ -5108,7 +5432,7 @@ export default function App() {
               <button onClick={() => postFileRef.current?.click()} className="flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-5 text-zinc-300">
                 <Plus size={24} />
                 <span className="text-sm font-semibold">{postFiles.length ? `${postFiles.length} photo${postFiles.length === 1 ? '' : 's'} selected` : 'Choose photos'}</span>
-                <span className="text-xs text-cp-faint">JPG, PNG, WebP or GIF · Up to 10 photos</span>
+                <span className="text-xs text-cp-faint">{postPollOn || postQuote ? 'Optional · ' : ''}JPG, PNG, WebP or GIF · Up to 10 photos</span>
               </button>
               {postFiles.length > 0 && (
                 <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
@@ -5138,8 +5462,8 @@ export default function App() {
                 value={postCaption}
                 onChange={setPostCaption}
                 maxLength={2200}
-                aria-label="Caption"
-                placeholder="Write a caption. Use @ to mention someone."
+                aria-label={postPollOn ? 'Poll question' : 'Caption'}
+                placeholder={postPollOn ? 'Ask your question. Use @ to mention someone.' : postQuote ? 'Add your thoughts. Use @ to mention someone.' : 'Write a caption. Use @ to mention someone.'}
                 className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-cp-bg p-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600"
               />
               <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Where was this? e.g. Triund, Himachal" className="h-11 w-full rounded-xl border border-zinc-800 bg-cp-bg px-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600" />
@@ -5153,6 +5477,21 @@ export default function App() {
                   <span className="truncate">{postTrip ? postTrip.title || 'Trip linked' : 'Link a trip'}</span>
                 </button>
               </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={postPollOn}
+                disabled={postBusy}
+                onClick={() => { setPostPollOn((on) => !on); setPostError(''); }}
+                className="flex h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-zinc-800 bg-cp-bg px-3 text-left text-xs font-semibold text-zinc-100 disabled:opacity-50"
+              >
+                <ListChecks size={16} aria-hidden className="shrink-0 text-cp-link" />
+                <span className="min-w-0 flex-1 truncate">Add a poll</span>
+                <span aria-hidden className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${postPollOn ? 'bg-[#2563EB]' : 'bg-white/[0.14]'}`}>
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#FFFFFF] shadow transition-[left] ${postPollOn ? 'left-[18px]' : 'left-0.5'}`} />
+                </span>
+              </button>
+              {postPollOn && <PollEditor options={postPollOptions} onChange={setPostPollOptions} disabled={postBusy} />}
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
               <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-[#2563EB] text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
               <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setCreateTripOpen(true); }} className="w-full py-2 text-xs text-cp-faint">Planning a trip? Post it as a trip instead</button>
@@ -5597,6 +5936,7 @@ export default function App() {
               onOpenProfile={(personId) => { setPostViewer(null); setSelectedProfileId(personId); }}
               onOpenTag={openTag}
               onOpenTrip={(tripId) => { setPostViewer(null); openTrip(tripId); }}
+              onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
               onPostChanged={applyPostChange}
               onClose={() => setPostViewer(null)}
             />
@@ -5607,6 +5947,20 @@ export default function App() {
           <Suspense fallback={null}>
             <EditPostSheet post={editingPost} userId={currentUser?.id || ''} onSaved={postEdited} onClose={() => setEditingPost(null)} />
           </Suspense>
+        )}
+
+        {repostChoice && (
+          <RepostChoiceSheet
+            item={repostChoice}
+            reposted={repostedPostIds.includes(repostChoice.id)}
+            onRepost={() => {
+              const postId = repostChoice.id;
+              setRepostChoice(null);
+              void togglePostRepost(postId);
+            }}
+            onQuote={() => quoteItem('post', repostChoice)}
+            onClose={() => setRepostChoice(null)}
+          />
         )}
 
         {reportTarget && (
@@ -5650,12 +6004,13 @@ export default function App() {
               {[
                 [Route, 'Post a trip', 'Add your dates and budget, and see who wants to come along', openCreateTrip, true],
                 [ReelsIcon, 'Post a Reel', 'A short clip of the place, the stay or the food', openReelStudio, false],
-                [ImagePlus, 'Share a post', 'Photos from your trip, with a caption', () => { setCreateChooserOpen(false); openPostComposer(); }, false]
+                [ImagePlus, 'Share a post', 'Photos from your trip, with a caption', () => { setCreateChooserOpen(false); openPostComposer(); }, false],
+                [CircleFadingPlus, 'Add a story', 'Share a 24-hour moment from your day', 'story', false]
               ].map(([Icon, title, description, action, primary]) => (
                 <button
                   key={title}
                   type="button"
-                  onClick={action}
+                  onClick={() => (action === 'story' ? openStoryFromCreate() : action())}
                   className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#2563EB]/50 bg-[#2563EB]/10' : 'border-white/[0.08] bg-cp-card'}`}
                 >
                   <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#2563EB] text-white' : 'bg-cp-raised text-cp-ink'}`}><Icon size={21} aria-hidden /></span>

@@ -8,6 +8,9 @@ import { agoLabel, captionParts, profileIdByUsername } from './reels/reelsApi';
 import { fetchPostById, postLink } from './home/homeApi';
 import { userError } from './userMessages';
 import { useHiddenAuthors } from './hiddenAuthors';
+import { PostPoll, QuoteEmbed } from './home/PostExtras';
+import { usePostExtras } from './home/usePostExtras';
+import { recordPostView } from './home/socialApi';
 
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
 const ReportSheet = lazy(() => import('./ReportSheet'));
@@ -34,11 +37,12 @@ export function LinkedText({ text, onTag, onMention }) {
  * comment (openComments opens them without one). The ⋮ menu copies the link, shares, reports the post, or edits your own post.
  * Back, the Android back button or Escape closes what is on top first, then the post. layer: its
  * z-index class (App shows it above a profile, Search under its own screens).
+ * A poll or a quote can come without photos: then the words lead. onOpenPost opens a quoted post.
  */
 export default function PostViewer({
   post: givenPost = null, postId = '', focusCommentId = '', openComments = false, supabase, currentUser, isActive = true,
   followState = 'follow', followBusy = false, followStateFor = null, followBusyFor = null, onToggleFollow, onOpenProfile, onOpenTag, onOpenTrip = null,
-  onPostChanged = null, layer = 'z-[85]', onClose
+  onPostChanged = null, onOpenPost = null, layer = 'z-[85]', onClose
 }) {
   const id = givenPost?.id || postId;
   const userId = currentUser?.id || '';
@@ -91,6 +95,16 @@ export default function PostViewer({
     })();
     return () => { cancelled = true; };
   }, [id, supabase, userId]);
+
+  // Opening a post counts one view (the database skips your own and repeats).
+  const viewedRef = useRef('');
+  useEffect(() => {
+    if (state.status !== 'ready' || !userId || viewedRef.current === id) return;
+    viewedRef.current = id;
+    void recordPostView(id).then(({ error }) => {
+      if (error) console.error('Post view count error:', error.message);
+    });
+  }, [id, state.status, userId]);
 
   // The comments, the menu and its sheets each take Back first; then Back closes the post.
   useBackLayer(isActive && !commentsOpen && !sheet, onClose);
@@ -187,6 +201,15 @@ export default function PostViewer({
   // Blocking the author (here or anywhere else) closes the post off at once.
   const blockedAuthor = Boolean(post && !isOwn && blockedAuthors.has(post.user_id));
   const showPost = post && !blockedAuthor && state.status !== 'gone' && state.status !== 'error';
+  const extras = usePostExtras(showPost ? post : null);
+  const hasMedia = (post?.media_urls || post?.media || []).length > 0;
+  const quotedOriginal = extras.original && blockedAuthors.has(extras.original.user_id) ? null : extras.original;
+  const openQuoted = () => {
+    if (!quotedOriginal?.id) return;
+    if (extras.quoteKind === 'trip') onOpenTrip?.(quotedOriginal.id);
+    else onOpenPost?.(quotedOriginal.id);
+  };
+  const canOpenQuoted = Boolean(quotedOriginal) && (extras.quoteKind === 'trip' ? Boolean(onOpenTrip) : Boolean(onOpenPost));
 
   return (
     <div className={`cp-keep-dark fixed inset-0 ${layer} flex flex-col bg-black text-white`} role="dialog" aria-modal="true" aria-label={post ? `Post by @${username}` : 'Post'}>
@@ -231,9 +254,26 @@ export default function PostViewer({
         {!post && state.status === 'loading' && <SkeletonGroup label="Loading post" className="pt-2"><PostSkeleton /></SkeletonGroup>}
         {showPost && (
           <>
-            <div className="pt-2">
-              <FeedMedia kind="post" urls={post.media_urls || post.media || []} label={`Post by @${username}`} onDoubleTap={() => void toggleLike(true)} />
-            </div>
+            {hasMedia ? (
+              <div className="pt-2">
+                <FeedMedia kind="post" urls={post.media_urls || post.media || []} label={`Post by @${username}`} onDoubleTap={() => void toggleLike(true)} />
+              </div>
+            ) : (
+              <div data-text-post className="px-3 pt-3 [overflow-wrap:anywhere]">
+                {post.caption && (
+                  <p className="m-0 whitespace-pre-wrap text-[16px] leading-relaxed text-white">
+                    <LinkedText text={post.caption} onTag={onOpenTag} onMention={(name) => void openMention(name)} />
+                  </p>
+                )}
+              </div>
+            )}
+            {(post.has_poll || extras.quoteKind) && (
+              <div className="px-3">
+                {post.has_poll && <PostPoll poll={extras.poll} busy={extras.busy} isOwn={isOwn} onVote={(optionId) => void extras.vote(optionId)} />}
+                {extras.error && <p role="alert" className="m-0 mt-1.5 text-xs text-rose-300">{extras.error}</p>}
+                {extras.quoteKind && <QuoteEmbed kind={extras.quoteKind} original={quotedOriginal} onOpen={canOpenQuoted ? openQuoted : null} />}
+              </div>
+            )}
             <div className="flex items-center gap-4 px-3 pt-2.5">
               <button type="button" aria-label={state.liked ? 'Unlike' : 'Like'} aria-pressed={state.liked} disabled={state.status !== 'ready'} onClick={() => void toggleLike()} className={`transition-transform active:scale-90 disabled:opacity-50 ${state.liked ? 'text-rose-500' : 'text-white'}`}>
                 <Heart size={25} fill={state.liked ? 'currentColor' : 'none'} />
@@ -245,8 +285,11 @@ export default function PostViewer({
               </button>
             </div>
             <div className="px-3 pt-2 [overflow-wrap:anywhere]">
-              <p className="m-0 text-[13px] font-bold">{hideLikes ? 'Likes hidden' : `${state.likes.toLocaleString()} ${state.likes === 1 ? 'like' : 'likes'}`}</p>
-              {post.caption && (
+              <p className="m-0 text-[13px] font-bold">
+                {hideLikes ? 'Likes hidden' : `${state.likes.toLocaleString()} ${state.likes === 1 ? 'like' : 'likes'}`}
+                {post.views_count != null && <span data-views className="font-normal text-zinc-400"> · {(Number(post.views_count) || 0).toLocaleString()} {Number(post.views_count) === 1 ? 'view' : 'views'}</span>}
+              </p>
+              {post.caption && hasMedia && (
                 <p className="m-0 mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-200">
                   <button type="button" onClick={() => onOpenProfile(post.user_id)} className="mr-1 font-bold text-white">@{username}</button>
                   <LinkedText text={post.caption} onTag={onOpenTag} onMention={(name) => void openMention(name)} />

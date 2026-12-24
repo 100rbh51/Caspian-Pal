@@ -16,6 +16,7 @@ import { ui } from './travelTheme';
 import { messageAllowed } from './discoverApi';
 import ReportSheet from './ReportSheet';
 import { userError } from './userMessages';
+import { TextPostTile } from './home/PostExtras';
 
 const MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -428,10 +429,12 @@ const PublicProfileSection = ({
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
           {tiles.map((post) => (
-            <button key={post.id} type="button" onClick={() => (activeTab === 'tagged' && onOpenPost ? onOpenPost(post.id) : setViewer({ type: 'post', item: post, slide: 0 }))} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-cp-card">
+            <button key={post.id} type="button" onClick={() => ((activeTab === 'tagged' || !post.tileUrl) && onOpenPost ? onOpenPost(post.id) : setViewer({ type: 'post', item: post, slide: 0 }))} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-cp-card">
               {post.tileUrl
                 ? <img src={post.tileUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-                : <span className="flex h-full items-center justify-center text-[#4B5563]"><Grid3X3 size={22} /></span>}
+                : post.caption
+                  ? <TextPostTile post={post} />
+                  : <span className="flex h-full items-center justify-center text-[#4B5563]"><Grid3X3 size={22} /></span>}
               {post.media.length > 1 && <span className="absolute right-1.5 top-1.5 text-white drop-shadow"><Layers3 size={15} aria-label="Multiple photos" /></span>}
             </button>
           ))}

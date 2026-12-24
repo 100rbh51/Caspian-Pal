@@ -16,6 +16,7 @@ import { errorReason, isNetworkError, userError } from './userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, USERNAME_TAKEN, cleanUsername, usernameSaveError, usernameTaken } from './usernames';
 import useNow from './useNow';
 import { noteBlocked } from './hiddenAuthors';
+import { TextPostTile } from './home/PostExtras';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -1145,14 +1146,17 @@ const ProfileSection = ({
             <button
               type="button"
               key={`${itemKind}-${item.id}`}
-              onClick={() => (open ? open(item) : openDetail(item, itemKind))}
+              // A post without photos (a poll or a quote) opens in the post viewer, which shows it in full.
+              onClick={() => (open ? open(item) : itemKind === 'post' && !src && onOpenPost ? onOpenPost(item.id) : openDetail(item, itemKind))}
               className={`group relative block w-full overflow-hidden bg-zinc-900 text-left ${itemKind === 'reel' ? 'aspect-[9/16]' : 'aspect-square'}`}
             >
               {src && isVideo
                 ? <video src={src} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                 : src
                   ? <img src={src} alt={item.caption || ''} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                  : <span className="flex h-full w-full items-center justify-center text-zinc-600"><ImagePlus size={24} /></span>}
+                  : itemKind === 'post' && item.caption
+                    ? <TextPostTile post={item} />
+                    : <span className="flex h-full w-full items-center justify-center text-zinc-600"><ImagePlus size={24} /></span>}
               {itemKind === 'reel' && <span className="absolute bottom-2 left-2 flex items-center gap-1 text-xs font-medium text-white drop-shadow"><Eye size={14} />{item.views_count || 0}</span>}
               {itemKind === 'post' && pinnedIds.includes(item.id) && <Pin size={16} className="absolute right-2 top-2 fill-white text-white drop-shadow" />}
               {item.media_urls?.length > 1 && <span className="absolute right-2 top-2 rounded bg-black/55 px-1.5 py-1 text-[10px] text-white">▧</span>}
@@ -1165,7 +1169,7 @@ const ProfileSection = ({
         })}
       </div>
     );
-  }, [loading, openDetail, profile]);
+  }, [loading, onOpenPost, openDetail, profile]);
 
   // Followers/Following rows open the traveller's public profile (closing the list first).
   const openMemberProfile = useCallback((memberId) => {

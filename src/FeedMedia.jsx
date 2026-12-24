@@ -6,7 +6,7 @@ import { captionParts } from './reels/reelsApi';
 // A video plays once this much of it is on screen; only one feed video can pass that at a time.
 const AUTOPLAY_RATIO = 0.6;
 const DOUBLE_TAP_MS = 280;
-// A Reel counts as viewed after this long on screen (same rule for videos and slideshows).
+// A Reel or a post counts as viewed after this long on screen (videos, slideshows and photos).
 const VIEW_AFTER_MS = 1200;
 
 const subscribeVisibility = (callback) => {
@@ -20,7 +20,7 @@ const serverVisibleSnapshot = () => true;
  * Media for one Home feed card.
  * Posts: 4:5 photos (swipe between several). Reels: 9:16 video or slideshow.
  * Videos autoplay muted while on screen; tap plays/pauses, double-tap likes.
- * With onOpen (Reels on Home) the Reel is a 4:5 preview with a "Reel" badge: one tap opens it in
+ * With onOpen (Reels on Home) the Reel is a 4:5 preview with a play mark: one tap opens it in
  * the full screen Reels player, a double-tap still likes it.
  * Every position here uses insets and flexbox.
  */
@@ -56,6 +56,7 @@ export function FeedMedia({
   const [slide, setSlide] = useState(0);
   const [heartKey, setHeartKey] = useState(0);
   const pageVisible = useSyncExternalStore(subscribeVisibility, pageVisibleSnapshot, serverVisibleSnapshot);
+  const hasOnView = Boolean(onView);
 
   useEffect(() => {
     onViewRef.current = onView;
@@ -129,13 +130,14 @@ export function FeedMedia({
   }, [shouldPlay, muted]);
 
   useEffect(() => {
-    if (kind !== 'reel' || !inView || paused || !pageVisible || viewedRef.current) return undefined;
+    // Reels and, on Home, posts count a view (onView is only given where views are kept).
+    if (!hasOnView || !inView || paused || !pageVisible || viewedRef.current) return undefined;
     const timer = window.setTimeout(() => {
       viewedRef.current = true;
       onViewRef.current?.();
     }, VIEW_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [inView, kind, pageVisible, paused]);
+  }, [hasOnView, inView, pageVisible, paused]);
 
   const handleTap = (event) => {
     const now = event.timeStamp || 0;
@@ -266,8 +268,9 @@ export function FeedMedia({
       )}
 
       {preview && (
-        <span aria-hidden className="pointer-events-none absolute left-3 top-3 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[11px] font-semibold text-white">
-          <Play size={11} fill="currentColor" />Reel
+        // The card's header says "Reel"; here a play mark says one tap opens it.
+        <span aria-hidden data-reel-play className="pointer-events-none absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white">
+          <Play size={12} fill="currentColor" className="translate-x-px" />
         </span>
       )}
 
@@ -307,16 +310,19 @@ function MediaUnavailable() {
 /** Caption with the author's name, clamped to two lines until "more" is tapped. */
 // A caption under a card: two lines, then "more". With onOpenTag / onOpenMention its #hashtags
 // and @mentions are tappable.
-export function ExpandableCaption({ username, text, onOpenProfile = null, onOpenTag = null, onOpenMention = null }) {
+// lead: the words are the post (a poll question or a quote without photos), so they read larger,
+// without the name in front (the card's header already shows it).
+export function ExpandableCaption({ username, text, onOpenProfile = null, onOpenTag = null, onOpenMention = null, lead = false }) {
   const [expanded, setExpanded] = useState(false);
   const body = String(text || '').trim();
   if (!body) return null;
-  const long = body.length > 110 || body.split('\n').length > 2;
+  const long = lead ? body.length > 320 || body.split('\n').length > 6 : body.length > 110 || body.split('\n').length > 2;
   const clamped = long && !expanded;
+  const size = lead ? 'text-[15px] leading-relaxed text-cp-ink' : 'text-[13px] leading-[1.4] text-zinc-100';
   return (
     <div className="mt-1">
-      <p className={`whitespace-pre-line break-words text-left text-[13px] leading-[1.4] text-zinc-100 ${clamped ? 'line-clamp-2' : ''}`}>
-        {onOpenProfile
+      <p className={`whitespace-pre-line break-words text-left ${size} ${clamped ? (lead ? 'line-clamp-6' : 'line-clamp-2') : ''}`}>
+        {lead ? null : onOpenProfile
           ? <button type="button" onClick={onOpenProfile} className="mr-1 font-bold text-white">{username}</button>
           : <span className="mr-1 font-bold text-white">{username}</span>}
         {onOpenTag || onOpenMention ? captionParts(body).map((part, index) => {
