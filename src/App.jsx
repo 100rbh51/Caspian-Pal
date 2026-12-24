@@ -78,6 +78,7 @@ const PostViewer = lazy(() => import('./PostViewer'));
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
 const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
 const StoryViewersSheet = lazy(() => import('./home/StoryViewersSheet'));
+const StoryEmojiDrawer = lazy(() => import('./StoryEmojiDrawer'));
 const ReportSheet = lazy(() => import('./ReportSheet'));
 const EditPostSheet = lazy(() => import('./home/PostEditSheets').then((module) => ({ default: module.EditPostSheet })));
 const TagPeopleSheet = lazy(() => import('./home/PostEditSheets').then((module) => ({ default: module.TagPeopleSheet })));
@@ -724,6 +725,8 @@ export default function App() {
   // Which story's heart last filled, and a counter so every new like replays the pop.
   const [storyLikePop, setStoryLikePop] = useState({ id: '', n: 0 });
   const [storyReactionPop, setStoryReactionPop] = useState({ id: '', emoji: '', n: 0 });
+  // The story whose emoji drawer is open. Moving to another story, or closing the viewer, closes it.
+  const [storyEmojiFor, setStoryEmojiFor] = useState('');
   const [feedPosts, setFeedPosts] = useState([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
@@ -4106,6 +4109,28 @@ export default function App() {
     }
   };
 
+  // Types an emoji into the story reply where the cursor was (or at the end), up to 500 characters.
+  const insertStoryEmoji = (emoji) => {
+    const input = storyReplyInputRef.current;
+    const current = storyReply;
+    const start = typeof input?.selectionStart === 'number' ? Math.min(input.selectionStart, current.length) : current.length;
+    const end = typeof input?.selectionEnd === 'number' ? Math.min(Math.max(input.selectionEnd, start), current.length) : start;
+    const next = `${current.slice(0, start)}${emoji}${current.slice(end)}`;
+    if (next.length > 500) {
+      showToast('A reply can be up to 500 characters.', 'err');
+      return;
+    }
+    setStoryReply(next);
+    const caret = start + emoji.length;
+    window.requestAnimationFrame(() => {
+      try {
+        input?.setSelectionRange(caret, caret);
+      } catch {
+        // Some inputs do not take a selection; the next emoji then goes at the end.
+      }
+    });
+  };
+
   const loadShareContacts = async () => {
     if (!currentUser?.id) return;
     setShareLoading(true);
@@ -4697,8 +4722,9 @@ export default function App() {
 
   // Typing or sending a reply holds the story on screen; it then plays on from where it stopped.
   // Re-runs for other reasons (the story marked viewed, a feed refresh) keep the time already played.
-  // Holding the story, or its viewers list, pauses it too.
-  const storyPaused = storyReplyFocused || storyReplyBusy || storyReply.trim() !== '' || storyHeld || storyViewersOpen;
+  // Holding the story, its viewers list or the emoji drawer pauses it too.
+  const storyEmojiOpen = Boolean(activeStory?.storyId) && storyEmojiFor === activeStory.storyId;
+  const storyPaused = storyReplyFocused || storyReplyBusy || storyReply.trim() !== '' || storyHeld || storyViewersOpen || storyEmojiOpen;
   // The viewer can close with the reply box focused (back button, a notification), and no blur
   // arrives then, so the next story would stay paused: clear it when the box goes away.
   const attachStoryReplyInput = useCallback((node) => {
@@ -5785,19 +5811,20 @@ export default function App() {
                 autoPlay
                 className="absolute bottom-28 right-4 z-20"
               />}
-              {/* Tap the left third for the story before, the rest for the next; hold to pause. */}
+              {/* Tap the left third for the story before, the rest for the next; hold to pause.
+                  With the emoji drawer open, a tap on the story only closes the drawer. */}
               <div
                 className="flex-1 select-none [-webkit-touch-callout:none]"
                 data-story-tap
-                onPointerDown={() => {
+                onPointerDown={storyEmojiOpen ? undefined : () => {
                   storyTapClosesKeyboardRef.current = document.activeElement === storyReplyInputRef.current;
                   startStoryHold();
                 }}
-                onPointerUp={releaseStoryHold}
-                onPointerCancel={releaseStoryHold}
-                onPointerLeave={releaseStoryHold}
+                onPointerUp={storyEmojiOpen ? undefined : releaseStoryHold}
+                onPointerCancel={storyEmojiOpen ? undefined : releaseStoryHold}
+                onPointerLeave={storyEmojiOpen ? undefined : releaseStoryHold}
                 onContextMenu={(event) => event.preventDefault()}
-                onClick={tapStory}
+                onClick={storyEmojiOpen ? () => setStoryEmojiFor('') : tapStory}
               />
               {activeStory.isOwn ? (
                 <div className="flex items-center">
@@ -5807,6 +5834,18 @@ export default function App() {
                 </div>
               ) : (
               <>
+              {storyEmojiOpen && (
+                <Suspense fallback={<div aria-hidden="true" className="mb-2 h-[min(318px,46dvh)] rounded-2xl border border-white/[0.12] bg-zinc-950/95" />}>
+                  <StoryEmojiDrawer
+                    key={activeStory.storyId}
+                    initialMode={storyReply.trim() ? 'insert' : 'react'}
+                    busy={storyReplyBusy}
+                    onReact={(emoji) => { setStoryEmojiFor(''); void sendStoryReply(emoji); }}
+                    onInsert={insertStoryEmoji}
+                    onClose={() => setStoryEmojiFor('')}
+                  />
+                </Suspense>
+              )}
               <div role="group" aria-label="Quick reactions" className="mb-2 flex justify-center gap-2">
                 {STORY_REACTIONS.map((emoji) => {
                   const pops = storyReactionPop.id === activeStory.storyId && storyReactionPop.emoji === emoji;
@@ -5839,6 +5878,19 @@ export default function App() {
                   disabled={activeStory.isOwn}
                   className="h-11 min-w-0 flex-1 rounded-full border border-white/60 bg-black/20 px-4 text-sm text-white placeholder:text-white/80 outline-none disabled:opacity-50"
                 />
+                <button
+                  type="button"
+                  data-story-emoji-button=""
+                  aria-label={storyEmojiOpen ? 'Hide emoji' : 'Choose an emoji'}
+                  aria-expanded={storyEmojiOpen}
+                  onClick={() => {
+                    storyReplyInputRef.current?.blur();
+                    setStoryEmojiFor(storyEmojiOpen ? '' : activeStory.storyId);
+                  }}
+                  className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[23px] leading-none transition-transform duration-150 active:scale-90 ${storyEmojiOpen ? 'bg-white/15' : ''}`}
+                >
+                  <span aria-hidden="true">😊</span>
+                </button>
                 {!activeStory.isOwn && (() => {
                   const liked = likedStoryIds.includes(activeStory.storyId);
                   const pops = liked && storyLikePop.id === activeStory.storyId;
