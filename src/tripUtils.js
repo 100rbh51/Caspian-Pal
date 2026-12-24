@@ -22,8 +22,6 @@ export const TRAVEL_INTERESTS = [
   'Backpacking', 'Road Trip', 'Camping', 'Spiritual', 'Food', 'Heritage', 'Wildlife', 'Adventure'
 ];
 
-export const POPULAR_ORIGINS = ['Delhi/NCR', 'Chandigarh', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad', 'Kolkata', 'Jaipur', 'Lucknow'];
-
 // Quick region filters. A trip matches when its destination contains one of the places.
 export const DESTINATION_REGIONS = {
   Himachal: ['Himachal', 'Manali', 'Kasol', 'Shimla', 'Spiti', 'Dharamshala', 'McLeod', 'Kasauli', 'Bir', 'Tosh', 'Kullu', 'Dalhousie', 'Jibhi', 'Chitkul', 'Kinnaur'],

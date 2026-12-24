@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
 import {
-  DESTINATION_REGIONS, POPULAR_ORIGINS, TRAVELLER_COLUMNS,
+  DESTINATION_REGIONS, TRAVELLER_COLUMNS,
   cleanSearchTerm, costSplitPhrase, formatDateRange, formatINR, friendlyTripError, isPolicyError, isTripCode,
   isMissingSchemaError, joinBlockCode, joinBlockReason, matchesRegion, normalizeTripCode, selectTripsWithCostSplit, spotsLeft,
   statsById, todayIST, tripLengthDays, tripTiming
@@ -21,6 +21,8 @@ import { STOP_COLUMNS, routeForTrip } from './tripRoute';
 import { useTripLiveTracking } from './useTripLiveTracking';
 import { stopLiveShare } from './tripLiveShare';
 import { equalShare, estimateTotalOf, formatMoney, groupSizeOf } from './tripMoney';
+import OriginPicker from './OriginPicker';
+import { originPattern } from './originFilter';
 
 // Edit trip reuses the Post a trip sheet.
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
@@ -331,7 +333,8 @@ export default function TripsSection({
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [region, setRegion] = useState('All');
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [origin, setOrigin] = useState('');
+  // Where trips start from (originFilter.js): null for Anywhere.
+  const [origin, setOrigin] = useState(null);
   const [fromDate, setFromDate] = useState('');
   const [maxBudget, setMaxBudget] = useState('');
   const [debouncedBudget, setDebouncedBudget] = useState('');
@@ -474,8 +477,8 @@ export default function TripsSection({
         .limit(60);
       const term = cleanSearchTerm(debouncedQuery);
       if (term) request = request.ilike('destination', `%${term}%`);
-      const originTerm = cleanSearchTerm(origin.split('/')[0]);
-      if (originTerm) request = request.ilike('origin_city', `%${originTerm}%`);
+      const fromPattern = originPattern(origin);
+      if (fromPattern) request = request.filter('origin_city', 'imatch', fromPattern);
       if (debouncedBudget) request = request.lte('budget_per_person', Number(debouncedBudget));
       if (region !== 'All') {
         request = request.or(DESTINATION_REGIONS[region].map((place) => `destination.ilike.*${place}*`).join(','));
@@ -942,13 +945,11 @@ export default function TripsSection({
               </button>
             </div>
             {filtersOpen && (
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                <label className={ui.label}>From
-                  <select value={origin} onChange={(event) => setOrigin(event.target.value)} className={`${ui.input} mt-1 px-2 text-xs`}>
-                    <option value="">Anywhere</option>
-                    {POPULAR_ORIGINS.map((city) => <option key={city} value={city}>{city}</option>)}
-                  </select>
-                </label>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div className="col-span-2 min-w-0">
+                  <span className={ui.label}>From</span>
+                  <OriginPicker supabase={supabase} userId={userId} value={origin} onChange={setOrigin} blockedUsers={blockedUsers} />
+                </div>
                 <label className={ui.label}>Starts after
                   <input type="date" min={todayIST()} value={fromDate} onChange={(event) => setFromDate(event.target.value)} className={`${ui.input} mt-1 px-2 text-xs [color-scheme:dark]`} />
                 </label>
@@ -956,7 +957,7 @@ export default function TripsSection({
                   <input inputMode="numeric" value={maxBudget} placeholder="Any" onChange={(event) => setMaxBudget(event.target.value.replace(/\D/g, '').slice(0, 8))} className={`${ui.input} mt-1 px-2 text-xs`} />
                 </label>
                 {activeFilterCount > 0 && (
-                  <button type="button" onClick={() => { setOrigin(''); setFromDate(''); setMaxBudget(''); }} className="col-span-3 justify-self-start text-xs font-semibold text-cp-link">Clear filters</button>
+                  <button type="button" onClick={() => { setOrigin(null); setFromDate(''); setMaxBudget(''); }} className="col-span-2 justify-self-start text-xs font-semibold text-cp-link">Clear filters</button>
                 )}
               </div>
             )}
