@@ -15,6 +15,7 @@ import { ChipToggleGroup, EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput
 import { errorReason, isNetworkError, userError } from './userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, USERNAME_TAKEN, cleanUsername, usernameSaveError, usernameTaken } from './usernames';
 import useNow from './useNow';
+import { noteBlocked } from './hiddenAuthors';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -815,6 +816,7 @@ const ProfileSection = ({
         throw result.error;
       }
       setBlockedUsers((rows) => blocked ? rows.filter((row) => row.id !== target.id) : [...rows, target]);
+      noteBlocked(target.id, !blocked);
       setMessage(blocked ? 'User unblocked.' : 'User blocked.');
     } catch (blockError) {
       setMessage(formatError(blockError, 'Could not update blocked users.'), true);

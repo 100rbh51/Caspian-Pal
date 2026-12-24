@@ -1,3 +1,5 @@
+import { noteBlocked } from './hiddenAuthors';
+
 // Blocking and unblocking someone: the same two writes from a profile, the chat inbox and a chat.
 //   1. your profile's blocked_users list (what the app filters on);
 //   2. a public.blocked_users row (what the database's policies check).
@@ -21,5 +23,7 @@ export async function setAccountBlocked(supabase, { userId, targetId, blocking }
       .update({ blocked_users: previousIds }).eq('id', userId).select('*').single();
     return { updated: null, restored: restored || null, error: result.error };
   }
+  // Every open tab drops (or brings back) their posts, Reels, stories and comments at once.
+  noteBlocked(targetId, blocking);
   return { updated, restored: null, error: null };
 }

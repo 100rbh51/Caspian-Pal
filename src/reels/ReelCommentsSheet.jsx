@@ -9,6 +9,7 @@ import {
 } from './reelsApi';
 import { Avatar } from './ReelTiles';
 import MentionInput from './MentionInput';
+import { useHiddenAuthors } from '../hiddenAuthors';
 
 // The calls the sheet makes for a Reel. A post passes its own (see home/homeApi.js).
 const REEL_COMMENT_API = Object.freeze({
@@ -145,11 +146,14 @@ export default function ReelCommentsSheet({
   }, [flash]);
 
   // Top-level comments, and the replies under each (a reply whose comment is gone is left out).
+  // Someone you block leaves the thread at once, with their replies.
+  const { blocked: blockedAuthors } = useHiddenAuthors();
   const { top, repliesOf } = useMemo(() => {
-    const known = new Set(state.comments.map((comment) => comment.id));
+    const shown = state.comments.filter((comment) => !blockedAuthors.has(comment.user_id));
+    const known = new Set(shown.map((comment) => comment.id));
     const byParent = new Map();
     const roots = [];
-    for (const comment of state.comments) {
+    for (const comment of shown) {
       if (!comment.parent_id) roots.push(comment);
       else if (known.has(comment.parent_id)) {
         if (!byParent.has(comment.parent_id)) byParent.set(comment.parent_id, []);
@@ -157,7 +161,7 @@ export default function ReelCommentsSheet({
       }
     }
     return { top: roots, repliesOf: byParent };
-  }, [state.comments]);
+  }, [blockedAuthors, state.comments]);
 
   const patch = (id, change) => setState((current) => ({
     ...current,

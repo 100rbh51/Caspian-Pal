@@ -153,6 +153,45 @@ export async function setMuted(targetId, muted) {
 }
 
 // ---------------------------------------------------------------------------
+// The Home feed: one ranked stream of posts, Reels and open trips (get_home_feed)
+// ---------------------------------------------------------------------------
+
+export const HOME_FEED_PAGE = 15;
+const HOME_FEED_MODES = { Home: 'for_you', Following: 'following', Favorites: 'favorites' };
+export const homeFeedMode = (feedMode) => HOME_FEED_MODES[feedMode] || 'for_you';
+
+// One page of the feed. asOf pins later pages to the moment the first page was read, so new posts
+// never shift what "load more" returns; the reply says which moment was used. missing: the
+// database doesn't have the feed yet (the app then reads the tables directly).
+export async function fetchHomeFeed({ mode = 'for_you', limit = HOME_FEED_PAGE, offset = 0, asOf = null } = {}) {
+  const { data, error } = await supabase.rpc('get_home_feed', {
+    p_mode: mode,
+    p_limit: limit,
+    p_offset: offset,
+    p_as_of: asOf || null
+  });
+  if (error) return { rows: [], asOf: null, error, missing: isMissingSchemaError(error) };
+  const rows = Array.isArray(data) ? data : [];
+  return { rows, asOf: rows[0]?.feed_as_of || asOf || null, error: null, missing: false };
+}
+
+// "Trending now" on Home: the most used #hashtags and the busiest destinations this week, from
+// the same search the Search tab uses (it already leaves out blocked and muted people).
+export async function fetchHomeTrending(limit = 8) {
+  const { data, error } = await supabase.rpc('search_caspian', { p_query: '', p_limit: limit });
+  if (error) return { tags: [], places: [], error: isMissingSchemaError(error) ? null : error };
+  const tags = (data?.trending_tags || [])
+    .map((row) => String(row?.tag || '').replace(/^#/, '').trim())
+    .filter(Boolean)
+    .slice(0, limit);
+  const places = (data?.trending_destinations || [])
+    .map((row) => String(row?.name || '').trim())
+    .filter(Boolean)
+    .slice(0, limit);
+  return { tags, places, error: null };
+}
+
+// ---------------------------------------------------------------------------
 // Comments on posts: one level of replies, likes, owner hide and delete
 // ---------------------------------------------------------------------------
 

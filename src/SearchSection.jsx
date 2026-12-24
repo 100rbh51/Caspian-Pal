@@ -11,6 +11,7 @@ import { followStateFor, useFollowAction } from './followActions';
 import { POPULAR_DESTINATIONS, formatDateRange, formatINR, spotsLeft } from './tripUtils';
 import { userError } from './userMessages';
 import { useBackLayer } from './backStack';
+import { useHiddenAuthors } from './hiddenAuthors';
 import {
   CATEGORY_CHIPS, EMPTY_RESULTS, EXPLORE_CHIPS, EXPLORE_PAGE, SEARCH_TABS, destinationFor, fetchExploreGrid, mixTiles, searchCaspian
 } from './searchApi';
@@ -307,8 +308,14 @@ export default function SearchSection({
 
   // ---- Explore grid ----
   const exploreKey = `${userId}|${chip}|${refreshToken}|${autoRefreshToken}|${reloadToken}`;
-  const exploreView = explore.key === exploreKey ? explore : EXPLORE_LOADING;
-  useEffect(() => { exploreRef.current = exploreView; });
+  const exploreState = explore.key === exploreKey ? explore : EXPLORE_LOADING;
+  // Paging counts what was loaded, before people you blocked or muted are taken out.
+  useEffect(() => { exploreRef.current = exploreState; });
+  // Someone you block or mute anywhere in the app leaves these results at once.
+  const { hidden: hiddenAuthors } = useHiddenAuthors();
+  const exploreView = useMemo(() => (hiddenAuthors.size
+    ? { ...exploreState, items: exploreState.items.filter((item) => !hiddenAuthors.has(item.user_id)) }
+    : exploreState), [exploreState, hiddenAuthors]);
 
   useEffect(() => {
     if (!userId) return undefined;
@@ -374,7 +381,19 @@ export default function SearchSection({
       window.clearTimeout(timer);
     };
   }, [searchRetry, supabase, trimmed, userId]);
-  const view = results.query === trimmed ? results : { ...EMPTY_RESULTS, status: 'loading', error: '' };
+  const resultsView = results.query === trimmed ? results : null;
+  const view = useMemo(() => {
+    if (!resultsView) return { ...EMPTY_RESULTS, status: 'loading', error: '' };
+    if (!hiddenAuthors.size) return resultsView;
+    const shown = (id) => !hiddenAuthors.has(id);
+    return {
+      ...resultsView,
+      accounts: (resultsView.accounts || []).filter((account) => shown(account.id)),
+      trips: (resultsView.trips || []).filter((trip) => shown(trip.creator_id)),
+      posts: (resultsView.posts || []).filter((tile) => shown(tile.user_id)),
+      reels: (resultsView.reels || []).filter((tile) => shown(tile.user_id))
+    };
+  }, [hiddenAuthors, resultsView]);
 
   // Trending destinations and hashtags for the focused, empty search box.
   const trendingKey = `${userId}|${refreshToken}`;
@@ -433,13 +452,16 @@ export default function SearchSection({
     runSearch(`#${tag}`);
   }, [runSearch]);
 
-  // A #hashtag tapped on Home ({ tag, key }): browse it here, once per tap.
+  // A #hashtag ({ tag, key }) or a trending destination ({ place, key }) tapped on Home: open it
+  // here, once per tap.
   const handledTagRequest = useRef(0);
   useEffect(() => {
     if (!tagRequest?.key || tagRequest.key === handledTagRequest.current) return;
     handledTagRequest.current = tagRequest.key;
-    browseTag(tagRequest.tag);
-  }, [browseTag, tagRequest]);
+    // oxlint-disable-next-line react/set-state-in-effect -- opens the place tapped on Home, once per tap.
+    if (tagRequest.place) runSearch(tagRequest.place, { place: tagRequest.place });
+    else browseTag(tagRequest.tag);
+  }, [browseTag, runSearch, tagRequest]);
 
   const browseCategory = useCallback((category) => {
     setReelViewer(null);

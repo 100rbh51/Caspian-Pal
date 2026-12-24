@@ -21,8 +21,13 @@ import { selectGroupChats } from './groupApi';
 import { listCommunities, sendCommunityMessage } from './communitiesApi';
 import { useBackLayer } from './backStack';
 import MentionInput from './reels/MentionInput';
-import { profileIdByUsername, reelLink, timeAgo } from './reels/reelsApi';
-import { addPostTags, fetchPostTags, isPostId, postLink, setFeedItemHidden, setMuted } from './home/homeApi';
+import { profileIdByUsername, reelLink, setReelRepost, timeAgo } from './reels/reelsApi';
+import {
+  HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchHomeTrending, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
+} from './home/homeApi';
+import { CaughtUpCard, FeedModeBar, FeedNotice, NewPostsPill, PullIndicator, TrendingStrip, TripFeedCard } from './home/HomeFeedParts';
+import { usePullToRefresh } from './home/usePullToRefresh';
+import { resetHiddenAuthors, setHiddenAuthors, useHiddenAuthors } from './hiddenAuthors';
 import SideDrawer from './SideDrawer';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
@@ -257,7 +262,7 @@ const toStory = (row) => ({
 // later pages stay, cards from the refreshed range that are gone (deleted, hidden, blocked) drop
 // out, and new arrivals join the top, like your own new post. boundary: the oldest refreshed
 // created_at (anything older belongs to a later page).
-const RANK_KEYS = ['rank_page', 'rank_loaded_at', 'rank_followed', 'rank_likes', 'rank_comments', 'rank_views'];
+const RANK_KEYS = ['rank_page', 'rank_position', 'rank_loaded_at', 'rank_followed', 'rank_likes', 'rank_comments', 'rank_views'];
 const mergeFirstPage = (previous, loaded, boundary) => {
   if (!previous.length) return loaded;
   const before = new Map(previous.map((item) => [item.id, item]));
@@ -275,6 +280,22 @@ const mergeFirstPage = (previous, loaded, boundary) => {
 const pageBoundary = (rows) => (rows.length < FEED_PAGE_SIZE
   ? -Infinity
   : Math.min(...rows.map((row) => new Date(row.created_at).getTime() || 0)));
+// A background refresh of the ranked feed (get_home_feed) never moves or adds cards above where
+// you are reading: cards on screen take their new counts and text in place, your own new posts
+// join the top, and everyone else's new posts wait behind the "New posts" pill.
+const mergeLiveRefresh = (previous, loaded, viewerId) => {
+  const loadedById = new Map(loaded.map((item) => [item.id, item]));
+  const before = new Set(previous.map((item) => item.id));
+  const patched = previous.map((item) => {
+    const next = loadedById.get(item.id);
+    if (!next) return item;
+    const kept = { ...next };
+    RANK_KEYS.forEach((key) => { kept[key] = item[key]; });
+    return kept;
+  });
+  const own = loaded.filter((item) => !before.has(item.id) && item.user_id === viewerId).map((item) => ({ ...item, rank_page: -1 }));
+  return own.length ? [...own, ...patched] : patched;
+};
 // The newest repost the viewer may see names who reposted a card. The database already leaves out
 // reposts of posts the viewer can't see; a block either way hides the name as well.
 const repostFields = (postId, repostRows, profilesById, viewerId) => {
@@ -529,6 +550,7 @@ const FeedCard = React.memo(function FeedCard({
           paused={feedVideoPaused}
           onDoubleTap={() => { if (!isLiked) void likeItem(); }}
           onView={isReel ? () => void actions.recordFeedReelView(item.id) : null}
+          onOpen={isReel ? () => actions.openFeedReel(item.id) : null}
         >
           {!isReel && item.music_preview_url && <MusicSegmentPlayer
             src={item.music_preview_url}
@@ -548,16 +570,19 @@ const FeedCard = React.memo(function FeedCard({
         </button>
         <button type="button" aria-label="Comments" onClick={() => void actions.openComments(item.id, item.kind)} className="text-white"><MessageCircle size={24} /></button>
         <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className="text-white"><Share2 size={23} /></button>
-        {!isReel && (
-          <button
-            type="button"
-            aria-label={isReposted ? 'Undo repost' : 'Repost'}
-            aria-pressed={isReposted}
-            onClick={() => actions.togglePostRepost(item.id)}
-            className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-cp-link' : 'text-white'}`}
-          >
-            <RepostIcon size={22} active={isReposted} />
-            <span>{item.repost_count || 0}</span>
+        <button
+          type="button"
+          aria-label={isReposted ? 'Undo repost' : 'Repost'}
+          aria-pressed={isReposted}
+          onClick={() => (isReel ? actions.toggleReelRepost(item.id) : actions.togglePostRepost(item.id))}
+          className={`flex items-center gap-1 text-[10px] ${isReposted ? 'text-cp-link' : 'text-white'}`}
+        >
+          <RepostIcon size={22} active={isReposted} />
+          <span>{(isReel ? Number(item.reposts_count) : item.repost_count) || 0}</span>
+        </button>
+        {isReel && (
+          <button type="button" aria-label="Open in Reels" onClick={() => actions.openFeedReel(item.id)} className="text-white">
+            <ReelsIcon size={23} />
           </button>
         )}
         <button type="button" data-save-button aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="ml-auto text-white">
@@ -664,6 +689,23 @@ export default function App() {
   const [feedRetry] = useState(createRetryPacer);
   const fetchSocialDataRef = useRef(null);
   const [feedReels, setFeedReels] = useState([]);
+  // Open trips in the feed (get_home_feed), and Reels you reposted.
+  const [feedTrips, setFeedTrips] = useState([]);
+  const [repostedReelIds, setRepostedReelIds] = useState([]);
+  // Refresh button, pull-to-refresh and the "New posts" pill.
+  const [feedRefreshing, setFeedRefreshing] = useState(false);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const [newPostsCount, setNewPostsCount] = useState(0);
+  const [homeTrending, setHomeTrending] = useState({ tags: [], places: [] });
+  // The stream on screen ('for_you', 'following' or 'favorites'); the moment its first page was read
+  // (later pages are pinned to it) and how many rows it has loaded; whether the database has
+  // get_home_feed (null: not asked yet, false: read the tables as before).
+  const feedStreamRef = useRef(homeFeedMode('Home'));
+  const feedStreamStateRef = useRef({ asOf: null, loaded: 0 });
+  const homeFeedRpcRef = useRef(null);
+  const feedRefreshCountRef = useRef(0);
+  // New posts and Reels from others counted for the "New posts" pill; the next refresh puts them on top.
+  const newPostIdsRef = useRef(new Set());
   const [likedReelIds, setLikedReelIds] = useState([]);
   const [savedReelIds, setSavedReelIds] = useState([]);
   // Feed videos start muted; one tap on the speaker applies to every video.
@@ -798,6 +840,7 @@ export default function App() {
   const pendingReelSaveIds = useRef(new Set());
   const viewedFeedReelIds = useRef(new Set());
   const pendingRepostIds = useRef(new Set());
+  const pendingReelRepostIds = useRef(new Set());
   const pendingStoryViewIds = useRef(new Set());
   const postPreviewUrlsRef = useRef([]);
   const storyPreviewUrlsRef = useRef([]);
@@ -812,6 +855,14 @@ export default function App() {
   const screenTimeReminderDateRef = useRef('');
   const screenTimeErrorShownRef = useRef(false);
   useLayoutEffect(() => { privacyProfileRef.current = privacyProfile; }, [privacyProfile]);
+  // Every tab hides the people on these lists straight away (see hiddenAuthors.js).
+  const blockedKey = (privacyProfile?.blocked_users || []).join(',');
+  const mutedKey = (privacyProfile?.muted_users || []).join(',');
+  useEffect(() => {
+    if (!privacyProfile) return;
+    setHiddenAuthors({ blocked: blockedKey ? blockedKey.split(',') : [], muted: mutedKey ? mutedKey.split(',') : [] });
+  }, [blockedKey, mutedKey, privacyProfile]);
+  const hiddenAuthors = useHiddenAuthors();
   // Settings → Notifications → Filters: who you follow, and which senders are verified (looked up
   // as their notifications arrive, only while that filter is on).
   const [verifiedActorIds, setVerifiedActorIds] = useState(EMPTY_IDS);
@@ -836,6 +887,14 @@ export default function App() {
   }, []);
   useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
+  // The cards on screen, for loads and live updates that must not wait for a render.
+  const feedPostsRef = useRef(feedPosts);
+  useEffect(() => { feedPostsRef.current = feedPosts; }, [feedPosts]);
+  const feedReelsRef = useRef(feedReels);
+  useEffect(() => { feedReelsRef.current = feedReels; }, [feedReels]);
+  const feedTripsRef = useRef(feedTrips);
+  useEffect(() => { feedTripsRef.current = feedTrips; }, [feedTrips]);
+
   const replacePostFiles = (files) => {
     postPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     const urls = files.map((file) => URL.createObjectURL(file));
@@ -855,20 +914,26 @@ export default function App() {
   // silent: no loading state. append: "Load more". A silent reload of the first page is a background
   // refresh (reconnecting, live updates, after an action): if it fails, the feed on screen stays as
   // it is, no error is shown, and it is retried quietly. The first load, Retry and Load more still
-  // say when they fail.
-  const fetchSocialData = useCallback(async (userId, silent = false, append = false) => {
+  // say when they fail. options.refresh (Refresh, pull-to-refresh, the "New posts" pill, another
+  // feed mode) replaces the feed with the newest cards without a loading skeleton.
+  const fetchSocialData = useCallback(async (userId, silent = false, append = false, options = {}) => {
     if (!userId) return;
-    const background = silent && !append;
+    const refresh = Boolean(options.refresh);
+    const background = silent && !append && !refresh;
+    const stream = feedStreamRef.current;
     const retryQuietly = (failure) => {
       console.warn('Feed refresh failed, retrying quietly:', failure?.message || failure);
       feedRetry.failed(() => {
         if (signedInUserIdRef.current === userId) void fetchSocialDataRef.current?.(userId, true);
       });
     };
-    const cached = !append ? socialFeedCache.get(userId) : null;
+    // The saved copy is the For you feed as it was last loaded.
+    const cached = !append && !refresh && stream === 'for_you' ? socialFeedCache.get(userId) : null;
     if (cached && !silent) {
       setFeedPosts(cached.feedPosts);
       setFeedReels(cached.feedReels || []);
+      setFeedTrips(cached.feedTrips || []);
+      setRepostedReelIds(cached.repostedReelIds || []);
       setLikedReelIds(cached.likedReelIds || []);
       setSavedReelIds(cached.savedReelIds || []);
       setStories(cached.stories);
@@ -882,7 +947,7 @@ export default function App() {
       setViewedStoryIds(cached.viewedStoryIds);
       setLikedStoryIds(cached.likedStoryIds || []);
       setFeedLoading(false);
-    } else if (!silent) {
+    } else if (!silent && !refresh) {
       setFeedLoading(true);
     }
     if (background) {
@@ -898,25 +963,60 @@ export default function App() {
     const page = append ? feedPageRef.current + 1 : 0;
     if (page === 0 && !background) feedPageRef.current = 0;
 
-    // Each page holds the next 10 posts and the next 10 Reels.
-    const from = page * FEED_PAGE_SIZE;
-    const [{ data: posts, error: postsError }, reelsResponse] = await Promise.all([
-      supabase
-        .from('posts')
-        .select(legacyPostColumnsRef.current ? FEED_POST_COLUMNS_LEGACY : FEED_POST_COLUMNS)
-        .order('created_at', { ascending: false })
-        .range(from, from + FEED_PAGE_SIZE - 1),
-      supabase
-        .from('reels')
-        .select(FEED_REEL_COLUMNS)
-        .order('created_at', { ascending: false })
-        .range(from, from + FEED_PAGE_SIZE - 1)
-    ]);
+    // The ranked feed comes from get_home_feed: posts, Reels and open trips in one page, already
+    // without blocked, muted, private or hidden content. Before that migration each page holds
+    // the next 10 posts and the next 10 Reels, read from the tables.
+    const useRpc = homeFeedRpcRef.current !== false;
+    let posts = [];
+    let postsError = null;
+    let reelsResponse = { data: [], error: null };
+    let tripRows = [];
+    let streamAsOf = null;
+    let streamCount = 0;
+    if (useRpc) {
+      const streamState = feedStreamStateRef.current;
+      const result = await fetchHomeFeed({
+        mode: stream,
+        limit: HOME_FEED_PAGE,
+        offset: append ? streamState.loaded : 0,
+        asOf: append ? streamState.asOf : null
+      });
+      if (result.missing) {
+        homeFeedRpcRef.current = false;
+        return fetchSocialDataRef.current?.(userId, silent, append, options);
+      }
+      if (!result.error) homeFeedRpcRef.current = true;
+      postsError = result.error;
+      posts = result.rows.filter((row) => row.kind === 'post');
+      reelsResponse = { data: result.rows.filter((row) => row.kind === 'reel'), error: null };
+      tripRows = result.rows.filter((row) => row.kind === 'trip');
+      streamAsOf = result.asOf;
+      streamCount = result.rows.length;
+    } else {
+      const from = page * FEED_PAGE_SIZE;
+      const [postsResult, reelsResult] = await Promise.all([
+        supabase
+          .from('posts')
+          .select(legacyPostColumnsRef.current ? FEED_POST_COLUMNS_LEGACY : FEED_POST_COLUMNS)
+          .order('created_at', { ascending: false })
+          .range(from, from + FEED_PAGE_SIZE - 1),
+        supabase
+          .from('reels')
+          .select(FEED_REEL_COLUMNS)
+          .order('created_at', { ascending: false })
+          .range(from, from + FEED_PAGE_SIZE - 1)
+      ]);
+      posts = postsResult.data || [];
+      postsError = postsResult.error;
+      reelsResponse = reelsResult;
+    }
+    // Another feed mode was picked while this one loaded: its own load takes over.
+    if (feedStreamRef.current !== stream) return;
 
     if (postsError && isMissingSchemaError(postsError) && !legacyPostColumnsRef.current) {
       // Before the Home upgrade migration posts have no trip link or edit time.
       legacyPostColumnsRef.current = true;
-      return fetchSocialDataRef.current?.(userId, silent, append);
+      return fetchSocialDataRef.current?.(userId, silent, append, options);
     }
     if (postsError) {
       if (background) {
@@ -931,17 +1031,26 @@ export default function App() {
     // Without the Reels migration the feed simply shows posts.
     const reelsMissing = Boolean(reelsResponse.error) && isMissingSchemaError(reelsResponse.error);
     const reelRows = reelsResponse.error ? [] : reelsResponse.data || [];
-    const hasMore = (posts || []).length === FEED_PAGE_SIZE || reelRows.length === FEED_PAGE_SIZE;
+    const hasMore = useRpc
+      ? streamCount === HOME_FEED_PAGE
+      : posts.length === FEED_PAGE_SIZE || reelRows.length === FEED_PAGE_SIZE;
     if (!background) {
       feedPageRef.current = page;
       setFeedHasMore(hasMore);
+      // Later pages of this stream are read at the moment its first page was.
+      if (useRpc) {
+        const before = feedStreamStateRef.current;
+        feedStreamStateRef.current = page
+          ? { asOf: before.asOf, loaded: before.loaded + streamCount }
+          : { asOf: streamAsOf, loaded: streamCount };
+      }
     }
 
     const postIds = (posts || []).map((post) => post.id);
     const reelIds = reelRows.map((reel) => reel.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
     const postTripIds = [...new Set((posts || []).map((post) => post.trip_id).filter(Boolean))];
-    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult, reelLikesResult, reelSavesResult, hiddenResult, tagsResult, postTripsResult] = await Promise.all([
+    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult, reelLikesResult, reelSavesResult, hiddenResult, tagsResult, postTripsResult, reelRepostsResult] = await Promise.all([
       postIds.length
         ? supabase.from('post_likes').select('post_id').eq('user_id', userId).in('post_id', postIds)
         : emptyResult,
@@ -972,7 +1081,9 @@ export default function App() {
         ? supabase.from('post_tags').select('post_id, tagged_user_id, status').in('post_id', postIds).eq('status', 'accepted')
         : emptyResult,
       // The trips posts are linked to (only trips you can see come back).
-      postTripIds.length ? supabase.from('trips').select('id, title, destination').in('id', postTripIds) : emptyResult
+      postTripIds.length ? supabase.from('trips').select('id, title, destination').in('id', postTripIds) : emptyResult,
+      // The Reels here you reposted.
+      reelIds.length ? supabase.from('reposts').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult
     ]);
     const postTripsById = new Map((postTripsResult.error ? [] : postTripsResult.data || []).map((trip) => [trip.id, trip]));
 
@@ -989,6 +1100,7 @@ export default function App() {
       ...tagRows.map((tag) => tag.tagged_user_id),
       ...(posts || []).map((post) => post.user_id),
       ...reelRows.map((reel) => reel.user_id),
+      ...tripRows.map((trip) => trip.user_id),
       ...latestRepostersByPost.values(),
       ...activeStories.map((story) => story.user_id),
       ...(incomingFollowsResult.data || []).map((request) => request.follower_id)
@@ -1019,6 +1131,8 @@ export default function App() {
     if (profilesResult.error && isMissingSchemaError(profilesResult.error)) {
       profilesResult = await loadFeedProfiles(FEED_PROFILE_COLUMNS);
     }
+    // Another feed mode was picked while this one loaded: its own load takes over.
+    if (feedStreamRef.current !== stream) return;
     const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
     const ownProfile = profilesById.get(userId);
     // People who hide their own activity status don't see anyone else's.
@@ -1034,8 +1148,9 @@ export default function App() {
         retryQuietly(relatedError || viewsResult.error);
         return;
       }
-      // Pages loaded further down stay loaded, so "load more" carries on from where it was.
-      if (feedPageRef.current === 0) setFeedHasMore(hasMore);
+      // Pages loaded further down stay loaded, so "load more" carries on from where it was. The
+      // ranked feed keeps its pages as they are (new posts wait behind the pill).
+      if (feedPageRef.current === 0 && !useRpc) setFeedHasMore(hasMore);
     }
     profilesById.forEach((profile, id) => feedProfilesRef.current.set(id, profile));
 
@@ -1064,9 +1179,12 @@ export default function App() {
       return true;
     });
     const loadedAt = Date.now();
+    // What the "New posts" pill promised goes first, wherever the ranking placed it on this page.
+    const pinnedIds = refresh && !page ? new Set(newPostIdsRef.current) : new Set();
     const rankFields = (item) => ({
-      rank_page: page,
+      rank_page: pinnedIds.has(item.id) ? -1 : page,
       rank_loaded_at: loadedAt,
+      rank_position: Number(item.rank_position) || null,
       rank_followed: acceptedFollowing.has(item.user_id),
       rank_likes: Number(item.likes_count) || 0,
       rank_comments: Number(item.comments_count) || 0,
@@ -1097,6 +1215,25 @@ export default function App() {
         ...rankFields(reel)
       });
     });
+    // Open trips (only from the ranked feed), from people nobody here blocked or muted.
+    const loadedTrips = tripRows.filter((trip) => {
+      const owner = profilesById.get(trip.user_id);
+      return trip.user_id !== userId && !blockedIds.has(trip.user_id) && !mutedIds.has(trip.user_id)
+        && !(owner?.blocked_users || []).includes(userId);
+    }).map((trip) => {
+      const owner = profilesById.get(trip.user_id);
+      return {
+        ...trip,
+        kind: 'trip',
+        username: displayUsername(owner?.username, trip.username),
+        avatar_url: owner?.avatar_url || trip.avatar_url,
+        is_verified: owner?.is_verified === true,
+        ...rankFields(trip)
+      };
+    });
+    const nextRepostedReelIds = reelRepostsResult.error
+      ? reelRows.filter((reel) => reel.is_reposted).map((reel) => reel.id)
+      : (reelRepostsResult.data || []).map((row) => row.reel_id);
     const nextLikedReelIds = (reelLikesResult.data || []).map((like) => like.reel_id);
     const nextSavedReelIds = (reelSavesResult.data || []).map((save) => save.reel_id);
     const nextLikedIds = (likesResult.data || []).map((like) => like.post_id);
@@ -1136,14 +1273,33 @@ export default function App() {
       const seen = new Set(previous.map((item) => item.id));
       return [...previous, ...loaded.filter((item) => !seen.has(item.id))];
     };
-    setFeedPosts((previous) => {
-      if (page) return appendNew(previous, loadedPosts);
-      return background ? mergeFirstPage(previous, loadedPosts, pageBoundary(posts || [])) : loadedPosts;
-    });
-    setFeedReels((previous) => {
-      if (page) return appendNew(previous, loadedReels);
-      return background ? mergeFirstPage(previous, loadedReels, pageBoundary(reelRows)) : loadedReels;
-    });
+    // New posts and Reels from others that arrived after this feed was read: counted for the
+    // "New posts" pill instead of being slipped in above where you are reading.
+    // An empty feed has no reading place to keep, so it simply shows what arrived.
+    const known = new Set([...feedPostsRef.current, ...feedReelsRef.current, ...feedTripsRef.current].map((item) => item.id));
+    const liveMerge = background && useRpc && known.size > 0;
+    // Nothing counts while a new mode's first page is still on its way (it has no moment yet).
+    const arrivalIds = liveMerge && feedStreamStateRef.current.asOf ? (() => {
+      const since = Date.parse(feedStreamStateRef.current.asOf) || 0;
+      return [...loadedPosts, ...loadedReels, ...loadedTrips].filter((item) => !known.has(item.id)
+        && item.user_id !== userId && (Date.parse(item.created_at) || 0) > since).map((item) => item.id);
+    })() : [];
+    const mergeLoaded = (previous, loaded, rows) => {
+      if (page) return appendNew(previous, loaded);
+      if (!background) return loaded;
+      if (useRpc) return liveMerge ? mergeLiveRefresh(previous, loaded, userId) : loaded;
+      return mergeFirstPage(previous, loaded, pageBoundary(rows));
+    };
+    setFeedPosts((previous) => mergeLoaded(previous, loadedPosts, posts));
+    setFeedReels((previous) => mergeLoaded(previous, loadedReels, reelRows));
+    setFeedTrips((previous) => mergeLoaded(previous, loadedTrips, tripRows));
+    if (!background && !page) {
+      newPostIdsRef.current = new Set();
+      setNewPostsCount(0);
+    } else if (arrivalIds.length) {
+      arrivalIds.forEach((id) => newPostIdsRef.current.add(id));
+      setNewPostsCount(newPostIdsRef.current.size);
+    }
     // Liked and saved marks: a background refresh updates only the cards it reloaded.
     const refreshedPostIds = new Set(postIds);
     const refreshedReelIds = new Set(reelIds);
@@ -1157,6 +1313,11 @@ export default function App() {
     setLikedPostIds((previous) => mergeIds(previous, nextLikedIds, refreshedPostIds));
     setSavedPostIds((previous) => mergeIds(previous, nextSavedIds, refreshedPostIds));
     setRepostedPostIds((previous) => mergeIds(previous, nextRepostedIds, refreshedPostIds));
+    setRepostedReelIds((previous) => {
+      const pending = pendingReelRepostIds.current;
+      const merged = mergeIds(previous, nextRepostedReelIds.filter((id) => !pending.has(id)), refreshedReelIds);
+      return [...new Set([...merged.filter((id) => !pending.has(id)), ...previous.filter((id) => pending.has(id))])];
+    });
     if (!page && !hiddenResult.error) {
       const serverHidden = (hiddenResult.data || []).map((row) => row.post_id || row.reel_id).filter(Boolean);
       setHiddenPostIds((previous) => [...new Set([...previous, ...serverHidden])]);
@@ -1191,9 +1352,13 @@ export default function App() {
     if (nextLikedStoryIds) setLikedStoryIds(nextLikedStoryIds);
     if (!page && !relatedError && !viewsResult.error) {
       feedRetry.succeeded();
+    }
+    if (!page && stream === 'for_you' && !relatedError && !viewsResult.error) {
       socialFeedCache.set(userId, {
         feedPosts: loadedPosts,
         feedReels: loadedReels,
+        feedTrips: loadedTrips,
+        repostedReelIds: nextRepostedReelIds,
         likedReelIds: nextLikedReelIds,
         savedReelIds: nextSavedReelIds,
         stories: nextStories,
@@ -1225,8 +1390,6 @@ export default function App() {
 
   // A repost changes only a card's "reposted by" line and count, so a live repost reloads just those
   // for the posts loaded (one query, plus the reposters' profiles when they are new).
-  const feedPostsRef = useRef(feedPosts);
-  useEffect(() => { feedPostsRef.current = feedPosts; }, [feedPosts]);
   const refreshFeedReposts = useCallback(async (userId) => {
     const ids = feedPostsRef.current.map((post) => post.id);
     if (!userId || !ids.length) return;
@@ -1260,7 +1423,7 @@ export default function App() {
   }, []);
 
   const loadMoreFeed = useCallback(async () => {
-    if (!currentUser?.id || !feedHasMore || feedLoading || feedError || feedMorePendingRef.current) return;
+    if (!currentUser?.id || !feedHasMore || feedLoading || feedError || feedMorePendingRef.current || feedRefreshCountRef.current) return;
     feedMorePendingRef.current = true;
     setFeedLoadingMore(true);
     try {
@@ -1270,6 +1433,83 @@ export default function App() {
       setFeedLoadingMore(false);
     }
   }, [currentUser?.id, feedError, feedHasMore, feedLoading, fetchSocialData]);
+
+  // Trending now on Home: hashtags and destinations, loaded with the feed and on every refresh.
+  const loadHomeTrending = useCallback(async () => {
+    const { tags, places, error } = await fetchHomeTrending(8);
+    if (error) {
+      console.warn('Trending could not be loaded:', error.message);
+      return;
+    }
+    setHomeTrending((previous) => (previous.tags.join() === tags.join() && previous.places.join() === places.join()
+      ? previous
+      : { tags, places }));
+  }, []);
+
+  // Refresh, pull-to-refresh, the "New posts" pill and a new feed mode: the newest cards replace
+  // the feed (no skeleton), and the button spins until they are in.
+  const hardRefreshFeed = useCallback(async () => {
+    const userId = currentUser?.id;
+    if (!userId) return;
+    feedRefreshCountRef.current += 1;
+    setFeedRefreshing(true);
+    try {
+      await Promise.all([fetchSocialData(userId, false, false, { refresh: true }), loadHomeTrending()]);
+    } finally {
+      feedRefreshCountRef.current = Math.max(0, feedRefreshCountRef.current - 1);
+      if (!feedRefreshCountRef.current) setFeedRefreshing(false);
+    }
+  }, [currentUser?.id, fetchSocialData, loadHomeTrending]);
+
+  // For you, Following or Favorites. Cards already loaded that fit the new mode stay up while its
+  // own stream loads, so switching never flashes an empty feed.
+  const changeFeedMode = useCallback((mode) => {
+    const node = feedScrollRef.current;
+    if (mode === feedMode) {
+      node?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setFeedMode(mode);
+    feedStreamRef.current = homeFeedMode(mode);
+    feedStreamStateRef.current = { asOf: null, loaded: 0 };
+    newPostIdsRef.current = new Set();
+    setNewPostsCount(0);
+    node?.scrollTo({ top: 0 });
+    void hardRefreshFeed();
+  }, [feedMode, hardRefreshFeed]);
+
+  // The "New posts" pill: glide back to the top first, then load, so nothing moves under you.
+  const showNewPosts = useCallback(async () => {
+    setNewPostsCount(0);
+    const node = feedScrollRef.current;
+    if (node && node.scrollTop > 1) {
+      node.scrollTo({ top: 0, behavior: 'smooth' });
+      await new Promise((resolve) => {
+        const started = performance.now();
+        const wait = () => {
+          if (node.scrollTop <= 1 || performance.now() - started > 900) resolve();
+          else window.requestAnimationFrame(wait);
+        };
+        window.requestAnimationFrame(wait);
+      });
+    }
+    await hardRefreshFeed();
+  }, [hardRefreshFeed]);
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !currentUser?.id) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- loads Trending now for this session and after reconnecting.
+    void loadHomeTrending();
+  }, [currentUser?.id, loadHomeTrending, networkRefreshKey, screen]);
+
+  const pullDistance = usePullToRefresh(feedScrollRef, {
+    enabled: screen === 'dashboard' && tab === 'home',
+    onRefresh: () => {
+      if (feedRefreshCountRef.current) return;
+      setPullRefreshing(true);
+      void hardRefreshFeed().finally(() => setPullRefreshing(false));
+    }
+  });
 
   useEffect(() => {
     let settleTimer = 0;
@@ -1584,6 +1824,10 @@ export default function App() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, (payload) => {
         if (payload.new?.user_id !== userId) refreshSoon();
       })
+      // A new Reel from someone else counts toward the "New posts" pill the same way.
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'reels' }, (payload) => {
+        if (payload.new?.user_id !== userId) refreshSoon();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reposts' }, repostsSoon)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, refreshSoon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${userId}` }, refreshSoon)
@@ -1830,6 +2074,13 @@ export default function App() {
     profileSyncedRef.current = false;
     clearBootProfile();
     socialFeedCache.clear();
+    resetHiddenAuthors();
+    setFeedMode('Home');
+    feedStreamRef.current = homeFeedMode('Home');
+    feedStreamStateRef.current = { asOf: null, loaded: 0 };
+    newPostIdsRef.current = new Set();
+    setFeedTrips([]);
+    setNewPostsCount(0);
     setMountedTabs({ home: true });
     onboardingCheckedFor.current = '';
     setTravellerProfile(null);
@@ -2742,7 +2993,9 @@ export default function App() {
   const naturalStoryGroups = useMemo(() => {
     const viewerId = currentUser?.id || '';
     const byUser = new Map();
+    // Stories from people you just blocked or muted (anywhere in the app) go at once.
     [...stories]
+      .filter((story) => story.user_id === viewerId || !hiddenAuthors.hidden.has(story.user_id))
       .sort((first, second) => (new Date(first.created_at).getTime() || 0) - (new Date(second.created_at).getTime() || 0))
       .forEach((story) => {
         const isOwn = story.user_id === viewerId;
@@ -2775,7 +3028,7 @@ export default function App() {
       .map(([userId, items]) => toGroup(userId, items, false))
       .sort((first, second) => Number(first.viewed) - Number(second.viewed) || second.latestAt - first.latestAt);
     return [own, ...others];
-  }, [currentUser?.id, currentUser?.username, resolvedAvatarUrl, stories, viewedStoryIds]);
+  }, [currentUser?.id, currentUser?.username, hiddenAuthors, resolvedAvatarUrl, stories, viewedStoryIds]);
   if (storyViewerId !== null && !storyOrder) setStoryOrder(naturalStoryGroups.map((group) => group.user_id));
   if (storyViewerId === null && storyOrder) setStoryOrder(null);
   const storyGroups = useMemo(() => {
@@ -2830,24 +3083,28 @@ export default function App() {
     avatar_url: resolvedAvatarUrl,
     is_verified: drawerVerified
   }), [drawerFullName, drawerUsername, drawerVerified, resolvedAvatarUrl]);
-  // Home feed: posts and Reels together.
-  //   For You  - ranked (see forYouScore); pages stay in load order so "load more" only appends.
-  //   Following / Favorites - newest first, only from those people.
+  // Home feed: posts, Reels and open trips together.
+  //   For you  - in the order get_home_feed ranked them (rank_position), or by forYouScore when the
+  //              database doesn't have it yet; pages stay in load order so "load more" only appends.
+  //   Following / Favorites - newest first, only from those people (and your own in Following).
+  // Anyone you block or mute leaves at once, wherever you did it.
   const feed = useMemo(() => {
     const viewerId = currentUser?.id || '';
-    const hiddenAuthors = new Set([
+    const hiddenPeople = new Set([
       ...(privacyProfile?.blocked_users || []),
-      ...(privacyProfile?.muted_users || [])
+      ...(privacyProfile?.muted_users || []),
+      ...hiddenAuthors.hidden
     ]);
     const hiddenItems = new Set(hiddenPostIds);
     const following = new Set(followingUserIds);
     const favorites = new Set(favoriteUserIds);
     const items = [
       ...feedPosts.map((post) => (post.kind ? post : { ...post, kind: 'post' })),
-      ...feedReels
+      ...feedReels,
+      ...feedTrips
     ].filter((item) => {
-      if (hiddenItems.has(item.id) || hiddenAuthors.has(item.user_id)) return false;
-      if (feedMode === 'Following') return following.has(item.user_id);
+      if (hiddenItems.has(item.id) || (item.user_id !== viewerId && hiddenPeople.has(item.user_id))) return false;
+      if (feedMode === 'Following') return item.user_id === viewerId || following.has(item.user_id);
       if (feedMode === 'Favorites') return favorites.has(item.user_id);
       return true;
     });
@@ -2860,11 +3117,21 @@ export default function App() {
       ])],
       places: new Set((privacyProfile?.visited_places || []).map((place) => String(place).toLowerCase()))
     };
+    const byRank = (first, second) => (first.position && second.position
+      ? first.position - second.position
+      : second.score - first.score);
     return items
-      .map((item) => ({ item, page: item.rank_page ?? -1, score: forYouScore(item, viewerId, taste) }))
-      .sort((first, second) => first.page - second.page || second.score - first.score || newestFirst(first.item, second.item))
+      .map((item) => ({
+        item,
+        page: item.rank_page ?? -1,
+        position: Number(item.rank_position) || 0,
+        score: item.rank_position ? 0 : forYouScore(item, viewerId, taste)
+      }))
+      .sort((first, second) => first.page - second.page || byRank(first, second) || newestFirst(first.item, second.item))
       .map(({ item }) => item);
-  }, [currentUser?.id, feedMode, feedPosts, feedReels, favoriteUserIds, followingUserIds, hiddenPostIds, privacyProfile]);
+  }, [currentUser?.id, feedMode, feedPosts, feedReels, feedTrips, favoriteUserIds, followingUserIds, hiddenAuthors, hiddenPostIds, privacyProfile]);
+
+  const hasFeedItems = feedPosts.length > 0 || feedReels.length > 0 || feedTrips.length > 0;
 
   const getCurrentProfile = async () => {
     if (!currentUser?.id) return { profile: null, error: new Error('Sign in before creating a post or story.') };
@@ -3048,6 +3315,46 @@ export default function App() {
       showToast(userError(`Repost could not be updated.`, result.error), 'err');
     }
     // On success the live reposts update refreshes the "reposted by" line and count.
+  };
+
+  // Repost a Reel from its Home card (the same reposts the Reels tab uses).
+  const toggleReelRepost = async (reelId) => {
+    if (!currentUser?.id || pendingReelRepostIds.current.has(reelId)) return;
+    const wasReposted = repostedReelIds.includes(reelId);
+    const bump = (delta) => setFeedReels((previous) => previous.map((reel) => (reel.id === reelId
+      ? { ...reel, reposts_count: Math.max(0, (Number(reel.reposts_count) || 0) + delta) }
+      : reel)));
+    pendingReelRepostIds.current.add(reelId);
+    setRepostedReelIds((previous) => (wasReposted ? previous.filter((id) => id !== reelId) : [...previous, reelId]));
+    bump(wasReposted ? -1 : 1);
+    const { error } = await setReelRepost(currentUser.id, reelId, !wasReposted);
+    pendingReelRepostIds.current.delete(reelId);
+    if (error) {
+      console.error('Reel repost update error:', error.message);
+      setRepostedReelIds((previous) => (wasReposted ? [...previous, reelId] : previous.filter((id) => id !== reelId)));
+      bump(wasReposted ? 1 : -1);
+      showToast(userError('Repost could not be updated.', error), 'err');
+      return;
+    }
+    showToast(wasReposted ? 'Repost removed.' : 'Reposted to your profile.');
+  };
+
+  // One tap on a Reel's Home preview opens it in the full screen Reels player.
+  const openFeedReel = (reelId) => {
+    if (!reelId) return;
+    setOpenPostMenuId(null);
+    setSelectedProfileId('');
+    setTab('reels');
+    setReelLinkTarget({ id: reelId, token: Date.now(), opened: true });
+  };
+
+  // A trending destination opens Search on that place.
+  const openTrendingPlace = (place) => {
+    if (!place) return;
+    setPostViewer(null);
+    setSelectedProfileId('');
+    setSearchTagRequest({ place, key: Date.now() });
+    setTab('search');
   };
 
   const toggleFavorite = async (userId) => {
@@ -4142,7 +4449,8 @@ export default function App() {
     feedActionsRef.current = {
       toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
       deletePost, hidePost, recordFeedReelView, openComments, openReelShare, openShare, togglePostRepost,
-      handleDrawerSelect, logout, openTag, openMention, copyItemLink, reportItem, editPost, openTrip
+      handleDrawerSelect, logout, openTag, openMention, copyItemLink, reportItem, editPost, openTrip,
+      toggleReelRepost, openFeedReel
     };
   });
   // Android back (and Escape) closes Home's sheets and viewers, the one opened last first.
@@ -4254,6 +4562,8 @@ export default function App() {
       reportItem: call('reportItem'),
       editPost: call('editPost'),
       openTrip: call('openTrip'),
+      toggleReelRepost: call('toggleReelRepost'),
+      openFeedReel: call('openFeedReel'),
       setSelectedProfileId,
       setOpenPostMenuId,
       setFeedMuted
@@ -4372,6 +4682,7 @@ export default function App() {
               <div ref={feedScrollRef} className={tab === 'home' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
                 <ErrorBoundary>
                 <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.125rem)' }}>
+                  <PullIndicator distance={pullDistance} refreshing={pullRefreshing && pullDistance === 0} />
                   <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5">
                     {storyGroups.map((story) => {
                       // Electric blue gradient for unseen stories, muted slate once seen.
@@ -4433,23 +4744,33 @@ export default function App() {
                     </section>
                   )}
 
-                  {(feedPosts.length > 0 || feedReels.length > 0) && (
-                    <div role="group" aria-label="Feed" className="flex gap-2 px-4 pb-2">
-                      {[['Home', 'For You'], ['Following', 'Following'], ['Favorites', 'Favorites']].map(([mode, label]) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          aria-pressed={feedMode === mode}
-                          onClick={() => { setFeedMode(mode); feedScrollRef.current?.scrollTo({ top: 0 }); }}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${feedMode === mode ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-cp-card text-cp-sub'}`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
+                  <FeedModeBar mode={feedMode} onChange={changeFeedMode} refreshing={feedRefreshing} onRefresh={() => void hardRefreshFeed()} />
+                  {feedMode === 'Home' && (
+                    <TrendingStrip tags={homeTrending.tags} places={homeTrending.places} onTag={openTag} onPlace={openTrendingPlace} />
+                  )}
+                  {hasFeedItems && (
+                    <FeedNotice offline={isOffline} error={isOffline ? '' : feedError} busy={feedRefreshing} onRetry={() => void hardRefreshFeed()} />
                   )}
 
                   {feed.map((item) => {
+                    if (item.kind === 'trip') {
+                      const tripFollowing = followingUserIds.includes(item.user_id);
+                      return (
+                        <TripFeedCard
+                          key={`trip-${item.id}`}
+                          trip={item}
+                          isFollowing={tripFollowing}
+                          isPending={pendingFollowUserIds.includes(item.user_id)}
+                          showFollowPill={item.rank_followed === false}
+                          followBusy={feedFollowBusyIds.has(item.user_id)}
+                          isOnline={visibleOnlineUserIds.includes(item.user_id)}
+                          timestamp={formatRelativeTimestamp(item.created_at)}
+                          onOpenProfile={() => setSelectedProfileId(item.user_id)}
+                          onOpenTrip={() => openTrip(item.id)}
+                          onToggleFollow={() => void toggleFeedFollow(item.user_id)}
+                        />
+                      );
+                    }
                     const isReel = item.kind === 'reel';
                     const itemKey = `${item.kind}-${item.id}`;
                     const isOwn = item.user_id === currentUser?.id;
@@ -4464,7 +4785,7 @@ export default function App() {
                         isOwn={isOwn}
                         isLiked={isReel ? likedReelIds.includes(item.id) : likedPostIds.includes(item.id)}
                         isSaved={isReel ? savedReelIds.includes(item.id) : savedPostIds.includes(item.id)}
-                        isReposted={!isReel && repostedPostIds.includes(item.id)}
+                        isReposted={isReel ? repostedReelIds.includes(item.id) : repostedPostIds.includes(item.id)}
                         isFavorite={favoriteUserIds.includes(item.user_id)}
                         isFollowing={isFollowing}
                         isPending={pendingFollowUserIds.includes(item.user_id)}
@@ -4480,7 +4801,7 @@ export default function App() {
                       />
                     );
                   })}
-                  {!feedLoading && !feedError && feedPosts.length === 0 && feedReels.length === 0 && (
+                  {!feedLoading && !feedError && !feedRefreshing && !hasFeedItems && feedMode === 'Home' && (
                     <div className="flex flex-col items-center pb-10">
                       <EmptyState
                         icon={Route}
@@ -4493,17 +4814,20 @@ export default function App() {
                       <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:bg-white/[0.04] hover:text-cp-ink active:scale-95"><ReelsIcon size={16} />or post a Reel</button>
                     </div>
                   )}
-                  {!feedLoading && !feedError && (feedPosts.length > 0 || feedReels.length > 0) && feed.length === 0 && (
+                  {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (hasFeedItems || feedMode !== 'Home') && (
                     <p className="mx-4 my-6 rounded-2xl border border-dashed border-white/[0.08] px-6 py-10 text-center text-sm text-cp-sub">{feedMode === 'Home' ? 'Nothing to show right now.' : feedMode === 'Following' ? 'No posts or Reels from people you follow yet.' : 'No posts or Reels from your favorites yet.'}</p>
                   )}
-                  {feedLoading && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
+                  {(feedLoading || (feedRefreshing && feed.length === 0)) && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
                   {feedLoadingMore && <SkeletonGroup label="Loading more posts"><PostSkeleton /></SkeletonGroup>}
-                  {!feedLoadingMore && feedHasMore && !feedError && (feedPosts.length > 0 || feedReels.length > 0) && (
+                  {!feedLoadingMore && feedHasMore && !feedError && feed.length > 0 && (
                     <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block rounded-full border border-zinc-700 px-5 py-2 text-xs font-semibold text-zinc-300">
                       Load more
                     </button>
                   )}
-                  {feedError && (
+                  {!feedLoading && !feedLoadingMore && !feedHasMore && !feedError && feed.length > 0 && (
+                    <CaughtUpCard onBackToTop={() => feedScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} />
+                  )}
+                  {feedError && !hasFeedItems && (
                     <div role="alert" className="px-5 py-8 text-center">
                       <p className="text-sm text-rose-300">{feedError}</p>
                       <button onClick={() => fetchSocialData(currentUser?.id)} className="mt-3 text-sm font-semibold text-sky-400">Retry</button>
@@ -4512,6 +4836,16 @@ export default function App() {
                 </div>
                 </ErrorBoundary>
               </div>
+
+              {/* New posts from others wait here; tapping glides to the top and loads them. */}
+              {tab === 'home' && newPostsCount > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
+                  style={{ top: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.625rem)' }}
+                >
+                  <span className="pointer-events-auto"><NewPostsPill count={newPostsCount} onShow={() => void showNewPosts()} /></span>
+                </div>
+              )}
 
               {tab === 'home' && (
                 <button

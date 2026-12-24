@@ -7,6 +7,7 @@ import { shareWithDevice } from './deviceShare';
 import { agoLabel, captionParts, profileIdByUsername } from './reels/reelsApi';
 import { fetchPostById, postLink } from './home/homeApi';
 import { userError } from './userMessages';
+import { useHiddenAuthors } from './hiddenAuthors';
 
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
 const ReportSheet = lazy(() => import('./ReportSheet'));
@@ -43,6 +44,7 @@ export default function PostViewer({
   const userId = currentUser?.id || '';
   const [post, setPost] = useState(givenPost);
   const isOwn = Boolean(post) && post.user_id === userId;
+  const { blocked: blockedAuthors } = useHiddenAuthors();
   const [state, setState] = useState({ status: 'loading', liked: false, saved: false, likes: Number(givenPost?.likes_count) || 0, comments: Number(givenPost?.comments_count) || 0 });
   const [commentsOpen, setCommentsOpen] = useState(Boolean(focusCommentId) || openComments);
   const [sheet, setSheet] = useState('');
@@ -182,7 +184,9 @@ export default function PostViewer({
   const followLabel = follow === 'following' ? 'Following' : follow === 'requested' ? 'Requested' : 'Follow';
   const username = post?.username || 'member';
   const hideLikes = post?.hide_like_counts && !isOwn;
-  const showPost = post && state.status !== 'gone' && state.status !== 'error';
+  // Blocking the author (here or anywhere else) closes the post off at once.
+  const blockedAuthor = Boolean(post && !isOwn && blockedAuthors.has(post.user_id));
+  const showPost = post && !blockedAuthor && state.status !== 'gone' && state.status !== 'error';
 
   return (
     <div className={`cp-keep-dark fixed inset-0 ${layer} flex flex-col bg-black text-white`} role="dialog" aria-modal="true" aria-label={post ? `Post by @${username}` : 'Post'}>
@@ -218,7 +222,7 @@ export default function PostViewer({
       </header>
 
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[max(1rem,var(--cp-safe-bottom))]">
-        {state.status === 'gone' && (
+        {(state.status === 'gone' || blockedAuthor) && (
           <EmptyState icon={MapPin} title="This post is not available" description="It may have been deleted, or its account is private now." actionLabel="Back" onAction={onClose} className="py-20" />
         )}
         {state.status === 'error' && (

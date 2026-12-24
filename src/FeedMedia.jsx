@@ -20,6 +20,8 @@ const serverVisibleSnapshot = () => true;
  * Media for one Home feed card.
  * Posts: 4:5 photos (swipe between several). Reels: 9:16 video or slideshow.
  * Videos autoplay muted while on screen; tap plays/pauses, double-tap likes.
+ * With onOpen (Reels on Home) the Reel is a 4:5 preview with a "Reel" badge: one tap opens it in
+ * the full screen Reels player, a double-tap still likes it.
  * Every position here uses insets and flexbox.
  */
 export function FeedMedia({
@@ -34,6 +36,7 @@ export function FeedMedia({
   paused = false,
   onDoubleTap = () => {},
   onView = null,
+  onOpen = null,
   children = null
 }) {
   const containerRef = useRef(null);
@@ -144,11 +147,13 @@ export function FeedMedia({
       return;
     }
     lastTapRef.current = now;
-    if (!isVideo) return;
-    // Wait to see whether this is a double-tap before toggling playback.
+    if (!isVideo && !onOpen) return;
+    // Wait to see whether this is a double-tap before opening or toggling playback.
     window.clearTimeout(tapTimerRef.current);
     tapTimerRef.current = window.setTimeout(() => {
-      if (playing) {
+      if (onOpen) {
+        onOpen();
+      } else if (playing) {
         setUserPaused(true);
       } else {
         setUserPaused(false);
@@ -162,6 +167,9 @@ export function FeedMedia({
       event.preventDefault();
       setHeartKey((key) => key + 1);
       onDoubleTap();
+    } else if (event.key === ' ' && onOpen) {
+      event.preventDefault();
+      onOpen();
     } else if (event.key === ' ' && isVideo) {
       event.preventDefault();
       if (playing) setUserPaused(true);
@@ -183,15 +191,18 @@ export function FeedMedia({
   };
 
   const isReel = kind === 'reel';
-  const sizeClass = isReel ? 'aspect-[9/16] max-h-[78svh]' : 'aspect-[4/5]';
+  const preview = isReel && Boolean(onOpen);
+  const sizeClass = isReel && !preview ? 'aspect-[9/16] max-h-[78svh]' : 'aspect-[4/5]';
   const multiple = !isVideo && urls.length > 1;
+  const tapHint = onOpen ? ', tap to open in Reels' : isVideo ? ', tap to play or pause' : '';
 
   return (
     <div
       ref={containerRef}
       role="button"
       tabIndex={0}
-      aria-label={`${label}${multiple ? `, photo ${slide + 1} of ${urls.length}` : ''}. Double-tap to like${isVideo ? ', tap to play or pause' : ''}.`}
+      data-reel-preview={preview || undefined}
+      aria-label={`${label}${multiple ? `, photo ${slide + 1} of ${urls.length}` : ''}. Double-tap to like${tapHint}.`}
       onClick={handleTap}
       onKeyDown={handleKeyDown}
       className={`relative w-full select-none overflow-hidden rounded-2xl bg-zinc-900 ${sizeClass}`}
@@ -252,6 +263,12 @@ export function FeedMedia({
             {urls.map((url, index) => <span key={`${index}-${url}`} className={`h-1.5 w-1.5 rounded-full ${index === slide ? 'bg-[#2563EB]' : 'bg-white/55'}`} />)}
           </span>
         </>
+      )}
+
+      {preview && (
+        <span aria-hidden className="pointer-events-none absolute left-3 top-3 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[11px] font-semibold text-white">
+          <Play size={11} fill="currentColor" />Reel
+        </span>
       )}
 
       {isVideo && (userPaused || waitForTap) && !playing && (

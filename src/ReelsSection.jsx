@@ -15,6 +15,7 @@ import {
 } from './reels/reelsApi';
 import { useDailyWatch, usePageVisible, useReelPrefs } from './reels/reelsHooks';
 import { useBackLayer } from './backStack';
+import { useHiddenAuthors } from './hiddenAuthors';
 
 const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
 const ReelShareSheet = lazy(() => import('./reels/ReelShareSheet'));
@@ -154,6 +155,17 @@ export default function ReelsSection({
     window.clearTimeout(toastTimer.current);
     window.cancelAnimationFrame(scrollFrame.current);
   }, []);
+
+  // Blocking or muting someone anywhere in the app takes their Reels out of this feed at once.
+  const { hidden: hiddenAuthors } = useHiddenAuthors();
+  useEffect(() => {
+    if (!hiddenAuthors.size) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- drops Reels by people just blocked or muted elsewhere.
+    setFeed((current) => {
+      const items = current.items.filter((reel) => reel.user_id === userId || !hiddenAuthors.has(reel.user_id));
+      return items.length === current.items.length ? current : { ...current, items };
+    });
+  }, [hiddenAuthors, userId]);
 
   // A short message, with an optional action (Undo by default).
   const notify = useCallback((text, action = null, actionLabel = 'Undo') => {
