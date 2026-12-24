@@ -422,7 +422,7 @@ export default function ReelsSection({
   const onMention = useCallback(async (username) => {
     const { id, error } = await profileIdByUsername(username);
     if (error) notify(userError('That profile could not be opened.', error));
-    else if (!id) notify(`No member is called @${username}.`);
+    else if (!id) notify(`No member is called ${username}.`);
     else openProfileRef.current?.(id);
   }, [notify]);
 

@@ -107,13 +107,13 @@ export default function CompanionsScreen({ supabase, currentUser, blockedIds = [
                   <button type="button" onClick={() => onOpenProfile(profile.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                     <TravellerAvatar profile={profile} size="h-11 w-11" />
                     <span className="min-w-0">
-                      <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">@{profile.username || 'traveller'}</span><VerifiedBadge verified={profile.is_verified} /></span>
+                      <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{profile.username || 'traveller'}</span><VerifiedBadge verified={profile.is_verified} /></span>
                       {profile.full_name && <span className="block truncate text-xs text-cp-sub">{profile.full_name}</span>}
                       <RatingSummary stats={stats} />
                     </span>
                   </button>
                   {onMessage && (
-                    <button type="button" aria-label={`Message @${profile.username || 'traveller'}`} onClick={() => onMessage(profile.id)} className={`${ui.secondary} h-9 w-9 shrink-0`}>
+                    <button type="button" aria-label={`Message ${profile.username || 'traveller'}`} onClick={() => onMessage(profile.id)} className={`${ui.secondary} h-9 w-9 shrink-0`}>
                       <MessagesIcon size={16} />
                     </button>
                   )}

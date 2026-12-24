@@ -359,7 +359,7 @@ export default function SettingsScreen({
             </button>
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-[18px] font-bold leading-tight">{title}</h1>
-              {atRoot && username && <p className="truncate text-xs text-cp-sub">@{username}</p>}
+              {atRoot && username && <p className="truncate text-xs text-cp-sub">{username}</p>}
             </div>
           </div>
           {atRoot && (
@@ -400,7 +400,7 @@ export default function SettingsScreen({
                     icon={Icon}
                     label={PAGES[page][0]}
                     description={description}
-                    value={page === 'account' && username ? `@${username}` : page === 'appearance' ? (theme === 'light' ? 'Light' : 'Dark') : ''}
+                    value={page === 'account' && username ? username : page === 'appearance' ? (theme === 'light' ? 'Light' : 'Dark') : ''}
                     onClick={() => go(page)}
                   />
                 ))}

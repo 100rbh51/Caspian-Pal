@@ -330,7 +330,7 @@ export function ExpandableCaption({ username, text, onOpenProfile = null, onOpen
             return <button key={index} type="button" onClick={() => onOpenTag(part.tag)} className="font-semibold text-cp-link">{part.text}</button>;
           }
           if (part.mention && onOpenMention) {
-            return <button key={index} type="button" onClick={() => onOpenMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>;
+            return <button key={index} type="button" data-mention="" onClick={() => onOpenMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>;
           }
           return <React.Fragment key={index}>{part.text}</React.Fragment>;
         }) : body}

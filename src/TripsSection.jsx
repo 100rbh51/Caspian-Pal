@@ -129,7 +129,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
           <div className="mt-3.5 flex items-center gap-2.5">
             <TravellerAvatar profile={host} size="h-9 w-9" className="ring-1 ring-white/10" />
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 text-[13px] font-semibold text-cp-ink"><span className="truncate">@{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} size={13} /></span>
+              <span className="flex items-center gap-1 text-[13px] font-semibold text-cp-ink"><span className="truncate">{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} size={13} /></span>
               {hostStats
                 ? <span className="mt-0.5 inline-flex rounded-full bg-white/[0.05] px-1.5 py-px"><RatingSummary stats={hostStats} /></span>
                 : <span className="block text-[11px] text-cp-faint">Host</span>}
@@ -160,12 +160,12 @@ function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenPr
         </p>
       )}
       <div className="flex items-start gap-3">
-        <button type="button" onClick={() => onOpenProfile?.(request.requester_id)} aria-label={`Open @${requester?.username || 'traveller'}'s profile`}>
+        <button type="button" onClick={() => onOpenProfile?.(request.requester_id)} aria-label={`Open ${requester?.username || 'traveller'}'s profile`}>
           <TravellerAvatar profile={requester} size="h-11 w-11" />
         </button>
         <div className="min-w-0 flex-1">
           <button type="button" onClick={() => onOpenProfile?.(request.requester_id)} className="flex max-w-full items-center gap-1 text-left text-sm font-semibold text-cp-ink">
-            <span className="truncate">@{requester?.username || 'traveller'}</span><VerifiedBadge verified={requester?.is_verified} />
+            <span className="truncate">{requester?.username || 'traveller'}</span><VerifiedBadge verified={requester?.is_verified} />
           </button>
           <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-cp-sub">
             {requester?.gender && <span>{requester.gender}</span>}
@@ -230,7 +230,7 @@ function RequestSentPanel({ host, busy, onCancel }) {
     <div role="status" className={`${ui.card} p-3.5`}>
       <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-300"><CheckCircle2 size={16} />Request sent</p>
       <p className="mt-1 text-xs leading-relaxed text-cp-sub">
-        {host?.username ? `@${host.username}` : 'The host'} will accept or decline it. You'll get a notification when they reply, and the trip chat opens once you're in.
+        {host?.username ? host.username : 'The host'} will accept or decline it. You'll get a notification when they reply, and the trip chat opens once you're in.
       </p>
       <button type="button" disabled={Boolean(busy)} onClick={onCancel} className={`${ui.secondary} mt-3 h-9 w-full text-xs`}>{busy === 'withdraw' ? 'Cancelling…' : 'Cancel request'}</button>
     </div>
@@ -1158,7 +1158,7 @@ export default function TripsSection({
               {joinTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5"><CostSplitTags trip={joinTrip} /></div>}
               <p className="mt-2.5 flex items-center gap-1.5 text-xs text-cp-sub">
                 <TravellerAvatar profile={profiles[joinTrip.creator_id]} size="h-6 w-6" />
-                Hosted by <span className="font-semibold text-cp-ink">@{profiles[joinTrip.creator_id]?.username || 'traveller'}</span>
+                Hosted by <span className="font-semibold text-cp-ink">{profiles[joinTrip.creator_id]?.username || 'traveller'}</span>
                 <VerifiedBadge verified={profiles[joinTrip.creator_id]?.is_verified} size={13} />
               </p>
             </div>
@@ -1253,7 +1253,7 @@ function TripDetail({
         <TravellerAvatar profile={host} size="h-11 w-11" />
         <span className="min-w-0 flex-1">
           <span className="block text-[10px] font-semibold uppercase tracking-wider text-cp-sub">Hosted by</span>
-          <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">@{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} /></span>
+          <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} /></span>
           <RatingSummary stats={hostStats} />
         </span>
         <ChevronRight size={17} className="text-cp-sub" />

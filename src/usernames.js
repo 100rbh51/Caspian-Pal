@@ -1,4 +1,5 @@
-// One set of @username rules for sign-up, Edit Profile and Settings.
+// One set of username rules for sign-up, Edit Profile and Settings.
+// Usernames show as plain text everywhere (kabir_k, never @kabir_k); @ only marks a mention inside a caption or comment.
 // The database enforces the same rule (profiles_username_check) and keeps every username unique (profiles_username_key).
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 20;

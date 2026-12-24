@@ -22,7 +22,7 @@ const REQUIRED_COLUMNS = new Set(['sender_id', 'recipient_id', 'body']);
 const settle = (query) => Promise.resolve(query).then((result) => result, (error) => ({ data: null, error }));
 
 export function dmUnavailableText(reason, profile) {
-  const name = profile?.username ? `@${profile.username}` : 'This traveller';
+  const name = profile?.username ? profile.username : 'This traveller';
   if (reason === 'blocked') return 'You can’t message this account.';
   if (reason === 'no_one') return `${name} isn’t accepting messages.`;
   if (reason === 'verified') return `${name} only accepts messages from verified travellers.`;

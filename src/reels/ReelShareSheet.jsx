@@ -107,11 +107,11 @@ export default function ReelShareSheet({ reel, userId, onShared, onClose, notify
     return needle ? items.filter((item) => `${item.name} ${item.sub}`.toLowerCase().includes(needle)) : items;
   }, [list, query]);
 
-  const body = `Shared a Reel from @${reel.username || 'member'}${reel.caption ? `: ${reel.caption}` : ''}`.slice(0, 500);
+  const body = `Shared a Reel from ${reel.username || 'member'}${reel.caption ? `: ${reel.caption}` : ''}`.slice(0, 500);
   const mediaUrl = reel.isVideo ? reel.videoSrc : reel.imageSrcs[0] || '';
   const mediaType = reel.isVideo ? 'video' : 'image';
   const link = reelLink(reel.id);
-  const shareText = reel.caption ? reel.caption.slice(0, 200) : `A Reel from @${reel.username || 'member'}`;
+  const shareText = reel.caption ? reel.caption.slice(0, 200) : `A Reel from ${reel.username || 'member'}`;
 
   const counted = async (target) => {
     const isNew = await recordReelShare(reel.id, target);

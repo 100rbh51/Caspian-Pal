@@ -470,7 +470,7 @@ function ReelCard({
             <p className={`m-0 whitespace-pre-line break-words ${expanded ? '' : 'line-clamp-2'}`}>
               {parts.map((part, index) => {
                 if (part.tag) return <button key={index} type="button" onClick={() => onHashtag(part.tag)} className="font-bold text-white">{part.text}</button>;
-                if (part.mention && onMention) return <button key={index} type="button" onClick={() => onMention(part.mention)} className="font-bold text-white">{part.text}</button>;
+                if (part.mention && onMention) return <button key={index} type="button" data-mention="" onClick={() => onMention(part.mention)} className="font-bold text-white">{part.text}</button>;
                 return <React.Fragment key={index}>{part.text}</React.Fragment>;
               })}
             </p>

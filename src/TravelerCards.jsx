@@ -17,7 +17,7 @@ export function FollowButton({ state = 'follow', busy = false, username = '', on
       type="button"
       disabled={busy}
       onClick={onClick}
-      aria-label={username ? `${verb} @${username}` : undefined}
+      aria-label={username ? `${verb} ${username}` : undefined}
       className={`${state === 'follow' ? ui.primary : ui.secondary} h-9 px-3 text-xs ${className}`}
     >
       <Icon size={14} strokeWidth={2.4} aria-hidden />
@@ -86,7 +86,7 @@ export function TravelerRow({ traveler, followState, busy, onToggleFollow, onMes
               <span className="truncate">{name}</span>
               <VerifiedBadge verified={traveler.is_verified} size={14} />
             </span>
-            <span className="block truncate text-xs text-cp-sub">@{traveler.username}</span>
+            <span className="block truncate text-xs text-cp-sub">{traveler.username}</span>
             {traveler.followsYou && <span className="mt-0.5 block text-[11px] font-medium text-cp-ink-3">Follows you</span>}
           </span>
         </button>
@@ -116,7 +116,7 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
       <button
         type="button"
         onClick={() => onDismiss(traveler.id)}
-        aria-label={`Hide suggestion @${traveler.username}`}
+        aria-label={`Hide suggestion ${traveler.username}`}
         className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-cp-faint transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90"
       >
         <X size={14} aria-hidden />
@@ -127,7 +127,7 @@ export function TravelerMiniCard({ traveler, followState, busy, onToggleFollow, 
           <span className="truncate">{name}</span>
           <VerifiedBadge verified={traveler.is_verified} size={13} />
         </span>
-        <span className="block max-w-full truncate text-[11px] text-cp-sub">@{traveler.username}</span>
+        <span className="block max-w-full truncate text-[11px] text-cp-sub">{traveler.username}</span>
         <span className="mt-2 flex h-[22px] max-w-full items-center justify-center">
           {shared ? (
             <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/[0.14] px-2 py-0.5 text-[10px] font-semibold text-cp-link-soft">

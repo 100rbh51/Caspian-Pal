@@ -134,7 +134,6 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
         <div className="mt-6 space-y-6">
           <label className={ui.label}>Username
             <div className="relative mt-1">
-              <span className="pointer-events-none absolute left-3 top-3 text-sm text-cp-faint">@</span>
               <input
                 value={username}
                 maxLength={USERNAME_MAX}
@@ -146,7 +145,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
                 aria-describedby="username-status"
                 aria-invalid={availability === 'taken' || availability === 'invalid' || Boolean(errors.username)}
                 data-valid={availability === 'available'}
-                className={`${ui.input} pl-7 pr-9`}
+                className={`${ui.input} pr-9`}
               />
               <span className="pointer-events-none absolute right-3 top-3" aria-hidden>
                 {availability === 'checking' && <Loader2 size={18} className="animate-spin text-cp-sub" />}
@@ -170,7 +169,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {suggestions.map((suggestion) => (
                   <button key={suggestion} type="button" onClick={() => changeUsername(suggestion)} className="rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-3 py-1.5 text-xs font-semibold text-cp-link-soft transition active:scale-95">
-                    @{suggestion}
+                    {suggestion}
                   </button>
                 ))}
               </div>

@@ -130,7 +130,7 @@ export function QuoteEmbed({ kind, original, onOpen = null }) {
   }
   const Wrapper = onOpen ? 'button' : 'div';
   const wrapperProps = onOpen
-    ? { type: 'button', onClick: onOpen, 'aria-label': kind === 'trip' ? `Open the quoted trip ${original.title || ''}`.trim() : `Open the quoted post by @${original.username}` }
+    ? { type: 'button', onClick: onOpen, 'aria-label': kind === 'trip' ? `Open the quoted trip ${original.title || ''}`.trim() : `Open the quoted post by ${original.username}` }
     : {};
   if (kind === 'trip') {
     const left = spotsLeft(original);
@@ -140,7 +140,7 @@ export function QuoteEmbed({ kind, original, onOpen = null }) {
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="flex h-5 shrink-0 items-center gap-1 rounded-full bg-[#2563EB] px-2 text-[10px] font-bold text-white"><Route size={11} aria-hidden />Trip</span>
           {TRIP_STATUS[original.status] && <span className="shrink-0 text-[10px] font-semibold text-cp-sub">{TRIP_STATUS[original.status]}</span>}
-          <span className="min-w-0 truncate text-[11px] text-cp-faint">by @{original.username || 'member'}</span>
+          <span className="min-w-0 truncate text-[11px] text-cp-faint">by {original.username || 'member'}</span>
         </span>
         <span className="mt-1.5 block truncate text-sm font-bold text-cp-ink">{original.title || 'Trip'}</span>
         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cp-sub">
@@ -161,7 +161,7 @@ export function QuoteEmbed({ kind, original, onOpen = null }) {
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <Quote size={12} aria-hidden className="shrink-0 text-cp-link" />
-          <span className="min-w-0 truncate text-xs font-bold text-cp-ink">@{original.username || 'member'}</span>
+          <span className="min-w-0 truncate text-xs font-bold text-cp-ink">{original.username || 'member'}</span>
           {original.location && <span className="min-w-0 truncate text-[11px] text-cp-faint">· {original.location}</span>}
         </span>
         {original.caption && <span className="mt-1 line-clamp-3 block whitespace-pre-wrap text-xs leading-relaxed text-cp-ink-3 [overflow-wrap:anywhere]">{original.caption}</span>}

@@ -410,7 +410,7 @@ const groupText = (group) => {
 const activityText = (notification) => (
   TRIP_NOTIFICATION_TYPES.has(notification?.type) || !notification?.actor_username
     ? notification?.text || ''
-    : `@${notification.actor_username} ${notification.text || ''}`.trim()
+    : `${notification.actor_username} ${notification.text || ''}`.trim()
 );
 // Settings → Notifications → Filters: likes, comments, mentions, follows and story likes from people
 // you don't follow, or who aren't verified, can be hidden. Trip requests always come through, and new
@@ -500,9 +500,9 @@ const FeedCard = React.memo(function FeedCard({
   const openAuthor = () => actions.setSelectedProfileId(item.user_id);
   const subtitle = item.location || (isSuggested ? 'Suggested for you' : '');
   return (
-    <article aria-label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`} className="relative pb-4">
+    <article aria-label={`${isReel ? 'Reel' : 'Post'} by ${item.username}`} className="relative pb-4">
       <div className="flex items-center gap-2.5 px-3 py-2">
-        <button type="button" onClick={openAuthor} aria-label={`Open @${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
+        <button type="button" onClick={openAuthor} aria-label={`Open ${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
           <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white ring-1 ring-white/10">
             <AvatarImage src={item.avatar_url} initial={(item.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
           </span>
@@ -510,14 +510,14 @@ const FeedCard = React.memo(function FeedCard({
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1">
-            <button type="button" onClick={openAuthor} className="min-w-0 truncate text-[13px] font-bold text-white">@{item.username}</button>
+            <button type="button" onClick={openAuthor} className="min-w-0 truncate text-[13px] font-bold text-white">{item.username}</button>
             <VerifiedBadge verified={item.is_verified} size={13} />
             {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-cp-link-soft" />}
             {showFollowPill && (
               <button
                 type="button"
                 disabled={followBusy}
-                aria-label={isFollowing ? `Unfollow @${item.username}` : isPending ? `Cancel follow request to @${item.username}` : `Follow @${item.username}`}
+                aria-label={isFollowing ? `Unfollow ${item.username}` : isPending ? `Cancel follow request to ${item.username}` : `Follow ${item.username}`}
                 onClick={() => void actions.toggleFeedFollow(item.user_id)}
                 className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'}`}
               >
@@ -546,12 +546,12 @@ const FeedCard = React.memo(function FeedCard({
           )}
         </div>
         <div className="relative" data-post-menu-open={menuOpen ? 'true' : undefined}>
-          <button type="button" aria-label={`More options for @${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="p-2 text-white">
+          <button type="button" aria-label={`More options for ${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="p-2 text-white">
             <MoreHorizontal size={22} />
           </button>
           {menuOpen && (
             <div className="absolute right-0 top-full z-20 w-52 overflow-hidden rounded-xl border border-zinc-800 bg-cp-input py-1 shadow-2xl">
-              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full truncate px-3 py-2.5 text-left text-xs font-semibold text-zinc-100 hover:bg-white/5">{isFollowing ? `Unfollow @${item.username}` : isPending ? 'Cancel follow request' : `Follow @${item.username}`}</button>}
+              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full truncate px-3 py-2.5 text-left text-xs font-semibold text-zinc-100 hover:bg-white/5">{isFollowing ? `Unfollow ${item.username}` : isPending ? 'Cancel follow request' : `Follow ${item.username}`}</button>}
               <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
               <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
               {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
@@ -568,7 +568,7 @@ const FeedCard = React.memo(function FeedCard({
       {!isReel && item.repost_count > 0 && item.reposted_by_username && (
         <p className="flex items-center gap-1.5 px-4 pb-2 text-[11px] text-zinc-400">
           <RepostIcon size={13} className="text-cp-link" />
-          Reposted by @{item.reposted_by_username.replace(/^@/, '')}
+          Reposted by {item.reposted_by_username.replace(/^@/, '')}
         </p>
       )}
 
@@ -585,7 +585,7 @@ const FeedCard = React.memo(function FeedCard({
           urls={isReel ? item.media_urls : item.media}
           isVideo={isVideo}
           poster={isReel ? item.cover_url : ''}
-          label={`${isReel ? 'Reel' : 'Post'} by @${item.username}`}
+          label={`${isReel ? 'Reel' : 'Post'} by ${item.username}`}
           muted={feedMuted}
           onToggleMute={() => actions.setFeedMuted((value) => !value)}
           onMuteRequired={() => actions.setFeedMuted(true)}
@@ -645,7 +645,7 @@ const FeedCard = React.memo(function FeedCard({
             {item.tagged.map((person, index) => (
               <React.Fragment key={person.id}>
                 {index > 0 && ', '}
-                <button type="button" onClick={() => actions.setSelectedProfileId(person.id)} className="font-semibold text-cp-link">@{person.username}</button>
+                <button type="button" onClick={() => actions.setSelectedProfileId(person.id)} className="font-semibold text-cp-link">{person.username}</button>
               </React.Fragment>
             ))}
           </p>
@@ -3729,7 +3729,7 @@ export default function App() {
     if (muted) setList(muted);
     const name = feedProfilesRef.current.get(userId)?.username;
     showToast(want
-      ? `Muted${name ? ` @${name}` : ''}. Unmute any time in Settings and privacy → Mute and block.`
+      ? `Muted${name ? ` ${name}` : ''}. Unmute any time in Settings and privacy → Mute and block.`
       : 'Unmuted.');
   };
 
@@ -3743,7 +3743,7 @@ export default function App() {
   const openMention = useCallback(async (username) => {
     const { id, error } = await profileIdByUsername(username);
     if (error) showToast(userError('That profile could not be opened.', error), 'err');
-    else if (!id) showToast(`No member is called @${username}.`, 'err');
+    else if (!id) showToast(`No member is called ${username}.`, 'err');
     else setSelectedProfileId(id);
   }, [showToast]);
 
@@ -4288,7 +4288,7 @@ export default function App() {
       const photo = showPhoto
         ? (isReel ? item.cover_url || (item.media_type === 'slideshow' ? item.media_urls?.[0] : '') : item.media?.[0]) || ''
         : '';
-      const body = `Shared a ${isReel ? 'Reel' : 'post'} by @${item.username || 'member'}: ${isReel ? reelLink(item.id) : postLink(item.id)}`;
+      const body = `Shared a ${isReel ? 'Reel' : 'post'} by ${item.username || 'member'}: ${isReel ? reelLink(item.id) : postLink(item.id)}`;
       let error = null;
       if (target.kind === 'community') {
         ({ error } = await sendCommunityMessage(supabase, target.id, body, photo ? { type: 'media', mediaUrl: photo, mediaType: 'image' } : null));
@@ -4350,7 +4350,7 @@ export default function App() {
           <AvatarImage src={pal.avatar_url} initial={(pal.username || pal.full_name || 'M').slice(0, 1).toUpperCase()} />
           {sent && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[10px] font-bold text-emerald-300">Sent</span>}
         </span>
-        <span className="mt-1 block truncate text-[11px] font-medium text-zinc-200">{pal.username ? `@${pal.username}` : pal.full_name || 'Member'}</span>
+        <span className="mt-1 block truncate text-[11px] font-medium text-zinc-200">{pal.username ? pal.username : pal.full_name || 'Member'}</span>
       </button>
     );
   };
@@ -4680,7 +4680,7 @@ export default function App() {
     setTab('home');
     setPostBusy(false);
     showToast(refusedTags.length
-      ? `Post shared. ${refusedTags.map((person) => `@${person.username}`).join(', ')} could not be tagged.`
+      ? `Post shared. ${refusedTags.map((person) => person.username).join(', ')} could not be tagged.`
       : 'Post shared.');
     requestAnimationFrame(() => feedScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }));
   };
@@ -5669,7 +5669,7 @@ export default function App() {
                       <AvatarImage src={request.profile?.avatar_url} initial={(request.profile?.username || 'M').slice(0, 1).toUpperCase()} />
                     </span>
                     <div className="min-w-0 flex-1 text-left">
-                      <p className="text-[13px] text-zinc-200"><span className="font-bold text-white">@{request.profile?.username || request.profile?.full_name || 'Member'}</span> requested to follow you.</p>
+                      <p className="text-[13px] text-zinc-200"><span className="font-bold text-white">{request.profile?.username || request.profile?.full_name || 'Member'}</span> requested to follow you.</p>
                       <time className="text-[10px] text-cp-faint">{formatRelativeTimestamp(request.created_at)}</time>
                       <div className="mt-2 flex gap-2">
                         <button disabled={followRequestBusyId === request.follower_id} onClick={() => void respondToFollowRequest(request, true)} className="flex-1 rounded-lg bg-sky-500 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
@@ -5700,7 +5700,7 @@ export default function App() {
                       )}
                     </span>
                   );
-                  const who = isTrip ? '' : `@${notification.actor_username} `;
+                  const who = isTrip ? '' : `${notification.actor_username} `;
                   return (
                     <div key={group.id} data-notification-row className={`flex items-center border-b border-zinc-900 ${group.unread ? 'bg-white/[0.035]' : ''}`}>
                       <button
@@ -5715,7 +5715,7 @@ export default function App() {
                         {avatar}
                         <p className="min-w-0 flex-1 text-[13px] leading-snug text-zinc-200">
                           {/* Trip notifications already name who they are about. */}
-                          {!isTrip && <><span className="font-bold text-white">@{notification.actor_username}</span>{' '}</>}
+                          {!isTrip && <><span className="font-bold text-white">{notification.actor_username}</span>{' '}</>}
                           {text}
                           <time className="ml-2 whitespace-nowrap text-[10px] text-cp-faint">{formatRelativeTimestamp(notification.created_at)}</time>
                           {notification.type === 'trip_request' && <span className="mt-1 block text-xs font-semibold text-cp-link-soft">Review request</span>}
@@ -5872,8 +5872,8 @@ export default function App() {
                   onChange={(event) => setStoryReply(event.target.value)}
                   onFocus={() => setStoryReplyFocused(true)}
                   onBlur={() => setStoryReplyFocused(false)}
-                  placeholder={`Reply to @${activeStory.username}…`}
-                  aria-label={activeStory.isOwn ? 'Reply to story' : `Reply to @${activeStory.username}'s story`}
+                  placeholder={`Reply to ${activeStory.username}…`}
+                  aria-label={activeStory.isOwn ? 'Reply to story' : `Reply to ${activeStory.username}'s story`}
                   enterKeyHint="send"
                   disabled={activeStory.isOwn}
                   className="h-11 min-w-0 flex-1 rounded-full border border-white/60 bg-black/20 px-4 text-sm text-white placeholder:text-white/80 outline-none disabled:opacity-50"

@@ -143,7 +143,7 @@ export default function GroupInfoScreen({
   const total = Math.max(memberTotal ?? 0, group.members.length);
   const memberCount = `${total} ${total === 1 ? 'member' : 'members'}`;
 
-  // "Created by @name · 22 Dec 2026": the creator's profile comes from the members, or is looked up if they left.
+  // "Created by name · 22 Dec 2026": the creator's profile comes from the members, or is looked up if they left.
   const creatorMember = group.members.find((member) => member.user_id === group.created_by) || null;
   const creatorInGroup = Boolean(creatorMember);
   useEffect(() => {

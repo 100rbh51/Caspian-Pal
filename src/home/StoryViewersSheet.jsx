@@ -10,7 +10,7 @@ import { timeAgo } from '../reels/reelsApi';
 const STORY_LIKE_EMOJI = '\u2764\uFE0F';
 
 /**
- * Who viewed your story, newest first: photo, name, @username and when, with a red heart on the
+ * Who viewed your story, newest first: photo, name, username and when, with a red heart on the
  * photo of everyone who liked it, and Delete. Only you can read these lists, and never rows from
  * people you are blocked with (20261231140000).
  */
@@ -103,8 +103,8 @@ export default function StoryViewersSheet({ supabase, story, onOpenProfile, onDe
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-cp-ink">{row.profile.full_name?.trim() || `@${row.profile.username}`}</span>
-                    <span className="block truncate text-xs text-cp-sub">@{row.profile.username}{row.viewed_at ? ` · ${timeAgo(row.viewed_at)}` : ''}</span>
+                    <span className="block truncate text-sm font-semibold text-cp-ink">{row.profile.full_name?.trim() || row.profile.username}</span>
+                    <span className="block truncate text-xs text-cp-sub">{row.profile.username}{row.viewed_at ? ` · ${timeAgo(row.viewed_at)}` : ''}</span>
                   </span>
                 </button>
               </li>

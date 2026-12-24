@@ -23,7 +23,7 @@ export function LinkedText({ text, onTag, onMention }) {
       return <button key={index} type="button" onClick={() => onTag(part.tag)} className="font-semibold text-cp-link">{part.text}</button>;
     }
     if (part.mention) {
-      return <button key={index} type="button" onClick={() => onMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>;
+      return <button key={index} type="button" data-mention="" onClick={() => onMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>;
     }
     return <React.Fragment key={index}>{part.text}</React.Fragment>;
   });
@@ -151,9 +151,9 @@ export default function PostViewer({
     setSheet('');
     const url = postLink(id);
     const name = post?.username || 'member';
-    const text = post?.caption ? post.caption.slice(0, 140) : `A post by @${name} on Caspian`;
+    const text = post?.caption ? post.caption.slice(0, 140) : `A post by ${name} on Caspian`;
     try {
-      const result = await shareWithDevice({ title: `@${name} on Caspian`, text, url, dialogTitle: 'Share post' });
+      const result = await shareWithDevice({ title: `${name} on Caspian`, text, url, dialogTitle: 'Share post' });
       if (result !== 'unavailable') return;
       await navigator.clipboard.writeText(url);
       notify('Link copied.');
@@ -175,7 +175,7 @@ export default function PostViewer({
   const openMention = async (username) => {
     const { id: personId, error } = await profileIdByUsername(username);
     if (error) notify(userError('That profile could not be opened.', error));
-    else if (!personId) notify(`No member is called @${username}.`);
+    else if (!personId) notify(`No member is called ${username}.`);
     else onOpenProfile(personId);
   };
 
@@ -212,7 +212,7 @@ export default function PostViewer({
   const canOpenQuoted = Boolean(quotedOriginal) && (extras.quoteKind === 'trip' ? Boolean(onOpenTrip) : Boolean(onOpenPost));
 
   return (
-    <div className={`cp-keep-dark fixed inset-0 ${layer} flex flex-col bg-black text-white`} role="dialog" aria-modal="true" aria-label={post ? `Post by @${username}` : 'Post'}>
+    <div className={`cp-keep-dark fixed inset-0 ${layer} flex flex-col bg-black text-white`} role="dialog" aria-modal="true" aria-label={post ? `Post by ${username}` : 'Post'}>
       <header className="safe-top-header flex shrink-0 items-center gap-2.5 border-b border-white/[0.06] bg-black px-3 pb-2.5">
         <button type="button" aria-label="Back" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 active:bg-white/10">
           <ArrowLeft size={21} aria-hidden />
@@ -221,7 +221,7 @@ export default function PostViewer({
           <button type="button" onClick={() => onOpenProfile(post.user_id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
             <TravellerAvatar profile={post} size="h-9 w-9" className="ring-1 ring-white/10" />
             <span className="min-w-0">
-              <span className="flex min-w-0 items-center gap-1 text-[13px] font-bold"><span className="truncate">@{username}</span><VerifiedBadge verified={post.is_verified} size={13} /></span>
+              <span className="flex min-w-0 items-center gap-1 text-[13px] font-bold"><span className="truncate">{username}</span><VerifiedBadge verified={post.is_verified} size={13} /></span>
               {post.location && <span className="flex min-w-0 items-center gap-1 text-[11px] text-zinc-400"><MapPin size={11} aria-hidden className="shrink-0" /><span className="truncate">{post.location}</span></span>}
             </span>
           </button>
@@ -230,7 +230,7 @@ export default function PostViewer({
           <button
             type="button"
             disabled={followPending}
-            aria-label={follow === 'following' ? `Unfollow @${username}` : follow === 'requested' ? `Cancel follow request to @${username}` : `Follow @${username}`}
+            aria-label={follow === 'following' ? `Unfollow ${username}` : follow === 'requested' ? `Cancel follow request to ${username}` : `Follow ${username}`}
             onClick={() => void onToggleFollow(post.user_id)}
             className={`flex h-8 shrink-0 items-center rounded-full px-3.5 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${follow === 'follow' ? 'bg-[#2563EB] text-white' : 'border border-white/[0.14] text-cp-ink-3'}`}
           >
@@ -256,7 +256,7 @@ export default function PostViewer({
           <>
             {hasMedia ? (
               <div className="pt-2">
-                <FeedMedia kind="post" urls={post.media_urls || post.media || []} label={`Post by @${username}`} onDoubleTap={() => void toggleLike(true)} />
+                <FeedMedia kind="post" urls={post.media_urls || post.media || []} label={`Post by ${username}`} onDoubleTap={() => void toggleLike(true)} />
               </div>
             ) : (
               <div data-text-post className="px-3 pt-3 [overflow-wrap:anywhere]">
@@ -291,7 +291,7 @@ export default function PostViewer({
               </p>
               {post.caption && hasMedia && (
                 <p className="m-0 mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-200">
-                  <button type="button" onClick={() => onOpenProfile(post.user_id)} className="mr-1 font-bold text-white">@{username}</button>
+                  <button type="button" onClick={() => onOpenProfile(post.user_id)} className="mr-1 font-bold text-white">{username}</button>
                   <LinkedText text={post.caption} onTag={onOpenTag} onMention={(name) => void openMention(name)} />
                 </p>
               )}
@@ -301,7 +301,7 @@ export default function PostViewer({
                   {post.tagged.map((person, index) => (
                     <React.Fragment key={person.id}>
                       {index > 0 && ', '}
-                      <button type="button" onClick={() => onOpenProfile(person.id)} className="font-semibold text-cp-link">@{person.username}</button>
+                      <button type="button" onClick={() => onOpenProfile(person.id)} className="font-semibold text-cp-link">{person.username}</button>
                     </React.Fragment>
                   ))}
                 </p>

@@ -106,7 +106,7 @@ function SideDrawer({
           </div>
           <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="mt-2.5 block max-w-full text-left">
             <span className="flex items-center gap-1 text-[16px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
-            {username && <span className="mt-0.5 block truncate text-sm text-cp-sub">@{username}</span>}
+            {username && <span className="mt-0.5 block truncate text-sm text-cp-sub">{username}</span>}
           </button>
           <div className="mt-2 flex items-center gap-1.5 text-[13px]" data-drawer-counts="">
             <button type="button" tabIndex={open ? 0 : -1} onClick={() => onOpenProfileCounter('following')} className="rounded-md hover:underline">

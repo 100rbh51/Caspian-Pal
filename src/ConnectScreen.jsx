@@ -124,7 +124,7 @@ function RecommendationCard({ person, reason, followState, busy, onToggleFollow,
       <button
         type="button"
         onClick={() => onDismiss(person.id)}
-        aria-label={`Hide suggestion @${person.username}`}
+        aria-label={`Hide suggestion ${person.username}`}
         className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-faint transition hover:bg-white/[0.06] hover:text-cp-ink active:scale-90"
       >
         <X size={14} aria-hidden />
@@ -135,7 +135,7 @@ function RecommendationCard({ person, reason, followState, busy, onToggleFollow,
           <span className="truncate">{name}</span>
           <VerifiedBadge verified={person.is_verified} size={13} />
         </span>
-        <span className="block max-w-full truncate text-[11px] text-cp-sub">@{person.username}</span>
+        <span className="block max-w-full truncate text-[11px] text-cp-sub">{person.username}</span>
         <span className="mt-2 flex h-[22px] max-w-full items-center justify-center"><ReasonBadge reason={reason} /></span>
       </button>
       <FollowButton className="mt-2.5 w-full" state={followState} busy={busy} username={person.username} onClick={() => void onToggleFollow(person.id)} />
@@ -155,14 +155,14 @@ function PersonRow({ person, reason, followState, busy, onToggleFollow, onMessag
               <span className="truncate">{name}</span>
               <VerifiedBadge verified={person.is_verified} size={13} />
             </span>
-            <span className="block truncate text-xs text-cp-sub">@{person.username}{person.is_private ? ' · Private' : ''}</span>
+            <span className="block truncate text-xs text-cp-sub">{person.username}{person.is_private ? ' · Private' : ''}</span>
             {reason && <span className="mt-1 flex"><ReasonBadge reason={reason} /></span>}
           </span>
         </button>
         <div className="flex shrink-0 flex-col gap-1.5">
           <FollowButton className="w-[104px]" state={followState} busy={busy} username={person.username} onClick={() => void onToggleFollow(person.id)} />
           {person.messages_open && (
-            <button type="button" aria-label={`Message @${person.username}`} onClick={() => onMessage(person.id)} className={`${ui.secondary} h-9 w-[104px] px-2 text-xs`}>
+            <button type="button" aria-label={`Message ${person.username}`} onClick={() => onMessage(person.id)} className={`${ui.secondary} h-9 w-[104px] px-2 text-xs`}>
               <MessagesIcon size={14} aria-hidden />Message
             </button>
           )}
@@ -181,14 +181,14 @@ function RequestRow({ request, busy, onRespond, onOpenProfile }) {
         <TravellerAvatar profile={person} size="h-11 w-11" className="text-sm ring-1 ring-white/10" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-bold text-cp-ink">{name}</span>
-          <span className="block truncate text-xs text-cp-sub">@{person.username || 'member'}{request.created_at ? ` · ${timeAgo(request.created_at)}` : ''}</span>
+          <span className="block truncate text-xs text-cp-sub">{person.username || 'member'}{request.created_at ? ` · ${timeAgo(request.created_at)}` : ''}</span>
         </span>
       </button>
       <div className="flex shrink-0 gap-1.5">
-        <button type="button" disabled={busy} onClick={() => void onRespond(request, true)} aria-label={`Confirm @${person.username || 'member'}`} className={`${ui.primary} h-9 px-3 text-xs`}>
+        <button type="button" disabled={busy} onClick={() => void onRespond(request, true)} aria-label={`Confirm ${person.username || 'member'}`} className={`${ui.primary} h-9 px-3 text-xs`}>
           {busy ? '…' : 'Confirm'}
         </button>
-        <button type="button" disabled={busy} onClick={() => void onRespond(request, false)} aria-label={`Delete request from @${person.username || 'member'}`} className={`${ui.secondary} h-9 px-3 text-xs`}>
+        <button type="button" disabled={busy} onClick={() => void onRespond(request, false)} aria-label={`Delete request from ${person.username || 'member'}`} className={`${ui.secondary} h-9 px-3 text-xs`}>
           Delete
         </button>
       </div>
@@ -392,7 +392,7 @@ export default function ConnectScreen({
           <button type="button" onClick={() => onClose?.()} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] active:scale-90">
             <ArrowLeft size={21} />
           </button>
-          <h1 className="min-w-0 flex-1 truncate text-[17px] font-extrabold tracking-[-0.02em]">{displayName ? `@${displayName}` : 'Connect'}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-[17px] font-extrabold tracking-[-0.02em]">{displayName ? `${displayName}` : 'Connect'}</h1>
           <button type="button" onClick={() => onCompose?.()} aria-label="New message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] active:scale-90">
             <SquarePen size={21} strokeWidth={1.9} />
           </button>
@@ -408,8 +408,8 @@ export default function ConnectScreen({
                 type="search"
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                placeholder="Search by name, @username, city, or interest"
-                aria-label="Search by name, @username, city, or interest"
+                placeholder="Search by name, username, city, or interest"
+                aria-label="Search by name, username, city, or interest"
                 autoComplete="off"
                 enterKeyHint="search"
                 maxLength={80}
@@ -426,7 +426,7 @@ export default function ConnectScreen({
           {typed ? (
             <section aria-label="Search results" aria-busy={searching} className="px-2 pt-4">
               {!query ? (
-                <p className="px-2 py-6 text-center text-sm text-cp-sub">Type a name, @username, city or interest.</p>
+                <p className="px-2 py-6 text-center text-sm text-cp-sub">Type a name, username, city or interest.</p>
               ) : (
                 <>
                   <p className="mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-cp-faint">
@@ -454,7 +454,7 @@ export default function ConnectScreen({
                     <EmptyState
                       icon={Search}
                       title="No travellers found"
-                      description={`Nobody matches “${query}”. Try a name, @username, a city like Delhi or an interest like Trekking.`}
+                      description={`Nobody matches “${query}”. Try a name, a username, a city like Delhi or an interest like Trekking.`}
                     />
                   )}
                 </>
@@ -479,7 +479,7 @@ export default function ConnectScreen({
                       key={person.id}
                       type="button"
                       onClick={() => (chat ? onMessage(person.id) : onOpenProfile(person.id))}
-                      aria-label={`${chat ? 'Message' : 'View'} @${person.username}${online ? ', active now' : ''}${note ? `. Note: ${note}` : ''}`}
+                      aria-label={`${chat ? 'Message' : 'View'} ${person.username}${online ? ', active now' : ''}${note ? `. Note: ${note}` : ''}`}
                       className="w-[72px] shrink-0 text-center transition-transform duration-150 active:scale-95"
                     >
                       <span className="relative mx-auto block w-fit">

@@ -25,7 +25,7 @@ function CommentBody({ text, onMention }) {
   return (
     <p className="m-0 mt-0.5 whitespace-pre-line break-words text-sm text-cp-ink">
       {captionParts(text).map((part, index) => (part.mention
-        ? <button key={index} type="button" onClick={() => onMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>
+        ? <button key={index} type="button" data-mention="" onClick={() => onMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>
         : <React.Fragment key={index}>{part.text}</React.Fragment>))}
     </p>
   );
@@ -176,7 +176,7 @@ export default function ReelCommentsSheet({
     setError('');
     const { id, error: lookupError } = await profileIdByUsername(username);
     if (lookupError) setError(userError('That profile could not be opened.', lookupError));
-    else if (!id) setError(`No member is called @${username}.`);
+    else if (!id) setError(`No member is called ${username}.`);
     else openProfile(id);
   };
 
@@ -305,7 +305,7 @@ export default function ReelCommentsSheet({
           <div className="mb-1">
             {replyTo && (
               <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-white/[0.04] px-3 py-1.5 text-xs text-cp-sub">
-                <span className="min-w-0 truncate">Replying to <span className="font-semibold text-cp-ink">@{replyTo.username}</span></span>
+                <span className="min-w-0 truncate">Replying to <span className="font-semibold text-cp-ink">{replyTo.username}</span></span>
                 <button type="button" onClick={cancelReply} aria-label="Cancel reply" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-white/[0.06]">
                   <X size={14} />
                 </button>

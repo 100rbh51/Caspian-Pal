@@ -60,7 +60,7 @@ function MediaGrid({ items, onOpen }) {
           <button
             key={`${item.kind}-${item.id}`}
             type="button"
-            aria-label={`Open ${item.isReel ? 'Reel' : 'post'} by @${item.username || 'member'}`}
+            aria-label={`Open ${item.isReel ? 'Reel' : 'post'} by ${item.username || 'member'}`}
             onClick={() => onOpen(item)}
             className="relative aspect-[3/4] min-w-0 overflow-hidden bg-zinc-900 text-left active:opacity-80"
           >
@@ -105,7 +105,7 @@ function AccountRow({ account, followState, busy, isSelf, onToggleFollow, onOpen
             <span className="truncate">{name}</span>
             <VerifiedBadge verified={account.is_verified} size={13} />
           </span>
-          <span className="block truncate text-xs text-cp-sub">@{account.username}{account.follows_you ? ' · Follows you' : ''}</span>
+          <span className="block truncate text-xs text-cp-sub">{account.username}{account.follows_you ? ' · Follows you' : ''}</span>
           {detail && <span className="block truncate text-xs text-cp-faint">{detail}</span>}
         </span>
       </button>
@@ -139,7 +139,7 @@ function TripRow({ trip, onOpen }) {
           </span>
           <span className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-cp-sub">
             <TravellerAvatar profile={{ avatar_url: trip.host_avatar_url, username: trip.host_username }} size="h-5 w-5" className="text-[9px]" />
-            <span className="truncate">Hosted by @{trip.host_username || 'member'}</span>
+            <span className="truncate">Hosted by {trip.host_username || 'member'}</span>
             <VerifiedBadge verified={trip.host_is_verified} size={11} />
           </span>
         </span>
@@ -476,7 +476,7 @@ export default function SearchSection({
   }, [cancelSearch, pickChip, runSearch]);
 
   const openAccount = (account) => {
-    remember(`@${account.username}`);
+    remember(account.username);
     onOpenProfile(account.id);
   };
   const openTrip = (trip) => {
@@ -649,7 +649,7 @@ export default function SearchSection({
                   setFocused(false);
                 }
               }}
-              placeholder="Search places, trips, @people, #tags"
+              placeholder="Search places, trips, people, #tags"
               aria-label="Search places, trips, people, tags, Reels and audio"
               className="cp-input h-11 w-full rounded-full pl-10 pr-4 text-sm"
             />
@@ -762,7 +762,7 @@ export default function SearchSection({
             <div className="flex flex-col items-center px-6 py-16 text-center [overflow-wrap:anywhere]">
               <Search size={28} aria-hidden className="text-cp-faint" />
               <p className="m-0 mt-3 text-base font-semibold">No results for {trimmed}</p>
-              <p className="m-0 mt-1 text-sm text-cp-faint">Try a destination like Manali, an @username, a #tag or a trip ID like CP-TRIP-001.</p>
+              <p className="m-0 mt-1 text-sm text-cp-faint">Try a destination like Manali, a username, a #tag or a trip ID like CP-TRIP-001.</p>
             </div>
           ) : renderTab())}
         </>

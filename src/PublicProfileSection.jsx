@@ -136,7 +136,7 @@ const PublicProfileSection = ({
   const tripsPrivate = !isOwnProfile && profile?.privacy_settings?.trips_private === true;
   const canSeeContent = Boolean(profile && userId) && !isBlocked && !isPrivateLocked;
   const username = profile?.username || '';
-  const handle = username ? `@${username}` : 'this traveller';
+  const handle = username ? username : 'this traveller';
 
   const loadProfile = useCallback(async () => {
     if (!profileId) return;
@@ -478,7 +478,7 @@ const PublicProfileSection = ({
             <ArrowLeft size={19} />
           </button>
           <span className="flex min-w-0 flex-1 items-center gap-1 text-base font-bold tracking-[-0.02em]">
-            <span className="truncate">{username ? `@${username}` : 'Profile'}</span>
+            <span className="truncate">{username ? username : 'Profile'}</span>
             <VerifiedBadge verified={Boolean(profile?.is_verified) && !isBlocked} size={15} />
           </span>
           {!isOwnProfile && profile && (
@@ -528,7 +528,7 @@ const PublicProfileSection = ({
                   <VerifiedBadge verified={Boolean(profile?.is_verified) && !isBlocked} size={16} />
                 </h1>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-cp-sub">
-                  <span className="truncate">@{username || 'member'}</span>
+                  <span className="truncate">{username || 'member'}</span>
                   {followsYou && !isBlocked && <span className="rounded-full bg-white/[0.06] px-2 py-px text-[10px] font-semibold text-cp-ink-3">Follows you</span>}
                 </p>
                 {!isBlocked && (travelStats ? (
@@ -673,8 +673,8 @@ const PublicProfileSection = ({
                   >
                     <TravellerAvatar profile={person} size="h-11 w-11" className="text-sm" />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink"><span className="truncate">{person.full_name || `@${person.username}`}</span><VerifiedBadge verified={person.is_verified} size={13} /></span>
-                      <span className="block truncate text-xs text-cp-sub">@{person.username}{person.id === userId ? ' · You' : ''}</span>
+                      <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink"><span className="truncate">{person.full_name || person.username}</span><VerifiedBadge verified={person.is_verified} size={13} /></span>
+                      <span className="block truncate text-xs text-cp-sub">{person.username}{person.id === userId ? ' · You' : ''}</span>
                     </span>
                     {typeof onOpenProfile === 'function' && person.id !== profileId && <ChevronRight size={16} className="shrink-0 text-[#4B5563]" aria-hidden />}
                   </button>
@@ -726,7 +726,7 @@ const PublicProfileSection = ({
           supabase={supabase}
           currentUser={currentUser}
           reportedUserId={profileId}
-          subject={username ? `@${username}` : 'traveller'}
+          subject={username ? username : 'traveller'}
           onClose={() => setReportOpen(false)}
         />
       )}

@@ -1090,7 +1090,7 @@ const ProfileSection = ({
       return;
     }
     try {
-      if (navigator.share) await navigator.share({ title: `@${shareUsername} on Caspian`, url: shareUrl });
+      if (navigator.share) await navigator.share({ title: `${shareUsername} on Caspian`, url: shareUrl });
       else {
         await navigator.clipboard.writeText(shareUrl);
         setMessage('Profile link copied.');
@@ -1188,7 +1188,7 @@ const ProfileSection = ({
     const isBlocked = blockedUsers.some((row) => row.id === member.id);
     const isFollowList = kind === 'followers' || kind === 'following';
     const opensProfile = isFollowList && typeof onOpenProfile === 'function';
-    const displayName = member.username ? `@${member.username}` : member.full_name || 'Member';
+    const displayName = member.username ? member.username : member.full_name || 'Member';
     const info = (
       <>
         <Avatar profile={member} />
@@ -1475,7 +1475,7 @@ const ProfileSection = ({
       <header className="safe-top-header sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-black px-4 pb-3 will-change-transform">
         <div ref={accountMenuRef} className="relative">
           <button onClick={() => setAccountMenuOpen((open) => !open)} className="flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
-            <span className="max-w-[200px] truncate text-lg font-bold">{username ? `@${username}` : 'Set username'}</span>
+            <span className="max-w-[200px] truncate text-lg font-bold">{username ? username : 'Set username'}</span>
             {profile?.is_private && <Lock size={15} className="text-zinc-300" />}
             <ChevronDown size={17} className={`transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
           </button>
@@ -1524,7 +1524,7 @@ const ProfileSection = ({
             <div className="mt-4 text-left">
               {(displayProfile?.full_name || profile?.is_verified) && (
                 <h1 className="flex items-center gap-1 text-sm font-bold">
-                  {displayProfile?.full_name || (username ? `@${username}` : '')}
+                  {displayProfile?.full_name || (username ? username : '')}
                   <VerifiedBadge verified={Boolean(profile?.is_verified)} size={15} />
                 </h1>
               )}
@@ -1691,7 +1691,7 @@ const ProfileSection = ({
                           <button type="button" onClick={() => (onOpenPost ? onOpenPost(post.id) : void openDetail(post, 'post'))} aria-label="Open the post" className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
                             {post.media_urls?.[0] && <img src={post.media_urls[0]} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                           </button>
-                          <p className="m-0 min-w-0 flex-1 truncate text-xs text-cp-ink"><span className="font-semibold">@{post.username || 'member'}</span> tagged you</p>
+                          <p className="m-0 min-w-0 flex-1 truncate text-xs text-cp-ink"><span className="font-semibold">{post.username || 'member'}</span> tagged you</p>
                           <button type="button" disabled={busy} onClick={() => void answerTag(post, true)} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3 text-xs font-bold text-white disabled:opacity-50">Approve</button>
                           <button type="button" disabled={busy} onClick={() => void answerTag(post, false)} className="h-8 shrink-0 rounded-full border border-white/[0.14] px-3 text-xs font-semibold text-cp-ink-3 disabled:opacity-50">Remove</button>
                         </li>
@@ -1898,7 +1898,7 @@ const ProfileSection = ({
             )}
             {controlPanel === 'qr' && (
               <div className="flex flex-col items-center py-4 text-center">
-                <p className="text-sm text-zinc-400">{username ? `Share @${username}'s profile` : 'Add a username to create a profile link.'}</p>
+                <p className="text-sm text-zinc-400">{username ? `Share ${username}'s profile` : 'Add a username to create a profile link.'}</p>
                 {qrLoading ? <p className="my-8 text-sm text-cp-faint">Generating QR code…</p> : qrDataUrl && <img src={qrDataUrl} alt={`QR code for ${profileLink}`} className="my-6 h-60 w-60 rounded-xl bg-white p-2" />}
                 {profileLink && <p className="mb-4 break-all text-sm font-semibold">{profileLink}</p>}
                 <div className="grid w-full grid-cols-2 gap-2">
@@ -1935,7 +1935,7 @@ const ProfileSection = ({
                 ? void toggleProfileId('close_friends', member.id)
                 : toggleHiddenStoryFrom(member.id)} className="flex w-full items-center gap-3 border-b border-zinc-800 py-3 text-left disabled:opacity-50">
                 <Avatar profile={member} />
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{member.username || member.full_name || 'Member'}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{member.username || member.full_name || 'Member'}</span>
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span>
               </button>;
             }) : <p className="py-12 text-center text-sm text-cp-faint">You need followers to manage this list.</p>}
@@ -2111,7 +2111,7 @@ const ProfileSection = ({
             <header className="safe-top-header absolute left-0 right-0 top-0 z-10 flex items-center gap-3 px-4 pb-4">
               <button onClick={() => setHighlightDetail(null)} aria-label="Close"><ChevronLeft size={24} /></button>
               <Avatar profile={displayProfile} size="h-9 w-9" />
-              <div><p className="text-sm font-semibold">{username ? `@${username}` : displayProfile?.full_name}</p><p className="text-xs text-zinc-400">{highlightDetail.title}</p></div>
+              <div><p className="text-sm font-semibold">{username ? username : displayProfile?.full_name}</p><p className="text-xs text-zinc-400">{highlightDetail.title}</p></div>
             </header>
             {highlightDetail.stories?.length
               ? <div className="flex h-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{highlightDetail.stories.map((story) => <img key={story.id} src={story.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full shrink-0 snap-center object-contain" />)}</div>

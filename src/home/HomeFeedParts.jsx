@@ -195,9 +195,9 @@ export const TripFeedCard = React.memo(function TripFeedCard({
   const going = status === 'accepted' || status === 'member';
   const canAsk = Boolean(onJoin) && !status && left > 0;
   return (
-    <article aria-label={`Trip by @${trip.username}`} data-trip-card className="relative pb-4">
+    <article aria-label={`Trip by ${trip.username}`} data-trip-card className="relative pb-4">
       <div className="flex items-center gap-2.5 px-3 py-2">
-        <button type="button" onClick={onOpenProfile} aria-label={`Open @${trip.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
+        <button type="button" onClick={onOpenProfile} aria-label={`Open ${trip.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95">
           <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white ring-1 ring-white/10">
             {trip.avatar_url && !avatarFailed
               ? <img src={trip.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full rounded-full object-cover" onError={() => setAvatarFailed(true)} />
@@ -207,13 +207,13 @@ export const TripFeedCard = React.memo(function TripFeedCard({
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1">
-            <button type="button" onClick={onOpenProfile} className="min-w-0 truncate text-[13px] font-bold text-cp-ink">@{trip.username}</button>
+            <button type="button" onClick={onOpenProfile} className="min-w-0 truncate text-[13px] font-bold text-cp-ink">{trip.username}</button>
             <VerifiedBadge verified={trip.is_verified} size={13} />
             {showFollowPill && (
               <button
                 type="button"
                 disabled={followBusy}
-                aria-label={isFollowing ? `Unfollow @${trip.username}` : isPending ? `Cancel follow request to @${trip.username}` : `Follow @${trip.username}`}
+                aria-label={isFollowing ? `Unfollow ${trip.username}` : isPending ? `Cancel follow request to ${trip.username}` : `Follow ${trip.username}`}
                 onClick={onToggleFollow}
                 className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'}`}
               >
@@ -342,7 +342,7 @@ export function CommunityFeed({ state, hidden, onOpenCommunity, onBrowse }) {
                   </span>
                   {messages.map((message) => (
                     <span key={message.id} className="mt-1.5 flex min-w-0 items-baseline gap-1.5 text-xs">
-                      <span className="shrink-0 font-semibold text-cp-ink-3">{message.username ? `@${message.username}` : message.sender_name || 'Member'}</span>
+                      <span className="shrink-0 font-semibold text-cp-ink-3">{message.username ? message.username : message.sender_name || 'Member'}</span>
                       <span className="min-w-0 truncate text-cp-sub">{message.preview}</span>
                     </span>
                   ))}
@@ -390,7 +390,7 @@ export function RepostChoiceSheet({ item, reposted = false, onRepost, onQuote, o
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cp-raised text-cp-ink"><RepostIcon size={21} active={reposted} /></span>
           <span className="min-w-0">
             <span className="block text-sm font-bold text-cp-ink">{reposted ? 'Undo repost' : 'Repost'}</span>
-            <span className="block text-xs text-cp-sub">{reposted ? 'Take it off your profile' : `Share @${item.username}'s post on your profile now`}</span>
+            <span className="block text-xs text-cp-sub">{reposted ? 'Take it off your profile' : `Share ${item.username}'s post on your profile now`}</span>
           </span>
         </button>
         <button type="button" onClick={onQuote} className="flex w-full items-center gap-3 rounded-2xl border border-[#2563EB]/50 bg-[#2563EB]/10 p-3.5 text-left transition active:scale-[0.99]">

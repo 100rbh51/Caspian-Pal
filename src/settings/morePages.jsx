@@ -139,7 +139,7 @@ export function FavoritesPage() {
     setBusyId('');
     if (error && error.code !== '23505') { toast(userError('Could not update Favorites.', error), 'error'); return; }
     setIds((current) => (adding ? [...new Set([...current, person.id])] : current.filter((id) => id !== person.id)));
-    toast(adding ? `@${person.username || 'account'} added to Favorites.` : `@${person.username || 'account'} removed from Favorites.`);
+    toast(adding ? `${person.username || 'account'} added to Favorites.` : `${person.username || 'account'} removed from Favorites.`);
     onSocialChanged();
   };
   return (
@@ -185,7 +185,7 @@ async function collectChats(supabase, userId) {
   const conversations = {};
   [...sent, ...received].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).forEach((row) => {
     const partnerId = row.sender_id === userId ? row.recipient_id : row.sender_id;
-    const key = `@${names.get(partnerId) || partnerId}`;
+    const key = `${names.get(partnerId) || partnerId}`;
     (conversations[key] ||= []).push({
       from: row.sender_id === userId ? 'you' : key,
       text: row.body ?? row.content ?? row.text ?? '',

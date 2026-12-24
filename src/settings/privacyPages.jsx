@@ -262,8 +262,8 @@ export function RestrictedPage() {
       removeLabel="Unrestrict"
       addLabel="Restrict"
       emptyText="You haven’t restricted anyone."
-      okAdded={(person) => `@${person.username || 'account'} restricted.`}
-      okRemoved={(person) => `@${person.username || 'account'} unrestricted.`}
+      okAdded={(person) => `${person.username || 'account'} restricted.`}
+      okRemoved={(person) => `${person.username || 'account'} unrestricted.`}
     />
   );
 }
@@ -368,11 +368,11 @@ export function MuteBlockPage() {
       return;
     }
     setProfileRow(updated);
-    toast(`@${person.username || 'account'} unblocked.`);
+    toast(`${person.username || 'account'} unblocked.`);
   };
   const unmute = async (person) => {
     setBusyId(person.id);
-    await saveProfile({ muted_users: (profile?.muted_users || []).filter((id) => id !== person.id) }, { ok: `@${person.username || 'account'} unmuted.` });
+    await saveProfile({ muted_users: (profile?.muted_users || []).filter((id) => id !== person.id) }, { ok: `${person.username || 'account'} unmuted.` });
     setBusyId('');
   };
 
@@ -532,7 +532,7 @@ export function ReportsPage() {
             <StatusPill tone={report.status === 'resolved' || report.status === 'actioned' ? 'good' : report.status === 'dismissed' ? 'neutral' : 'accent'}>{String(report.status || 'open').replace(/_/g, ' ')}</StatusPill>
           </div>
           <p className="mt-0.5 text-xs text-cp-sub">
-            {report.person ? `@${report.person.username}` : report.reported_user_id ? 'Account no longer available' : ''}
+            {report.person ? report.person.username : report.reported_user_id ? 'Account no longer available' : ''}
             {report.trip ? `${report.person ? ' · ' : ''}${report.trip.trip_code} ${report.trip.title}` : ''}
           </p>
           {report.details && <p className="mt-1 line-clamp-2 text-xs text-cp-faint">{report.details}</p>}

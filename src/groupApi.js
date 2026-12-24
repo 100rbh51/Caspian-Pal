@@ -117,7 +117,7 @@ export function setGroupPermissions(supabase, groupId, { adminsOnlyEdit, adminsO
 
 /** Plain text about the group for the share sheet or the clipboard. */
 export function groupShareText({ title, description, members }) {
-  const handles = members.map((member) => member.profile?.username).filter(Boolean).map((username) => `@${username}`);
+  const handles = members.map((member) => member.profile?.username).filter(Boolean);
   const people = members.length === 1 ? '1 traveller' : `${members.length} travellers`;
   return [
     `“${title}” on Caspian Pal`,

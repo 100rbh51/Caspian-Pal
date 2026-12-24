@@ -26,7 +26,7 @@ export function messagePreview(row) {
 }
 
 export const senderName = (profile) => (
-  profile?.full_name?.trim() || (profile?.username ? `@${profile.username}` : 'Traveller')
+  profile?.full_name?.trim() || (profile?.username ? profile.username : 'Traveller')
 );
 
 const sameKeys = (first, second) => first.size === second.size && [...first.keys()].every((key) => second.has(key));

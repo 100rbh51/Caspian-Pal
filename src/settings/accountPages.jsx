@@ -89,7 +89,7 @@ export function AccountInfoPage() {
       }
       if (taken) {
         setBusy(false);
-        setError(`@${nextUsername} is taken. Try another one.`);
+        setError(`${nextUsername} is taken. Try another one.`);
         return;
       }
     }
@@ -108,15 +108,14 @@ export function AccountInfoPage() {
         <TravellerAvatar profile={profile} size="h-14 w-14" />
         <div className="min-w-0">
           <p className="flex items-center gap-1 text-base font-bold text-cp-ink"><span className="truncate">{personName(profile)}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></p>
-          {profile?.username && <p className="truncate text-sm text-cp-sub">@{profile.username}</p>}
+          {profile?.username && <p className="truncate text-sm text-cp-sub">{profile.username}</p>}
         </div>
       </div>
       <form onSubmit={submit} data-setting="edit-account">
         <Field label="Name"><input maxLength={100} value={name} onChange={(event) => { setName(event.target.value); setError(''); }} className={ui.input} autoComplete="name" /></Field>
         <Field label="Username" hint={USERNAME_HINT}>
           <span className="relative block">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-cp-faint">@</span>
-            <input maxLength={USERNAME_MAX} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(event) => { setUsername(cleanUsername(event.target.value)); setError(''); }} className={`${ui.input} pl-7`} aria-label="Username" />
+            <input maxLength={USERNAME_MAX} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(event) => { setUsername(cleanUsername(event.target.value)); setError(''); }} className={ui.input} aria-label="Username" />
           </span>
         </Field>
         <Field label="Bio" hint={`${bio.length}/150`}><textarea maxLength={150} rows={3} value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className={ui.textarea} /></Field>
@@ -300,7 +299,7 @@ export function DeactivatePage() {
     const { error } = await supabase.from('support_messages').insert({
       user_id: userId,
       category: 'Other',
-      message: `Account deactivation request from @${profile?.username || userId}. Please deactivate my Caspian Pal account.`
+      message: `Account deactivation request from ${profile?.username || userId}. Please deactivate my Caspian Pal account.`
     });
     if (error) {
       setBusy(false);
@@ -332,7 +331,7 @@ export function DeactivatePage() {
     <>
       <div className="flex items-center gap-3 px-4 py-3">
         <TravellerAvatar profile={profile} size="h-12 w-12" />
-        <div className="min-w-0"><p className="truncate font-bold text-cp-ink">{personName(profile)}</p>{profile?.username && <p className="truncate text-sm text-cp-sub">@{profile.username}</p>}</div>
+        <div className="min-w-0"><p className="truncate font-bold text-cp-ink">{personName(profile)}</p>{profile?.username && <p className="truncate text-sm text-cp-sub">{profile.username}</p>}</div>
       </div>
       <SettingsSection title="This will start deactivating your account">
         <Note className="py-1 text-[13px] text-cp-sub">We log you out on this device and send your request to the Caspian Pal team, who deactivate the account within 48 hours. Your trips, posts and messages are kept. Changed your mind? Sign back in and message us from Help & safety.</Note>

@@ -118,7 +118,7 @@ export function PersonRow({ person, subtitle = '', actionLabel = '', onAction = 
       <TravellerAvatar profile={person} size="h-10 w-10" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink"><span className="truncate">{personName(person)}</span><VerifiedBadge verified={person?.is_verified} size={13} /></span>
-        <span className="block truncate text-xs text-cp-sub">{subtitle || (person?.username ? `@${person.username}` : '')}</span>
+        <span className="block truncate text-xs text-cp-sub">{subtitle || (person?.username ? person.username : '')}</span>
       </span>
       {onAction && (
         <button type="button" disabled={busy} onClick={onAction} className="h-8 shrink-0 rounded-full border border-white/[0.16] px-3.5 text-xs font-bold text-cp-ink transition active:scale-95 disabled:opacity-50">
@@ -136,7 +136,7 @@ export function PersonCheckRow({ person, checked, disabled = false, onToggle }) 
       <TravellerAvatar profile={person} size="h-10 w-10" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-cp-ink">{personName(person)}</span>
-        {person?.username && <span className="block truncate text-xs text-cp-sub">@{person.username}</span>}
+        {person?.username && <span className="block truncate text-xs text-cp-sub">{person.username}</span>}
       </span>
       <span className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 ${checked ? 'border-[#2563EB] bg-[#2563EB]' : 'border-zinc-600'}`}>
         {checked && <Check size={13} strokeWidth={3.2} className="text-white" />}

@@ -386,11 +386,11 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                     <div key={member.user_id} className="flex items-center justify-between gap-3">
                       <span className="flex min-w-0 items-center gap-2">
                         <TravellerAvatar profile={profile} size="h-8 w-8" />
-                        <span className="truncate text-sm font-semibold">@{profile?.username || 'companion'}</span>
+                        <span className="truncate text-sm font-semibold">{profile?.username || 'companion'}</span>
                       </span>
                       {rated
                         ? <span className="text-xs text-cp-sub">Rated {rated}★</span>
-                        : <StarInput label={`Rate @${profile?.username || 'companion'}`} disabled={Boolean(busy)} onChange={(score) => void rateCompanion(member.user_id, score)} />}
+                        : <StarInput label={`Rate ${profile?.username || 'companion'}`} disabled={Boolean(busy)} onChange={(score) => void rateCompanion(member.user_id, score)} />}
                     </div>
                   );
                 })}
@@ -414,7 +414,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
                         <button type="button" onClick={() => onOpenProfile?.(member.user_id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                           <TravellerAvatar profile={profile} size="h-9 w-9" />
                           <span className="min-w-0">
-                            <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">@{profile?.username || 'traveller'}</span><VerifiedBadge verified={profile?.is_verified} /></span>
+                            <span className="flex items-center gap-1 text-sm font-semibold"><span className="truncate">{profile?.username || 'traveller'}</span><VerifiedBadge verified={profile?.is_verified} /></span>
                             <span className="block text-[11px] text-cp-sub">{member.role === 'creator' ? 'Host' : `Joined ${formatTimestamp(member.joined_at)}`}</span>
                           </span>
                         </button>
