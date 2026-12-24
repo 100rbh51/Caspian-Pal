@@ -571,6 +571,7 @@ const ProfileSection = ({
       bio: profile?.bio || '',
       website: profile?.website || '',
       category: profile?.category || '',
+      city: profile?.city || '',
       profile_song: profile?.profile_song || '',
       is_private: Boolean(profile?.is_private),
       travel_interests: Array.isArray(profile?.travel_interests) ? profile.travel_interests : [],
@@ -627,6 +628,10 @@ const ProfileSection = ({
         is_private: Boolean(editForm.is_private),
         avatar_url: avatarUrl
       };
+      // A home city, for people near you in Connect (20261231140000); older databases skip it.
+      if (profile && Object.prototype.hasOwnProperty.call(profile, 'city')) {
+        values.city = String(editForm.city || '').trim().replace(/\s+/g, ' ').slice(0, 60) || null;
+      }
       // Travel fields exist once the trips migration has run; older databases skip them.
       if (profile && Object.prototype.hasOwnProperty.call(profile, 'travel_interests')) {
         values.travel_interests = editForm.travel_interests.slice(0, 20);
@@ -1969,6 +1974,7 @@ const ProfileSection = ({
               ['full_name', 'Display name', 100],
               ['website', 'Website', 180],
               ['category', 'Category', 40],
+              ...(profile && Object.prototype.hasOwnProperty.call(profile, 'city') ? [['city', 'Home city', 60]] : []),
               ['profile_song', 'Profile music title or audio URL', 180]
             ].map(([key, label, maxLength]) => (
               <label key={key} className="block text-xs font-semibold text-zinc-400">{label}

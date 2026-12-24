@@ -10,8 +10,9 @@ import { timeAgo } from '../reels/reelsApi';
 const STORY_LIKE_EMOJI = '\u2764\uFE0F';
 
 /**
- * Who viewed your story, newest first, with a heart for those who liked it, and Delete. Only you
- * can read these lists (see the Home upgrade migration).
+ * Who viewed your story, newest first: photo, name, @username and when, with a red heart on the
+ * photo of everyone who liked it, and Delete. Only you can read these lists, and never rows from
+ * people you are blocked with (20261231140000).
  */
 export default function StoryViewersSheet({ supabase, story, onOpenProfile, onDelete, onClose, isActive = true }) {
   const [state, setState] = useState({ status: 'loading', viewers: [], likes: 0, error: '' });
@@ -93,12 +94,18 @@ export default function StoryViewersSheet({ supabase, story, onOpenProfile, onDe
             {state.viewers.map((row) => (
               <li key={row.user_id}>
                 <button type="button" onClick={() => onOpenProfile(row.user_id)} className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left active:bg-white/[0.06]">
-                  <Avatar person={row.profile} className="h-10 w-10 text-sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-cp-ink">@{row.profile.username}</span>
-                    {row.viewed_at && <span className="block truncate text-xs text-cp-sub">{timeAgo(row.viewed_at)}</span>}
+                  <span className="relative shrink-0">
+                    <Avatar person={row.profile} className="h-11 w-11 text-sm" />
+                    {row.liked && (
+                      <span data-viewer-liked="" role="img" aria-label="Liked" className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-cp-card bg-rose-500 text-white">
+                        <Heart size={10} aria-hidden className="fill-current" />
+                      </span>
+                    )}
                   </span>
-                  {row.liked && <Heart size={16} aria-label="Liked" className="shrink-0 fill-rose-500 text-rose-500" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-cp-ink">{row.profile.full_name?.trim() || `@${row.profile.username}`}</span>
+                    <span className="block truncate text-xs text-cp-sub">@{row.profile.username}{row.viewed_at ? ` · ${timeAgo(row.viewed_at)}` : ''}</span>
+                  </span>
                 </button>
               </li>
             ))}

@@ -18,6 +18,7 @@ import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
 import { useFollowAction } from './followActions';
 import { buildDirectMessageRow, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, insertMessageRow, newMessageId, openDmThread } from './dmApi';
+import { STORY_REACTIONS, storyReactionBody, storyReplyBody } from './storyReplies';
 import { selectGroupChats } from './groupApi';
 import { listCommunities, sendCommunityMessage } from './communitiesApi';
 import { useBackLayer } from './backStack';
@@ -323,7 +324,6 @@ const storyDurationMs = (story) => (story?.music_preview_url
   : 5000);
 // A story like is a ❤️ row in story_reactions (the table that held the old emoji reactions).
 const STORY_LIKE_EMOJI = '\u2764\uFE0F';
-const STORY_REPLY_PREFIX = 'Replied to your story: ';
 const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
 const NOTIFICATION_PREF_KEYS = {
   like: 'likes', story_like: 'likes', comment_like: 'likes', comment: 'comments', post_reply: 'comments',
@@ -723,6 +723,7 @@ export default function App() {
   const [likedStoryIds, setLikedStoryIds] = useState([]);
   // Which story's heart last filled, and a counter so every new like replays the pop.
   const [storyLikePop, setStoryLikePop] = useState({ id: '', n: 0 });
+  const [storyReactionPop, setStoryReactionPop] = useState({ id: '', emoji: '', n: 0 });
   const [feedPosts, setFeedPosts] = useState([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
@@ -1107,7 +1108,7 @@ export default function App() {
     const reelIds = reelRows.map((reel) => reel.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
     const postTripIds = [...new Set((posts || []).map((post) => post.trip_id).filter(Boolean))];
-    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult, reelLikesResult, reelSavesResult, hiddenResult, tagsResult, postTripsResult, reelRepostsResult] = await Promise.all([
+    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult, reelLikesResult, reelSavesResult, hiddenResult, tagsResult, postTripsResult, reelRepostsResult, followersResult] = await Promise.all([
       postIds.length
         ? supabase.from('post_likes').select('post_id').eq('user_id', userId).in('post_id', postIds)
         : emptyResult,
@@ -1140,7 +1141,9 @@ export default function App() {
       // The trips posts are linked to (only trips you can see come back).
       postTripIds.length ? supabase.from('trips').select('id, title, destination').in('id', postTripIds) : emptyResult,
       // The Reels here you reposted.
-      reelIds.length ? supabase.from('reposts').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult
+      reelIds.length ? supabase.from('reposts').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
+      // Who follows you: a private account's stories are open to the people it follows.
+      supabase.from('follows').select('follower_id').eq('following_id', userId).eq('status', 'accepted').limit(5000)
     ]);
     const postTripsById = new Map((postTripsResult.error ? [] : postTripsResult.data || []).map((trip) => [trip.id, trip]));
 
@@ -1214,6 +1217,7 @@ export default function App() {
     const blockedIds = new Set(ownProfile?.blocked_users || []);
     const mutedIds = new Set(ownProfile?.muted_users || []);
     const acceptedFollowing = new Set((followsResult.data || []).map((follow) => follow.following_id));
+    const acceptedFollowers = new Set((followersResult.error ? [] : followersResult.data || []).map((follow) => follow.follower_id));
     const visiblePosts = (posts || []).filter((post) => {
       const owner = profilesById.get(post.user_id);
       if (post.user_id !== userId && (blockedIds.has(post.user_id)
@@ -1317,12 +1321,14 @@ export default function App() {
       const owner = profilesById.get(story.user_id);
       if (!owner || blockedIds.has(story.user_id) || (owner.blocked_users || []).includes(userId)) return false;
       if (mutedIds.has(story.user_id)) return false;
-      if (owner.is_private && !acceptedFollowing.has(story.user_id)) return false;
+      // A private account's stories: its approved followers and the people it follows.
+      if (owner.is_private && !acceptedFollowing.has(story.user_id) && !acceptedFollowers.has(story.user_id)) return false;
       if ((owner.privacy_settings?.hide_story_from || []).includes(userId)) return false;
       if (story.is_close_friends && !(owner.close_friends || []).includes(userId)) return false;
       return true;
     }).map((story) => toStory({
       ...story,
+      connected: acceptedFollowing.has(story.user_id) || acceptedFollowers.has(story.user_id),
       username: displayUsername(profilesById.get(story.user_id)?.username, story.username),
       avatar_url: profilesById.get(story.user_id)?.avatar_url || story.avatar_url
     }));
@@ -3125,8 +3131,9 @@ export default function App() {
     || currentUser?.avatar_url
     || '';
   // Stories: one bubble per person. Yours come first, then people with stories you haven't seen,
-  // then the rest, each newest first; a person's stories play oldest first. The viewer plays them
-  // as one list, person after person, in the order it opened with until it closes.
+  // then the rest; within each, people you follow or who follow you come first, then newest first.
+  // A person's stories play oldest first. The viewer plays them as one list, person after person,
+  // in the order it opened with until it closes.
   const naturalStoryGroups = useMemo(() => {
     const viewerId = currentUser?.id || '';
     const byUser = new Map();
@@ -3156,6 +3163,7 @@ export default function App() {
         items,
         viewed: isOwn || items.every((item) => item.viewed),
         closeFriends: items.some((item) => item.is_close_friends && !item.viewed),
+        connected: !isOwn && items.some((item) => item.connected),
         latestAt: latest ? new Date(latest.created_at).getTime() || 0 : 0
       };
     };
@@ -3163,7 +3171,9 @@ export default function App() {
     byUser.delete(viewerId);
     const others = [...byUser.entries()]
       .map(([userId, items]) => toGroup(userId, items, false))
-      .sort((first, second) => Number(first.viewed) - Number(second.viewed) || second.latestAt - first.latestAt);
+      .sort((first, second) => Number(first.viewed) - Number(second.viewed)
+        || Number(second.connected) - Number(first.connected)
+        || second.latestAt - first.latestAt);
     return [own, ...others];
   }, [currentUser?.id, currentUser?.username, hiddenAuthors, resolvedAvatarUrl, stories, viewedStoryIds]);
   if (storyViewerId !== null && !storyOrder) setStoryOrder(naturalStoryGroups.map((group) => group.user_id));
@@ -4056,12 +4066,14 @@ export default function App() {
     if (!entry.running) void saveStoryLike(storyId, entry);
   };
 
-  // A story reply is a direct message to the story's owner, so it lands in their chat with you.
-  const sendStoryReply = async () => {
+  // A story reply or quick reaction is a direct message to the story's owner, so it lands in their
+  // chat with you, pointing at the story. The usual message rules apply (blocks, who may message).
+  const sendStoryReply = async (emoji = '') => {
     const story = activeStory;
-    const text = storyReply.trim();
-    if (!text || text.length > 500 || !story?.storyId || story.isOwn || !story.user_id || !currentUser?.id || storyReplyBusy) return;
+    const text = emoji ? '' : storyReply.trim();
+    if ((!emoji && (!text || text.length > 500)) || !story?.storyId || story.isOwn || !story.user_id || !currentUser?.id || storyReplyBusy) return;
     setStoryReplyBusy(true);
+    if (emoji) setStoryReactionPop({ id: story.storyId, emoji, n: storyReactionPop.n + 1 });
     try {
       const thread = await openDmThread(supabase, { userId: currentUser.id, targetId: story.user_id });
       if (!thread.canMessage) {
@@ -4072,17 +4084,23 @@ export default function App() {
         id: newMessageId(),
         senderId: currentUser.id,
         recipientId: story.user_id,
-        body: `${STORY_REPLY_PREFIX}${text}`,
-        isRequest: thread.isRequest
+        body: emoji ? storyReactionBody(emoji) : storyReplyBody(text),
+        isRequest: thread.isRequest,
+        storyId: story.storyId,
+        storyKind: emoji ? 'reaction' : 'reply'
       }));
       if (error) throw error;
-      // Keep anything typed while it was sending.
-      setStoryReply((current) => (current.trim() === text ? '' : current));
-      storyReplyInputRef.current?.blur();
-      showToast('Reply sent');
+      if (emoji) {
+        showToast(`Sent ${emoji}`);
+      } else {
+        // Keep anything typed while it was sending.
+        setStoryReply((current) => (current.trim() === text ? '' : current));
+        storyReplyInputRef.current?.blur();
+        showToast('Reply sent');
+      }
     } catch (error) {
       console.error('Story reply DM error:', formatSupabaseError(error), error);
-      showToast(userError('Reply could not be sent.', error), 'err');
+      showToast(userError(emoji ? 'Reaction could not be sent.' : 'Reply could not be sent.', error), 'err');
     } finally {
       setStoryReplyBusy(false);
     }
@@ -5719,9 +5737,15 @@ export default function App() {
         {activeStory && (
           <div className="cp-keep-dark absolute inset-0 z-[80] flex flex-col bg-black">
             <div className="absolute inset-0 overflow-hidden">
+              {/* The whole photo or video is shown, over a soft blurred copy of a photo. */}
               {activeStory.image && (activeStory.media_edits?.shared_media_type === 'video'
-                ? <video src={activeStory.image} autoPlay playsInline muted className="h-full w-full object-cover" />
-                : <img src={activeStory.image} alt="" decoding="async" className="h-full w-full object-cover" />)}
+                ? <video src={activeStory.image} autoPlay playsInline muted data-story-media="video" className="h-full w-full object-contain" />
+                : (
+                  <>
+                    <img src={activeStory.image} alt="" aria-hidden="true" decoding="async" data-story-ambient className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl" />
+                    <img src={activeStory.image} alt="" decoding="async" data-story-media="image" className="relative h-full w-full object-contain" />
+                  </>
+                ))}
               <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.6),transparent,rgba(0,0,0,0.65))]" />
             </div>
             <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, var(--cp-safe-top))', paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}>
@@ -5782,6 +5806,25 @@ export default function App() {
                   </button>
                 </div>
               ) : (
+              <>
+              <div role="group" aria-label="Quick reactions" className="mb-2 flex justify-center gap-2">
+                {STORY_REACTIONS.map((emoji) => {
+                  const pops = storyReactionPop.id === activeStory.storyId && storyReactionPop.emoji === emoji;
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      data-story-reaction={emoji}
+                      aria-label={`React ${emoji}`}
+                      disabled={storyReplyBusy}
+                      onClick={() => void sendStoryReply(emoji)}
+                      className="flex h-10 w-12 items-center justify-center rounded-full border border-white/25 bg-black/30 text-xl transition-transform duration-150 active:scale-90 disabled:opacity-60"
+                    >
+                      <span key={pops ? storyReactionPop.n : 'still'} className={pops ? 'cp-heart-tap' : undefined}>{emoji}</span>
+                    </button>
+                  );
+                })}
+              </div>
               <form onSubmit={(event) => { event.preventDefault(); void sendStoryReply(); }} className="flex items-center gap-1.5">
                 <input
                   ref={attachStoryReplyInput}
@@ -5790,7 +5833,7 @@ export default function App() {
                   onChange={(event) => setStoryReply(event.target.value)}
                   onFocus={() => setStoryReplyFocused(true)}
                   onBlur={() => setStoryReplyFocused(false)}
-                  placeholder="Reply to story…"
+                  placeholder={`Reply to @${activeStory.username}…`}
                   aria-label={activeStory.isOwn ? 'Reply to story' : `Reply to @${activeStory.username}'s story`}
                   enterKeyHint="send"
                   disabled={activeStory.isOwn}
@@ -5814,6 +5857,7 @@ export default function App() {
                 })()}
                 <button aria-label="Send story reply" type="submit" disabled={storyReplyBusy || activeStory.isOwn || !storyReply.trim()} className="flex h-11 w-9 shrink-0 items-center justify-center text-white disabled:opacity-40"><Send size={21} /></button>
               </form>
+              </>
               )}
             </div>
             {storyViewersOpen && activeStory.isOwn && (
@@ -6082,6 +6126,9 @@ export default function App() {
                 pendingFollowUserIds={pendingFollowUserIds}
                 onlineUserIds={visibleOnlineUserIds}
                 onToggleFollow={toggleFollow}
+                followRequests={incomingFollowRequests}
+                requestBusyId={followRequestBusyId}
+                onRespondRequest={respondToFollowRequest}
                 onOpenProfile={setSelectedProfileId}
                 onMessage={openDirectMessage}
                 onCompose={() => openDirectMessage('')}

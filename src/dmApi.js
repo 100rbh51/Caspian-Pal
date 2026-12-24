@@ -165,7 +165,8 @@ export function newMessageId() {
  */
 export function buildDirectMessageRow({
   id, senderId, recipientId, body, sharedPostId = '', mediaUrl = '', mediaType = '', waveform = null,
-  viewOnce = false, vanish = false, replyToId = '', isRequest = false, messageType = '', metadata = null, pollOptions = null
+  viewOnce = false, vanish = false, replyToId = '', isRequest = false, messageType = '', metadata = null, pollOptions = null,
+  storyId = '', storyKind = ''
 }) {
   const row = { sender_id: senderId, recipient_id: recipientId, body };
   if (id) row.id = id;
@@ -183,6 +184,11 @@ export function buildDirectMessageRow({
   if (messageType) row.message_type = messageType;
   if (metadata && typeof metadata === 'object') row.metadata = metadata;
   if (Array.isArray(pollOptions)) row.poll_options = pollOptions;
+  // A reply or reaction to a story (20261231140000): the database keeps it only for a story you may see.
+  if (storyId) {
+    row.story_id = storyId;
+    row.story_kind = storyKind === 'reaction' ? 'reaction' : 'reply';
+  }
   return row;
 }
 

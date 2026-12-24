@@ -38,6 +38,7 @@ import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import SwipeReplyIcon from './SwipeReplyIcon';
+import { storyHeaderLabel, storyMessageOf, storyPreview, storySnippet } from './storyReplies';
 import { ACTIVE_SYNC_MS, RECENT_SYNC_COUNT, useLiveResume } from './liveSync';
 import { dmTypingTopic, groupTypingTopic, typingLabel, useTypingSender, useTypingWatch } from './typingLive';
 import TypingBubble from './TypingBubble';
@@ -80,8 +81,16 @@ async function selectGroupMessages(build) {
 // columns are missing and messages load without them.
 const DM_RICH_COLUMNS = 'message_type,metadata,poll_options,poll_votes';
 const INBOX_DM_COLUMNS = 'id,sender_id,recipient_id,body,read_at,shared_post_id,media_url,media_type,is_view_once,viewed_at,is_vanish,reply_to_id,reactions,edited_at,is_request,created_at';
+// Story replies point at their story after 20261231140000.
+const DM_STORY_COLUMNS = 'story_id,story_kind';
 let dmRichColumns = true;
+let dmStoryColumns = true;
 async function selectDirectMessages(build, base = DM_MESSAGE_COLUMNS, rich = DM_RICH_COLUMNS) {
+  if (dmRichColumns && dmStoryColumns) {
+    const result = await build(`${base},${rich},${DM_STORY_COLUMNS}`);
+    if (!isMissingColumnError(result.error)) return result;
+    dmStoryColumns = false;
+  }
   if (dmRichColumns) {
     const result = await build(`${base},${rich}`);
     if (!isMissingColumnError(result.error)) return result;
@@ -146,8 +155,36 @@ const pendingKindOf = (file) => (isMediaFile(file) ? getMediaType(file) : 'docum
 
 // A photo or video sent without a caption reads "Photo" or "Video" (its stored body is "Shared media").
 const messageSnippet = (message) => (
-  richKind(message) !== 'text' ? richSnippet(message) : message?.body || mediaLabel(message)
+  richKind(message) !== 'text' ? richSnippet(message) : storySnippet(message) || message?.body || mediaLabel(message)
 );
+
+// Story thumbnails for replies in the open chat. Only stories you may still see come back, so an
+// expired or hidden one shows a plain tile. Each story is asked for once.
+const STORY_MEDIA_BUCKET = 'social-media';
+function useStoryThumbs(supabase, messages) {
+  const [thumbs, setThumbs] = useState({});
+  const askedRef = useRef(new Set());
+  const key = useMemo(() => [...new Set(messages.map((message) => message.story_id).filter(Boolean))].sort().join(','), [messages]);
+  useEffect(() => {
+    const wanted = key ? key.split(',').filter((id) => !askedRef.current.has(id)) : [];
+    if (!wanted.length || !supabase) return;
+    wanted.forEach((id) => askedRef.current.add(id));
+    void Promise.resolve(supabase.from('stories').select('id, media_path, media_edits').in('id', wanted))
+      .then(({ data, error }) => {
+        if (error || !data?.length) return;
+        setThumbs((previous) => {
+          const next = { ...previous };
+          data.forEach((row) => {
+            const video = row.media_edits?.shared_media_type === 'video' || /\.(mp4|webm|mov|m4v)$/i.test(row.media_path || '');
+            next[row.id] = { video, url: supabase.storage.from(STORY_MEDIA_BUCKET).getPublicUrl(row.media_path).data.publicUrl };
+          });
+          return next;
+        });
+      })
+      .catch(() => {});
+  }, [key, supabase]);
+  return thumbs;
+}
 
 // "Fri, 11:24 pm" within the week, "12 Dec, 11:24 pm" before that.
 function formatMessageMoment(value, now = Date.now()) {
@@ -209,10 +246,12 @@ const ChatMessage = React.memo(function ChatMessage({
   onDiscard,
   onOpenActions,
   onJumpToMessage,
-  onSwipeReply
+  onSwipeReply,
+  storyThumb = null
 }) {
   const viewedOnce = message.is_view_once && message.viewed_at && !mine;
   const kind = richKind(message);
+  const story = kind === 'text' ? storyMessageOf(message) : null;
   const canAct = !message.localStatus;
   const bubbleRef = useRef(null);
   const pressRef = useRef(null);
@@ -290,6 +329,14 @@ const ChatMessage = React.memo(function ChatMessage({
               <span className="cp-quote line-clamp-2 block max-w-full break-words rounded-2xl bg-zinc-900 py-1.5 pl-2.5 pr-3 text-left text-xs text-zinc-400">{messageSnippet(reply)}</span>
             </button>
           )}
+          {story && !reply && (
+            <span data-story-ref={story.kind} className={`mb-1 flex max-w-full items-end gap-2 px-1 ${mine ? 'flex-row-reverse' : ''}`}>
+              {story.storyId && (storyThumb?.url && !storyThumb.video
+                ? <img src={storyThumb.url} alt="Story" loading="lazy" decoding="async" draggable={false} className="h-14 w-10 shrink-0 rounded-lg bg-zinc-800 object-cover" />
+                : <span aria-hidden="true" className="flex h-14 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-zinc-500"><CircleDot size={16} /></span>)}
+              <span className="pb-0.5 text-[11px] text-cp-sub">{storyHeaderLabel(story.kind, mine)}</span>
+            </span>
+          )}
           <div
             ref={bubbleRef}
             data-message-bubble="true"
@@ -332,7 +379,9 @@ const ChatMessage = React.memo(function ChatMessage({
                     {!message.is_view_once && <button type="button" aria-label="Open video full screen" data-media-thumb="video" onClick={() => void onOpenImage(message)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white"><Maximize2 size={15} /></button>}
                   </div>
                 )}
-                {message.body && message.media_type !== 'audio' && !(message.media_url && message.body === 'Shared media') && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
+                {story
+                  ? <p data-story-text={story.kind} className={story.kind === 'reaction' ? 'py-0.5 text-4xl leading-none' : 'whitespace-pre-wrap break-words'}>{story.text}</p>
+                  : message.body && message.media_type !== 'audio' && !(message.media_url && message.body === 'Shared media') && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
               </>
             )}
             {message.shared_post_id && <p className="mt-1 text-[10px] opacity-70">Shared a post</p>}
@@ -444,7 +493,7 @@ const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unre
           <span className="block truncate text-sm font-semibold">{handle}</span>
           {typing
             ? <span data-row-typing="true" className="cp-typing-text block truncate text-xs font-medium text-cp-link-soft">typing…</span>
-            : <span className="block truncate text-xs text-cp-faint">{thread.shared_post_id && !thread.media_url ? 'Shared a post' : richSnippet(thread)}</span>}
+            : <span className="block truncate text-xs text-cp-faint">{thread.shared_post_id && !thread.media_url ? 'Shared a post' : storyPreview(thread, thread.sender_id !== thread.partnerId) || richSnippet(thread)}</span>}
         </span>
         {(muted || pinned) && (
           <span className="flex shrink-0 items-center gap-1.5 text-zinc-500">
@@ -596,6 +645,7 @@ export default function MessagesSection({
   const [requests, setRequests] = useState([]);
   const [groups, setGroups] = useState([]);
   const [messages, setMessages] = useState([]);
+  const storyThumbs = useStoryThumbs(supabase, messages);
   const [profiles, setProfiles] = useState([]);
   const [onlinePals, setOnlinePals] = useState([]);
   // Who a status change can show as online: followed people from the last inbox load. A heartbeat
@@ -3065,6 +3115,7 @@ export default function MessagesSection({
                     onOpenActions={openMessageActions}
                     onJumpToMessage={jumpToMessage}
                     onSwipeReply={openRequest || sendBlocked ? null : startReply}
+                    storyThumb={message.story_id ? storyThumbs[message.story_id] || null : null}
                   />
                 );
               })}

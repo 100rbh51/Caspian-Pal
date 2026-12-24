@@ -3,8 +3,8 @@ import { POPULAR_DESTINATIONS, TRAVEL_INTERESTS, isMissingSchemaError } from './
 // Traveller discovery reads public.profiles under its existing RLS policy (any signed-in
 // member can read profiles). Visibility rules applied here:
 //  - the Search directory and "Suggested for you" show public accounts only (is_private = false);
-//  - private accounts appear by typed name/@username and in the Connect member list, without their
-//    bio, interests or places, and follow via request;
+//  - private accounts appear by typed name/@username, without their bio, interests or places,
+//    and follow via request;
 //  - anyone the viewer blocked, or who blocked the viewer, is never shown;
 //  - members who turned off Settings → Account suggestions are hidden unless the viewer already follows them;
 //  - accounts without a username (onboarding not finished) are skipped.
@@ -185,22 +185,6 @@ export const travelerMatches = (traveler, term) => {
   return [traveler.username, traveler.full_name, traveler.bio, ...traveler.interests, ...traveler.places]
     .some((value) => String(value || '').toLowerCase().includes(lower));
 };
-
-/**
- * Every registered member except you and blocked accounts, newest sign-ups first (id breaks ties so
- * pages never overlap). Private accounts are included; the UI shows them without bio or interests.
- */
-export async function fetchMembersPage(supabase, { userId, ctx, activity, page = 0, pageSize = DISCOVER_PAGE_SIZE }) {
-  const from = page * pageSize;
-  const { data, error } = await queryProfiles(supabase, (query) => query.neq('id', userId).not('username', 'is', null)
-    .order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, from + pageSize - 1));
-  if (error) throw error;
-  const rows = data || [];
-  return {
-    travelers: rows.filter((profile) => isDiscoverable(profile, userId, ctx)).map((profile) => toTraveler(profile, ctx, activity)),
-    hasMore: rows.length === pageSize
-  };
-}
 
 /** Public travellers you don't follow or haven't requested yet, shared interests and places first. */
 export async function suggestTravelers(supabase, { userId, ctx, activity, limit = 12, pageSize = 40 }) {
