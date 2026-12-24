@@ -1,17 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, Heart, MapPin, MessageCircle, Send, Share2 } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Bookmark, Flag, Heart, Link2, MapPin, MessageCircle, MoreHorizontal, Pencil, Route, Share2 } from 'lucide-react';
 import { FeedMedia } from './FeedMedia';
-import { EmptyState, ListRowSkeleton, Sheet, SkeletonGroup, TravellerAvatar, VerifiedBadge } from './travelUi';
+import { EmptyState, PostSkeleton, Sheet, SkeletonGroup, TravellerAvatar, VerifiedBadge } from './travelUi';
 import { useBackLayer } from './backStack';
 import { shareWithDevice } from './deviceShare';
-import { SITE_URL, agoLabel, captionParts, profileIdByUsername } from './reels/reelsApi';
+import { agoLabel, captionParts, profileIdByUsername } from './reels/reelsApi';
+import { fetchPostById, postLink } from './home/homeApi';
 import { userError } from './userMessages';
 
-const COMMENT_COLUMNS = 'id, post_id, user_id, username, avatar_url, body, created_at';
-const COMMENT_MAX = 2000;
+const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
+const ReportSheet = lazy(() => import('./ReportSheet'));
+const EditPostSheet = lazy(() => import('./home/PostEditSheets').then((module) => ({ default: module.EditPostSheet })));
 
-// Caption or comment text with tappable @mentions and #tags.
-function LinkedText({ text, onTag, onMention }) {
+// Caption text with tappable @mentions and #tags.
+export function LinkedText({ text, onTag, onMention }) {
   return captionParts(text).map((part, index) => {
     if (part.tag) {
       return <button key={index} type="button" onClick={() => onTag(part.tag)} className="font-semibold text-cp-link">{part.text}</button>;
@@ -24,25 +26,30 @@ function LinkedText({ text, onTag, onMention }) {
 }
 
 /**
- * A post opened from Search: swipe through its photos, like (or double-tap), comment, share, save,
- * follow its author, and open the @mentions and #tags in its caption. Back, the Android back
- * button or Escape closes the comments first, then the post.
+ * One post, full screen: swipe through its photos, like (or double-tap), comment with replies,
+ * share, save, follow its author, and open the @mentions, #tags, tagged people and linked trip.
+ * Opened from Search with the post, or from a notification or a link with just its id (it then
+ * loads the post, and says so if it is gone or private). focusCommentId opens the comments on that
+ * comment (openComments opens them without one). The ⋮ menu copies the link, shares, reports the post, or edits your own post.
+ * Back, the Android back button or Escape closes what is on top first, then the post. layer: its
+ * z-index class (App shows it above a profile, Search under its own screens).
  */
 export default function PostViewer({
-  post, supabase, currentUser, isActive = true, followState = 'follow', followBusy = false,
-  onToggleFollow, onOpenProfile, onOpenTag, onClose
+  post: givenPost = null, postId = '', focusCommentId = '', openComments = false, supabase, currentUser, isActive = true,
+  followState = 'follow', followBusy = false, followStateFor = null, followBusyFor = null, onToggleFollow, onOpenProfile, onOpenTag, onOpenTrip = null,
+  onPostChanged = null, layer = 'z-[85]', onClose
 }) {
+  const id = givenPost?.id || postId;
   const userId = currentUser?.id || '';
-  const isOwn = post.user_id === userId;
-  const [state, setState] = useState({ status: 'loading', liked: false, saved: false, likes: post.likes_count, comments: post.comments_count });
-  const [commentsOpen, setCommentsOpen] = useState(false);
-  const [thread, setThread] = useState({ status: 'idle', items: [], error: '' });
-  const [draft, setDraft] = useState('');
-  const [posting, setPosting] = useState(false);
+  const [post, setPost] = useState(givenPost);
+  const isOwn = Boolean(post) && post.user_id === userId;
+  const [state, setState] = useState({ status: 'loading', liked: false, saved: false, likes: Number(givenPost?.likes_count) || 0, comments: Number(givenPost?.comments_count) || 0 });
+  const [commentsOpen, setCommentsOpen] = useState(Boolean(focusCommentId) || openComments);
+  const [sheet, setSheet] = useState('');
   const [toast, setToast] = useState('');
   const pending = useRef({ like: false, save: false });
   const toastTimer = useRef(0);
-  const ownProfile = useRef(null);
+  const givenPostRef = useRef(givenPost);
 
   const notify = useCallback((text) => {
     window.clearTimeout(toastTimer.current);
@@ -51,52 +58,59 @@ export default function PostViewer({
   }, []);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  // Your like and save, and the latest counts. A post that is gone (or now private) says so.
+  // The post (fresh counts, tags, trip), your like and your save. A post that is gone (or now
+  // private) says so; one given by Search stays on screen if the refresh fails.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const [fresh, like, save] = await Promise.all([
-        supabase.from('posts').select('id, likes_count, comments_count').eq('id', post.id).maybeSingle(),
-        supabase.from('post_likes').select('post_id').eq('post_id', post.id).eq('user_id', userId).maybeSingle(),
-        supabase.from('post_saves').select('post_id').eq('post_id', post.id).eq('user_id', userId).maybeSingle()
+        fetchPostById(id),
+        supabase.from('post_likes').select('post_id').eq('post_id', id).eq('user_id', userId).maybeSingle(),
+        supabase.from('post_saves').select('post_id').eq('post_id', id).eq('user_id', userId).maybeSingle()
       ]);
       if (cancelled) return;
-      if (!fresh.error && !fresh.data) {
+      if (fresh.error && !givenPostRef.current) {
+        setState((current) => ({ ...current, status: 'error' }));
+        return;
+      }
+      if (!fresh.error && !fresh.post) {
         setState((current) => ({ ...current, status: 'gone' }));
         return;
       }
+      if (fresh.post) setPost((current) => ({ ...(current || {}), ...fresh.post }));
       setState((current) => ({
         ...current,
         status: 'ready',
         liked: Boolean(like.data),
         saved: Boolean(save.data),
-        likes: Number(fresh.data?.likes_count ?? current.likes) || 0,
-        comments: Number(fresh.data?.comments_count ?? current.comments) || 0
+        likes: Number(fresh.post?.likes_count ?? current.likes) || 0,
+        comments: Number(fresh.post?.comments_count ?? current.comments) || 0
       }));
     })();
     return () => { cancelled = true; };
-  }, [post.id, supabase, userId]);
+  }, [id, supabase, userId]);
 
-  useBackLayer(isActive, () => {
-    if (commentsOpen) setCommentsOpen(false);
-    else onClose();
-  });
+  // The comments, the menu and its sheets each take Back first; then Back closes the post.
+  useBackLayer(isActive && !commentsOpen && !sheet, onClose);
+  useBackLayer(isActive && (sheet === 'menu' || sheet === 'report'), () => setSheet(''));
 
   const toggleLike = async (want = !state.liked) => {
     if (!userId || pending.current.like || want === state.liked) return;
     pending.current.like = true;
     setState((current) => ({ ...current, liked: want, likes: Math.max(0, current.likes + (want ? 1 : -1)) }));
     const { error } = want
-      ? await supabase.from('post_likes').insert({ post_id: post.id, user_id: userId })
-      : await supabase.from('post_likes').delete().eq('post_id', post.id).eq('user_id', userId);
+      ? await supabase.from('post_likes').insert({ post_id: id, user_id: userId })
+      : await supabase.from('post_likes').delete().eq('post_id', id).eq('user_id', userId);
     pending.current.like = false;
     if (error) {
       setState((current) => ({ ...current, liked: !want, likes: Math.max(0, current.likes + (want ? -1 : 1)) }));
       notify(userError(want ? 'Like could not be saved.' : 'Your like could not be removed.', error));
       return;
     }
-    const { data } = await supabase.from('posts').select('likes_count').eq('id', post.id).maybeSingle();
-    if (data) setState((current) => ({ ...current, likes: Number(data.likes_count) || 0 }));
+    const { data } = await supabase.from('posts').select('likes_count').eq('id', id).maybeSingle();
+    const likes = Number(data?.likes_count) || 0;
+    if (data) setState((current) => ({ ...current, likes }));
+    onPostChanged?.(id, { liked: want, ...(data ? { likes_count: likes } : {}) });
   };
 
   const toggleSave = async () => {
@@ -105,22 +119,25 @@ export default function PostViewer({
     pending.current.save = true;
     setState((current) => ({ ...current, saved: want }));
     const { error } = want
-      ? await supabase.from('post_saves').insert({ post_id: post.id, user_id: userId })
-      : await supabase.from('post_saves').delete().eq('post_id', post.id).eq('user_id', userId);
+      ? await supabase.from('post_saves').insert({ post_id: id, user_id: userId })
+      : await supabase.from('post_saves').delete().eq('post_id', id).eq('user_id', userId);
     pending.current.save = false;
     if (error) {
       setState((current) => ({ ...current, saved: !want }));
       notify(userError('Save could not be updated.', error));
       return;
     }
+    onPostChanged?.(id, { saved: want });
     notify(want ? 'Saved. Find it in your profile under Saved.' : 'Removed from Saved.');
   };
 
   const share = async () => {
-    const url = `${SITE_URL}/@${encodeURIComponent(post.username || '')}`;
-    const text = post.caption ? post.caption.slice(0, 140) : `A post by @${post.username} on Caspian`;
+    setSheet('');
+    const url = postLink(id);
+    const name = post?.username || 'member';
+    const text = post?.caption ? post.caption.slice(0, 140) : `A post by @${name} on Caspian`;
     try {
-      const result = await shareWithDevice({ title: `@${post.username} on Caspian`, text, url, dialogTitle: 'Share post' });
+      const result = await shareWithDevice({ title: `@${name} on Caspian`, text, url, dialogTitle: 'Share post' });
       if (result !== 'unavailable') return;
       await navigator.clipboard.writeText(url);
       notify('Link copied.');
@@ -129,114 +146,129 @@ export default function PostViewer({
     }
   };
 
+  const copyLink = async () => {
+    setSheet('');
+    try {
+      await navigator.clipboard.writeText(postLink(id));
+      notify('Link copied.');
+    } catch {
+      notify('The link could not be copied.');
+    }
+  };
+
   const openMention = async (username) => {
-    const { id, error } = await profileIdByUsername(username);
+    const { id: personId, error } = await profileIdByUsername(username);
     if (error) notify(userError('That profile could not be opened.', error));
-    else if (!id) notify(`No member is called @${username}.`);
-    else onOpenProfile(id);
+    else if (!personId) notify(`No member is called @${username}.`);
+    else onOpenProfile(personId);
   };
 
-  const loadComments = async () => {
-    setThread({ status: 'loading', items: [], error: '' });
-    const { data, error } = await supabase.from('post_comments').select(COMMENT_COLUMNS)
-      .eq('post_id', post.id).order('created_at', { ascending: true }).limit(300);
-    if (error) {
-      setThread({ status: 'error', items: [], error: userError('Comments could not be loaded.', error) });
-      return;
-    }
-    setThread({ status: 'ready', items: data || [], error: '' });
+  const changeCount = (_, delta) => {
+    const comments = Math.max(0, state.comments + delta);
+    setState((current) => ({ ...current, comments: Math.max(0, current.comments + delta) }));
+    onPostChanged?.(id, { comments_count: comments });
   };
 
-  const openComments = () => {
-    setCommentsOpen(true);
-    void loadComments();
+  const saved = (fields, problem) => {
+    setSheet('');
+    setPost((current) => ({ ...current, ...fields }));
+    onPostChanged?.(id, fields);
+    notify(problem || 'Post updated.');
   };
 
-  const postComment = async (event) => {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || body.length > COMMENT_MAX || posting || !userId) return;
-    setPosting(true);
-    if (!ownProfile.current) {
-      const { data, error } = await supabase.from('profiles').select('username, avatar_url').eq('id', userId).single();
-      if (error) {
-        setPosting(false);
-        notify(userError('Comment could not be posted.', error));
-        return;
-      }
-      ownProfile.current = data;
-    }
-    const { data, error } = await supabase.from('post_comments').insert({
-      post_id: post.id, user_id: userId, username: ownProfile.current.username, avatar_url: ownProfile.current.avatar_url, body
-    }).select(COMMENT_COLUMNS).single();
-    setPosting(false);
-    if (error) {
-      notify(userError('Comment could not be posted.', error));
-      return;
-    }
-    setThread((current) => ({ ...current, status: 'ready', items: [...current.items, data] }));
-    setState((current) => ({ ...current, comments: current.comments + 1 }));
-    setDraft('');
-  };
-
-  const followLabel = followState === 'following' ? 'Following' : followState === 'requested' ? 'Requested' : 'Follow';
+  // followStateFor / followBusyFor answer for the loaded author (for a post opened by id).
+  const follow = typeof followStateFor === 'function' ? followStateFor(post?.user_id || '') : followState;
+  const followPending = typeof followBusyFor === 'function' ? followBusyFor(post?.user_id || '') : followBusy;
+  const followLabel = follow === 'following' ? 'Following' : follow === 'requested' ? 'Requested' : 'Follow';
+  const username = post?.username || 'member';
+  const hideLikes = post?.hide_like_counts && !isOwn;
+  const showPost = post && state.status !== 'gone' && state.status !== 'error';
 
   return (
-    <div className="cp-keep-dark fixed inset-0 z-[85] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={`Post by @${post.username || 'member'}`}>
+    <div className={`cp-keep-dark fixed inset-0 ${layer} flex flex-col bg-black text-white`} role="dialog" aria-modal="true" aria-label={post ? `Post by @${username}` : 'Post'}>
       <header className="safe-top-header flex shrink-0 items-center gap-2.5 border-b border-white/[0.06] bg-black px-3 pb-2.5">
         <button type="button" aria-label="Back" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 active:bg-white/10">
           <ArrowLeft size={21} aria-hidden />
         </button>
-        <button type="button" onClick={() => onOpenProfile(post.user_id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-          <TravellerAvatar profile={post} size="h-9 w-9" className="ring-1 ring-white/10" />
-          <span className="min-w-0">
-            <span className="flex min-w-0 items-center gap-1 text-[13px] font-bold"><span className="truncate">@{post.username || 'member'}</span><VerifiedBadge verified={post.is_verified} size={13} /></span>
-            {post.location && <span className="flex min-w-0 items-center gap-1 text-[11px] text-zinc-400"><MapPin size={11} aria-hidden className="shrink-0" /><span className="truncate">{post.location}</span></span>}
-          </span>
-        </button>
-        {!isOwn && userId && (
+        {showPost ? (
+          <button type="button" onClick={() => onOpenProfile(post.user_id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+            <TravellerAvatar profile={post} size="h-9 w-9" className="ring-1 ring-white/10" />
+            <span className="min-w-0">
+              <span className="flex min-w-0 items-center gap-1 text-[13px] font-bold"><span className="truncate">@{username}</span><VerifiedBadge verified={post.is_verified} size={13} /></span>
+              {post.location && <span className="flex min-w-0 items-center gap-1 text-[11px] text-zinc-400"><MapPin size={11} aria-hidden className="shrink-0" /><span className="truncate">{post.location}</span></span>}
+            </span>
+          </button>
+        ) : <span className="min-w-0 flex-1 text-[15px] font-bold">Post</span>}
+        {showPost && !isOwn && userId && (
           <button
             type="button"
-            disabled={followBusy}
-            aria-label={followState === 'following' ? `Unfollow @${post.username}` : followState === 'requested' ? `Cancel follow request to @${post.username}` : `Follow @${post.username}`}
+            disabled={followPending}
+            aria-label={follow === 'following' ? `Unfollow @${username}` : follow === 'requested' ? `Cancel follow request to @${username}` : `Follow @${username}`}
             onClick={() => void onToggleFollow(post.user_id)}
-            className={`flex h-8 shrink-0 items-center rounded-full px-3.5 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${followState === 'follow' ? 'bg-[#2563EB] text-white' : 'border border-white/[0.14] text-cp-ink-3'}`}
+            className={`flex h-8 shrink-0 items-center rounded-full px-3.5 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${follow === 'follow' ? 'bg-[#2563EB] text-white' : 'border border-white/[0.14] text-cp-ink-3'}`}
           >
-            {followBusy ? '…' : followLabel}
+            {followPending ? '…' : followLabel}
+          </button>
+        )}
+        {showPost && state.status === 'ready' && (
+          <button type="button" aria-label="Post options" onClick={() => setSheet('menu')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 active:bg-white/10">
+            <MoreHorizontal size={21} aria-hidden />
           </button>
         )}
       </header>
 
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[max(1rem,var(--cp-safe-bottom))]">
-        {state.status === 'gone' ? (
+        {state.status === 'gone' && (
           <EmptyState icon={MapPin} title="This post is not available" description="It may have been deleted, or its account is private now." actionLabel="Back" onAction={onClose} className="py-20" />
-        ) : (
+        )}
+        {state.status === 'error' && (
+          <EmptyState icon={MapPin} title="This post could not be loaded" description="Check your connection and try again." actionLabel="Back" onAction={onClose} className="py-20" />
+        )}
+        {!post && state.status === 'loading' && <SkeletonGroup label="Loading post" className="pt-2"><PostSkeleton /></SkeletonGroup>}
+        {showPost && (
           <>
             <div className="pt-2">
-              <FeedMedia kind="post" urls={post.media_urls} label={`Post by @${post.username}`} onDoubleTap={() => void toggleLike(true)} />
+              <FeedMedia kind="post" urls={post.media_urls || post.media || []} label={`Post by @${username}`} onDoubleTap={() => void toggleLike(true)} />
             </div>
             <div className="flex items-center gap-4 px-3 pt-2.5">
               <button type="button" aria-label={state.liked ? 'Unlike' : 'Like'} aria-pressed={state.liked} disabled={state.status !== 'ready'} onClick={() => void toggleLike()} className={`transition-transform active:scale-90 disabled:opacity-50 ${state.liked ? 'text-rose-500' : 'text-white'}`}>
                 <Heart size={25} fill={state.liked ? 'currentColor' : 'none'} />
               </button>
-              <button type="button" aria-label="Comments" onClick={openComments} className="text-white"><MessageCircle size={24} /></button>
+              <button type="button" aria-label="Comments" onClick={() => setCommentsOpen(true)} className="text-white"><MessageCircle size={24} /></button>
               <button type="button" aria-label="Share post" onClick={() => void share()} className="text-white"><Share2 size={23} /></button>
               <button type="button" aria-label={state.saved ? 'Remove from Saved' : 'Save'} aria-pressed={state.saved} disabled={state.status !== 'ready'} onClick={() => void toggleSave()} className="ml-auto text-white disabled:opacity-50">
                 <Bookmark size={24} fill={state.saved ? 'currentColor' : 'none'} />
               </button>
             </div>
             <div className="px-3 pt-2 [overflow-wrap:anywhere]">
-              <p className="m-0 text-[13px] font-bold">{state.likes.toLocaleString()} {state.likes === 1 ? 'like' : 'likes'}</p>
+              <p className="m-0 text-[13px] font-bold">{hideLikes ? 'Likes hidden' : `${state.likes.toLocaleString()} ${state.likes === 1 ? 'like' : 'likes'}`}</p>
               {post.caption && (
                 <p className="m-0 mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-200">
-                  <button type="button" onClick={() => onOpenProfile(post.user_id)} className="mr-1 font-bold text-white">@{post.username}</button>
+                  <button type="button" onClick={() => onOpenProfile(post.user_id)} className="mr-1 font-bold text-white">@{username}</button>
                   <LinkedText text={post.caption} onTag={onOpenTag} onMention={(name) => void openMention(name)} />
                 </p>
               )}
-              <button type="button" onClick={openComments} className="mt-1.5 block text-left text-[13px] text-cp-faint">
+              {post.tagged?.length > 0 && (
+                <p className="m-0 mt-1.5 text-[12px] text-zinc-400">
+                  With{' '}
+                  {post.tagged.map((person, index) => (
+                    <React.Fragment key={person.id}>
+                      {index > 0 && ', '}
+                      <button type="button" onClick={() => onOpenProfile(person.id)} className="font-semibold text-cp-link">@{person.username}</button>
+                    </React.Fragment>
+                  ))}
+                </p>
+              )}
+              {post.trip && (
+                <button type="button" disabled={!onOpenTrip} onClick={() => onOpenTrip?.(post.trip.id)} className="mt-2 flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.12] px-3 py-1.5 text-[12px] font-semibold text-cp-link">
+                  <Route size={13} aria-hidden className="shrink-0" />
+                  <span className="truncate">{[post.trip.title, post.trip.destination].filter(Boolean).join(' · ') || 'Trip'}</span>
+                </button>
+              )}
+              <button type="button" onClick={() => setCommentsOpen(true)} className="mt-1.5 block text-left text-[13px] text-cp-faint">
                 {state.comments === 0 ? 'Add a comment' : state.comments === 1 ? 'View 1 comment' : `View all ${state.comments.toLocaleString()} comments`}
               </button>
-              <p className="m-0 mt-1.5 text-[10px] uppercase tracking-wide text-cp-faint">{agoLabel(post.created_at)}</p>
+              <p className="m-0 mt-1.5 text-[10px] uppercase tracking-wide text-cp-faint">{agoLabel(post.created_at)}{post.edited_at ? ' · Edited' : ''}</p>
             </div>
           </>
         )}
@@ -248,55 +280,51 @@ export default function PostViewer({
         </div>
       )}
 
-      {commentsOpen && (
-        <Sheet
-          title="Comments"
-          onClose={() => setCommentsOpen(false)}
-          footer={(
-            <form onSubmit={(event) => void postComment(event)} className="flex items-center gap-2 pb-1">
-              <input
-                value={draft}
-                maxLength={COMMENT_MAX}
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder={`Comment as @${currentUser?.username || 'you'}`}
-                aria-label="Write a comment"
-                className="cp-input h-10 min-w-0 flex-1 rounded-full px-4 text-sm"
-              />
-              <button type="submit" aria-label="Post comment" disabled={!draft.trim() || posting} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white transition active:scale-95 disabled:opacity-40">
-                <Send size={17} aria-hidden />
+      {commentsOpen && showPost && (
+        <Suspense fallback={null}>
+          <PostCommentsSheet
+            post={post}
+            supabase={supabase}
+            currentUser={currentUser}
+            focusCommentId={focusCommentId}
+            isActive={isActive}
+            onCountChange={changeCount}
+            onOpenProfile={(personId) => { setCommentsOpen(false); onOpenProfile(personId); }}
+            onClose={() => setCommentsOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {sheet === 'menu' && (
+        <Sheet title="Post options" onClose={() => setSheet('')}>
+          <div className="pb-2">
+            <button type="button" onClick={() => void copyLink()} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-cp-ink active:bg-white/[0.06]">
+              <Link2 size={20} aria-hidden className="text-cp-sub" /><span className="text-[15px] font-semibold">Copy link</span>
+            </button>
+            <button type="button" onClick={() => void share()} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-cp-ink active:bg-white/[0.06]">
+              <Share2 size={20} aria-hidden className="text-cp-sub" /><span className="text-[15px] font-semibold">Share</span>
+            </button>
+            {isOwn ? (
+              <button type="button" onClick={() => setSheet('edit')} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-cp-ink active:bg-white/[0.06]">
+                <Pencil size={20} aria-hidden className="text-cp-sub" /><span className="text-[15px] font-semibold">Edit post</span>
               </button>
-            </form>
-          )}
-        >
-          {thread.status === 'loading' && <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={3} /></SkeletonGroup>}
-          {thread.error && (
-            <div role="alert" className="py-6 text-center text-sm text-rose-300">
-              {thread.error}
-              <button type="button" onClick={() => void loadComments()} className="ml-2 font-semibold underline">Retry</button>
-            </div>
-          )}
-          {thread.status === 'ready' && thread.items.length === 0 && (
-            <p className="m-0 py-8 text-center text-sm text-cp-sub">No comments yet. Start the conversation.</p>
-          )}
-          {thread.items.length > 0 && (
-            <ul className="m-0 list-none space-y-4 p-0 pb-2">
-              {thread.items.map((comment) => (
-                <li key={comment.id} className="flex min-w-0 gap-3">
-                  <button type="button" aria-label={`Open @${comment.username}'s profile`} onClick={() => onOpenProfile(comment.user_id)} className="shrink-0">
-                    <TravellerAvatar profile={comment} size="h-8 w-8" />
-                  </button>
-                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                    <p className="m-0 text-[13px] leading-relaxed text-cp-ink-2">
-                      <button type="button" onClick={() => onOpenProfile(comment.user_id)} className="mr-1 font-bold text-cp-ink">@{comment.username}</button>
-                      <LinkedText text={comment.body} onTag={(tag) => { setCommentsOpen(false); onOpenTag(tag); }} onMention={(name) => void openMention(name)} />
-                    </p>
-                    <p className="m-0 mt-0.5 text-[11px] text-cp-faint">{agoLabel(comment.created_at)}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+            ) : (
+              <button type="button" onClick={() => setSheet('report')} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-rose-300 active:bg-white/[0.06]">
+                <Flag size={20} aria-hidden /><span className="text-[15px] font-semibold">Report post</span>
+              </button>
+            )}
+          </div>
         </Sheet>
+      )}
+      {sheet === 'report' && (
+        <Suspense fallback={null}>
+          <ReportSheet supabase={supabase} currentUser={currentUser} postId={id} subject="post" onClose={() => setSheet('')} />
+        </Suspense>
+      )}
+      {sheet === 'edit' && post && (
+        <Suspense fallback={null}>
+          <EditPostSheet post={post} userId={userId} isActive={isActive} onSaved={saved} onClose={() => setSheet('')} />
+        </Suspense>
       )}
     </div>
   );

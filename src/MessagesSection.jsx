@@ -598,6 +598,9 @@ export default function MessagesSection({
   const [messages, setMessages] = useState([]);
   const [profiles, setProfiles] = useState([]);
   const [onlinePals, setOnlinePals] = useState([]);
+  // Who a status change can show as online: followed people from the last inbox load. A heartbeat
+  // then updates the row from its own payload instead of reloading the inbox.
+  const presencePoolRef = useRef({ enabled: false, byId: new Map() });
   const [activeNotes, setActiveNotes] = useState([]);
   const [activeUserId, setActiveUserId] = useState(initialRecipientId);
   const [activeGroupId, setActiveGroupId] = useState('');
@@ -948,9 +951,11 @@ export default function MessagesSection({
           ]);
           if (presenceResult.error || notesResult.error) throw presenceResult.error || notesResult.error;
           const onlineIds = new Set((presenceResult.data || []).map((row) => row.user_id));
+          presencePoolRef.current = { enabled: true, byId: new Map(allProfiles.filter((profile) => follows.has(profile.id)).map((profile) => [profile.id, profile])) };
           setOnlinePals(allProfiles.filter((profile) => onlineIds.has(profile.id)));
           setActiveNotes(notesResult.data || []);
         } else {
+          presencePoolRef.current = { enabled: false, byId: new Map() };
           setOnlinePals([]);
           setActiveNotes([]);
         }
@@ -2239,8 +2244,17 @@ export default function MessagesSection({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members', filter: `user_id=eq.${userId}` }, () => {
         void loadInbox();
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_activity_status' }, () => {
-        void loadInbox();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_activity_status' }, (payload) => {
+        const row = payload.new?.user_id ? payload.new : null;
+        const statusUserId = row?.user_id || payload.old?.user_id;
+        const profile = presencePoolRef.current.enabled ? presencePoolRef.current.byId.get(statusUserId) : null;
+        if (!profile || statusUserId === userId) return;
+        const online = row?.is_online === true;
+        setOnlinePals((previous) => {
+          const listed = previous.some((pal) => pal.id === statusUserId);
+          if (listed === online) return previous;
+          return online ? [...previous, profile] : previous.filter((pal) => pal.id !== statusUserId);
+        });
       })
       .subscribe((status, subscribeError) => {
         if (status === 'SUBSCRIBED') {

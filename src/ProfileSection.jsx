@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, Trash2, X
+  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, SquareUser, Trash2, X
 } from 'lucide-react';
 import RepostIcon from './RepostIcon';
 import QRCode from 'qrcode';
@@ -18,7 +18,7 @@ import useNow from './useNow';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const PROFILE_TAB_TARGETS = ['reels', 'trips', 'journeys', 'posts'];
+const PROFILE_TAB_TARGETS = ['reels', 'trips', 'journeys', 'posts', 'tagged'];
 const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 const MAX_HIGHLIGHT_COVER_BYTES = 10 * 1024 * 1024;
 
@@ -80,6 +80,7 @@ const ProfileSection = ({
   onOpenCreatorStudio = null,
   onCreateStory = null,
   onOpenOwnStory = null,
+  onOpenPost = null,
   onProfileUpdated = null,
   onPrivacyUpdated = null,
   onOpenJourney = null,
@@ -100,9 +101,11 @@ const ProfileSection = ({
   const [activeStories, setActiveStories] = useState(initialCache?.activeStories ?? []);
   const [expiredStories, setExpiredStories] = useState(initialCache?.expiredStories ?? []);
   const [highlights, setHighlights] = useState(initialCache?.highlights ?? []);
-  // Reposts and tagged posts are still cached for other screens; the profile grid shows travel tabs.
+  // Reposts are still cached for other screens. Tagged: posts you are tagged in, with the tag's status
+  // (a "pending" one waits for you to approve it when "Approve tags first" is on).
   const [, setReposts] = useState(initialCache?.reposts ?? []);
-  const [, setTaggedPosts] = useState(initialCache?.taggedPosts ?? []);
+  const [taggedPosts, setTaggedPosts] = useState(initialCache?.taggedPosts ?? []);
+  const [tagBusyIds, setTagBusyIds] = useState([]);
   const [savedItems, setSavedItems] = useState(initialCache?.savedItems ?? []);
   const [archivedPosts, setArchivedPosts] = useState(initialCache?.archivedPosts ?? []);
   const [activityItems, setActivityItems] = useState(initialCache?.activityItems ?? []);
@@ -191,6 +194,26 @@ const ProfileSection = ({
     }, 4500);
   }, []);
 
+  // A tag waiting for you: approve shows the post under Tagged, remove takes the tag off.
+  const answerTag = useCallback(async (post, approve) => {
+    if (!userId || tagBusyIds.includes(post.id)) return;
+    setTagBusyIds((ids) => [...ids, post.id]);
+    const request = approve
+      ? db.from('post_tags').update({ status: 'accepted' }).eq('post_id', post.id).eq('tagged_user_id', userId)
+      : db.from('post_tags').delete().eq('post_id', post.id).eq('tagged_user_id', userId);
+    const { error: tagError } = await request;
+    if (!mountedRef.current) return;
+    setTagBusyIds((ids) => ids.filter((id) => id !== post.id));
+    if (tagError) {
+      setMessage(userError(approve ? 'The tag could not be approved.' : 'The tag could not be removed.', tagError), true);
+      return;
+    }
+    setTaggedPosts((items) => (approve
+      ? items.map((item) => (item.id === post.id ? { ...item, tag_status: 'accepted' } : item))
+      : items.filter((item) => item.id !== post.id)));
+    setMessage(approve ? 'Tag approved. The post shows under Tagged.' : 'Tag removed.');
+  }, [db, setMessage, tagBusyIds, userId]);
+
   const checkResult = useCallback((result, label) => {
     if (result?.error) {
       console.error(`${label}:`, result.error.message);
@@ -230,7 +253,7 @@ const ProfileSection = ({
         db.from('stories').select('*').eq('user_id', userId).lte('expires_at', now).order('created_at', { ascending: false }).limit(200),
         db.from('story_highlights').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
         db.from('reposts').select('post_id,reel_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
-        db.from('post_tags').select('post_id,created_at').eq('tagged_user_id', userId).order('created_at', { ascending: false }).limit(300),
+        db.from('post_tags').select('post_id,status,created_at').eq('tagged_user_id', userId).order('created_at', { ascending: false }).limit(300),
         db.from('saved_posts').select('post_id,reel_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
         db.from('archived_posts').select('post_id,created_at', { count: 'exact' }).eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
         db.from('post_likes').select('post_id,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(300),
@@ -326,7 +349,10 @@ const ProfileSection = ({
           reposted_at: row.created_at
         } : null;
       }).filter(Boolean);
-      const nextTaggedPosts = tagRows.map((row) => postMap.get(row.post_id)).filter(Boolean);
+      const nextTaggedPosts = tagRows.map((row) => {
+        const post = postMap.get(row.post_id);
+        return post ? { ...post, tag_status: row.status || 'accepted' } : null;
+      }).filter(Boolean);
       const nextSavedItems = savedRows.map((row) => {
         const content = row.post_id ? postMap.get(row.post_id) : reelMap.get(row.reel_id);
         return content ? { ...content, saved_at: row.created_at, saved_kind: row.post_id ? 'post' : 'reel' } : null;
@@ -1092,7 +1118,8 @@ const ProfileSection = ({
     });
   }, [navigate]);
 
-  const renderGrid = useCallback((items, kind = 'post', empty = 'Nothing here yet.') => {
+  // open: how a tile opens (default: this profile's own post view).
+  const renderGrid = useCallback((items, kind = 'post', empty = 'Nothing here yet.', open = null) => {
     if (loading) return <div className="col-span-3"><SkeletonGroup label="Loading"><GridSkeleton tiles={6} /></SkeletonGroup></div>;
     if (!items.length) {
       const copy = typeof empty === 'string' ? { title: empty } : empty;
@@ -1116,7 +1143,7 @@ const ProfileSection = ({
             <button
               type="button"
               key={`${itemKind}-${item.id}`}
-              onClick={() => openDetail(item, itemKind)}
+              onClick={() => (open ? open(item) : openDetail(item, itemKind))}
               className={`group relative block w-full overflow-hidden bg-zinc-900 text-left ${itemKind === 'reel' ? 'aspect-[9/16]' : 'aspect-square'}`}
             >
               {src && isVideo
@@ -1555,12 +1582,13 @@ const ProfileSection = ({
           </section>
 
           <section ref={tabsRef} aria-label="Profile sections" className="scroll-mt-14 px-4 pb-1 pt-3">
-            <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
+            <div className="grid grid-cols-5 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
               {[
                 ['reels', ReelsIcon, 'Reels', reelsCount],
                 ['trips', Luggage, 'Trips', 0],
                 ['journeys', Route, 'Journeys', 0],
-                ['posts', Grid3X3, 'Posts', postsCount]
+                ['posts', Grid3X3, 'Posts', postsCount],
+                ['tagged', SquareUser, 'Tagged', taggedPosts.filter((post) => post.tag_status !== 'pending').length]
               ].map(([tab, Icon, label, count]) => {
                 const selected = activeTab === tab;
                 return (
@@ -1638,6 +1666,37 @@ const ProfileSection = ({
             </section>
           )}
           {activeTab === 'posts' && renderGrid(orderedPosts, 'post', { title: 'No posts yet', description: 'Share a photo from your last trip.', actionLabel: 'Create a post', onAction: () => openCreate('post') })}
+          {activeTab === 'tagged' && (
+            <>
+              {taggedPosts.some((post) => post.tag_status === 'pending') && (
+                <section aria-label="Tags waiting for you" className="mx-4 mb-3 mt-2 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] p-3">
+                  <h2 className="m-0 text-sm font-bold">Waiting for your approval</h2>
+                  <p className="m-0 mt-0.5 text-xs text-cp-sub">Approved tags show these posts under Tagged.</p>
+                  <ul className="m-0 mt-2 list-none space-y-2 p-0">
+                    {taggedPosts.filter((post) => post.tag_status === 'pending').map((post) => {
+                      const busy = tagBusyIds.includes(post.id);
+                      return (
+                        <li key={post.id} className="flex items-center gap-2.5">
+                          <button type="button" onClick={() => (onOpenPost ? onOpenPost(post.id) : void openDetail(post, 'post'))} aria-label="Open the post" className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
+                            {post.media_urls?.[0] && <img src={post.media_urls[0]} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
+                          </button>
+                          <p className="m-0 min-w-0 flex-1 truncate text-xs text-cp-ink"><span className="font-semibold">@{post.username || 'member'}</span> tagged you</p>
+                          <button type="button" disabled={busy} onClick={() => void answerTag(post, true)} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3 text-xs font-bold text-white disabled:opacity-50">Approve</button>
+                          <button type="button" disabled={busy} onClick={() => void answerTag(post, false)} className="h-8 shrink-0 rounded-full border border-white/[0.14] px-3 text-xs font-semibold text-cp-ink-3 disabled:opacity-50">Remove</button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+              {renderGrid(
+                taggedPosts.filter((post) => post.tag_status !== 'pending'),
+                'post',
+                { title: 'No tagged posts yet', description: 'Posts you are tagged in show up here.' },
+                onOpenPost ? (post) => onOpenPost(post.id) : null
+              )}
+            </>
+          )}
           {activeTab === 'journeys' && (
             <section aria-label="Journeys" className="space-y-3 px-4 py-4">
               <div className="flex items-center justify-between">

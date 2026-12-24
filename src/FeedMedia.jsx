@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, Heart, Play, Volume2, VolumeX } from 'lucide-react';
 import { useDevicePrefs } from './devicePrefs';
+import { captionParts } from './reels/reelsApi';
 
 // A video plays once this much of it is on screen; only one feed video can pass that at a time.
 const AUTOPLAY_RATIO = 0.6;
@@ -287,7 +288,9 @@ function MediaUnavailable() {
 }
 
 /** Caption with the author's name, clamped to two lines until "more" is tapped. */
-export function ExpandableCaption({ username, text, onOpenProfile = null }) {
+// A caption under a card: two lines, then "more". With onOpenTag / onOpenMention its #hashtags
+// and @mentions are tappable.
+export function ExpandableCaption({ username, text, onOpenProfile = null, onOpenTag = null, onOpenMention = null }) {
   const [expanded, setExpanded] = useState(false);
   const body = String(text || '').trim();
   if (!body) return null;
@@ -299,7 +302,15 @@ export function ExpandableCaption({ username, text, onOpenProfile = null }) {
         {onOpenProfile
           ? <button type="button" onClick={onOpenProfile} className="mr-1 font-bold text-white">{username}</button>
           : <span className="mr-1 font-bold text-white">{username}</span>}
-        {body}
+        {onOpenTag || onOpenMention ? captionParts(body).map((part, index) => {
+          if (part.tag && onOpenTag) {
+            return <button key={index} type="button" onClick={() => onOpenTag(part.tag)} className="font-semibold text-cp-link">{part.text}</button>;
+          }
+          if (part.mention && onOpenMention) {
+            return <button key={index} type="button" onClick={() => onOpenMention(part.mention)} className="font-semibold text-cp-link">{part.text}</button>;
+          }
+          return <React.Fragment key={index}>{part.text}</React.Fragment>;
+        }) : body}
       </p>
       {clamped && (
         <button type="button" onClick={() => setExpanded(true)} className="text-[13px] font-medium text-cp-faint">more</button>

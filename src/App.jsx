@@ -4,8 +4,8 @@ import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtil
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
-  CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal, Copy,
-  Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign
+  CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
+  Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -16,7 +16,13 @@ import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkele
 import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
 import { useFollowAction } from './followActions';
-import { buildDirectMessageRow, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, newMessageId, openDmThread } from './dmApi';
+import { buildDirectMessageRow, dmError, dmUnavailableText, formatSupabaseError, insertDirectMessage, insertMessageRow, newMessageId, openDmThread } from './dmApi';
+import { selectGroupChats } from './groupApi';
+import { listCommunities, sendCommunityMessage } from './communitiesApi';
+import { useBackLayer } from './backStack';
+import MentionInput from './reels/MentionInput';
+import { profileIdByUsername, reelLink, timeAgo } from './reels/reelsApi';
+import { addPostTags, fetchPostTags, isPostId, postLink, setFeedItemHidden, setMuted } from './home/homeApi';
 import SideDrawer from './SideDrawer';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
@@ -55,6 +61,14 @@ const ConnectScreen = lazy(() => import('./ConnectScreen'));
 const InfoScreen = lazy(() => import('./InfoScreens'));
 const TravelPreferencesSheet = lazy(() => import('./TravelPreferencesSheet'));
 const SettingsScreen = lazy(() => import('./SettingsScreen'));
+const PostViewer = lazy(() => import('./PostViewer'));
+const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
+const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
+const StoryViewersSheet = lazy(() => import('./home/StoryViewersSheet'));
+const ReportSheet = lazy(() => import('./ReportSheet'));
+const EditPostSheet = lazy(() => import('./home/PostEditSheets').then((module) => ({ default: module.EditPostSheet })));
+const TagPeopleSheet = lazy(() => import('./home/PostEditSheets').then((module) => ({ default: module.TagPeopleSheet })));
+const TripLinkSheet = lazy(() => import('./home/PostEditSheets').then((module) => ({ default: module.TripLinkSheet })));
 
 const socialFeedCache = new Map();
 const TAB_FALLBACK = (
@@ -209,6 +223,12 @@ const forYouScore = (item, viewerId, taste) => {
   return score;
 };
 const FEED_PAGE_SIZE = 10;
+// Live changes that only update a card in place, and the quiet wait before a first-page refresh
+// for new posts, stories and follows (several changes close together share one refresh).
+const LIVE_POST_FIELDS = ['likes_count', 'comments_count', 'caption', 'location', 'trip_id', 'edited_at'];
+const LIVE_REFRESH_MS = 4000;
+const FEED_POST_COLUMNS_LEGACY = 'id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at';
+const FEED_POST_COLUMNS = `${FEED_POST_COLUMNS_LEGACY}, trip_id, edited_at`;
 const FEED_PROFILE_COLUMNS = 'id, username, full_name, avatar_url, is_private, privacy_settings, blocked_users, muted_users, close_friends';
 const FEED_REEL_COLUMNS = 'id, user_id, username, avatar_url, media_type, media_paths, video_path, cover_path, caption, topic, location, audio_track, trial_reel, likes_count, comments_count, views_count, created_at';
 
@@ -232,6 +252,41 @@ const toStory = (row) => ({
   ...row,
   image: supabase.storage.from(SOCIAL_MEDIA_BUCKET).getPublicUrl(row.media_path).data.publicUrl
 });
+// A background refresh reloads only the first page. It must not undo "load more" or move cards:
+// cards still there keep their ranking inputs (rank_*) and take the new counts and text, cards from
+// later pages stay, cards from the refreshed range that are gone (deleted, hidden, blocked) drop
+// out, and new arrivals join the top, like your own new post. boundary: the oldest refreshed
+// created_at (anything older belongs to a later page).
+const RANK_KEYS = ['rank_page', 'rank_loaded_at', 'rank_followed', 'rank_likes', 'rank_comments', 'rank_views'];
+const mergeFirstPage = (previous, loaded, boundary) => {
+  if (!previous.length) return loaded;
+  const before = new Map(previous.map((item) => [item.id, item]));
+  const loadedIds = new Set(loaded.map((item) => item.id));
+  const fresh = loaded.map((item) => {
+    const old = before.get(item.id);
+    if (!old) return { ...item, rank_page: -1 };
+    const kept = { ...item };
+    RANK_KEYS.forEach((key) => { kept[key] = old[key]; });
+    return kept;
+  });
+  const later = previous.filter((item) => !loadedIds.has(item.id) && new Date(item.created_at).getTime() < boundary);
+  return [...fresh, ...later];
+};
+const pageBoundary = (rows) => (rows.length < FEED_PAGE_SIZE
+  ? -Infinity
+  : Math.min(...rows.map((row) => new Date(row.created_at).getTime() || 0)));
+// The newest repost the viewer may see names who reposted a card. The database already leaves out
+// reposts of posts the viewer can't see; a block either way hides the name as well.
+const repostFields = (postId, repostRows, profilesById, viewerId) => {
+  const blocked = new Set(profilesById.get(viewerId)?.blocked_users || []);
+  const postReposts = repostRows.filter((repost) => repost.post_id === postId);
+  const shown = postReposts.find((repost) => repost.user_id === viewerId || (!blocked.has(repost.user_id)
+    && !(profilesById.get(repost.user_id)?.blocked_users || []).includes(viewerId)));
+  return {
+    repost_count: postReposts.length,
+    reposted_by_username: shown ? displayUsername(profilesById.get(shown.user_id)?.username, '') : ''
+  };
+};
 // A story plays for 5 s, or for its music clip (5–90 s).
 const storyDurationMs = (story) => (story?.music_preview_url
   ? Math.max(5, Math.min(90, Number(story.music_duration) || 5)) * 1000
@@ -241,13 +296,22 @@ const STORY_LIKE_EMOJI = '\u2764\uFE0F';
 const STORY_REPLY_PREFIX = 'Replied to your story: ';
 const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
 const NOTIFICATION_PREF_KEYS = {
-  like: 'likes', story_like: 'likes', comment: 'comments', follow: 'new_followers', trip_request: 'trip_requests',
+  like: 'likes', story_like: 'likes', comment_like: 'likes', comment: 'comments', post_reply: 'comments',
+  post_mention: 'mentions', post_tag: 'mentions', follow: 'new_followers',
+  trip_request: 'trip_requests', trip_request_accepted: 'trip_requests', trip_request_declined: 'trip_requests',
   reel_like: 'likes', reel_comment: 'comments', reel_reply: 'comments', reel_mention: 'mentions', reel_new: 'new_reels'
 };
+// Activity on posts (20261231110000_home_pro_upgrade.sql). A tap opens the post, with its comments
+// on the comment it is about; phones get every kind as a server push too.
+const POST_COMMENT_NOTIFICATION_TYPES = new Set(['comment', 'post_reply', 'comment_like']);
 // Reel activity, written by the database (20261231090000_reels_phase3.sql). A tap opens the Reel,
 // with its comments when the notice is about one; phones also get these as server pushes.
 const REEL_NOTIFICATION_TYPES = new Set(['reel_like', 'reel_comment', 'reel_reply', 'reel_mention', 'reel_new']);
-const REEL_BADGE_ICONS = { reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: ReelsIcon };
+const ACTIVITY_BADGE_ICONS = {
+  like: Heart, story_like: Heart, comment_like: Heart, comment: MessageCircle, post_reply: MessageCircle,
+  post_mention: AtSign, post_tag: UserPlus,
+  reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: ReelsIcon
+};
 // Titles for activity on the phone's notification shade and the in-app banner.
 const ACTIVITY_TITLES = {
   trip_request: 'Trip join request',
@@ -257,6 +321,10 @@ const ACTIVITY_TITLES = {
   like: 'New like',
   story_like: 'New like',
   comment: 'New comment',
+  comment_like: 'New like',
+  post_reply: 'New reply',
+  post_mention: 'New mention',
+  post_tag: 'New tag',
   reel_like: 'New like',
   reel_comment: 'New comment',
   reel_reply: 'New reply',
@@ -273,7 +341,8 @@ const notificationGroupKey = (notification) => {
   const actor = notification.actor_id || notification.actor_username || '';
   if (['like', 'follow', 'reel_like', 'reel_new'].includes(notification.type)) return `${notification.type}|${actor}`;
   return [
-    notification.type, actor, notification.post_id || '', notification.trip_id || '', notification.reel_comment_id || '', notification.text || ''
+    notification.type, actor, notification.post_id || '', notification.trip_id || '', notification.reel_comment_id || '',
+    notification.post_comment_id || '', notification.text || ''
   ].join('|');
 };
 const groupNotifications = (rows) => {
@@ -315,7 +384,10 @@ const activityText = (notification) => (
 // Settings → Notifications → Filters: likes, comments, mentions, follows and story likes from people
 // you don't follow, or who aren't verified, can be hidden. Trip requests always come through, and new
 // Reels only come from people you follow.
-const FILTERABLE_NOTIFICATION_TYPES = new Set(['like', 'comment', 'follow', 'story_like', 'reel_like', 'reel_comment', 'reel_reply', 'reel_mention']);
+const FILTERABLE_NOTIFICATION_TYPES = new Set([
+  'like', 'comment', 'comment_like', 'post_reply', 'post_mention', 'post_tag', 'follow', 'story_like',
+  'reel_like', 'reel_comment', 'reel_reply', 'reel_mention'
+]);
 // audience: { following: Set, verified: Set } of user ids.
 const notificationAllowed = (notification, prefs, audience = null) => {
   if (prefs.paused) return false;
@@ -428,8 +500,11 @@ const FeedCard = React.memo(function FeedCard({
               <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
               {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isFollowing ? 'Unfollow' : isPending ? 'Cancel follow request' : 'Follow'}</button>}
               {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
+              {isOwn && !isReel && <button onClick={() => actions.editPost(item)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Edit post</button>}
+              <button onClick={() => void actions.copyItemLink(item)} className="w-full px-3 py-2.5 text-left text-xs text-zinc-100 hover:bg-white/5">Copy link</button>
               {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
-              <button onClick={() => { actions.hidePost(item.id); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>
+              {!isOwn && <button onClick={() => actions.reportItem(item)} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Report {isReel ? 'Reel' : 'post'}</button>}
+              {!isOwn && <button onClick={() => { void actions.hidePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3 py-2.5 text-left text-xs text-rose-300 hover:bg-white/5">Hide</button>}
             </div>
           )}
         </div>
@@ -485,7 +560,7 @@ const FeedCard = React.memo(function FeedCard({
             <span>{item.repost_count || 0}</span>
           </button>
         )}
-        <button type="button" aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="ml-auto text-white">
+        <button type="button" data-save-button aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="ml-auto text-white">
           <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
         </button>
       </div>
@@ -494,9 +569,26 @@ const FeedCard = React.memo(function FeedCard({
           {item.hide_like_counts && !isOwn ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}
           {isReel && <span className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} views</span>}
         </p>
-        <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} />
+        <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} onOpenTag={actions.openTag} onOpenMention={(name) => void actions.openMention(name)} />
+        {!isReel && item.tagged?.length > 0 && (
+          <p className="mt-1 text-left text-[12px] text-zinc-400">
+            With{' '}
+            {item.tagged.map((person, index) => (
+              <React.Fragment key={person.id}>
+                {index > 0 && ', '}
+                <button type="button" onClick={() => actions.setSelectedProfileId(person.id)} className="font-semibold text-cp-link">@{person.username}</button>
+              </React.Fragment>
+            ))}
+          </p>
+        )}
+        {!isReel && item.trip && (
+          <button type="button" onClick={() => actions.openTrip(item.trip.id)} className="mt-1.5 flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.12] px-2.5 py-1 text-[11px] font-semibold text-cp-link">
+            <Route size={12} aria-hidden className="shrink-0" />
+            <span className="truncate">{[item.trip.title, item.trip.destination].filter(Boolean).join(' · ') || 'Trip'}</span>
+          </button>
+        )}
         {commentsCount > 0 && <button type="button" onClick={() => void actions.openComments(item.id, item.kind)} className="mt-1 block text-left text-[13px] text-cp-faint">{commentsCount === 1 ? 'View 1 comment' : `View all ${commentsCount} comments`}</button>}
-        <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-cp-faint">{formatRelativeTimestamp(item.created_at)}</p>
+        <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-cp-faint">{formatRelativeTimestamp(item.created_at)}{item.edited_at ? ' · Edited' : ''}</p>
       </div>
     </article>
   );
@@ -550,7 +642,13 @@ export default function App() {
   const [privacyProfile, setPrivacyProfile] = useState(null);
   const [onlineUserIds, setOnlineUserIds] = useState([]);
   const [favoriteUserIds, setFavoriteUserIds] = useState([]);
-  const [storyViewerIndex, setStoryViewerIndex] = useState(null);
+  // The story on screen, by id, so new or expiring stories never move the viewer to another one.
+  const [storyViewerId, setStoryViewerId] = useState(null);
+  // While the viewer is open the order of people stays as it was when it opened.
+  const [storyOrder, setStoryOrder] = useState(null);
+  const [storyHeld, setStoryHeld] = useState(false);
+  const [storyRestartKey, setStoryRestartKey] = useState(0);
+  const [storyViewersOpen, setStoryViewersOpen] = useState(false);
   const [storyReply, setStoryReply] = useState('');
   const [storyReplyBusy, setStoryReplyBusy] = useState(false);
   const [storyReplyFocused, setStoryReplyFocused] = useState(false);
@@ -574,14 +672,27 @@ export default function App() {
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [repostedPostIds, setRepostedPostIds] = useState([]);
-  const [mutedAuthors, setMutedAuthors] = useState([]);
   const [hiddenPostIds, setHiddenPostIds] = useState([]);
   const [openPostMenuId, setOpenPostMenuId] = useState(null);
   const [commentPostId, setCommentPostId] = useState(null);
-  const [commentDraft, setCommentDraft] = useState('');
-  const [comments, setComments] = useState([]);
-  const [commentLoading, setCommentLoading] = useState(false);
-  const [commentError, setCommentError] = useState('');
+  const [commentFocusId, setCommentFocusId] = useState('');
+  // A post opened full screen: from a notification, a link or a profile ({ id, commentId, key }).
+  const [postViewer, setPostViewer] = useState(() => {
+    try {
+      const id = new URL(window.location.href).searchParams.get('post') || '';
+      return isPostId(id) ? { id, commentId: '', key: Date.now(), fromLink: true } : null;
+    } catch {
+      return null;
+    }
+  });
+  const [editingPost, setEditingPost] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
+  const [searchTagRequest, setSearchTagRequest] = useState(null);
+  const [shareGroups, setShareGroups] = useState([]);
+  const [postTags, setPostTags] = useState([]);
+  const [postTrip, setPostTrip] = useState(null);
+  const [composerPicker, setComposerPicker] = useState('');
+  const [fabLift, setFabLift] = useState(0);
   const [sharePostId, setSharePostId] = useState(null);
   const [shareReel, setShareReel] = useState(null);
   const [shareProfiles, setShareProfiles] = useState([]);
@@ -666,6 +777,10 @@ export default function App() {
   const [liveAlert, setLiveAlert] = useState(null);
   const feedScrollRef = useRef(null);
   const feedPageRef = useRef(0);
+  // Profiles seen by feed loads (owner, reposter, tagged person), so live updates can be applied
+  // without reloading them.
+  const feedProfilesRef = useRef(new Map());
+  const legacyPostColumnsRef = useRef(false);
   const feedMorePendingRef = useRef(false);
   const storyFileRef = useRef(null);
   const postFileRef = useRef(null);
@@ -677,7 +792,7 @@ export default function App() {
   // Set when a tap on the story lands while the reply box is focused: it closes the keyboard only.
   const storyTapClosesKeyboardRef = useRef(false);
   // How much of the open story is left to play, so a pause resumes rather than restarts.
-  const storyClockRef = useRef({ index: null, remaining: 0 });
+  const storyClockRef = useRef({ id: null, restart: 0, remaining: 0 });
   const pendingSaveIds = useRef(new Set());
   const pendingReelLikeIds = useRef(new Set());
   const pendingReelSaveIds = useRef(new Set());
@@ -788,7 +903,7 @@ export default function App() {
     const [{ data: posts, error: postsError }, reelsResponse] = await Promise.all([
       supabase
         .from('posts')
-        .select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at')
+        .select(legacyPostColumnsRef.current ? FEED_POST_COLUMNS_LEGACY : FEED_POST_COLUMNS)
         .order('created_at', { ascending: false })
         .range(from, from + FEED_PAGE_SIZE - 1),
       supabase
@@ -798,6 +913,11 @@ export default function App() {
         .range(from, from + FEED_PAGE_SIZE - 1)
     ]);
 
+    if (postsError && isMissingSchemaError(postsError) && !legacyPostColumnsRef.current) {
+      // Before the Home upgrade migration posts have no trip link or edit time.
+      legacyPostColumnsRef.current = true;
+      return fetchSocialDataRef.current?.(userId, silent, append);
+    }
     if (postsError) {
       if (background) {
         retryQuietly(postsError);
@@ -820,7 +940,8 @@ export default function App() {
     const postIds = (posts || []).map((post) => post.id);
     const reelIds = reelRows.map((reel) => reel.id);
     const emptyResult = Promise.resolve({ data: [], error: null });
-    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult, reelLikesResult, reelSavesResult] = await Promise.all([
+    const postTripIds = [...new Set((posts || []).map((post) => post.trip_id).filter(Boolean))];
+    const [likesResult, savesResult, repostsResult, favoritesResult, followsResult, pendingFollowsResult, incomingFollowsResult, storiesResult, reelLikesResult, reelSavesResult, hiddenResult, tagsResult, postTripsResult] = await Promise.all([
       postIds.length
         ? supabase.from('post_likes').select('post_id').eq('user_id', userId).in('post_id', postIds)
         : emptyResult,
@@ -844,8 +965,16 @@ export default function App() {
         : emptyResult,
       reelIds.length
         ? supabase.from('reel_saves').select('reel_id').eq('user_id', userId).in('reel_id', reelIds)
-        : emptyResult
+        : emptyResult,
+      // Posts and Reels hidden with "Hide post" (kept per account), and who is tagged in these posts.
+      page ? emptyResult : supabase.from('hidden_feed_items').select('post_id, reel_id').eq('user_id', userId).limit(2000),
+      postIds.length
+        ? supabase.from('post_tags').select('post_id, tagged_user_id, status').in('post_id', postIds).eq('status', 'accepted')
+        : emptyResult,
+      // The trips posts are linked to (only trips you can see come back).
+      postTripIds.length ? supabase.from('trips').select('id, title, destination').in('id', postTripIds) : emptyResult
     ]);
+    const postTripsById = new Map((postTripsResult.error ? [] : postTripsResult.data || []).map((trip) => [trip.id, trip]));
 
     const activeStories = storiesResult.data || [];
     const latestRepostersByPost = new Map();
@@ -854,8 +983,10 @@ export default function App() {
         latestRepostersByPost.set(repost.post_id, repost.user_id);
       }
     });
+    const tagRows = tagsResult.error ? [] : tagsResult.data || [];
     const profileUserIds = [...new Set([
       userId,
+      ...tagRows.map((tag) => tag.tagged_user_id),
       ...(posts || []).map((post) => post.user_id),
       ...reelRows.map((reel) => reel.user_id),
       ...latestRepostersByPost.values(),
@@ -903,9 +1034,10 @@ export default function App() {
         retryQuietly(relatedError || viewsResult.error);
         return;
       }
-      feedPageRef.current = page;
-      setFeedHasMore(hasMore);
+      // Pages loaded further down stay loaded, so "load more" carries on from where it was.
+      if (feedPageRef.current === 0) setFeedHasMore(hasMore);
     }
+    profilesById.forEach((profile, id) => feedProfilesRef.current.set(id, profile));
 
     const blockedIds = new Set(ownProfile?.blocked_users || []);
     const mutedIds = new Set(ownProfile?.muted_users || []);
@@ -941,27 +1073,19 @@ export default function App() {
       rank_views: Number(item.views_count) || 0
     });
     const repostRows = repostsResult.data || [];
-    const loadedPosts = visiblePosts.map((post) => {
-      const postReposts = repostRows.filter((repost) => repost.post_id === post.id);
-      const visibleReposter = postReposts.find((repost) => {
-        if (repost.user_id === userId) return true;
-        const reposter = profilesById.get(repost.user_id);
-        return !blockedIds.has(repost.user_id)
-          && !(reposter?.blocked_users || []).includes(userId);
-      });
-      return toFeedPost({
-        ...post,
-        username: displayUsername(profilesById.get(post.user_id)?.username, post.username),
-        avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url,
-        hide_like_counts: profilesById.get(post.user_id)?.privacy_settings?.hide_like_counts === true,
-        is_verified: profilesById.get(post.user_id)?.is_verified === true,
-        ...rankFields(post),
-        repost_count: postReposts.length,
-        reposted_by_username: visibleReposter
-          ? displayUsername(profilesById.get(visibleReposter.user_id)?.username, '')
-          : ''
-      });
-    });
+    const loadedPosts = visiblePosts.map((post) => toFeedPost({
+      ...post,
+      username: displayUsername(profilesById.get(post.user_id)?.username, post.username),
+      avatar_url: profilesById.get(post.user_id)?.avatar_url || post.avatar_url,
+      hide_like_counts: profilesById.get(post.user_id)?.privacy_settings?.hide_like_counts === true,
+      is_verified: profilesById.get(post.user_id)?.is_verified === true,
+      tagged: tagRows.filter((tag) => tag.post_id === post.id)
+        .map((tag) => ({ id: tag.tagged_user_id, username: displayUsername(profilesById.get(tag.tagged_user_id)?.username, '') }))
+        .filter((tag) => tag.username && !blockedIds.has(tag.id)),
+      trip: post.trip_id ? postTripsById.get(post.trip_id) || null : null,
+      ...rankFields(post),
+      ...repostFields(post.id, repostRows, profilesById, userId)
+    }));
     const loadedReels = visibleReels.map((reel) => {
       const owner = profilesById.get(reel.user_id);
       return toFeedReel({
@@ -1008,22 +1132,35 @@ export default function App() {
       avatar_url: profilesById.get(story.user_id)?.avatar_url || story.avatar_url
     }));
 
+    const appendNew = (previous, loaded) => {
+      const seen = new Set(previous.map((item) => item.id));
+      return [...previous, ...loaded.filter((item) => !seen.has(item.id))];
+    };
     setFeedPosts((previous) => {
-      if (!page) return loadedPosts;
-      const seen = new Set(previous.map((post) => post.id));
-      return [...previous, ...loadedPosts.filter((post) => !seen.has(post.id))];
+      if (page) return appendNew(previous, loadedPosts);
+      return background ? mergeFirstPage(previous, loadedPosts, pageBoundary(posts || [])) : loadedPosts;
     });
-    const mergeIds = (previous, next) => page ? [...new Set([...previous, ...next])] : next;
     setFeedReels((previous) => {
-      if (!page) return loadedReels;
-      const seen = new Set(previous.map((reel) => reel.id));
-      return [...previous, ...loadedReels.filter((reel) => !seen.has(reel.id))];
+      if (page) return appendNew(previous, loadedReels);
+      return background ? mergeFirstPage(previous, loadedReels, pageBoundary(reelRows)) : loadedReels;
     });
-    setLikedReelIds((previous) => mergeIds(previous, nextLikedReelIds));
-    setSavedReelIds((previous) => mergeIds(previous, nextSavedReelIds));
-    setLikedPostIds((previous) => mergeIds(previous, nextLikedIds));
-    setSavedPostIds((previous) => mergeIds(previous, nextSavedIds));
-    setRepostedPostIds((previous) => mergeIds(previous, nextRepostedIds));
+    // Liked and saved marks: a background refresh updates only the cards it reloaded.
+    const refreshedPostIds = new Set(postIds);
+    const refreshedReelIds = new Set(reelIds);
+    const mergeIds = (previous, next, refreshed) => {
+      if (page) return [...new Set([...previous, ...next])];
+      if (!background) return next;
+      return [...new Set([...previous.filter((id) => !refreshed.has(id)), ...next])];
+    };
+    setLikedReelIds((previous) => mergeIds(previous, nextLikedReelIds, refreshedReelIds));
+    setSavedReelIds((previous) => mergeIds(previous, nextSavedReelIds, refreshedReelIds));
+    setLikedPostIds((previous) => mergeIds(previous, nextLikedIds, refreshedPostIds));
+    setSavedPostIds((previous) => mergeIds(previous, nextSavedIds, refreshedPostIds));
+    setRepostedPostIds((previous) => mergeIds(previous, nextRepostedIds, refreshedPostIds));
+    if (!page && !hiddenResult.error) {
+      const serverHidden = (hiddenResult.data || []).map((row) => row.post_id || row.reel_id).filter(Boolean);
+      setHiddenPostIds((previous) => [...new Set([...previous, ...serverHidden])]);
+    }
     setFavoriteUserIds(nextFavoriteIds);
     setFollowingUserIds(nextFollowingIds);
     setPendingFollowUserIds(nextPendingIds);
@@ -1086,6 +1223,42 @@ export default function App() {
     fetchSocialDataRef.current = fetchSocialData;
   }, [fetchSocialData]);
 
+  // A repost changes only a card's "reposted by" line and count, so a live repost reloads just those
+  // for the posts loaded (one query, plus the reposters' profiles when they are new).
+  const feedPostsRef = useRef(feedPosts);
+  useEffect(() => { feedPostsRef.current = feedPosts; }, [feedPosts]);
+  const refreshFeedReposts = useCallback(async (userId) => {
+    const ids = feedPostsRef.current.map((post) => post.id);
+    if (!userId || !ids.length) return;
+    const { data, error } = await supabase.from('reposts').select('user_id,post_id,created_at')
+      .in('post_id', ids).order('created_at', { ascending: false }).limit(2000);
+    if (error) {
+      console.warn('Reposts could not be refreshed:', error.message);
+      return;
+    }
+    const rows = data || [];
+    const profiles = feedProfilesRef.current;
+    const unknown = [...new Set(rows.map((row) => row.user_id))].filter((id) => !profiles.has(id));
+    if (unknown.length) {
+      const { data: found } = await supabase.from('profiles').select(FEED_PROFILE_COLUMNS).in('id', unknown);
+      (found || []).forEach((profile) => profiles.set(profile.id, profile));
+    }
+    if (signedInUserIdRef.current !== userId) return;
+    const refreshed = new Set(ids);
+    const pending = pendingRepostIds.current;
+    setFeedPosts((previous) => previous.map((post) => {
+      if (!refreshed.has(post.id) || pending.has(post.id)) return post;
+      const fields = repostFields(post.id, rows, profiles, userId);
+      return fields.repost_count === post.repost_count && fields.reposted_by_username === post.reposted_by_username
+        ? post : { ...post, ...fields };
+    }));
+    const mine = rows.filter((row) => row.user_id === userId && !pending.has(row.post_id)).map((row) => row.post_id);
+    setRepostedPostIds((previous) => [...new Set([
+      ...previous.filter((id) => !refreshed.has(id) || pending.has(id)),
+      ...mine
+    ])]);
+  }, []);
+
   const loadMoreFeed = useCallback(async () => {
     if (!currentUser?.id || !feedHasMore || feedLoading || feedError || feedMorePendingRef.current) return;
     feedMorePendingRef.current = true;
@@ -1131,6 +1304,19 @@ export default function App() {
     setReelLinkTarget({ ...reelLinkTarget, opened: true });
     setTab('reels');
   }
+  // A shared post link (https://caspianpal.me/?post=<id>) opens that post; the address is then cleaned.
+  const postLinkPending = Boolean(postViewer?.fromLink);
+  useEffect(() => {
+    if (!postLinkPending) return;
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('post')) return;
+      url.searchParams.delete('post');
+      window.history.replaceState(window.history.state, document.title, url.toString());
+    } catch {
+      // The address stays as it is; the post is open either way.
+    }
+  }, [postLinkPending]);
   const reelLinkOpened = Boolean(reelLinkTarget?.opened);
   useEffect(() => {
     if (!reelLinkOpened) return;
@@ -1173,7 +1359,9 @@ export default function App() {
       .order('created_at', { ascending: false })
       .limit(50);
     const baseColumns = 'id, recipient_id, actor_id, actor_username, actor_avatar, type, post_id, text, is_read, created_at';
-    let { data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id, reel_id, reel_comment_id`);
+    let { data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id, reel_id, reel_comment_id, post_comment_id, story_id`);
+    // Before the Home upgrade migration there are no post comment or story columns.
+    if (error && isMissingSchemaError(error)) ({ data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id, reel_id, reel_comment_id`));
     // Before the Reels phase 3 migration there are no reel columns, and before the
     // trip-notifications migration no trip columns.
     if (error && isMissingSchemaError(error)) ({ data, error } = await loadRows(`${baseColumns}, trip_id, trip_request_id`));
@@ -1357,26 +1545,65 @@ export default function App() {
     // oxlint-disable-next-line react/set-state-in-effect -- starts the feed load for this session.
     fetchSocialData(userId);
 
+    // Live changes update what's on screen in place: a like or comment anywhere updates that card's
+    // counts, a deleted post leaves, a heartbeat moves one online dot. New posts, stories and
+    // follows share one quiet first-page refresh, which keeps every loaded card where it is.
+    let refreshTimer = 0;
+    const refreshSoon = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => { void fetchSocialData(userId, true); }, LIVE_REFRESH_MS);
+    };
+    let repostTimer = 0;
+    const repostsSoon = () => {
+      window.clearTimeout(repostTimer);
+      repostTimer = window.setTimeout(() => { void refreshFeedReposts(userId); }, 800);
+    };
     const channel = supabase
       .channel(`social-feed-${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => {
-        fetchSocialData(userId, true);
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'posts' }, (payload) => {
+        const row = payload.new;
+        if (!row?.id) return;
+        setFeedPosts((previous) => {
+          const index = previous.findIndex((post) => post.id === row.id);
+          if (index < 0) return previous;
+          const post = previous[index];
+          const changed = LIVE_POST_FIELDS.filter((key) => key in row && row[key] !== post[key]);
+          if (!changed.length) return previous;
+          const next = [...previous];
+          next[index] = { ...post, ...Object.fromEntries(changed.map((key) => [key, row[key]])) };
+          return next;
+        });
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reposts' }, () => {
-        fetchSocialData(userId, true);
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'posts' }, (payload) => {
+        const postId = payload.old?.id;
+        if (!postId) return;
+        setFeedPosts((previous) => (previous.some((post) => post.id === postId)
+          ? previous.filter((post) => post.id !== postId)
+          : previous));
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, () => {
-        fetchSocialData(userId, true);
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, (payload) => {
+        if (payload.new?.user_id !== userId) refreshSoon();
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${userId}` }, () => {
-        fetchSocialData(userId, true);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${userId}` }, () => {
-        fetchSocialData(userId, true);
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reposts' }, repostsSoon)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' }, refreshSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${userId}` }, refreshSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${userId}` }, refreshSoon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_activity_status' }, (payload) => {
-        const statusUserId = payload.new?.user_id || payload.old?.user_id;
-        if (statusUserId !== userId) fetchSocialData(userId, true);
+        const row = payload.new?.user_id ? payload.new : null;
+        const statusUserId = row?.user_id || payload.old?.user_id;
+        if (!statusUserId || statusUserId === userId) return;
+        const own = privacyProfileRef.current;
+        const person = feedProfilesRef.current.get(statusUserId);
+        if (!person || own?.privacy_settings?.show_activity_status === false) return;
+        const shows = row?.is_online === true
+          && person.privacy_settings?.show_activity_status !== false
+          && !(own?.blocked_users || []).includes(statusUserId)
+          && !(person.blocked_users || []).includes(userId);
+        setOnlineUserIds((previous) => {
+          const listed = previous.includes(statusUserId);
+          if (listed === shows) return previous;
+          return shows ? [...previous, statusUserId] : previous.filter((id) => id !== statusUserId);
+        });
       })
       .subscribe();
 
@@ -1388,11 +1615,13 @@ export default function App() {
     document.addEventListener('visibilitychange', retryWhenVisible);
 
     return () => {
+      window.clearTimeout(refreshTimer);
+      window.clearTimeout(repostTimer);
       supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange', retryWhenVisible);
       feedRetry.cancel();
     };
-  }, [screen, currentUser?.id, feedRetry, fetchSocialData]);
+  }, [screen, currentUser?.id, feedRetry, fetchSocialData, refreshFeedReposts]);
 
   // Online status. It follows the setting itself, not the profile object: every social refresh
   // stores a new copy of the profile, and someone else's status change triggers one, so following
@@ -2090,18 +2319,24 @@ export default function App() {
     setInfoPage('');
     setSettingsPage('');
     setCreateChooserOpen(false);
-    setStoryViewerIndex(null);
+    setStoryViewerId(null);
+    setStoryViewersOpen(false);
     setCommentPostId(null);
+    setCommentFocusId('');
     setSharePostId(null);
     setShareReel(null);
+    setPostViewer(null);
+    setEditingPost(null);
+    setReportTarget(null);
   }, []);
 
   // A notification, wherever it is tapped (the panel, a banner, the phone's notification shade),
   // is marked read and opens what it is about:
   //   join request → Explore → Requests (accept/decline in one tap); an answer → that trip;
-  //   follow → that person's profile; comment → the post's comments; like → your posts;
+  //   follow → that person's profile; story like → your stories;
+  //   post activity (likes, comments, replies, mentions, tags) → that post full screen, with its
+  //   comments open on the comment it is about;
   //   Reel activity → that Reel in the Reels tab, with its comments open on the comment it is about.
-  const openCommentsRef = useRef(null);
   const openNotificationTarget = useCallback((notification) => {
     if (!notification?.type) return;
     if (notification.id && !notification.is_read) void markNotificationsRead([notification.id]);
@@ -2124,19 +2359,25 @@ export default function App() {
     } else if (type === 'follow') {
       if (notification.actor_id) setSelectedProfileId(notification.actor_id);
     } else if (type === 'story_like') {
-      // Your story is always first in the row; it may have expired since.
-      if (stories.some((story) => story.user_id === currentUser?.id)) {
+      // Your stories, from the one that was liked (or your first); they may have expired since.
+      const own = stories.filter((story) => story.user_id === currentUser?.id)
+        .sort((first, second) => new Date(first.created_at).getTime() - new Date(second.created_at).getTime());
+      const target = own.find((story) => story.id === notification.story_id) || own[0];
+      if (target) {
         setTab('home');
         setStoryReply('');
-        setStoryViewerIndex(0);
+        setStoryViewerId(target.id);
       }
-    } else if (type === 'comment' && notification.post_id && feedPosts.some((post) => post.id === notification.post_id)) {
-      setTab('home');
-      void openCommentsRef.current?.(notification.post_id, 'post');
     } else if (notification.post_id) {
-      openProfileTarget('posts');
+      const onComment = POST_COMMENT_NOTIFICATION_TYPES.has(type);
+      setPostViewer({
+        id: notification.post_id,
+        commentId: onComment ? notification.post_comment_id || '' : '',
+        comments: onComment,
+        key: Date.now()
+      });
     }
-  }, [closeOverlays, currentUser?.id, feedPosts, markNotificationsRead, openProfileTarget, openTrip, openTripsView, stories]);
+  }, [closeOverlays, currentUser?.id, markNotificationsRead, openTrip, openTripsView, stories]);
 
   // ---- New messages: unread counts, banners and phone notifications --------------------------
   const notificationPrefsLive = privacyProfile?.privacy_settings?.notifications || {};
@@ -2247,8 +2488,8 @@ export default function App() {
       const body = activityText(notification);
       if (!body) return;
       if (document.visibilityState === 'hidden') {
-        // Reel activity also arrives as a server push on a phone push has reached before.
-        if (REEL_NOTIFICATION_TYPES.has(notification.type) && pushReachesThisPhone()) return;
+        // Every kind of activity also arrives as a server push on a phone push has reached before.
+        if (pushReachesThisPhone()) return;
         void showSystemNotification({
           key: `notification:${notification.id}`,
           title,
@@ -2260,6 +2501,8 @@ export default function App() {
             type: notification.type,
             trip_id: notification.trip_id || '',
             post_id: notification.post_id || '',
+            post_comment_id: notification.post_comment_id || '',
+            story_id: notification.story_id || '',
             reel_id: notification.reel_id || '',
             reel_comment_id: notification.reel_comment_id || '',
             actor_id: notification.actor_id || ''
@@ -2493,29 +2736,68 @@ export default function App() {
     || currentUser?.user_metadata?.picture
     || currentUser?.avatar_url
     || '';
-  const storyItems = useMemo(() => [
-    (() => {
-      const activeOwnStory = stories.find((story) => story.user_id === currentUser?.id);
+  // Stories: one bubble per person. Yours come first, then people with stories you haven't seen,
+  // then the rest, each newest first; a person's stories play oldest first. The viewer plays them
+  // as one list, person after person, in the order it opened with until it closes.
+  const naturalStoryGroups = useMemo(() => {
+    const viewerId = currentUser?.id || '';
+    const byUser = new Map();
+    [...stories]
+      .sort((first, second) => (new Date(first.created_at).getTime() || 0) - (new Date(second.created_at).getTime() || 0))
+      .forEach((story) => {
+        const isOwn = story.user_id === viewerId;
+        const item = {
+          ...story,
+          storyId: story.id,
+          isOwn,
+          viewed: isOwn || viewedStoryIds.includes(story.id),
+          ...(isOwn ? { avatar_url: resolvedAvatarUrl || story.avatar_url } : {})
+        };
+        if (!byUser.has(story.user_id)) byUser.set(story.user_id, []);
+        byUser.get(story.user_id).push(item);
+      });
+    const toGroup = (userId, items, isOwn) => {
+      const latest = items[items.length - 1];
       return {
-        id: 'your-story',
-        storyId: activeOwnStory?.id,
-        user_id: currentUser?.id,
-        username: activeOwnStory?.username || currentUser?.username || '',
-        avatar_url: resolvedAvatarUrl,
-        image: activeOwnStory?.image || '',
-        isOwn: true,
-        viewed: true
+        user_id: userId,
+        username: isOwn ? latest?.username || currentUser?.username || '' : latest.username,
+        avatar_url: isOwn ? resolvedAvatarUrl || latest?.avatar_url || '' : latest.avatar_url,
+        isOwn,
+        items,
+        viewed: isOwn || items.every((item) => item.viewed),
+        closeFriends: items.some((item) => item.is_close_friends && !item.viewed),
+        latestAt: latest ? new Date(latest.created_at).getTime() || 0 : 0
       };
-    })(),
-    ...stories
-      .filter((story) => story.user_id !== currentUser?.id)
-      .map((story) => ({ ...story, storyId: story.id, viewed: viewedStoryIds.includes(story.id) }))
-  ], [currentUser?.id, currentUser?.username, resolvedAvatarUrl, stories, viewedStoryIds]);
+    };
+    const own = toGroup(viewerId, byUser.get(viewerId) || [], true);
+    byUser.delete(viewerId);
+    const others = [...byUser.entries()]
+      .map(([userId, items]) => toGroup(userId, items, false))
+      .sort((first, second) => Number(first.viewed) - Number(second.viewed) || second.latestAt - first.latestAt);
+    return [own, ...others];
+  }, [currentUser?.id, currentUser?.username, resolvedAvatarUrl, stories, viewedStoryIds]);
+  if (storyViewerId !== null && !storyOrder) setStoryOrder(naturalStoryGroups.map((group) => group.user_id));
+  if (storyViewerId === null && storyOrder) setStoryOrder(null);
+  const storyGroups = useMemo(() => {
+    if (!storyOrder) return naturalStoryGroups;
+    const rank = new Map(storyOrder.map((userId, index) => [userId, index]));
+    const place = (group) => rank.get(group.user_id) ?? storyOrder.length;
+    return [...naturalStoryGroups].sort((first, second) => place(first) - place(second));
+  }, [naturalStoryGroups, storyOrder]);
+  const storyItems = useMemo(() => storyGroups.flatMap((group) => group.items.map((story, position) => ({
+    ...story, groupUserId: group.user_id, position, groupSize: group.items.length
+  }))), [storyGroups]);
+  const foundStoryIndex = storyViewerId === null ? -1 : storyItems.findIndex((story) => story.storyId === storyViewerId);
+  const storyViewerIndex = foundStoryIndex < 0 ? null : foundStoryIndex;
+  // A story that expired or was deleted while on screen closes the viewer.
+  if (storyViewerId !== null && storyViewerIndex === null) setStoryViewerId(null);
   const activeStory = storyViewerIndex === null ? null : storyItems[storyViewerIndex];
+  const activeStoryGroup = activeStory ? storyItems.filter((story) => story.groupUserId === activeStory.groupUserId) : [];
   const commentPost = (commentKind === 'reel' ? feedReels : feedPosts).find((item) => item.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
+  const viewerPost = postViewer ? feedPosts.find((post) => post.id === postViewer.id) || null : null;
   const feedVideoPaused = tab !== 'home' || connectOpen || drawerOpen || notificationOpen || createChooserOpen
-    || Boolean(selectedProfileId) || storyViewerIndex !== null || Boolean(journeyTripId);
+    || Boolean(selectedProfileId) || storyViewerIndex !== null || Boolean(journeyTripId) || Boolean(postViewer);
   const notificationPrefs = privacyProfile?.privacy_settings?.notifications || {};
   // The panel's rows: allowed by the settings, repeats collapsed (see groupNotifications). The badge
   // counts rows, so four likes from one person count once, as they show.
@@ -2555,8 +2837,7 @@ export default function App() {
     const viewerId = currentUser?.id || '';
     const hiddenAuthors = new Set([
       ...(privacyProfile?.blocked_users || []),
-      ...(privacyProfile?.muted_users || []),
-      ...mutedAuthors
+      ...(privacyProfile?.muted_users || [])
     ]);
     const hiddenItems = new Set(hiddenPostIds);
     const following = new Set(followingUserIds);
@@ -2583,7 +2864,7 @@ export default function App() {
       .map((item) => ({ item, page: item.rank_page ?? -1, score: forYouScore(item, viewerId, taste) }))
       .sort((first, second) => first.page - second.page || second.score - first.score || newestFirst(first.item, second.item))
       .map(({ item }) => item);
-  }, [currentUser?.id, feedMode, feedPosts, feedReels, favoriteUserIds, followingUserIds, hiddenPostIds, mutedAuthors, privacyProfile]);
+  }, [currentUser?.id, feedMode, feedPosts, feedReels, favoriteUserIds, followingUserIds, hiddenPostIds, privacyProfile]);
 
   const getCurrentProfile = async () => {
     if (!currentUser?.id) return { profile: null, error: new Error('Sign in before creating a post or story.') };
@@ -2765,10 +3046,8 @@ export default function App() {
         ? { ...post, repost_count: Math.max(0, (post.repost_count || 0) + (wasReposted ? 1 : -1)) }
         : post));
       showToast(userError(`Repost could not be updated.`, result.error), 'err');
-      return;
     }
-
-    fetchSocialData(currentUser.id, true);
+    // On success the live reposts update refreshes the "reposted by" line and count.
   };
 
   const toggleFavorite = async (userId) => {
@@ -2826,9 +3105,20 @@ export default function App() {
 
   const [feedFollowBusyIds, toggleFeedFollow] = useFollowAction(toggleFollow);
 
-  const hidePost = (postId) => {
-    setHiddenPostIds((previous) => [...previous, postId]);
+  // "Hide": kept per account, so the post or Reel stays out of the feed on every device.
+  const hidePost = async (item) => {
+    const itemId = item?.id;
+    if (!itemId) return;
+    const noun = item.kind === 'reel' ? 'Reel' : 'Post';
+    setHiddenPostIds((previous) => [...new Set([...previous, itemId])]);
     setOpenPostMenuId(null);
+    const { error } = await setFeedItemHidden(item.kind, itemId, true);
+    if (error) {
+      setHiddenPostIds((previous) => previous.filter((id) => id !== itemId));
+      showToast(userError(`${noun} could not be hidden.`, error), 'err');
+      return;
+    }
+    showToast(`${noun} hidden. It won't show in your feed again.`);
   };
 
   const deletePost = async (post) => {
@@ -2870,15 +3160,79 @@ export default function App() {
     showToast('Post deleted.');
   };
 
-  const toggleMute = (userId) => {
-    setMutedAuthors((previous) => previous.includes(userId)
-      ? previous.filter((id) => id !== userId)
-      : [...previous, userId]);
+  // "Mute": saved on your profile, so their posts, Reels and stories stay out of your feed and their
+  // activity stops notifying you, on every device.
+  const toggleMute = async (userId) => {
+    if (!currentUser?.id || !userId || userId === currentUser.id) return;
     setOpenPostMenuId(null);
+    const before = privacyProfileRef.current?.muted_users || [];
+    const want = !before.includes(userId);
+    const setList = (list) => setPrivacyProfile((profile) => (profile ? { ...profile, muted_users: list } : profile));
+    setList(want ? [...before, userId] : before.filter((id) => id !== userId));
+    const { muted, error } = await setMuted(userId, want);
+    if (error) {
+      setList(before);
+      showToast(userError(want ? 'Could not mute this account.' : 'Could not unmute this account.', error), 'err');
+      return;
+    }
+    if (muted) setList(muted);
+    const name = feedProfilesRef.current.get(userId)?.username;
+    showToast(want
+      ? `Muted${name ? ` @${name}` : ''}. Unmute any time in Settings and privacy → Mute and block.`
+      : 'Unmuted.');
+  };
+
+  // Caption links: a #hashtag opens Search on it, an @mention that person's profile.
+  const openTag = useCallback((tag) => {
+    setPostViewer(null);
+    setSelectedProfileId('');
+    setSearchTagRequest({ tag, key: Date.now() });
+    setTab('search');
+  }, []);
+  const openMention = useCallback(async (username) => {
+    const { id, error } = await profileIdByUsername(username);
+    if (error) showToast(userError('That profile could not be opened.', error), 'err');
+    else if (!id) showToast(`No member is called @${username}.`, 'err');
+    else setSelectedProfileId(id);
+  }, [showToast]);
+
+  const copyItemLink = async (item) => {
+    setOpenPostMenuId(null);
+    const url = item.kind === 'reel' ? reelLink(item.id) : postLink(item.id);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Link copied.');
+    } catch {
+      showToast('The link could not be copied.', 'err');
+    }
+  };
+  const reportItem = (item) => {
+    setOpenPostMenuId(null);
+    setReportTarget({ kind: item.kind === 'reel' ? 'reel' : 'post', id: item.id });
+  };
+  const editPost = (item) => {
+    setOpenPostMenuId(null);
+    setEditingPost(item);
+  };
+  // A post changed in the viewer or the edit sheet: the card on Home follows.
+  const applyPostChange = useCallback((postId, change) => {
+    const { liked, saved, ...fields } = change;
+    if (Object.keys(fields).length) {
+      setFeedPosts((previous) => previous.map((post) => (post.id === postId ? { ...post, ...fields } : post)));
+    }
+    const toggleId = (on) => (previous) => (on ? [...new Set([...previous, postId])] : previous.filter((id) => id !== postId));
+    if (liked !== undefined) setLikedPostIds(toggleId(liked));
+    if (saved !== undefined) setSavedPostIds(toggleId(saved));
+  }, []);
+  const postEdited = (fields, problem) => {
+    if (editingPost) applyPostChange(editingPost.id, fields);
+    setEditingPost(null);
+    showToast(problem || 'Post updated.', problem ? 'err' : 'ok');
   };
 
   const markStoryViewed = useCallback(async (story) => {
-    if (!story.storyId || !currentUser?.id || viewedStoryIds.includes(story.storyId) || pendingStoryViewIds.current.has(story.storyId)) return;
+    if (!story.storyId || !currentUser?.id || story.user_id === currentUser.id
+      || viewedStoryIds.includes(story.storyId) || pendingStoryViewIds.current.has(story.storyId)) return;
     pendingStoryViewIds.current.add(story.storyId);
     setViewedStoryIds((previous) => [...previous, story.storyId]);
     const { error } = await supabase.from('story_views').insert({ story_id: story.storyId, user_id: currentUser.id });
@@ -2890,28 +3244,87 @@ export default function App() {
     }
   }, [currentUser, showToast, viewedStoryIds]);
 
-  const openStory = (index) => {
-    const story = storyItems[index];
-    if (story.isOwn && !story.image) {
-      storyFileRef.current?.click();
+  // A draft belongs to the story it was typed on, so it never goes to the next one.
+  const showStory = (story) => {
+    setStoryReply('');
+    setStoryHeld(false);
+    if (!story) {
+      setStoryViewerId(null);
       return;
     }
     markStoryViewed(story);
-    setStoryReply('');
-    setStoryViewerIndex(index);
+    setStoryViewerId(story.storyId);
   };
-
-  const advanceStory = () => {
-    // A draft belongs to the story it was typed on, so it never goes to the next person.
-    setStoryReply('');
-    const nextIndex = storyViewerIndex + 1;
-    if (nextIndex >= storyItems.length) {
-      setStoryViewerIndex(null);
+  // A person's bubble opens their first story you haven't seen. Yours, with none live, adds one.
+  const openStoryGroup = (group) => {
+    if (group.isOwn && !group.items.length) {
+      storyFileRef.current?.click();
       return;
     }
-    const nextStory = storyItems[nextIndex];
-    markStoryViewed(nextStory);
-    setStoryViewerIndex(nextIndex);
+    showStory(group.items.find((story) => !story.viewed) || group.items[0]);
+  };
+  // Tap right: next story (then the next person). Tap left: the one before, or this one again.
+  const advanceStory = () => showStory(storyItems[storyViewerIndex + 1] || null);
+  const previousStory = () => {
+    if (storyViewerIndex > 0) showStory(storyItems[storyViewerIndex - 1]);
+    else setStoryRestartKey((key) => key + 1);
+  };
+  // Holding the story pauses it; letting go plays on, and that release is not a tap.
+  const storyHoldRef = useRef({ timer: 0, held: false });
+  const startStoryHold = () => {
+    window.clearTimeout(storyHoldRef.current.timer);
+    storyHoldRef.current.held = false;
+    storyHoldRef.current.timer = window.setTimeout(() => {
+      storyHoldRef.current.held = true;
+      setStoryHeld(true);
+    }, 220);
+  };
+  const releaseStoryHold = () => {
+    window.clearTimeout(storyHoldRef.current.timer);
+    if (storyHoldRef.current.held) setStoryHeld(false);
+  };
+  const tapStory = (event) => {
+    // While typing, a tap on the story closes the keyboard instead of moving on.
+    if (storyTapClosesKeyboardRef.current) {
+      storyTapClosesKeyboardRef.current = false;
+      storyReplyInputRef.current?.blur();
+      return;
+    }
+    if (storyHoldRef.current.held) {
+      storyHoldRef.current.held = false;
+      return;
+    }
+    const box = event.currentTarget.getBoundingClientRect();
+    if (event.clientX - box.left < box.width * 0.3) previousStory();
+    else advanceStory();
+  };
+
+  // Your own story: removed for everyone, then the next of yours plays (or the viewer closes). Its
+  // photo is removed too, unless a highlight or another story still uses it.
+  const deleteStory = async (story) => {
+    if (!currentUser?.id || story.user_id !== currentUser.id) return true;
+    const { error } = await supabase.from('stories').delete().eq('id', story.storyId).eq('user_id', currentUser.id);
+    if (error) {
+      showToast(userError('Story could not be deleted.', error), 'err');
+      return true;
+    }
+    const next = storyItems[storyViewerIndex + 1];
+    setStoryViewersOpen(false);
+    setStories((previous) => previous.filter((item) => item.id !== story.storyId));
+    setStoryViewerId(next && next.groupUserId === story.groupUserId ? next.storyId : null);
+    showToast('Story deleted.');
+    if (story.media_path) {
+      const [sameFile, highlights] = await Promise.all([
+        supabase.from('stories').select('id').eq('user_id', currentUser.id).eq('media_path', story.media_path).limit(1),
+        supabase.from('story_highlights').select('id, story_ids, cover_path').eq('user_id', currentUser.id).limit(200)
+      ]);
+      const inHighlight = (highlights.data || []).some((row) => row.cover_path === story.media_path || (row.story_ids || []).includes(story.storyId));
+      if (!sameFile.error && !highlights.error && !sameFile.data?.length && !inHighlight) {
+        const { error: storageError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove([story.media_path]);
+        if (storageError) console.warn('Deleted story photo could not be removed:', storageError.message);
+      }
+    }
+    return false;
   };
 
   const addOwnStory = (event) => {
@@ -3025,77 +3438,29 @@ export default function App() {
     setStoryCloseFriends(false);
     setStoryComposerOpen(false);
     setStoryError('');
-    setStoryViewerIndex(0);
+    setStoryReply('');
+    setStoryViewerId(data.id);
     setStoryBusy(false);
     showToast('Your story is live for 24 hours.');
   };
 
-  const openComments = async (postId, kind = 'post') => {
-    const isReel = kind === 'reel';
-    setCommentKind(isReel ? 'reel' : 'post');
-    setCommentPostId(postId);
-    setCommentDraft('');
-    setCommentError('');
-    setCommentLoading(true);
-    const { data, error } = await supabase
-      .from(isReel ? 'reel_comments' : 'post_comments')
-      .select(`id, ${isReel ? 'reel_id' : 'post_id'}, user_id, username, avatar_url, body, created_at`)
-      .eq(isReel ? 'reel_id' : 'post_id', postId)
-      .order('created_at', { ascending: true })
-      .limit(300);
-    if (error) {
-      setCommentLoading(false);
-      console.error('Post comments load error:', error.message);
-      setComments([]);
-      setCommentError(userError('Comments could not be loaded.', error));
-      return;
-    }
-    const commentRows = data || [];
-    const authorIds = [...new Set(commentRows.map((comment) => comment.user_id))];
-    const profilesResult = authorIds.length
-      ? await supabase.from('profiles').select('id, username, avatar_url').in('id', authorIds)
-      : { data: [], error: null };
-    if (profilesResult.error) console.error('Comment profile load error:', profilesResult.error.message);
-    const profilesById = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
-    setComments(commentRows.map((comment) => ({
-      ...comment,
-      username: displayUsername(profilesById.get(comment.user_id)?.username, comment.username),
-      avatar_url: profilesById.get(comment.user_id)?.avatar_url || comment.avatar_url
-    })));
-    setCommentLoading(false);
+  // Comments on a Home card: threaded, with likes and @mention suggestions (the same sheet as Reels).
+  const openComments = (itemId, kind = 'post', commentId = '') => {
+    setCommentKind(kind === 'reel' ? 'reel' : 'post');
+    setCommentFocusId(commentId);
+    setCommentPostId(itemId);
   };
-  // For openNotificationTarget, which is defined above this.
-  useEffect(() => { openCommentsRef.current = openComments; });
-
-  const submitComment = async () => {
-    const text = commentDraft.trim();
-    if (!text || text.length > 2000 || !commentPostId || !currentUser?.id) return;
-    const { profile, error: profileError } = await getCurrentProfile();
-    if (profileError) {
-      setCommentError(userError('Comment could not be posted.', profileError));
-      return;
-    }
-    const isReel = commentKind === 'reel';
-    const { data, error } = await supabase.from(isReel ? 'reel_comments' : 'post_comments').insert({
-      [isReel ? 'reel_id' : 'post_id']: commentPostId,
-      user_id: currentUser.id,
-      username: profile.username,
-      avatar_url: profile.avatar_url,
-      body: text
-    }).select(`id, ${isReel ? 'reel_id' : 'post_id'}, user_id, username, avatar_url, body, created_at`).single();
-    if (error) {
-      console.error('Comment insert error:', error.message);
-      setCommentError(userError('Comment could not be posted.', error));
-      return;
-    }
-    setComments((previous) => [...previous, data]);
-    const bumpComments = (previous) => previous.map((item) => item.id === commentPostId
-      ? { ...item, comments_count: (Number(item.comments_count) || 0) + 1 }
-      : item);
-    if (isReel) setFeedReels(bumpComments);
-    else setFeedPosts(bumpComments);
-    setCommentDraft('');
-  };
+  const closeComments = useCallback(() => {
+    setCommentPostId(null);
+    setCommentFocusId('');
+  }, []);
+  const changeCommentCount = useCallback((itemId, delta) => {
+    const bump = (previous) => previous.map((item) => (item.id === itemId
+      ? { ...item, comments_count: Math.max(0, (Number(item.comments_count) || 0) + delta) }
+      : item));
+    if (commentKind === 'reel') setFeedReels(bump);
+    else setFeedPosts(bump);
+  }, [commentKind]);
 
   // Brings the database to the heart's last tap, one request at a time per story. If it is refused,
   // the heart goes back to what is saved and a toast says why.
@@ -3191,6 +3556,23 @@ export default function App() {
     setShareSearch('');
     setShareSentIds([]);
     setShareCopied(false);
+    setShareGroups([]);
+    // Your groups and communities, to send it to everyone there at once. Best-effort.
+    void (async () => {
+      const [memberships, communityResult] = await Promise.all([
+        supabase.from('group_members').select('group_id').eq('user_id', currentUser.id).limit(200),
+        listCommunities(supabase, currentUser.id)
+      ]);
+      const groupIds = (memberships.data || []).map((row) => row.group_id).filter(Boolean);
+      const groupsResult = groupIds.length ? await selectGroupChats(supabase, groupIds) : { data: [], error: null };
+      if (memberships.error || groupsResult.error || communityResult.error) {
+        console.warn('Share: groups or communities could not load:', (memberships.error || groupsResult.error || communityResult.error)?.message);
+      }
+      setShareGroups([
+        ...(groupsResult.data || []).map((group) => ({ key: `group:${group.id}`, kind: 'group', id: group.id, name: group.name || 'Group', avatar_url: group.avatar_url || '' })),
+        ...(communityResult.communities || []).map((community) => ({ key: `community:${community.id}`, kind: 'community', id: community.id, name: community.name || 'Community', avatar_url: community.avatar_url || '' }))
+      ]);
+    })();
     try {
       const [messagesResult, followingResult, followersResult] = await Promise.all([
         supabase.from('direct_messages').select('sender_id,recipient_id,created_at')
@@ -3312,9 +3694,66 @@ export default function App() {
     }
   };
 
-  const shareUrl = 'https://caspianpal.me';
+  // A group or community gets a link to the post or Reel, with its photo when everyone there may see
+  // it anyway (your own, or from a public account).
+  const sendShareToGroup = async (target) => {
+    const item = shareReel || sharePost;
+    if (!currentUser?.id || !item || shareSending || shareSentIds.includes(target.key)) return;
+    setShareSending(true);
+    try {
+      const isReel = Boolean(shareReel);
+      const owner = feedProfilesRef.current.get(item.user_id);
+      const showPhoto = item.user_id === currentUser.id || owner?.is_private === false;
+      const photo = showPhoto
+        ? (isReel ? item.cover_url || (item.media_type === 'slideshow' ? item.media_urls?.[0] : '') : item.media?.[0]) || ''
+        : '';
+      const body = `Shared a ${isReel ? 'Reel' : 'post'} by @${item.username || 'member'}: ${isReel ? reelLink(item.id) : postLink(item.id)}`;
+      let error = null;
+      if (target.kind === 'community') {
+        ({ error } = await sendCommunityMessage(supabase, target.id, body, photo ? { type: 'media', mediaUrl: photo, mediaType: 'image' } : null));
+      } else {
+        const row = { id: newMessageId(), group_id: target.id, sender_id: currentUser.id, body, message_type: photo ? 'media' : 'text' };
+        if (photo) {
+          row.media_url = photo;
+          row.media_type = 'image';
+        }
+        ({ error } = await insertMessageRow(supabase, 'group_messages', row));
+      }
+      if (error) throw error;
+      setShareSentIds((ids) => [...new Set([...ids, target.key])]);
+      showToast(`Sent to ${target.name}.`);
+    } catch (error) {
+      console.error('Share to group error:', formatSupabaseError(error), error);
+      showToast(userError(`Could not send it to ${target.name}.`, error), 'err');
+    } finally {
+      setShareSending(false);
+    }
+  };
+
+  const runShareAction = (key) => {
+    if (key === 'story') return shareToStory();
+    if (key === 'share') return shareExternally();
+    if (key === 'copy') return copyShareLink();
+    return downloadShareItem();
+  };
+
+  const shareUrl = shareReel ? reelLink(shareReel.id) : sharePost ? postLink(sharePost.id) : 'https://caspianpal.me';
   const shareCaption = shareReel?.caption || sharePost?.caption || '';
   const shareTitle = `Caspian ${shareReel ? 'Reel' : 'post'}`;
+  const matchingShareGroups = shareGroups.filter((group) => group.name.toLowerCase().includes(shareSearch.trim().toLowerCase().replace(/^@/, '')));
+  const renderShareGroup = (group) => {
+    const sent = shareSentIds.includes(group.key);
+    return (
+      <button key={group.key} type="button" disabled={shareSending || sent} onClick={() => void sendShareToGroup(group)} className="min-w-0 text-center disabled:opacity-70">
+        <span className="relative mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-[#2563EB]/15 text-cp-link">
+          {group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={22} aria-hidden />}
+          {sent && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[10px] font-bold text-emerald-300">Sent</span>}
+        </span>
+        <span className="mt-1 block truncate text-[11px] font-medium text-zinc-200">{group.name}</span>
+        <span className="block text-[9px] text-cp-faint">{group.kind === 'community' ? 'Community' : 'Group'}</span>
+      </button>
+    );
+  };
   const matchingShareProfiles = shareProfiles.filter((person) => (
     `${person.username || ''} ${person.full_name || ''}`.toLowerCase().includes(shareSearch.trim().toLowerCase().replace(/^@/, ''))
   ));
@@ -3328,7 +3767,7 @@ export default function App() {
         className="min-w-0 text-center disabled:opacity-70">
         <span className="relative mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
           <AvatarImage src={pal.avatar_url} initial={(pal.username || pal.full_name || 'M').slice(0, 1).toUpperCase()} />
-          {sent && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[10px] font-bold text-emerald-300">Sent ✓</span>}
+          {sent && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[10px] font-bold text-emerald-300">Sent</span>}
         </span>
         <span className="mt-1 block truncate text-[11px] font-medium text-zinc-200">{pal.username ? `@${pal.username}` : pal.full_name || 'Member'}</span>
       </button>
@@ -3572,6 +4011,7 @@ export default function App() {
       media_paths: mediaPaths,
       caption: postCaption.trim(),
       location: postLocation.trim() || null,
+      ...(postTrip?.id ? { trip_id: postTrip.id } : {}),
       likes_count: 0,
       comments_count: 0,
       music_title: postMusic?.title || null,
@@ -3584,7 +4024,7 @@ export default function App() {
         ...postMediaEdits,
         ...(uploadedMusicPath ? { music_storage_path: uploadedMusicPath } : {})
       }
-    }).select('id, user_id, username, avatar_url, media_paths, caption, location, likes_count, comments_count, music_title, music_artist, music_cover, music_preview_url, music_start_sec, music_duration, media_edits, created_at').single();
+    }).select(postTrip?.id ? FEED_POST_COLUMNS : FEED_POST_COLUMNS_LEGACY).single();
 
     if (error) {
       const { error: cleanupError } = await supabase.storage.from(SOCIAL_MEDIA_BUCKET).remove(uploadedPaths);
@@ -3594,17 +4034,33 @@ export default function App() {
       return;
     }
 
-    setFeedPosts((previous) => [toFeedPost(data), ...previous.filter((post) => post.id !== data.id)]);
+    // Tags go on once the post exists; someone who doesn't allow tags from you is left out.
+    let tagged = [];
+    let refusedTags = [];
+    if (postTags.length) {
+      const { refused } = await addPostTags(data.id, postTags);
+      refusedTags = refused;
+      const { tags } = await fetchPostTags([data.id]);
+      tagged = tags.filter((tag) => tag.status === 'accepted');
+    }
+    setFeedPosts((previous) => [
+      toFeedPost({ ...data, tagged, trip: postTrip?.id ? postTrip : null }),
+      ...previous.filter((post) => post.id !== data.id)
+    ]);
     replacePostFiles([]);
     setPostCaption('');
     setPostLocation('');
+    setPostTags([]);
+    setPostTrip(null);
     setPostMusic(null);
     setPostMediaEdits({});
     setPostComposerOpen(false);
     setFeedMode('Home');
     setTab('home');
     setPostBusy(false);
-    showToast('Post shared.');
+    showToast(refusedTags.length
+      ? `Post shared. ${refusedTags.map((person) => `@${person.username}`).join(', ')} could not be tagged.`
+      : 'Post shared.');
     requestAnimationFrame(() => feedScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }));
   };
 
@@ -3637,7 +4093,8 @@ export default function App() {
 
   // Typing or sending a reply holds the story on screen; it then plays on from where it stopped.
   // Re-runs for other reasons (the story marked viewed, a feed refresh) keep the time already played.
-  const storyPaused = storyReplyFocused || storyReplyBusy || storyReply.trim() !== '';
+  // Holding the story, or its viewers list, pauses it too.
+  const storyPaused = storyReplyFocused || storyReplyBusy || storyReply.trim() !== '' || storyHeld || storyViewersOpen;
   // The viewer can close with the reply box focused (back button, a notification), and no blur
   // arrives then, so the next story would stay paused: clear it when the box goes away.
   const attachStoryReplyInput = useCallback((node) => {
@@ -3647,29 +4104,31 @@ export default function App() {
   useEffect(() => {
     const clock = storyClockRef.current;
     if (storyViewerIndex === null) {
-      clock.index = null;
+      clock.id = null;
       return undefined;
     }
-    if (clock.index !== storyViewerIndex) {
-      clock.index = storyViewerIndex;
-      clock.remaining = storyDurationMs(storyItems[storyViewerIndex]);
+    const story = storyItems[storyViewerIndex];
+    if (clock.id !== story.storyId || clock.restart !== storyRestartKey) {
+      clock.id = story.storyId;
+      clock.restart = storyRestartKey;
+      clock.remaining = storyDurationMs(story);
     }
     if (storyPaused) return undefined;
     const startedAt = Date.now();
     const timer = setTimeout(() => {
-      const nextIndex = storyViewerIndex + 1;
-      if (nextIndex < storyItems.length) {
-        markStoryViewed(storyItems[nextIndex]);
-        setStoryViewerIndex(nextIndex);
+      const next = storyItems[storyViewerIndex + 1];
+      if (next) {
+        markStoryViewed(next);
+        setStoryViewerId(next.storyId);
       } else {
-        setStoryViewerIndex(null);
+        setStoryViewerId(null);
       }
     }, clock.remaining);
     return () => {
       clearTimeout(timer);
       clock.remaining = Math.max(0, clock.remaining - (Date.now() - startedAt));
     };
-  }, [markStoryViewed, storyItems, storyPaused, storyViewerIndex]);
+  }, [markStoryViewed, storyItems, storyPaused, storyRestartKey, storyViewerIndex]);
 
   useEffect(() => () => {
     postPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -3683,9 +4142,64 @@ export default function App() {
     feedActionsRef.current = {
       toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
       deletePost, hidePost, recordFeedReelView, openComments, openReelShare, openShare, togglePostRepost,
-      handleDrawerSelect, logout
+      handleDrawerSelect, logout, openTag, openMention, copyItemLink, reportItem, editPost, openTrip
     };
   });
+  // Android back (and Escape) closes Home's sheets and viewers, the one opened last first.
+  useBackLayer(createChooserOpen, () => setCreateChooserOpen(false));
+  useBackLayer(Boolean(sharePost || shareReel), () => { setSharePostId(null); setShareReel(null); });
+  useBackLayer(Boolean(commentPost) && commentKind === 'reel', closeComments);
+  useBackLayer(Boolean(activeStory) && !storyViewersOpen, () => showStory(null));
+  useBackLayer(Boolean(reportTarget), () => setReportTarget(null));
+
+  // The + button floats over the feed's right edge, above the bottom bar. When a card's Save button
+  // would sit under it, it slides up just past that button (at most about 80px), so it stays in
+  // reach and a tap meant for Save never lands on it.
+  const fabRef = useRef(null);
+  const fabLiftRef = useRef(0);
+  const feedLength = feed.length;
+  useEffect(() => {
+    const node = feedScrollRef.current;
+    const fab = fabRef.current;
+    if (tab !== 'home' || !node || !fab) return undefined;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const box = fab.getBoundingClientRect();
+      // Where the button rests before any lift (layout offsets ignore the slide, even mid-way).
+      const holder = fab.offsetParent?.getBoundingClientRect();
+      const top = holder ? holder.top + fab.offsetTop : box.top + fabLiftRef.current;
+      const bottom = top + fab.offsetHeight;
+      const gap = 8;
+      const saves = [...node.querySelectorAll('[data-save-button]')]
+        .map((button) => button.getBoundingClientRect())
+        .filter((rect) => rect.height > 0 && rect.right > box.left - gap && rect.left < box.right + gap)
+        .sort((first, second) => second.top - first.top);
+      let lift = 0;
+      for (const rect of saves) {
+        if (rect.bottom > top - lift - gap && rect.top < bottom - lift + gap) lift = Math.max(lift, bottom - rect.top + gap);
+      }
+      lift = Math.round(lift);
+      if (lift !== fabLiftRef.current) {
+        fabLiftRef.current = lift;
+        setFabLift(lift);
+      }
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(check); };
+    node.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    // Cards change height as photos load, which moves the Save buttons without a scroll.
+    const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+    [...node.children].forEach((child) => resized?.observe(child));
+    schedule();
+    return () => {
+      node.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      resized?.disconnect();
+      window.cancelAnimationFrame(frame);
+    };
+  }, [feedLength, tab]);
+
   // Same idea for the side drawer, which stays mounted (hidden) and is memoized.
   const onDrawerSelect = useCallback((key) => feedActionsRef.current?.handleDrawerSelect(key), []);
   const onDrawerProfileCounter = useCallback((key) => { setDrawerOpen(false); openProfileTarget(key); }, [openProfileTarget]);
@@ -3734,6 +4248,12 @@ export default function App() {
       openReelShare: call('openReelShare'),
       openShare: call('openShare'),
       togglePostRepost: call('togglePostRepost'),
+      openTag: call('openTag'),
+      openMention: call('openMention'),
+      copyItemLink: call('copyItemLink'),
+      reportItem: call('reportItem'),
+      editPost: call('editPost'),
+      openTrip: call('openTrip'),
       setSelectedProfileId,
       setOpenPostMenuId,
       setFeedMuted
@@ -3853,21 +4373,21 @@ export default function App() {
                 <ErrorBoundary>
                 <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.125rem)' }}>
                   <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5">
-                    {storyItems.map((story, index) => {
+                    {storyGroups.map((story) => {
                       // Electric blue gradient for unseen stories, muted slate once seen.
                       const ring = story.isOwn
-                        ? story.image
+                        ? story.items.length
                           ? 'cp-story-ring p-[2.5px]'
                           : 'border-2 border-dashed border-white/20 p-[2px]'
                         : story.viewed
                           ? 'bg-slate-600/50 p-[2px]'
-                          : story.is_close_friends
+                          : story.closeFriends
                             ? 'bg-emerald-500 p-[2.5px]'
                           : 'cp-story-ring p-[2.5px]';
                       return (
-                        <div key={story.id} className="w-[66px] shrink-0 snap-start">
+                        <div key={story.isOwn ? 'your-story' : story.user_id} className="w-[66px] shrink-0 snap-start">
                           <div className="relative mx-auto w-fit">
-                            <button onClick={() => openStory(index)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block transition-transform duration-150 active:scale-95">
+                            <button onClick={() => openStoryGroup(story)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block transition-transform duration-150 active:scale-95">
                               <span className={`block h-[64px] w-[64px] rounded-full ${ring}`}>
                                 <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-sm font-semibold text-white ring-2 ring-cp-bg">
                                   <AvatarImage
@@ -3951,7 +4471,7 @@ export default function App() {
                         isSuggested={feedMode === 'Home' && showFollowPill && !isFollowing}
                         showFollowPill={showFollowPill}
                         isOnline={visibleOnlineUserIds.includes(item.user_id)}
-                        isMutedAuthor={mutedAuthors.includes(item.user_id)}
+                        isMutedAuthor={(privacyProfile?.muted_users || []).includes(item.user_id)}
                         followBusy={feedFollowBusyIds.has(item.user_id)}
                         menuOpen={openPostMenuId === itemKey}
                         feedMuted={feedMuted}
@@ -3996,12 +4516,14 @@ export default function App() {
               {tab === 'home' && (
                 <button
                   type="button"
+                  ref={fabRef}
                   aria-label="New trip, Reel or post"
                   aria-haspopup="dialog"
+                  data-fab-lift={fabLift || undefined}
                   onClick={() => setCreateChooserOpen(true)}
-                  className="cp-fab absolute right-4 z-20 flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-150 active:scale-90"
+                  className="cp-fab absolute right-4 z-20 flex h-10 w-10 items-center justify-center rounded-xl transition-[translate,scale] duration-150 active:scale-90"
                   // 1rem above the nav (its content is 3.4375rem tall), matching the 1rem right inset.
-                  style={{ bottom: 'calc(3.4375rem + 1rem + max(var(--cp-safe-bottom), 10px))' }}
+                  style={{ bottom: 'calc(3.4375rem + 1rem + max(var(--cp-safe-bottom), 10px))', translate: fabLift ? `0 -${fabLift}px` : undefined }}
                 >
                   <Plus size={20} strokeWidth={2.5} color="#FFFFFF" aria-hidden />
                 </button>
@@ -4115,6 +4637,7 @@ export default function App() {
                         onOpenTrip={openTrip}
                         onOpenSaved={() => openProfileTarget('saved')}
                         onUseAudio={openReelWithAudio}
+                        tagRequest={searchTagRequest}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -4135,7 +4658,8 @@ export default function App() {
                         onCreateReel={openReelStudio}
                         onOpenCreatorStudio={openCreatorStudio}
                         onCreateStory={() => storyFileRef.current?.click()}
-                        onOpenOwnStory={() => { setTab('home'); openStory(0); }}
+                        onOpenOwnStory={() => { setTab('home'); openStoryGroup(naturalStoryGroups[0]); }}
+                        onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
                         onOpenJourney={setJourneyTripId}
                         onOpenTrip={openTrip}
                         onOpenTrips={() => openTripsView('mine')}
@@ -4220,7 +4744,8 @@ export default function App() {
         {postComposerOpen && (
           <div className="absolute inset-0 z-[60] flex items-end bg-black/70" onClick={() => !postBusy && setPostComposerOpen(false)}>
             <section aria-label="Create a post" className="box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-zinc-800 bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
-              <header className="sticky top-0 z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
+              {/* Sticks at the section's top edge (above its 1.25rem padding), so it never covers the photo picker. */}
+              <header className="sticky top-[-1.25rem] z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
                 <h2 className="m-0 text-lg font-bold text-white">New post</h2>
                 <button aria-label="Close post composer" disabled={postBusy} onClick={() => setPostComposerOpen(false)} className="text-zinc-400"><X size={20} /></button>
               </header>
@@ -4273,10 +4798,29 @@ export default function App() {
               <button type="button" disabled={!postFiles.length || postBusy} onClick={() => setMediaEditorMode('post')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 py-3 text-xs font-semibold text-zinc-100 disabled:opacity-40">
                 <Music2 size={16} />{postMusic?.title ? `Edit · ${postMusic.title}` : 'Edit photos & add music'}
               </button>
-              <textarea value={postCaption} maxLength={2200} onChange={(event) => setPostCaption(event.target.value)} placeholder="Write a caption…" className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-cp-bg p-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600" />
+              <MentionInput
+                multiline
+                userId={currentUser?.id || ''}
+                value={postCaption}
+                onChange={setPostCaption}
+                maxLength={2200}
+                aria-label="Caption"
+                placeholder="Write a caption. Use @ to mention someone."
+                className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-cp-bg p-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600"
+              />
               <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Where was this? e.g. Triund, Himachal" className="h-11 w-full rounded-xl border border-zinc-800 bg-cp-bg px-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600" />
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={postBusy} onClick={() => setComposerPicker('tags')} className="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-zinc-800 bg-cp-bg px-3 text-left text-xs font-semibold text-zinc-100 disabled:opacity-50">
+                  <UserPlus size={16} aria-hidden className="shrink-0 text-cp-link" />
+                  <span className="truncate">{postTags.length ? `${postTags.length} tagged` : 'Tag people'}</span>
+                </button>
+                <button type="button" disabled={postBusy} onClick={() => setComposerPicker('trip')} className="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-zinc-800 bg-cp-bg px-3 text-left text-xs font-semibold text-zinc-100 disabled:opacity-50">
+                  <Route size={16} aria-hidden className="shrink-0 text-cp-link" />
+                  <span className="truncate">{postTrip ? postTrip.title || 'Trip linked' : 'Link a trip'}</span>
+                </button>
+              </div>
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
-              <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-sky-500 text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
+              <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-[#2563EB] text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
               <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setCreateTripOpen(true); }} className="w-full py-2 text-xs text-cp-faint">Planning a trip? Post it as a trip instead</button>
             </section>
           </div>
@@ -4299,7 +4843,7 @@ export default function App() {
               style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
               onClick={(event) => event.stopPropagation()}
             >
-              <header className="sticky top-0 z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
+              <header className="sticky top-[-1.25rem] z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
                 <h2 className="m-0 text-lg font-bold text-white">New story</h2>
                 <button
                   type="button"
@@ -4420,7 +4964,7 @@ export default function App() {
                 {!notificationLoading && notificationGroups.map((group) => {
                   const notification = group.latest;
                   const isTrip = TRIP_NOTIFICATION_TYPES.has(notification.type);
-                  const ReelBadge = REEL_BADGE_ICONS[notification.type];
+                  const ReelBadge = ACTIVITY_BADGE_ICONS[notification.type];
                   const text = groupText(group);
                   const avatar = (
                     <span className="relative h-11 w-11 shrink-0">
@@ -4493,6 +5037,7 @@ export default function App() {
                 onOpenTrip={openTrip}
                 onOpenProfile={setSelectedProfileId}
                 onPrivacyUpdated={applyProfileRow}
+                onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
               />
             </Suspense>
           </div>
@@ -4507,13 +5052,15 @@ export default function App() {
               <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.6),transparent,rgba(0,0,0,0.65))]" />
             </div>
             <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, var(--cp-safe-top))', paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}>
+              {/* One bar per story of this person. */}
               <div className="flex gap-1">
-                {storyItems.map((story, index) => (
+                {activeStoryGroup.map((story) => (
                   <span key={story.id} className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/40">
                     <span
-                      className={`block h-full bg-white ${index < storyViewerIndex ? 'w-full' : index === storyViewerIndex ? 'story-progress-current' : 'w-0'}`}
-                      data-story-progress={index === storyViewerIndex ? (storyPaused ? 'paused' : 'running') : undefined}
-                      style={index === storyViewerIndex
+                      key={story.storyId === activeStory.storyId ? `run-${storyRestartKey}` : 'still'}
+                      className={`block h-full bg-white ${story.position < activeStory.position ? 'w-full' : story.position === activeStory.position ? 'story-progress-current' : 'w-0'}`}
+                      data-story-progress={story.position === activeStory.position ? (storyPaused ? 'paused' : 'running') : undefined}
+                      style={story.position === activeStory.position
                         ? { animationDuration: `${storyDurationMs(story)}ms`, animationPlayState: storyPaused ? 'paused' : 'running' }
                         : undefined}
                     />
@@ -4526,9 +5073,9 @@ export default function App() {
                     <AvatarImage src={activeStory.avatar_url} initial={(activeStory.username || 'M').slice(0, 1).toUpperCase()} />
                   </span>
                   <span className="text-sm font-bold text-white">{activeStory.isOwn ? 'Your story' : activeStory.username}</span>
-                  {activeStory.created_at && <span className="text-xs text-white/70">{new Date(activeStory.created_at).toLocaleDateString()}</span>}
+                  {activeStory.created_at && <time dateTime={activeStory.created_at} className="text-xs text-white/70">{timeAgo(activeStory.created_at)}</time>}
                 </div>
-                <button aria-label="Close story" onClick={() => setStoryViewerIndex(null)} className="p-1 text-white"><X size={24} /></button>
+                <button aria-label="Close story" onClick={() => showStory(null)} className="p-1 text-white"><X size={24} /></button>
               </div>
               {activeStory.music_title && <div className="mt-2 flex items-center gap-1 overflow-hidden text-[11px] text-white/90"><Music2 size={13} className="shrink-0" /><span className="reel-marquee whitespace-nowrap">{activeStory.music_title}{activeStory.music_artist ? ` · ${activeStory.music_artist}` : ''}</span></div>}
               {activeStory.music_preview_url && <MusicSegmentPlayer
@@ -4541,20 +5088,27 @@ export default function App() {
                 autoPlay
                 className="absolute bottom-28 right-4 z-20"
               />}
+              {/* Tap the left third for the story before, the rest for the next; hold to pause. */}
               <div
-                className="flex-1"
+                className="flex-1 select-none [-webkit-touch-callout:none]"
                 data-story-tap
-                onPointerDown={() => { storyTapClosesKeyboardRef.current = document.activeElement === storyReplyInputRef.current; }}
-                onClick={() => {
-                  // While typing, a tap on the story closes the keyboard instead of skipping ahead.
-                  if (storyTapClosesKeyboardRef.current) {
-                    storyTapClosesKeyboardRef.current = false;
-                    storyReplyInputRef.current?.blur();
-                    return;
-                  }
-                  advanceStory();
+                onPointerDown={() => {
+                  storyTapClosesKeyboardRef.current = document.activeElement === storyReplyInputRef.current;
+                  startStoryHold();
                 }}
+                onPointerUp={releaseStoryHold}
+                onPointerCancel={releaseStoryHold}
+                onPointerLeave={releaseStoryHold}
+                onContextMenu={(event) => event.preventDefault()}
+                onClick={tapStory}
               />
+              {activeStory.isOwn ? (
+                <div className="flex items-center">
+                  <button type="button" onClick={() => setStoryViewersOpen(true)} className="flex h-11 items-center gap-2 rounded-full border border-white/60 bg-black/20 px-4 text-sm font-semibold text-white">
+                    <Eye size={18} aria-hidden />Viewers
+                  </button>
+                </div>
+              ) : (
               <form onSubmit={(event) => { event.preventDefault(); void sendStoryReply(); }} className="flex items-center gap-1.5">
                 <input
                   ref={attachStoryReplyInput}
@@ -4587,59 +5141,64 @@ export default function App() {
                 })()}
                 <button aria-label="Send story reply" type="submit" disabled={storyReplyBusy || activeStory.isOwn || !storyReply.trim()} className="flex h-11 w-9 shrink-0 items-center justify-center text-white disabled:opacity-40"><Send size={21} /></button>
               </form>
+              )}
             </div>
+            {storyViewersOpen && activeStory.isOwn && (
+              <Suspense fallback={null}>
+                <StoryViewersSheet
+                  supabase={supabase}
+                  story={activeStory}
+                  onOpenProfile={(personId) => { setStoryViewersOpen(false); showStory(null); setSelectedProfileId(personId); }}
+                  onDelete={deleteStory}
+                  onClose={() => setStoryViewersOpen(false)}
+                />
+              </Suspense>
+            )}
           </div>
         )}
 
-        {commentPost && (
-          <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => setCommentPostId(null)}>
-            <section aria-label="Comments" className="box-border flex max-h-[min(78dvh,78%)] w-full flex-col rounded-t-2xl bg-cp-input pb-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
-              <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
-              <header className="flex items-center justify-center border-b border-zinc-800 px-4 py-4">
-                <h2 className="m-0 text-sm font-bold text-white">Comments</h2>
-                <button aria-label="Close comments" onClick={() => setCommentPostId(null)} className="absolute right-4 text-zinc-400"><X size={18} /></button>
-              </header>
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-                {commentLoading && <SkeletonGroup label="Loading comments"><ListRowSkeleton rows={3} /></SkeletonGroup>}
-                {!commentLoading && commentError && <p role="alert" className="text-center text-sm text-rose-300">{commentError}</p>}
-                {!commentLoading && !commentError && comments.length === 0 && <p className="text-center text-sm text-cp-faint">No comments yet.</p>}
-                {!commentLoading && !commentError && comments.map((comment) => (
-                  <div key={comment.id} className="flex gap-2.5">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
-                      <AvatarImage src={comment.avatar_url} initial={(comment.username || 'M').slice(0, 1).toUpperCase()} />
-                    </span>
-                    <p className="text-left text-[13px] leading-relaxed text-zinc-300">
-                      <span className="font-bold text-white">{comment.username}</span>
-                      <time className="ml-1.5 text-[10px] text-cp-faint">{formatRelativeTimestamp(comment.created_at)}</time>
-                      <span className="ml-1.5">{comment.body}</span>
-                    </p>
-                  </div>
-                ))}
-              </div>
-              <form onSubmit={(event) => { event.preventDefault(); submitComment(); }} className="flex items-center gap-2 border-t border-zinc-800 px-3 pt-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-[11px] font-bold text-white">
-                  <AvatarImage src={resolvedAvatarUrl} initial={initial} alt="Your avatar" />
-                </span>
-                <input value={commentDraft} maxLength={2000} onChange={(event) => setCommentDraft(event.target.value)} placeholder="Add a comment…" className="h-10 min-w-0 flex-1 bg-transparent text-left text-sm text-white placeholder:text-cp-faint outline-none" />
-                <button type="submit" disabled={!commentDraft.trim() || commentLoading} className="text-sm font-bold text-sky-400 disabled:opacity-40">Post</button>
-              </form>
-            </section>
-          </div>
+        {commentPost && commentKind === 'post' && (
+          <Suspense fallback={null}>
+            <PostCommentsSheet
+              key={commentPost.id}
+              post={commentPost}
+              supabase={supabase}
+              currentUser={currentUser}
+              focusCommentId={commentFocusId}
+              onCountChange={changeCommentCount}
+              onOpenProfile={(personId) => { closeComments(); setSelectedProfileId(personId); }}
+              onClose={closeComments}
+            />
+          </Suspense>
+        )}
+        {commentPost && commentKind === 'reel' && (
+          <Suspense fallback={null}>
+            <ReelCommentsSheet
+              key={commentPost.id}
+              reel={commentPost}
+              userId={currentUser?.id || ''}
+              fallbackUsername={currentUser?.username || ''}
+              focusCommentId={commentFocusId}
+              onCountChange={changeCommentCount}
+              onOpenProfile={(personId) => { closeComments(); setSelectedProfileId(personId); }}
+              onClose={closeComments}
+            />
+          </Suspense>
         )}
 
         {(sharePost || shareReel) && (
           <div className="absolute inset-0 z-[75] flex items-end bg-black/60" onClick={() => { setSharePostId(null); setShareReel(null); }}>
-            <section aria-label="Share post" className="box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-2xl bg-cp-input pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
-              <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-zinc-600" />
-              <header className="flex items-center justify-between px-4 py-4">
-                <h2 className="m-0 text-base font-bold text-white">Send {shareReel ? 'Reel' : 'post'} to Pal in DM</h2>
-                <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="text-zinc-400"><X size={19} /></button>
+            <section aria-label={shareReel ? 'Share Reel' : 'Share post'} className="box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-white/[0.08] bg-cp-card pb-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(event) => event.stopPropagation()}>
+              <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
+              <header className="flex items-center justify-between px-4 pb-1 pt-3">
+                <h2 className="m-0 text-lg font-bold text-cp-ink">{shareReel ? 'Share Reel' : 'Share post'}</h2>
+                <button aria-label="Close share sheet" onClick={() => { setSharePostId(null); setShareReel(null); }} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition active:scale-90"><X size={18} /></button>
               </header>
-              <p className="px-4 pb-3 text-xs text-cp-faint">Send privately or share this {shareReel ? 'Reel' : 'post'} outside Caspian.</p>
-              <label className="mx-4 mb-3 flex h-10 shrink-0 items-center gap-2 rounded-xl border border-zinc-700 bg-black/20 px-3 text-zinc-400">
-                <Search size={16} />
-                <input value={shareSearch} onChange={(event) => setShareSearch(event.target.value)} placeholder="Search friends" aria-label="Search share contacts" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-cp-faint" />
-                {shareSearch && <button type="button" aria-label="Clear search" onClick={() => setShareSearch('')} className="text-zinc-400"><X size={15} /></button>}
+              <p className="px-4 pb-3 text-xs text-cp-sub">Send it to a pal, a group or a community, or share it outside Caspian.</p>
+              <label className="cp-input mx-4 mb-3 flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-cp-faint">
+                <Search size={16} aria-hidden />
+                <input value={shareSearch} onChange={(event) => setShareSearch(event.target.value)} placeholder="Search pals and groups" aria-label="Search share contacts" className="min-w-0 flex-1 bg-transparent text-sm text-cp-ink outline-none placeholder:text-cp-faint" />
+                {shareSearch && <button type="button" aria-label="Clear search" onClick={() => setShareSearch('')} className="text-cp-faint"><X size={15} /></button>}
               </label>
               <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-3">
                 {shareLoading && <SkeletonGroup label="Loading recent chats"><ListRowSkeleton rows={4} /></SkeletonGroup>}
@@ -4660,28 +5219,84 @@ export default function App() {
                     <div className="grid grid-cols-3 gap-x-3 gap-y-4">{shareOtherProfiles.map(renderShareContact)}</div>
                   </>
                 )}
+                {!shareLoading && matchingShareGroups.length > 0 && (
+                  <>
+                    <h3 className="mb-3 mt-5 text-xs font-semibold text-zinc-400">Groups &amp; Communities</h3>
+                    <div className="grid grid-cols-3 gap-x-3 gap-y-4">{matchingShareGroups.map(renderShareGroup)}</div>
+                  </>
+                )}
               </div>
-              {shareSending && <p className="px-4 text-xs text-cp-faint">Sending post…</p>}
-              <div className="native-scrollbar-hidden flex shrink-0 gap-4 overflow-x-auto border-t border-zinc-800 px-4 pt-3">
-                <button type="button" disabled={Boolean(shareActionBusy)} onClick={() => void shareToStory()} className="w-[62px] shrink-0 text-center disabled:opacity-50">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-600 text-white"><Plus size={22} /></span>
-                  <span className="mt-1 block text-[10px] text-zinc-300">{shareActionBusy === 'story' ? 'Adding…' : 'Add to Story'}</span>
-                </button>
-                <button type="button" onClick={() => void shareExternally()} className="w-[62px] shrink-0 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#2563EB] text-white"><Share2 size={20} /></span>
-                  <span className="mt-1 block text-[10px] text-zinc-300">Share</span>
-                </button>
-                <button type="button" onClick={() => void copyShareLink()} className="w-[62px] shrink-0 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-700 text-white">{shareCopied ? <Check size={21} /> : <Copy size={20} />}</span>
-                  <span className="mt-1 block text-[10px] text-zinc-300">{shareCopied ? 'Copied ✓' : 'Copy Link'}</span>
-                </button>
-                <button type="button" disabled={Boolean(shareActionBusy)} onClick={() => void downloadShareItem()} className="w-[62px] shrink-0 text-center disabled:opacity-50">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-700 text-white"><Download size={20} /></span>
-                  <span className="mt-1 block text-[10px] text-zinc-300">{shareActionBusy === 'download' ? 'Saving…' : 'Download'}</span>
-                </button>
+              {shareSending && <p className="px-4 text-xs text-cp-faint">Sending…</p>}
+              <div className="native-scrollbar-hidden flex shrink-0 justify-between gap-3 overflow-x-auto border-t border-white/[0.08] px-4 pt-3">
+                {[
+                  ['story', Plus, shareActionBusy === 'story' ? 'Adding…' : 'Add to story', Boolean(shareActionBusy)],
+                  ['share', Share2, 'Share', false],
+                  ['copy', shareCopied ? Check : Link2, shareCopied ? 'Copied' : 'Copy link', false],
+                  ['download', Download, shareActionBusy === 'download' ? 'Saving…' : 'Download', Boolean(shareActionBusy)]
+                ].map(([key, Icon, label, disabled]) => (
+                  <button key={key} type="button" disabled={disabled} onClick={() => void runShareAction(key)} className="w-[64px] shrink-0 text-center disabled:opacity-50">
+                    <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link ring-1 ring-[#2563EB]/30"><Icon size={20} aria-hidden /></span>
+                    <span className="mt-1 block text-[10px] text-cp-sub">{label}</span>
+                  </button>
+                ))}
               </div>
             </section>
           </div>
+        )}
+
+        {/* A post full screen (notifications, links, tagged posts), above profiles. */}
+        {postViewer && screen === 'dashboard' && currentUser && (
+          <Suspense fallback={null}>
+            <PostViewer
+              key={postViewer.key}
+              post={viewerPost}
+              postId={postViewer.id}
+              focusCommentId={postViewer.commentId || ''}
+              openComments={Boolean(postViewer.comments)}
+              supabase={supabase}
+              currentUser={currentUser}
+              isActive={!editingPost && !reportTarget}
+              layer="z-[93]"
+              followStateFor={(authorId) => (followingUserIds.includes(authorId) ? 'following' : pendingFollowUserIds.includes(authorId) ? 'requested' : 'follow')}
+              followBusyFor={(authorId) => feedFollowBusyIds.has(authorId)}
+              onToggleFollow={toggleFeedFollow}
+              onOpenProfile={(personId) => { setPostViewer(null); setSelectedProfileId(personId); }}
+              onOpenTag={openTag}
+              onOpenTrip={(tripId) => { setPostViewer(null); openTrip(tripId); }}
+              onPostChanged={applyPostChange}
+              onClose={() => setPostViewer(null)}
+            />
+          </Suspense>
+        )}
+
+        {editingPost && (
+          <Suspense fallback={null}>
+            <EditPostSheet post={editingPost} userId={currentUser?.id || ''} onSaved={postEdited} onClose={() => setEditingPost(null)} />
+          </Suspense>
+        )}
+
+        {reportTarget && (
+          <Suspense fallback={null}>
+            <ReportSheet
+              supabase={supabase}
+              currentUser={currentUser}
+              postId={reportTarget.kind === 'post' ? reportTarget.id : ''}
+              reelId={reportTarget.kind === 'reel' ? reportTarget.id : ''}
+              subject={reportTarget.kind === 'reel' ? 'Reel' : 'post'}
+              onClose={() => setReportTarget(null)}
+            />
+          </Suspense>
+        )}
+
+        {postComposerOpen && composerPicker === 'tags' && (
+          <Suspense fallback={null}>
+            <TagPeopleSheet userId={currentUser?.id || ''} selected={postTags} onChange={setPostTags} onClose={() => setComposerPicker('')} />
+          </Suspense>
+        )}
+        {postComposerOpen && composerPicker === 'trip' && (
+          <Suspense fallback={null}>
+            <TripLinkSheet userId={currentUser?.id || ''} value={postTrip?.id || ''} onPick={setPostTrip} onClose={() => setComposerPicker('')} />
+          </Suspense>
         )}
 
         {/* CREATE (+) CHOOSER */}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { EyeOff, Heart, MoreHorizontal, Send, Trash2, X } from 'lucide-react';
+import { EyeOff, Flag, Heart, MoreHorizontal, Send, Trash2, X } from 'lucide-react';
 import { Sheet } from '../travelUi';
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
@@ -9,6 +9,15 @@ import {
 } from './reelsApi';
 import { Avatar } from './ReelTiles';
 import MentionInput from './MentionInput';
+
+// The calls the sheet makes for a Reel. A post passes its own (see home/homeApi.js).
+const REEL_COMMENT_API = Object.freeze({
+  fetch: fetchReelComments,
+  post: ({ targetId, ...rest }) => postReelComment({ ...rest, reelId: targetId }),
+  like: setCommentLike,
+  hide: setCommentHidden,
+  remove: deleteReelComment
+});
 
 // Comment text with tappable @mentions.
 function CommentBody({ text, onMention }) {
@@ -21,9 +30,9 @@ function CommentBody({ text, onMention }) {
   );
 }
 
-function CommentRow({ comment, reel, userId, liked, threaded, reply = false, flash = '', onLike, onReply, onOptions, onProfile, onMention }) {
+function CommentRow({ comment, reel, userId, liked, threaded, ownerBadge, canReport, reply = false, flash = '', onLike, onReply, onOptions, onProfile, onMention }) {
   const isCreator = comment.user_id === reel.user_id;
-  const canManage = comment.user_id === userId || reel.user_id === userId;
+  const canManage = comment.user_id === userId || reel.user_id === userId || canReport;
   return (
     <div className={`-mx-1.5 flex gap-3 rounded-xl px-1.5 transition-colors duration-700 ${flash === comment.id ? 'bg-[#2563EB]/15' : ''}`} data-comment-id={comment.id}>
       <button type="button" onClick={() => onProfile(comment.user_id)} aria-label={`Open ${comment.username || 'member'}'s profile`} className={`shrink-0 self-start ${comment.is_hidden ? 'opacity-60' : ''}`}>
@@ -32,7 +41,7 @@ function CommentRow({ comment, reel, userId, liked, threaded, reply = false, fla
       <div className="min-w-0 flex-1">
         <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-xs text-cp-sub">
           <button type="button" onClick={() => onProfile(comment.user_id)} className="font-semibold text-cp-ink">{comment.username || 'Member'}</button>
-          {isCreator && <span className="rounded bg-[#2563EB]/20 px-1.5 py-px text-[10px] font-bold text-cp-link">Creator</span>}
+          {isCreator && <span className="rounded bg-[#2563EB]/20 px-1.5 py-px text-[10px] font-bold text-cp-link">{ownerBadge}</span>}
           <span aria-hidden>·</span>
           <span>{timeAgo(comment.created_at)}</span>
         </p>
@@ -74,9 +83,13 @@ function CommentRow({ comment, reel, userId, liked, threaded, reply = false, fla
 /**
  * Comments on a reel: oldest first, with one level of replies, likes, tappable @mentions and
  * profiles. The creator can hide or delete any comment on their own reel. With focusCommentId (from a
- * notification) the sheet opens on that comment, with its thread open.
+ * notification) the sheet opens on that comment, with its thread open. Posts use the same sheet
+ * with their own api, noun and badge, and onReport adds "Report comment" for other people's comments.
  */
-export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '', focusCommentId = '', onCountChange, onOpenProfile, onClose }) {
+export default function ReelCommentsSheet({
+  reel, userId, fallbackUsername = '', focusCommentId = '', onCountChange, onOpenProfile, onClose,
+  api = REEL_COMMENT_API, noun = 'Reel', ownerBadge = 'Creator', onReport = null
+}) {
   const [state, setState] = useState({ status: 'loading', comments: [], error: '' });
   const [threaded, setThreaded] = useState(true);
   const [liked, setLiked] = useState(() => new Set());
@@ -94,7 +107,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
 
   useEffect(() => {
     let cancelled = false;
-    void fetchReelComments(reel.id, userId).then((result) => {
+    void api.fetch(reel.id, userId).then((result) => {
       if (cancelled) return;
       if (result.error) {
         setState({ status: 'error', comments: [], error: userError('Comments could not be loaded.', result.error) });
@@ -112,7 +125,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
       }
     });
     return () => { cancelled = true; };
-  }, [reel.id, userId, focusCommentId]);
+  }, [api, reel.id, userId, focusCommentId]);
 
   useEffect(() => {
     if (endToken) listEnd.current?.scrollIntoView({ block: 'end' });
@@ -186,7 +199,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
     setBusy(true);
     setError('');
     try {
-      const { comment, error: insertError } = await postReelComment({ userId, fallbackUsername, reelId: reel.id, body, parentId: replyTo?.id || null });
+      const { comment, error: insertError } = await api.post({ userId, fallbackUsername, targetId: reel.id, body, parentId: replyTo?.id || null });
       if (insertError) throw insertError;
       setState((current) => ({
         ...current,
@@ -218,7 +231,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
       patch(comment.id, (current) => ({ likes_count: Math.max(current.likes_count + (on ? 1 : -1), 0) }));
     };
     apply(next);
-    const { error: likeError } = await setCommentLike(userId, comment.id, next);
+    const { error: likeError } = await api.like(userId, comment.id, next);
     if (likeError) {
       apply(!next);
       setError(userError(next ? 'Could not like this comment.' : 'Could not remove your like.', likeError));
@@ -227,7 +240,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
 
   const remove = async (comment) => {
     setOptions((current) => ({ ...current, busy: true }));
-    const { error: deleteError } = await deleteReelComment(comment.id);
+    const { error: deleteError } = await api.remove(comment.id);
     if (deleteError) {
       setOptions(null);
       setError(userError('Comment could not be deleted.', deleteError));
@@ -247,7 +260,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
 
   const setHidden = async (comment, hidden) => {
     setOptions((current) => ({ ...current, busy: true }));
-    const { error: hideError } = await setCommentHidden(comment.id, hidden);
+    const { error: hideError } = await api.hide(comment.id, hidden);
     setOptions(null);
     if (hideError) {
       setError(userError(hidden ? 'Comment could not be hidden.' : 'Comment could not be shown again.', hideError));
@@ -267,6 +280,8 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
     reel,
     userId,
     threaded,
+    ownerBadge,
+    canReport: Boolean(onReport),
     flash,
     onLike: (comment) => void toggleLike(comment),
     onReply: startReply,
@@ -275,6 +290,7 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
     onMention: (name) => void openMention(name)
   };
   const option = options?.comment;
+  const canDelete = option && (option.user_id === userId || isOwner);
 
   return (
     <>
@@ -372,14 +388,22 @@ export default function ReelCommentsSheet({ reel, userId, fallbackUsername = '',
                   <EyeOff size={20} className="text-cp-sub" aria-hidden />
                   <span className="min-w-0">
                     <span className="block text-[15px] font-semibold">{option.is_hidden ? 'Show comment' : 'Hide comment'}</span>
-                    <span className="block text-xs text-cp-sub">{option.is_hidden ? 'Everyone who can see this Reel will see it again' : 'Only you and the writer will see it'}</span>
+                    <span className="block text-xs text-cp-sub">{option.is_hidden ? `Everyone who can see this ${noun} will see it again` : 'Only you and the writer will see it'}</span>
                   </span>
                 </button>
               )}
-              <button type="button" disabled={options.busy} onClick={() => setOptions((current) => ({ ...current, confirm: true }))} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-rose-300 active:bg-white/[0.06]">
-                <Trash2 size={20} aria-hidden />
-                <span className="text-[15px] font-semibold">Delete comment</span>
-              </button>
+              {onReport && option.user_id !== userId && (
+                <button type="button" disabled={options.busy} onClick={() => { setOptions(null); onReport(option); }} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-cp-ink active:bg-white/[0.06]">
+                  <Flag size={20} className="text-cp-sub" aria-hidden />
+                  <span className="text-[15px] font-semibold">Report comment</span>
+                </button>
+              )}
+              {canDelete && (
+                <button type="button" disabled={options.busy} onClick={() => setOptions((current) => ({ ...current, confirm: true }))} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-rose-300 active:bg-white/[0.06]">
+                  <Trash2 size={20} aria-hidden />
+                  <span className="text-[15px] font-semibold">Delete comment</span>
+                </button>
+              )}
             </div>
           )}
         </Sheet>

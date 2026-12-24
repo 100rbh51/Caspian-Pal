@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, Ban, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, ExternalLink, Flag, Grid3X3, Heart,
-  Layers3, Lock, Luggage, MapPin, MessageCircle, MoreHorizontal, Play, UserPlus, Users, Wallet, X
+  Layers3, Lock, Luggage, MapPin, MessageCircle, MoreHorizontal, Play, SquareUser, UserPlus, Users, Wallet, X
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
 import ReelsIcon from './ReelsIcon';
@@ -24,7 +24,7 @@ const TRAVEL_COLUMNS = `${BASE_COLUMNS},is_verified,travel_interests,visited_pla
 const PEOPLE_BASE_COLUMNS = 'id,username,full_name,avatar_url,blocked_users';
 const NO_ROW = { data: null, error: null };
 const NO_ROWS = { data: [], error: null };
-const CONTENT_TABS = [['reels', 'Reels', ReelsIcon], ['trips', 'Trips', Luggage], ['posts', 'Posts', Grid3X3]];
+const CONTENT_TABS = [['reels', 'Reels', ReelsIcon], ['trips', 'Trips', Luggage], ['posts', 'Posts', Grid3X3], ['tagged', 'Tagged', SquareUser]];
 
 const publicUrl = (supabase, bucket, path) => (path ? supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl : '');
 const compactCount = (value) => {
@@ -94,10 +94,12 @@ const PublicProfileSection = ({
   onMessage = null,
   onOpenTrip = null,
   onOpenProfile = null,
-  onPrivacyUpdated = null
+  onPrivacyUpdated = null,
+  onOpenPost = null
 }) => {
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [tagged, setTagged] = useState([]);
   const [reels, setReels] = useState([]);
   const [trips, setTrips] = useState([]);
   const [myTrips, setMyTrips] = useState({ memberIds: new Set(), requestIds: new Set() });
@@ -184,7 +186,7 @@ const PublicProfileSection = ({
     if (!profileId || !userId || !profile || isPrivateLocked || isBlocked) return;
     const requestId = ++contentRequest.current;
     setContentLoading(true);
-    const [postsResult, reelsResult, tripsResult] = await Promise.all([
+    const [postsResult, reelsResult, tripsResult, tagsResult] = await Promise.all([
       supabase.from('posts')
         .select('id,media_paths,caption,likes_count,comments_count,created_at')
         .eq('user_id', profileId)
@@ -197,19 +199,31 @@ const PublicProfileSection = ({
         .limit(60),
       tripsPrivate
         ? Promise.resolve(NO_ROWS)
-        : supabase.from('trips').select(TRIP_COLUMNS).eq('creator_id', profileId).order('start_date', { ascending: false }).limit(40)
+        : supabase.from('trips').select(TRIP_COLUMNS).eq('creator_id', profileId).order('start_date', { ascending: false }).limit(40),
+      // Posts they are tagged in and approved (only posts you may see come back).
+      supabase.from('post_tags').select('post_id, created_at').eq('tagged_user_id', profileId).eq('status', 'accepted')
+        .order('created_at', { ascending: false }).limit(60)
     ]);
+    const taggedIds = (tagsResult.data || []).map((row) => row.post_id);
+    const taggedResult = taggedIds.length
+      ? await supabase.from('posts').select('id,user_id,media_paths,caption,likes_count,comments_count,created_at').in('id', taggedIds)
+      : NO_ROWS;
     if (requestId !== contentRequest.current) return;
     const errors = {};
     if (postsResult.error) errors.posts = userError('Could not load posts.', postsResult.error);
     if (reelsResult.error && !isMissingSchemaError(reelsResult.error)) errors.reels = userError('Could not load Reels.', reelsResult.error);
     if (tripsResult.error && !isMissingSchemaError(tripsResult.error)) errors.trips = userError('Could not load trips.', tripsResult.error);
+    const taggedError = tagsResult.error || taggedResult.error;
+    if (taggedError && !isMissingSchemaError(taggedError)) errors.tagged = userError('Could not load tagged posts.', taggedError);
     if (Object.keys(errors).length) console.error('Profile content load error:', postsResult.error || reelsResult.error || tripsResult.error);
 
-    setPosts((postsResult.data || []).map((post) => {
+    const withMedia = (post) => {
       const media = (post.media_paths || []).map((path) => publicUrl(supabase, MEDIA_BUCKET, path));
       return { ...post, media, tileUrl: media[0] || '' };
-    }));
+    };
+    setPosts((postsResult.data || []).map(withMedia));
+    const taggedById = new Map((taggedResult.data || []).map((post) => [post.id, withMedia(post)]));
+    setTagged(taggedIds.map((id) => taggedById.get(id)).filter(Boolean));
     setReels((reelsResult.data || []).map((reel) => {
       const paths = reel.media_paths?.length ? reel.media_paths : reel.video_path ? [reel.video_path] : [];
       const media = paths.map((path) => publicUrl(supabase, REELS_BUCKET, path));
@@ -355,7 +369,7 @@ const PublicProfileSection = ({
   const upcomingTrips = trips.filter((trip) => trip.status !== 'Trip Completed' && (trip.end_date || trip.start_date) >= today)
     .sort((first, second) => String(first.start_date).localeCompare(String(second.start_date)));
   const pastTrips = trips.filter((trip) => !upcomingTrips.includes(trip));
-  const tabCounts = { reels: reels.length, trips: trips.length, posts: posts.length };
+  const tabCounts = { reels: reels.length, trips: trips.length, posts: posts.length, tagged: tagged.length };
 
   const tripCta = (trip) => {
     if (typeof onOpenTrip !== 'function') return '';
@@ -404,12 +418,17 @@ const PublicProfileSection = ({
         </div>
       );
     }
-    if (activeTab === 'posts') {
-      if (!posts.length) return <EmptyState icon={Grid3X3} title="No posts yet" description={`Photos and moments ${handle} shares will appear here.`} />;
+    if (activeTab === 'posts' || activeTab === 'tagged') {
+      const tiles = activeTab === 'tagged' ? tagged : posts;
+      if (!tiles.length) {
+        return activeTab === 'tagged'
+          ? <EmptyState icon={SquareUser} title="No tagged posts yet" description={`Posts ${handle} is tagged in will appear here.`} />
+          : <EmptyState icon={Grid3X3} title="No posts yet" description={`Photos and moments ${handle} shares will appear here.`} />;
+      }
       return (
         <div className="grid grid-cols-3 gap-[2px] pt-3">
-          {posts.map((post) => (
-            <button key={post.id} type="button" onClick={() => setViewer({ type: 'post', item: post, slide: 0 })} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-cp-card">
+          {tiles.map((post) => (
+            <button key={post.id} type="button" onClick={() => (activeTab === 'tagged' && onOpenPost ? onOpenPost(post.id) : setViewer({ type: 'post', item: post, slide: 0 }))} aria-label={`Open post${post.caption ? `: ${post.caption.slice(0, 60)}` : ''}`} className="group relative aspect-square overflow-hidden bg-cp-card">
               {post.tileUrl
                 ? <img src={post.tileUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
                 : <span className="flex h-full items-center justify-center text-[#4B5563]"><Grid3X3 size={22} /></span>}
@@ -576,7 +595,7 @@ const PublicProfileSection = ({
               />
             ) : canSeeContent && (
               <>
-                <div ref={tabsRef} role="tablist" aria-label="Profile content" className="mx-4 grid scroll-mt-20 grid-cols-3 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
+                <div ref={tabsRef} role="tablist" aria-label="Profile content" className="mx-4 grid scroll-mt-20 grid-cols-4 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
                   {CONTENT_TABS.map(([key, label, Icon]) => {
                     const selected = activeTab === key;
                     return (

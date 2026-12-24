@@ -238,7 +238,8 @@ export default function SearchSection({
   onOpenProfile = () => {},
   onOpenTrip = () => {},
   onOpenSaved = () => {},
-  onUseAudio = () => {}
+  onUseAudio = () => {},
+  tagRequest = null
 }) {
   const userId = currentUser?.id || '';
   const [query, setQuery] = useState('');
@@ -431,6 +432,14 @@ export default function SearchSection({
     setAudioSheet(null);
     runSearch(`#${tag}`);
   }, [runSearch]);
+
+  // A #hashtag tapped on Home ({ tag, key }): browse it here, once per tap.
+  const handledTagRequest = useRef(0);
+  useEffect(() => {
+    if (!tagRequest?.key || tagRequest.key === handledTagRequest.current) return;
+    handledTagRequest.current = tagRequest.key;
+    browseTag(tagRequest.tag);
+  }, [browseTag, tagRequest]);
 
   const browseCategory = useCallback((category) => {
     setReelViewer(null);

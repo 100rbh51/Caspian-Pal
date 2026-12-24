@@ -11,11 +11,13 @@ const REPORT_REASONS = [
 ];
 const REEL_REASONS = ['Inappropriate content', 'Harassment or abuse', 'Spam', 'Scam or fraud', 'Unsafe behaviour', 'Other'];
 
-// Report a traveller (reportedUserId), a trip (tripId) or a reel (reelId). Reports are private to the
+// Report a traveller (reportedUserId), a trip (tripId), a reel (reelId), a post (postId) or a comment
+// on a post (commentId). For content the database fills in whose it is. Reports are private to the
 // reporter and the Caspian Pal team, and show up in Settings and privacy → Privacy and safety → Report history.
-export default function ReportSheet({ supabase, currentUser, reportedUserId = '', tripId = '', reelId = '', subject = '', onClose }) {
-  const reasons = reelId ? REEL_REASONS : REPORT_REASONS;
-  const [reason, setReason] = useState(reelId ? 'Inappropriate content' : tripId && !reportedUserId ? 'Misleading trip' : 'Fake profile');
+export default function ReportSheet({ supabase, currentUser, reportedUserId = '', tripId = '', reelId = '', postId = '', commentId = '', subject = '', onClose }) {
+  const content = Boolean(reelId || postId || commentId);
+  const reasons = content ? REEL_REASONS : REPORT_REASONS;
+  const [reason, setReason] = useState(content ? 'Inappropriate content' : tripId && !reportedUserId ? 'Misleading trip' : 'Fake profile');
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -28,9 +30,10 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
     setError('');
     const { error: insertError } = await supabase.from('user_reports').insert({
       reporter_id: currentUser.id,
-      reported_user_id: reelId ? null : reportedUserId || null,
+      reported_user_id: content ? null : reportedUserId || null,
       trip_id: tripId || null,
       ...(reelId ? { reel_id: reelId } : {}),
+      ...(commentId ? { comment_id: commentId } : postId ? { post_id: postId } : {}),
       reason,
       details: details.trim().slice(0, 1000)
     });
@@ -45,7 +48,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
   };
 
   return (
-    <Sheet title={sent ? 'Report sent' : `Report ${subject || (reelId ? 'Reel' : tripId && !reportedUserId ? 'trip' : 'traveller')}`} onClose={onClose} busy={busy}>
+    <Sheet title={sent ? 'Report sent' : `Report ${subject || (reelId ? 'Reel' : commentId ? 'comment' : postId ? 'post' : tripId && !reportedUserId ? 'trip' : 'traveller')}`} onClose={onClose} busy={busy}>
       {sent ? (
         <div className="space-y-4 py-4 text-center">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-emerald-400"><CheckCircle2 size={26} strokeWidth={1.75} /></span>
@@ -76,7 +79,7 @@ export default function ReportSheet({ supabase, currentUser, reportedUserId = ''
           </label>
           {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
           <button type="submit" disabled={busy} className={`${ui.danger} h-11 w-full text-sm`}><Flag size={15} />{busy ? 'Sending…' : 'Send report'}</button>
-          <p className="text-[11px] leading-relaxed text-cp-faint">You can also block this person from their profile. In an emergency, call 112.</p>
+          <p className="text-[11px] leading-relaxed text-cp-faint">{content ? 'You can also mute or block the person who shared it from their profile.' : 'You can also block this person from their profile.'} In an emergency, call 112.</p>
         </form>
       )}
     </Sheet>
