@@ -1,0 +1,58 @@
+/* Trip route map (TripRouteMap.jsx). Leaflet's own layers use z-index 200 to 1000, so the map is
+   its own stacking context (isolation) and never covers the app's sheets and headers. */
+.cp-map {
+  isolation: isolate;
+  background: var(--cp-raised, #1a2030);
+  font: inherit;
+}
+.cp-map .leaflet-container {
+  height: 100%;
+  width: 100%;
+  background: var(--cp-raised, #1a2030);
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Dark mode: the same map, dimmed and inverted so it sits in the dark theme. */
+:root:not([data-theme='light']) .cp-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(185deg) brightness(0.92) contrast(0.88) saturate(0.6);
+}
+.cp-map .leaflet-control-attribution {
+  margin: 0;
+  border-top-left-radius: 8px;
+  background: rgb(10 14 23 / 0.62);
+  padding: 1px 6px;
+  font-size: 9px;
+  line-height: 15px;
+  color: #cbd5e1;
+}
+:root[data-theme='light'] .cp-map .leaflet-control-attribution {
+  background: rgb(255 255 255 / 0.82);
+  color: #334155;
+}
+.cp-map .leaflet-control-attribution a {
+  color: inherit;
+  text-decoration: underline;
+}
+.cp-map-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  background: #2563eb;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+.cp-map-pin.cp-map-pin-start {
+  background: #0f172a;
+}
+.cp-map-pin.is-active {
+  outline: 3px solid rgb(37 99 235 / 0.45);
+  outline-offset: 1px;
+}
+.cp-map-pin span {
+  font-variant-numeric: tabular-nums;
+}

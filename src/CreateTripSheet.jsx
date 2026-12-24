@@ -1,43 +1,110 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarDays, CheckCircle2, MapPin, Route, ShieldCheck, Users, Wallet } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, CheckCircle2, Lock, Minus, PenLine, Plus, Route, ShieldCheck, Sparkles, Users, Wallet } from 'lucide-react';
 import {
-  COST_SPLIT_OPTIONS, GENDER_PREFERENCES, POPULAR_DESTINATIONS, POPULAR_ORIGINS, TRIP_COLUMNS,
-  addDays, costSplitSupported, formatDateRange, formatINR, friendlyTripError, hostGenderAllows, isMissingCostSplit,
-  markCostSplitMissing, todayIST, tripLengthDays
+  COST_SPLIT_OPTIONS, GENDER_PREFERENCES, TRIP_COLUMNS, addDays, formatDateRange, formatINR, friendlyTripError, hostGenderAllows,
+  todayIST, tripLengthDays
 } from './tripUtils';
 import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
+import RouteBuilder from './RouteBuilder';
+import { STOP_COLUMNS, mainDestinationOf, newStop, normalizeStops, stopsPayload } from './tripRoute';
+import { placeByName } from './placeSearch';
+import { ESTIMATE_FIELDS, equalShare, equalShareRupees, formatMoney } from './tripMoney';
+import { useBackLayer } from './backStack';
 
-// defaults: Settings → Trips and Explore → New trip defaults ({ gender_preference, verified_only }).
-const initialForm = (defaults = {}, hostGender = '') => {
+const MAX_ESTIMATE = 10000000;
+const digits = (value, max = 8) => String(value || '').replace(/\D/g, '').slice(0, max);
+const fieldError = (text) => text && <span className="mt-1 block text-[11px] font-normal text-cp-danger">{text}</span>;
+
+// defaults: Settings → Trips and Explore → New trip defaults ({ gender_preference }).
+const initialForm = (defaults = {}, hostGender = '', trip = null) => {
+  if (trip) {
+    return {
+      title: trip.title || '',
+      start_date: trip.start_date,
+      end_date: trip.end_date,
+      max_companions: String(trip.max_companions || 1),
+      budget_per_person: String(trip.budget_per_person ?? ''),
+      ...Object.fromEntries(ESTIMATE_FIELDS.map((field) => [field.key, Number(trip[field.key]) > 0 ? String(trip[field.key]) : ''])),
+      cost_split: trip.cost_split || [],
+      gender_preference: trip.gender_preference || 'Anyone',
+      trusted_only: Boolean(trip.trusted_only),
+      description: trip.description || ''
+    };
+  }
   const start = addDays(todayIST(), 7);
   const preference = GENDER_PREFERENCES.includes(defaults.gender_preference) && hostGenderAllows(hostGender, defaults.gender_preference)
     ? defaults.gender_preference : 'Anyone';
   return {
     title: '',
-    destination: '',
-    origin_city: '',
     start_date: start,
     end_date: addDays(start, 3),
-    budget_per_person: '',
     max_companions: '3',
-    gender_preference: preference,
-    // Off unless the host turns it on, so a new trip can be joined straight away.
-    verified_only: defaults.verified_only === true,
+    budget_per_person: '',
+    ...Object.fromEntries(ESTIMATE_FIELDS.map((field) => [field.key, ''])),
     cost_split: [],
+    gender_preference: preference,
+    trusted_only: defaults.trusted_only === true,
     description: ''
   };
 };
 
-export default function CreateTripSheet({ currentUser, supabase, travellerProfile, tripDefaults = null, onClose, onCreated, onOpenTracker }) {
-  const [form, setForm] = useState(() => initialForm(tripDefaults || {}, travellerProfile?.gender || ''));
-  const [showCostSplit] = useState(costSplitSupported);
+// The route of a trip posted before routes existed: its start and destination.
+const stopsFromTrip = (trip) => [trip.origin_city, trip.destination].filter(Boolean).map((name, index) => {
+  const place = placeByName(name) || { place_name: name, country: '', lat: null, lng: null };
+  return newStop(place, index ? 'road' : null);
+});
+
+function Section({ number, icon: Icon, title, hint, children, id }) {
+  return (
+    <section aria-labelledby={id} className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3.5">
+      <header className="mb-3 flex items-start gap-2.5">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[12px] font-extrabold tabular-nums text-cp-link">{number}</span>
+        <div className="min-w-0">
+          <h3 id={id} className="flex items-center gap-1.5 text-[14px] font-bold text-cp-ink"><Icon size={14} className="text-cp-link" />{title}</h3>
+          {hint && <p className="mt-0.5 text-[11px] leading-snug text-cp-sub">{hint}</p>}
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Post a trip, or edit one (editTrip: the trip row; only while it is Planning).
+ * onCreated(trip) after posting; onSaved(trip, stops) after an edit.
+ */
+export default function CreateTripSheet({
+  currentUser, supabase, travellerProfile, tripDefaults = null, editTrip = null,
+  onClose, onCreated, onSaved, onOpenTracker
+}) {
+  const editing = Boolean(editTrip);
+  const hostGender = travellerProfile?.gender || '';
+  const [form, setForm] = useState(() => initialForm(tripDefaults || {}, hostGender, editTrip));
+  const [stops, setStops] = useState([]);
+  const [stopsState, setStopsState] = useState(editing ? 'loading' : 'ready');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  // Android back (and Escape) closes this sheet unless it is saving.
+  useBackLayer(true, () => { if (!busy) onClose?.(); });
   const [serverError, setServerError] = useState('');
   const [createdTrip, setCreatedTrip] = useState(null);
   const today = todayIST();
-  const hostGender = travellerProfile?.gender || '';
+  const locked = editing && editTrip.status !== 'Planning';
+  const joined = editing ? Number(editTrip.companions_count) || 0 : 0;
+
+  // Editing: the saved route (or the start and destination of an older trip).
+  useEffect(() => {
+    if (!editing) return undefined;
+    let active = true;
+    void supabase.from('trip_stops').select(STOP_COLUMNS).eq('trip_id', editTrip.id).order('stop_order', { ascending: true }).then(({ data, error }) => {
+      if (!active) return;
+      if (error) console.error('Trip stops load error:', error.message);
+      setStops(data?.length ? normalizeStops(data) : stopsFromTrip(editTrip));
+      setStopsState('ready');
+    });
+    return () => { active = false; };
+  }, [editTrip, editing, supabase]);
 
   const update = (key, value) => {
     setForm((previous) => {
@@ -48,64 +115,116 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
     setErrors((previous) => ({ ...previous, [key]: undefined }));
     setServerError('');
   };
+  const updateStops = (next) => {
+    setStops(next);
+    setErrors((previous) => ({ ...previous, stops: undefined }));
+    setServerError('');
+  };
+
+  const destination = mainDestinationOf(stops).slice(0, 80);
+  const origin = stops.length > 1 ? String(stops[0].place_name || '').trim().slice(0, 80) : '';
+  const companions = Math.max(0, Number(form.max_companions) || 0);
+  const people = 1 + companions;
+  const estimate = ESTIMATE_FIELDS.reduce((sum, field) => sum + (Number(form[field.key]) || 0), 0);
+  const perPerson = equalShare(estimate, people);
+  const budget = estimate > 0 ? equalShareRupees(estimate, people) : Number(form.budget_per_person);
+  const costSplit = estimate > 0
+    ? ESTIMATE_FIELDS.filter((field) => Number(form[field.key]) > 0).map((field) => field.category)
+    : form.cost_split;
 
   const lengthLabel = useMemo(() => {
     if (!form.start_date || !form.end_date || form.end_date < form.start_date) return '';
     const days = tripLengthDays(form);
     return `${days} day${days === 1 ? '' : 's'}${days > 1 ? ` · ${days - 1} night${days === 2 ? '' : 's'}` : ''}`;
   }, [form]);
+  const titleIdea = destination
+    ? `${origin && origin.toLowerCase() !== destination.toLowerCase() ? `${origin} to ` : ''}${destination}${lengthLabel ? `, ${lengthLabel.split(' · ')[0]}` : ''}`.slice(0, 80)
+    : '';
 
   const validate = () => {
     const next = {};
+    const named = stops.filter((stop) => String(stop.place_name || '').trim().length >= 2);
+    if (!stops.length) next.stops = 'Add where the trip starts and where it goes.';
+    else if (named.length !== stops.length) next.stops = 'Give every stop a name (2 or more characters).';
+    else if (destination.length < 2) next.stops = 'Add the place you are going to.';
+    else {
+      const dated = [];
+      stops.forEach((stop) => {
+        if (stop.arrival_date) dated.push(stop.arrival_date);
+        if (stop.departure_date) dated.push(stop.departure_date);
+      });
+      if (dated.some((date) => date < form.start_date || date > form.end_date)) next.stops = 'Stop dates need to be within the trip dates.';
+      else if (dated.some((date, index) => index && date < dated[index - 1])) next.stops = 'Stop dates need to follow the order of the route.';
+    }
     const title = form.title.trim();
-    const destination = form.destination.trim();
-    const budget = Number(form.budget_per_person);
-    const companions = Number(form.max_companions);
-    if (destination.length < 2) next.destination = 'Where are you going?';
     if (title.length < 3) next.title = 'Give your trip a short title (3+ characters).';
-    if (!form.start_date || form.start_date < today) next.start_date = 'Pick a start date from today onwards.';
+    if (!form.start_date || (form.start_date < today && (!editing || form.start_date !== editTrip.start_date))) next.start_date = 'Pick a start date from today onwards.';
     if (!form.end_date || form.end_date < form.start_date) next.end_date = 'End date must be on or after the start date.';
     else if (tripLengthDays(form) > 91) next.end_date = 'Trips can last up to 90 days.';
-    if (!form.budget_per_person || !Number.isInteger(budget) || budget < 0 || budget > 10000000) next.budget_per_person = 'Enter a budget per person in whole rupees.';
     if (!Number.isInteger(companions) || companions < 1 || companions > 30) next.max_companions = 'Choose 1 to 30 companions.';
+    else if (companions < joined) next.max_companions = `${joined} companion${joined === 1 ? ' has' : 's have'} already joined.`;
+    ESTIMATE_FIELDS.forEach((field) => {
+      if (Number(form[field.key]) > MAX_ESTIMATE) next[field.key] = 'Keep each estimate under ₹1 crore.';
+    });
+    if (estimate === 0 && (form.budget_per_person === '' || !Number.isInteger(budget) || budget < 0 || budget > MAX_ESTIMATE)) {
+      next.budget_per_person = 'Add a cost estimate above, or a budget per person in whole rupees.';
+    }
     if (!hostGenderAllows(hostGender, form.gender_preference)) next.gender_preference = `Only ${form.gender_preference === 'Girls Only' ? 'female' : 'male'} hosts can create ${form.gender_preference} trips.`;
     setErrors(next);
+    if (Object.keys(next).length) {
+      window.requestAnimationFrame(() => document.querySelector('[data-trip-form] [data-invalid="true"], [data-trip-form] [aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    }
     return Object.keys(next).length === 0;
+  };
+
+  const tripFields = () => ({
+    title: form.title.trim(),
+    destination,
+    origin_city: origin || null,
+    start_date: form.start_date,
+    end_date: form.end_date,
+    budget_per_person: budget,
+    max_companions: companions,
+    gender_preference: form.gender_preference,
+    trusted_only: form.trusted_only,
+    ...Object.fromEntries(ESTIMATE_FIELDS.map((field) => [field.key, Number(form[field.key]) || 0])),
+    cost_split: costSplit,
+    description: form.description.trim()
+  });
+
+  const saveStops = async (tripId) => {
+    const { error } = await supabase.rpc('caspian_set_trip_stops', { p_trip_id: tripId, p_stops: stopsPayload(stops) });
+    if (error) console.error('Trip stops save error:', error.message);
+    return error;
   };
 
   const submit = async (event) => {
     event.preventDefault();
-    if (busy || !currentUser?.id || !validate()) return;
+    if (busy || locked || !currentUser?.id || !validate()) return;
     setBusy(true);
     setServerError('');
-    const trip = {
-      creator_id: currentUser.id,
-      title: form.title.trim(),
-      destination: form.destination.trim(),
-      origin_city: form.origin_city.trim() || null,
-      start_date: form.start_date,
-      end_date: form.end_date,
-      budget_per_person: Number(form.budget_per_person),
-      max_companions: Number(form.max_companions),
-      gender_preference: form.gender_preference,
-      verified_only: form.verified_only,
-      description: form.description.trim()
-    };
-    const insert = (withCostSplit) => supabase.from('trips')
-      .insert(withCostSplit ? { ...trip, cost_split: form.cost_split } : trip)
-      .select(withCostSplit ? `${TRIP_COLUMNS},cost_split` : TRIP_COLUMNS).single();
-    let { data, error } = await insert(costSplitSupported());
-    // The database doesn't have cost-split tags yet: post the trip without them.
-    if (isMissingCostSplit(error)) {
-      markCostSplitMissing();
-      ({ data, error } = await insert(false));
-    }
-    setBusy(false);
+    const columns = `${TRIP_COLUMNS},cost_split`;
+    const { data, error } = editing
+      ? await supabase.from('trips').update(tripFields()).eq('id', editTrip.id).select(columns).single()
+      : await supabase.from('trips').insert({ ...tripFields(), creator_id: currentUser.id, verified_only: true }).select(columns).single();
     if (error) {
-      setServerError(friendlyTripError(error, 'Could not create the trip. Please try again.'));
+      setBusy(false);
+      setServerError(friendlyTripError(error, editing ? 'Could not save your changes. Please try again.' : 'Could not create the trip. Please try again.'));
       return;
     }
-    setCreatedTrip(data);
+    const stopsError = await saveStops(data.id);
+    setBusy(false);
+    if (editing) {
+      if (stopsError) {
+        setServerError(friendlyTripError(stopsError, 'The trip was saved, but the route could not be. Please try again.'));
+        onSaved?.(data, null);
+        return;
+      }
+      onSaved?.(data, stopsPayload(stops).map((stop, index) => ({ ...stop, stop_order: index, trip_id: data.id })));
+      onClose();
+      return;
+    }
+    setCreatedTrip({ ...data, routeSaved: !stopsError });
     onCreated?.(data);
   };
 
@@ -113,7 +232,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
     return (
       <Sheet title="Trip posted" onClose={onClose}>
         <div className="flex flex-col items-center py-4 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-emerald-400">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-cp-good">
             <CheckCircle2 size={26} strokeWidth={1.75} />
           </span>
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-cp-sub">Your trip ID</p>
@@ -121,6 +240,7 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
           <p className="mt-3 text-sm font-semibold tracking-[-0.01em] text-cp-ink">{createdTrip.title}</p>
           <p className="mt-1 text-xs tabular-nums text-cp-sub">{createdTrip.destination} · {formatDateRange(createdTrip)} · {formatINR(createdTrip.budget_per_person)}/person</p>
           {createdTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap justify-center gap-1.5"><CostSplitTags trip={createdTrip} /></div>}
+          {!createdTrip.routeSaved && <p className="mt-3 text-xs text-cp-danger">The route could not be saved. Open the trip and tap Edit trip to add it again.</p>}
           <p className="mt-4 max-w-xs text-xs leading-relaxed text-cp-sub">
             Share the ID so friends can search for it. Join requests show up in your notifications and in Explore → Requests, and the trip chat opens when your first companion is accepted.
           </p>
@@ -135,133 +255,176 @@ export default function CreateTripSheet({ currentUser, supabase, travellerProfil
 
   return (
     <Sheet
-      title="Post a trip"
+      title={editing ? 'Edit trip' : 'Post a trip'}
       onClose={onClose}
       busy={busy}
       footer={(
         <>
-          {serverError && <p role="alert" className="mb-2 text-xs text-rose-300">{serverError}</p>}
-          <button type="submit" form="cp-create-trip" disabled={busy} className={`${ui.primary} mb-1 h-12 w-full text-[15px]`}>
-            {busy ? 'Posting…' : 'Post trip'}
+          {serverError && <p role="alert" className="mb-2 text-xs text-cp-danger">{serverError}</p>}
+          {!locked && (estimate > 0 || destination) && (
+            <p className="mb-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-sub">
+              <span className="truncate">{destination ? `${origin ? `${origin} → ` : ''}${destination}` : 'Add your route'}{lengthLabel ? ` · ${lengthLabel.split(' · ')[0]}` : ''}</span>
+              <span className="shrink-0 font-semibold text-cp-ink">{estimate > 0 ? `${formatMoney(perPerson)}/person` : form.budget_per_person ? `${formatINR(budget)}/person` : ''}</span>
+            </p>
+          )}
+          <button type="submit" form="cp-create-trip" disabled={busy || locked || stopsState === 'loading'} className={`${ui.primary} mb-1 h-12 w-full text-[15px]`} data-trip-submit>
+            {busy ? (editing ? 'Saving…' : 'Posting…') : editing ? 'Save changes' : 'Post trip'}
           </button>
         </>
       )}
     >
-      <form id="cp-create-trip" onSubmit={submit} noValidate className="space-y-4 pt-1">
-        <datalist id="cp-destination-options">{POPULAR_DESTINATIONS.map((place) => <option key={place} value={place} />)}</datalist>
-        <datalist id="cp-origin-options">{POPULAR_ORIGINS.map((place) => <option key={place} value={place} />)}</datalist>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className={ui.label}>
-            <span className="flex items-center gap-1"><MapPin size={12} />Destination</span>
-            <input list="cp-destination-options" value={form.destination} maxLength={80} onChange={(event) => update('destination', event.target.value)} placeholder="Manali" className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.destination)} />
-            {errors.destination && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.destination}</span>}
-          </label>
-          <label className={ui.label}>
-            <span>Starting from (optional)</span>
-            <input list="cp-origin-options" value={form.origin_city} maxLength={80} onChange={(event) => update('origin_city', event.target.value)} placeholder="Delhi/NCR" className={`${ui.input} mt-1`} />
-          </label>
-        </div>
-
-        <label className={ui.label}>
-          Trip title
-          <input value={form.title} maxLength={80} onChange={(event) => update('title', event.target.value)} placeholder="e.g. Manali long weekend under ₹6,000" className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.title)} />
-          {errors.title && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.title}</span>}
-        </label>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className={ui.label}>
-            <span className="flex items-center gap-1"><CalendarDays size={12} />Start date</span>
-            <input type="date" min={today} value={form.start_date} onChange={(event) => update('start_date', event.target.value)} className={`${ui.input} mt-1 [color-scheme:dark]`} aria-invalid={Boolean(errors.start_date)} />
-            {errors.start_date && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.start_date}</span>}
-          </label>
-          <label className={ui.label}>
-            End date
-            <input type="date" min={form.start_date || today} value={form.end_date} onChange={(event) => update('end_date', event.target.value)} className={`${ui.input} mt-1 [color-scheme:dark]`} aria-invalid={Boolean(errors.end_date)} />
-            {errors.end_date && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.end_date}</span>}
-          </label>
-        </div>
-        {lengthLabel && <p className="-mt-2 text-xs text-cp-sub">{lengthLabel}</p>}
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className={ui.label}>
-            <span className="flex items-center gap-1"><Wallet size={12} />Budget per person (₹)</span>
-            <input inputMode="numeric" value={form.budget_per_person} onChange={(event) => update('budget_per_person', event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="6000" className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.budget_per_person)} />
-            {errors.budget_per_person && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.budget_per_person}</span>}
-          </label>
-          <label className={ui.label}>
-            <span className="flex items-center gap-1"><Users size={12} />Companions needed</span>
-            <input type="number" min={1} max={30} value={form.max_companions} onChange={(event) => update('max_companions', event.target.value)} className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.max_companions)} />
-            {errors.max_companions && <span className="mt-1 block text-[11px] font-normal text-rose-300">{errors.max_companions}</span>}
-          </label>
-        </div>
-
-        {showCostSplit && (
-          <fieldset>
-            <legend className={ui.label}>Splitting costs (optional)</legend>
-            <div className="mt-1 grid grid-cols-4 gap-2">
-              {COST_SPLIT_OPTIONS.map((option) => {
-                const selected = form.cost_split.includes(option.key);
-                return (
-                  <button
-                    key={option.key}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => update('cost_split', selected
-                      ? form.cost_split.filter((key) => key !== option.key)
-                      : COST_SPLIT_OPTIONS.map((item) => item.key).filter((key) => key === option.key || form.cost_split.includes(key)))}
-                    className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
-                  >
-                    <CostSplitIcon splitKey={option.key} size={14} />{option.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1.5 text-[11px] text-cp-sub">What you'd like to share with companions. Shown on your trip card.</p>
-          </fieldset>
-        )}
-
-        <fieldset>
-          <legend className={ui.label}>Who can join</legend>
-          <div className="mt-1 grid grid-cols-3 gap-2">
-            {GENDER_PREFERENCES.map((preference) => {
-              const allowed = hostGenderAllows(hostGender, preference);
-              const selected = form.gender_preference === preference;
-              return (
-                <button
-                  key={preference}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={!allowed}
-                  onClick={() => update('gender_preference', preference)}
-                  className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
-                >
-                  {preference}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1.5 text-[11px] text-cp-sub">
-            {errors.gender_preference
-              || (hostGender
-                ? 'Girls Only trips are hosted by women and Boys Only trips by men.'
-                : 'Add your gender in your profile to host Boys Only or Girls Only trips.')}
+      <form id="cp-create-trip" data-trip-form="" onSubmit={submit} noValidate className="space-y-3 pt-1">
+        {locked && (
+          <p className="flex items-start gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs text-cp-sub">
+            <Lock size={14} className="mt-px shrink-0" />Trip details are locked once companions are locked.
           </p>
+        )}
+        <fieldset disabled={locked || busy} className="min-w-0 space-y-3">
+          <Section number={1} id="trip-route" icon={Route} title="Route and stops" hint="Where you start, every stop on the way and how you travel between them.">
+            <div data-invalid={Boolean(errors.stops)}>
+              {stopsState === 'loading'
+                ? <p className="text-xs text-cp-faint">Loading the route…</p>
+                : <RouteBuilder stops={stops} onChange={updateStops} startDate={form.start_date} endDate={form.end_date} error={errors.stops} disabled={locked || busy} />}
+            </div>
+            {destination && (
+              <p className="mt-3 rounded-xl bg-[#2563EB]/[0.07] px-3 py-2 text-[12px] text-cp-sub">
+                Destination <span className="font-semibold text-cp-ink">{destination}</span>{origin ? <> · from <span className="font-semibold text-cp-ink">{origin}</span></> : ''}
+              </p>
+            )}
+          </Section>
+
+          <Section number={2} id="trip-dates" icon={CalendarDays} title="Dates and group size">
+            <div className="grid grid-cols-2 gap-3">
+              <label className={`${ui.label} min-w-0`}>
+                Start date
+                <input type="date" min={editing ? undefined : today} value={form.start_date} onChange={(event) => update('start_date', event.target.value)} className={`${ui.input} mt-1 [color-scheme:dark]`} aria-invalid={Boolean(errors.start_date)} />
+                {fieldError(errors.start_date)}
+              </label>
+              <label className={`${ui.label} min-w-0`}>
+                End date
+                <input type="date" min={form.start_date || today} value={form.end_date} onChange={(event) => update('end_date', event.target.value)} className={`${ui.input} mt-1 [color-scheme:dark]`} aria-invalid={Boolean(errors.end_date)} />
+                {fieldError(errors.end_date)}
+              </label>
+            </div>
+            {lengthLabel && <p className="mt-1.5 text-xs text-cp-sub">{lengthLabel}</p>}
+            <div className="mt-3" data-invalid={Boolean(errors.max_companions)}>
+              <p className={ui.label}><span className="flex items-center gap-1"><Users size={12} />Companions you are looking for</span></p>
+              <div className="mt-1 flex items-center gap-2">
+                <button type="button" aria-label="Fewer companions" onClick={() => update('max_companions', String(Math.max(1, companions - 1)))} className={`${ui.secondary} h-11 w-11 shrink-0`}><Minus size={16} /></button>
+                <input type="number" min={Math.max(1, joined)} max={30} value={form.max_companions} onChange={(event) => update('max_companions', digits(event.target.value, 2))} aria-label="Companions you are looking for" className={`${ui.input} text-center text-base font-bold tabular-nums`} aria-invalid={Boolean(errors.max_companions)} />
+                <button type="button" aria-label="More companions" onClick={() => update('max_companions', String(Math.min(30, companions + 1)))} className={`${ui.secondary} h-11 w-11 shrink-0`}><Plus size={16} /></button>
+              </div>
+              <p className="mt-1 text-[11px] text-cp-sub">{errors.max_companions ? <span className="text-cp-danger">{errors.max_companions}</span> : `A group of ${people}: you and ${companions} companion${companions === 1 ? '' : 's'}.`}</p>
+            </div>
+          </Section>
+
+          <Section number={3} id="trip-costs" icon={Wallet} title="Cost estimate" hint="What the whole group will spend on each. Everyone's equal share is worked out for you.">
+            <div className="space-y-2">
+              {ESTIMATE_FIELDS.map((field) => (
+                <label key={field.key} className="flex items-center gap-2.5" data-invalid={Boolean(errors[field.key])}>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-cp-link"><CostSplitIcon splitKey={field.category} size={15} /></span>
+                  <span className="min-w-0 flex-1 text-[13px] font-semibold text-cp-ink">{field.label}</span>
+                  <span className="relative w-32 shrink-0">
+                    <span aria-hidden className="pointer-events-none absolute left-3 top-[11px] text-sm text-cp-faint">₹</span>
+                    <input inputMode="numeric" value={form[field.key]} onChange={(event) => update(field.key, digits(event.target.value))} placeholder="0" aria-label={`${field.label}, total for the group in rupees`} className={`${ui.input} pl-7 text-right tabular-nums`} data-estimate={field.category} aria-invalid={Boolean(errors[field.key])} />
+                  </span>
+                </label>
+              ))}
+            </div>
+            {estimate > 0 ? (
+              <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] p-2.5 text-center" data-estimate-summary>
+                <div><p className="text-[10px] font-semibold uppercase tracking-wider text-cp-faint">Total</p><p className="text-[14px] font-extrabold tabular-nums text-cp-ink">{formatMoney(estimate)}</p></div>
+                <div><p className="text-[10px] font-semibold uppercase tracking-wider text-cp-faint">People</p><p className="text-[14px] font-extrabold tabular-nums text-cp-ink">{people}</p></div>
+                <div><p className="text-[10px] font-semibold uppercase tracking-wider text-cp-faint">Per person</p><p className="text-[14px] font-extrabold tabular-nums text-cp-link" data-estimate-per-person>{formatMoney(perPerson)}</p></div>
+              </div>
+            ) : (
+              <div className="mt-3" data-invalid={Boolean(errors.budget_per_person)}>
+                <label className={ui.label}>
+                  Or just a budget per person (₹)
+                  <input inputMode="numeric" value={form.budget_per_person} onChange={(event) => update('budget_per_person', digits(event.target.value))} placeholder="6000" className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.budget_per_person)} />
+                  {fieldError(errors.budget_per_person)}
+                </label>
+                <p className="mt-2 text-[11px] text-cp-sub">What you will split with companions:</p>
+                <div className="mt-1 grid grid-cols-4 gap-2">
+                  {COST_SPLIT_OPTIONS.map((option) => {
+                    const selected = form.cost_split.includes(option.key);
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => update('cost_split', selected
+                          ? form.cost_split.filter((key) => key !== option.key)
+                          : COST_SPLIT_OPTIONS.map((item) => item.key).filter((key) => key === option.key || form.cost_split.includes(key)))}
+                        className={`flex h-9 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-semibold transition active:scale-95 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
+                      >
+                        <CostSplitIcon splitKey={option.key} size={13} />{option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </Section>
+
+          <Section number={4} id="trip-safety" icon={ShieldCheck} title="Safety and who can join" hint="Everyone who asks to join has a verified government ID.">
+            <fieldset data-invalid={Boolean(errors.gender_preference)} className="min-w-0">
+              <legend className={ui.label}>Who can join</legend>
+              <div className="mt-1 grid grid-cols-3 gap-2">
+                {GENDER_PREFERENCES.map((preference) => {
+                  const allowed = hostGenderAllows(hostGender, preference) && (!editing || joined === 0 || preference === editTrip.gender_preference);
+                  const selected = form.gender_preference === preference;
+                  return (
+                    <button
+                      key={preference}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={!allowed}
+                      onClick={() => update('gender_preference', preference)}
+                      className={`h-10 truncate rounded-xl border px-1 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-35 disabled:active:scale-100 ${selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'}`}
+                    >
+                      {preference}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[11px] text-cp-sub">
+                {errors.gender_preference
+                  ? <span className="text-cp-danger">{errors.gender_preference}</span>
+                  : editing && joined > 0
+                    ? 'Who can join cannot change after companions have joined.'
+                    : hostGender
+                      ? 'Girls Only trips are hosted by women and Boys Only trips by men.'
+                      : 'Add your gender in your profile to host Boys Only or Girls Only trips.'}
+              </p>
+            </fieldset>
+            <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] bg-cp-input p-3 transition hover:border-white/[0.14]">
+              <input type="checkbox" checked={form.trusted_only} onChange={(event) => update('trusted_only', event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" data-trusted-only />
+              <span>
+                <span className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles size={14} className="text-cp-link" />Extra trusted travellers only</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-cp-sub">Only people who have completed a Caspian Pal trip can ask to join. Leave it off to welcome first-time travellers too.</span>
+              </span>
+            </label>
+          </Section>
+
+          <Section number={5} id="trip-about" icon={PenLine} title="About the trip">
+            <label className={ui.label}>
+              Trip title
+              <input value={form.title} maxLength={80} onChange={(event) => update('title', event.target.value)} placeholder={titleIdea || 'e.g. Manali long weekend under ₹6,000'} className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.title)} data-trip-title />
+              {fieldError(errors.title)}
+            </label>
+            {!form.title.trim() && titleIdea && (
+              <button type="button" onClick={() => update('title', titleIdea)} className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#2563EB]/10 px-2.5 py-1 text-[11px] font-semibold text-cp-link-soft">
+                <Sparkles size={11} />Use “{titleIdea}”
+              </button>
+            )}
+            <label className={`${ui.label} mt-3`}>
+              Plan and vibe (optional)
+              <textarea rows={3} maxLength={1000} value={form.description} onChange={(event) => update('description', event.target.value)} placeholder="e.g. Overnight bus from Delhi, hostel stay in Old Manali, an easy trek to Jogini falls." className={`${ui.textarea} mt-1`} />
+              <span className="mt-1 block text-right text-[10px] font-normal text-cp-faint">{form.description.length}/1000</span>
+            </label>
+          </Section>
         </fieldset>
-
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.08] bg-cp-input p-3 transition hover:border-white/[0.14]">
-          <input type="checkbox" checked={form.verified_only} onChange={(event) => update('verified_only', event.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2563EB]" />
-          <span>
-            <span className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-cp-link" />Verified members only</span>
-            <span className="mt-0.5 block text-xs leading-relaxed text-cp-sub">Only members with a verified badge can send a join request. Leave it off so anyone who fits the trip can ask to join straight away.</span>
-          </span>
-        </label>
-
-        <label className={ui.label}>
-          Plan &amp; vibe (optional)
-          <textarea rows={3} maxLength={1000} value={form.description} onChange={(event) => update('description', event.target.value)} placeholder="e.g. Leaving Delhi for Kasol Friday night, 2 seats open in the cab. Hostel stay, easy treks." className={`${ui.textarea} mt-1`} />
-          <span className="mt-1 block text-right text-[10px] font-normal text-cp-faint">{form.description.length}/1000</span>
-        </label>
         <p className="text-[11px] leading-relaxed text-cp-faint">
           Your trip is shown with your profile. Live location is never shared; only you update the journey stages.
         </p>

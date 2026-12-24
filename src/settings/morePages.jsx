@@ -81,10 +81,10 @@ export function TripsExplorePage() {
             hostGenderAllows(hostGender, option) ? '' : `Hosted by ${option === 'Girls Only' ? 'women' : 'men'} only${hostGender ? '' : '. Add your gender in Edit profile'}.`
           ])}
         />
-        <ToggleRow id="default-verified" icon={ShieldCheck} label="Verified travellers only" description="New trips accept join requests from verified travellers only." checked={Boolean(defaults.verified_only)} onChange={() => void savePrivacy('trip_defaults', { ...defaults, verified_only: !defaults.verified_only })} />
+        <ToggleRow id="default-trusted" icon={ShieldCheck} label="Extra trusted travellers only" description="New trips accept requests only from people who have completed a Caspian Pal trip. Everyone already needs a verified government ID." checked={Boolean(defaults.trusted_only)} onChange={() => void savePrivacy('trip_defaults', { ...defaults, trusted_only: !defaults.trusted_only })} />
       </SettingsSection>
       <SettingsSection title="Trip requests">
-        <LinkRow id="trip-requests-link" icon={Luggage} label="Who can request to join your trips" value={settings.trip_requests_from === 'verified' ? 'Verified only' : 'Everyone'} onClick={() => go('trip-dms')} />
+        <LinkRow id="trip-requests-link" icon={Luggage} label="Who can request to join your trips" value="Verified ID" onClick={() => go('trip-dms')} />
       </SettingsSection>
       <SettingsSection title="Home feed">
         <LinkRow id="feed-topics" icon={Compass} label="Feed topics" description="Travel topics to see more of on Home." value={topics ? `${topics}` : 'All'} onClick={() => go('feed-topics')} />

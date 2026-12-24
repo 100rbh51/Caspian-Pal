@@ -1,17 +1,18 @@
 // Your account, and Security and access.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   Activity, Archive, BadgeCheck, CalendarDays, Download, HeartCrack, KeyRound, Laptop, Lock, LogOut, Mail,
   MonitorSmartphone, ShieldCheck, Smartphone, Trash2, UserRound, Link2
 } from 'lucide-react';
 import { ui } from '../travelTheme';
+import { VerificationFlow } from '../VerificationSheet';
 import { TravellerAvatar, VerifiedBadge } from '../travelUi';
 import { isMissingSchemaError } from '../tripUtils';
 import { errorReason, userError } from '../userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, cleanUsername, usernameSaveError, usernameTaken } from '../usernames';
 import {
-  ActionButton, Actions, ConfirmDialog, Field, Lead, LinkRow, LoadState, Note, SettingsSection, StatusCard
+  ActionButton, Actions, ConfirmDialog, Field, Lead, LinkRow, Note, SettingsSection, StatusCard
 } from './settingsKit';
 import { formatDate, formatDateTime, personName, saveJsonFile, todayStamp, useSettings } from './settingsContext';
 
@@ -376,70 +377,20 @@ export function SecurityPage() {
 }
 
 export function VerificationPage() {
-  const { supabase, userId, profile, authUser, toast, go } = useSettings();
-  const [state, setState] = useState('loading');
-  const [requests, setRequests] = useState([]);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    setState((current) => (current === 'ready' ? current : 'loading'));
-    const { data, error } = await supabase.from('verification_requests')
-      .select('id,note,status,created_at,reviewed_at').eq('user_id', userId)
-      .order('created_at', { ascending: false }).limit(5);
-    if (error) {
-      setState(isMissingSchemaError(error) ? 'missing' : 'error');
-      return;
-    }
-    setRequests(data || []);
-    setState('ready');
-  }, [supabase, userId]);
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void load(); }, 0);
-    return () => window.clearTimeout(timer);
-  }, [load]);
-
-  const request = async (event) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    const { data, error } = await supabase.from('verification_requests')
-      .insert({ user_id: userId, note: note.trim().slice(0, 300) })
-      .select('id,note,status,created_at,reviewed_at').single();
-    setBusy(false);
-    if (error) {
-      toast(isMissingSchemaError(error) ? 'Verification isn’t set up on the server yet.' : failText('Could not send the request.', error), 'error');
-      return;
-    }
-    setRequests((rows) => [data, ...rows]);
-    setNote('');
-    toast('Verification request sent. Our team will review it soon.');
-  };
-
-  const verified = Boolean(profile?.is_verified);
-  const pending = requests.find((row) => row.status === 'pending');
+  const { supabase, userId, authUser, go, isAdmin, onOpenAdminReview, onVerified } = useSettings();
   const providers = providersOf(authUser);
   return (
     <>
-      <SettingsSection title="Profile verification">
-        <StatusCard icon={BadgeCheck} tone={verified ? 'good' : 'neutral'} title={verified ? 'Your profile is verified' : pending ? 'Verification under review' : 'Not verified yet'}>
-          {verified
-            ? 'Travellers see the blue badge on your profile, trips and join requests.'
-            : pending
-              ? `Requested ${formatDate(pending.created_at)}. We’ll contact you if we need anything else.`
-              : 'Verification is free. Our team checks that you’re a real person, which helps hosts and companions trust you. Some hosts only accept verified travellers.'}
-        </StatusCard>
-        {!verified && <LoadState state={state === 'ready' ? '' : state} what="your verification status" onRetry={() => void load()} />}
-        {!verified && state === 'ready' && !pending && (
-          <form onSubmit={request} data-setting="request-verification">
-            {requests[0]?.status === 'rejected' && <Note className="text-cp-danger">Your last request wasn’t approved. Add a clear profile photo and your real name, then try again.</Note>}
-            <Field label="Anything we should know? (optional)" hint="A clear face photo, your real name and a short bio speed things up. We never ask for passwords or OTPs.">
-              <textarea maxLength={300} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. I host weekend treks from Pune." className={ui.textarea} />
-            </Field>
-            <Actions><ActionButton type="submit" disabled={busy}><BadgeCheck size={17} />{busy ? 'Sending…' : 'Request free verification'}</ActionButton></Actions>
-          </form>
-        )}
+      <SettingsSection title="Government ID verification">
+        <div className="px-4 py-2" data-setting="request-verification">
+          <VerificationFlow supabase={supabase} userId={userId} intent="settings" onVerified={onVerified} />
+        </div>
       </SettingsSection>
+      {isAdmin && (
+        <SettingsSection title="Admin">
+          <LinkRow id="admin-id-review" icon={ShieldCheck} label="ID review" description="Approve, reject or revoke members' government ID checks." onClick={onOpenAdminReview} />
+        </SettingsSection>
+      )}
       <SettingsSection title="Password protection">
         <LinkRow
           id="password-protection"

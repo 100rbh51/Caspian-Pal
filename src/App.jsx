@@ -6,7 +6,7 @@ import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
   Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus,
-  CircleFadingPlus, ListChecks, Play
+  CircleFadingPlus, ListChecks, Play, ShieldAlert
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -68,6 +68,8 @@ const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
 const TripsSection = lazy(() => import('./TripsSection'));
 const JourneyTracker = lazy(() => import('./JourneyTracker'));
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
+const VerificationSheet = lazy(() => import('./VerificationSheet'));
+const AdminReviewScreen = lazy(() => import('./AdminReviewScreen'));
 const TravelOnboarding = lazy(() => import('./TravelOnboarding'));
 const CompanionsScreen = lazy(() => import('./CompanionsScreen'));
 const ConnectScreen = lazy(() => import('./ConnectScreen'));
@@ -326,6 +328,9 @@ const storyDurationMs = (story) => (story?.music_preview_url
 // A story like is a ❤️ row in story_reactions (the table that held the old emoji reactions).
 const STORY_LIKE_EMOJI = '\u2764\uFE0F';
 const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
+// Government ID check results (20261231160000). Like trip notices they read on their own, and a tap
+// opens the ID verification sheet.
+const VERIFICATION_NOTIFICATION_TYPES = new Set(['verification_approved', 'verification_rejected', 'verification_revoked']);
 const NOTIFICATION_PREF_KEYS = {
   like: 'likes', story_like: 'likes', comment_like: 'likes', comment: 'comments', post_reply: 'comments',
   post_mention: 'mentions', post_tag: 'mentions', follow: 'new_followers',
@@ -341,7 +346,8 @@ const REEL_NOTIFICATION_TYPES = new Set(['reel_like', 'reel_comment', 'reel_repl
 const ACTIVITY_BADGE_ICONS = {
   like: Heart, story_like: Heart, comment_like: Heart, comment: MessageCircle, post_reply: MessageCircle,
   post_mention: AtSign, post_tag: UserPlus,
-  reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: ReelsIcon
+  reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: ReelsIcon,
+  verification_approved: ShieldCheck, verification_rejected: ShieldAlert, verification_revoked: ShieldAlert
 };
 // Titles for activity on the phone's notification shade and the in-app banner.
 const ACTIVITY_TITLES = {
@@ -360,7 +366,10 @@ const ACTIVITY_TITLES = {
   reel_comment: 'New comment',
   reel_reply: 'New reply',
   reel_mention: 'New mention',
-  reel_new: 'New Reel'
+  reel_new: 'New Reel',
+  verification_approved: 'ID verification',
+  verification_rejected: 'ID verification',
+  verification_revoked: 'ID verification'
 };
 // Repeats from one person read as one row in the panel: their likes within a day become
 // "liked 4 of your posts" (or Reels), new Reels from one person "posted 3 new Reels", a follow
@@ -408,7 +417,7 @@ const groupText = (group) => {
 };
 // Trip notifications already name who they are about; the others read "@name liked your post".
 const activityText = (notification) => (
-  TRIP_NOTIFICATION_TYPES.has(notification?.type) || !notification?.actor_username
+  TRIP_NOTIFICATION_TYPES.has(notification?.type) || VERIFICATION_NOTIFICATION_TYPES.has(notification?.type) || !notification?.actor_username
     ? notification?.text || ''
     : `${notification.actor_username} ${notification.text || ''}`.trim()
 );
@@ -423,7 +432,8 @@ const FILTERABLE_NOTIFICATION_TYPES = new Set([
 const notificationAllowed = (notification, prefs, audience = null) => {
   if (prefs.paused) return false;
   const key = NOTIFICATION_PREF_KEYS[notification.type];
-  const allowed = key ? prefs[key] !== false : TRIP_NOTIFICATION_TYPES.has(notification.type);
+  const allowed = key ? prefs[key] !== false
+    : TRIP_NOTIFICATION_TYPES.has(notification.type) || VERIFICATION_NOTIFICATION_TYPES.has(notification.type);
   if (!allowed || !audience || !notification.actor_id || !FILTERABLE_NOTIFICATION_TYPES.has(notification.type)) return allowed;
   if (prefs.only_following && !audience.following.has(notification.actor_id)) return false;
   if (prefs.only_verified && !audience.verified.has(notification.actor_id)) return false;
@@ -863,6 +873,14 @@ export default function App() {
   const [tripsViewRequest, setTripsViewRequest] = useState(null);
   const [tripFocusRequest, setTripFocusRequest] = useState(null);
   const [safetySettings, setSafetySettings] = useState(null);
+  // Government ID verification sheet: 'host' (Post a trip), 'join', 'settings' or 'notice'; '' when closed.
+  const [verificationIntent, setVerificationIntent] = useState('');
+  const [adminReviewOpen, setAdminReviewOpen] = useState(false);
+  // The member's verified badge changed (approved, revoked, or found verified when the sheet opened).
+  const markVerified = useCallback((verified = true) => {
+    setTravellerProfile((profile) => (profile && profile.is_verified !== verified ? { ...profile, is_verified: verified } : profile));
+    setPrivacyProfile((profile) => (profile && profile.is_verified !== verified ? { ...profile, is_verified: verified } : profile));
+  }, []);
   const [activeSafetyTrip, setActiveSafetyTrip] = useState(null);
   const [checkinBusy, setCheckinBusy] = useState(false);
   const onboardingCheckedFor = useRef('');
@@ -2556,7 +2574,7 @@ export default function App() {
     onboardingCheckedFor.current = userId;
     void (async () => {
       const { data, error } = await supabase.from('profiles')
-        .select(TRAVEL_PROFILE_COLUMNS).eq('id', userId).maybeSingle();
+        .select(`${TRAVEL_PROFILE_COLUMNS},is_admin`).eq('id', userId).maybeSingle();
       if (onboardingCheckedFor.current !== userId) return;
       if (error) {
         if (!isMissingSchemaError(error)) console.error('Traveller profile load error:', error.message);
@@ -2650,6 +2668,11 @@ export default function App() {
 
   const openCreateTrip = () => {
     setCreateChooserOpen(false);
+    // Hosting needs a verified government ID; the sheet explains why and starts the check.
+    if (!travellerProfile?.is_verified) {
+      setVerificationIntent('host');
+      return;
+    }
     setCreateTripOpen(true);
   };
 
@@ -2749,7 +2772,8 @@ export default function App() {
       setSelectedProfileId('');
       setTab('reels');
       setReelLinkTarget({ id: notification.reel_id, token: Date.now(), opened: true, comments: Boolean(commentId), commentId });
-    } else if (type === 'trip_request') openTripsView('requests');
+    } else if (VERIFICATION_NOTIFICATION_TYPES.has(type)) setVerificationIntent('notice');
+    else if (type === 'trip_request') openTripsView('requests');
     else if (TRIP_NOTIFICATION_TYPES.has(type)) {
       if (notification.trip_id) openTrip(notification.trip_id);
       else openTripsView('mine');
@@ -2867,6 +2891,8 @@ export default function App() {
   // background, every kind the person has notifications on for goes to the phone.
   useEffect(() => {
     announceActivityRef.current = async (notification) => {
+      if (notification.type === 'verification_approved') markVerified(true);
+      else if (notification.type === 'verification_revoked') markVerified(false);
       const prefs = privacyProfileRef.current?.privacy_settings?.notifications || {};
       let audience = notificationAudienceRef.current;
       const actorId = notification.actor_id;
@@ -2905,7 +2931,7 @@ export default function App() {
             actor_id: notification.actor_id || ''
           }
         });
-      } else if (TRIP_NOTIFICATION_TYPES.has(notification.type)) {
+      } else if (TRIP_NOTIFICATION_TYPES.has(notification.type) || VERIFICATION_NOTIFICATION_TYPES.has(notification.type)) {
         setLiveAlert({
           id: notification.id,
           chatKey: '',
@@ -5302,6 +5328,10 @@ export default function App() {
                         onPendingCountChange={setTripPendingCount}
                         viewRequest={tripsViewRequest}
                         focusTripRequest={tripFocusRequest}
+                        onOpenVerification={(intent) => setVerificationIntent(intent || 'join')}
+                        onOpenAdminReview={() => setAdminReviewOpen(true)}
+                        safetySettings={safetySettings}
+                        onOpenSafetySettings={() => setSettingsPage('safety')}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -5538,7 +5568,7 @@ export default function App() {
               {postPollOn && <PollEditor options={postPollOptions} onChange={setPostPollOptions} disabled={postBusy} />}
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
               <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-[#2563EB] text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
-              <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); setCreateTripOpen(true); }} className="w-full py-2 text-xs text-cp-faint">Planning a trip? Post it as a trip instead</button>
+              <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); openCreateTrip(); }} className="w-full py-2 text-xs text-cp-faint">Planning a trip? Post it as a trip instead</button>
             </section>
           </div>
         )}
@@ -5681,13 +5711,18 @@ export default function App() {
                 {!notificationLoading && notificationGroups.map((group) => {
                   const notification = group.latest;
                   const isTrip = TRIP_NOTIFICATION_TYPES.has(notification.type);
+                  const isVerification = VERIFICATION_NOTIFICATION_TYPES.has(notification.type);
                   const ReelBadge = ACTIVITY_BADGE_ICONS[notification.type];
                   const text = groupText(group);
                   const avatar = (
                     <span className="relative h-11 w-11 shrink-0">
-                      <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
-                        <AvatarImage src={notification.actor_avatar} initial={(notification.actor_username || 'M').slice(0, 1).toUpperCase()} />
-                      </span>
+                      {isVerification ? (
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2563EB] text-white"><ShieldCheck size={20} /></span>
+                      ) : (
+                        <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
+                          <AvatarImage src={notification.actor_avatar} initial={(notification.actor_username || 'M').slice(0, 1).toUpperCase()} />
+                        </span>
+                      )}
                       {isTrip && (
                         <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-cp-card bg-[#2563EB] text-cp-card">
                           {notification.type === 'trip_request_declined' ? <X size={10} strokeWidth={3} /> : notification.type === 'trip_request_accepted' ? <Check size={10} strokeWidth={3} /> : <Users size={10} strokeWidth={2.5} />}
@@ -5700,7 +5735,7 @@ export default function App() {
                       )}
                     </span>
                   );
-                  const who = isTrip ? '' : `${notification.actor_username} `;
+                  const who = isTrip || isVerification ? '' : `${notification.actor_username} `;
                   return (
                     <div key={group.id} data-notification-row className={`flex items-center border-b border-zinc-900 ${group.unread ? 'bg-white/[0.035]' : ''}`}>
                       <button
@@ -5715,7 +5750,7 @@ export default function App() {
                         {avatar}
                         <p className="min-w-0 flex-1 text-[13px] leading-snug text-zinc-200">
                           {/* Trip notifications already name who they are about. */}
-                          {!isTrip && <><span className="font-bold text-white">{notification.actor_username}</span>{' '}</>}
+                          {!isTrip && !isVerification && <><span className="font-bold text-white">{notification.actor_username}</span>{' '}</>}
                           {text}
                           <time className="ml-2 whitespace-nowrap text-[10px] text-cp-faint">{formatRelativeTimestamp(notification.created_at)}</time>
                           {notification.type === 'trip_request' && <span className="mt-1 block text-xs font-semibold text-cp-link-soft">Review request</span>}
@@ -6137,6 +6172,33 @@ export default function App() {
           </Suspense>
         )}
 
+        {verificationIntent && currentUser && (
+          <Suspense fallback={null}>
+            <VerificationSheet
+              supabase={supabase}
+              userId={currentUser.id}
+              intent={verificationIntent}
+              onClose={() => setVerificationIntent('')}
+              onVerified={() => markVerified(true)}
+              onContinue={() => {
+                const intent = verificationIntent;
+                setVerificationIntent('');
+                if (intent === 'host') setCreateTripOpen(true);
+              }}
+            />
+          </Suspense>
+        )}
+
+        {adminReviewOpen && currentUser && (
+          <Suspense fallback={null}>
+            <AdminReviewScreen
+              supabase={supabase}
+              onClose={() => setAdminReviewOpen(false)}
+              onOpenProfile={(id) => { setAdminReviewOpen(false); setSettingsPage(''); setSelectedProfileId(id); }}
+            />
+          </Suspense>
+        )}
+
         {journeyTripId && currentUser && (
           <Suspense fallback={<SkeletonGroup label="Loading journey" className="absolute inset-0 z-[88] bg-cp-bg px-4 pt-24"><TripCardSkeleton /></SkeletonGroup>}>
             <JourneyTracker
@@ -6227,6 +6289,9 @@ export default function App() {
               onOpenPreferences={openPreferences}
               onOpenProfilePanel={openProfilePanelFromSettings}
               onLogout={logoutFromSettings}
+              isAdmin={Boolean(travellerProfile?.is_admin)}
+              onOpenAdminReview={() => setAdminReviewOpen(true)}
+              onVerified={() => markVerified(true)}
             />
           </Suspense>
         )}

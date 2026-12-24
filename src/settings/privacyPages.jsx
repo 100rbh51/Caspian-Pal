@@ -13,7 +13,7 @@ import { setAccountBlocked } from '../blockActions';
 import { FEATURES } from '../featureFlags';
 import { PRIVACY_POLICY_URL } from '../privacyDefaults';
 import {
-  ActionButton, Actions, AddPeople, ChoiceList, Empty, Field, Lead, LinkRow, LoadState, PersonCheckRow, PersonRow,
+  ActionButton, Actions, AddPeople, ChoiceList, Empty, Field, Lead, LinkRow, LoadState, Note, PersonCheckRow, PersonRow,
   SearchField, SettingsSection, ToggleRow
 } from './settingsKit';
 import { formatDateTime, messageOptionsFor, personName, useSettings } from './settingsContext';
@@ -286,18 +286,13 @@ export function MessageRequestChoices() {
 
 export function TripDmsPage() {
   const { settings, savePrivacy } = useSettings();
-  const verifiedOnly = settings.trip_requests_from === 'verified';
   return (
     <>
       <SettingsSection title="Trip join requests">
-        <ToggleRow
-          id="verified-trip-requests"
-          icon={ShieldCheck}
-          label="Only verified travellers can request to join my trips"
-          description="Others see that your trips are for verified travellers and can request verification first."
-          checked={verifiedOnly}
-          onChange={() => void savePrivacy('trip_requests_from', verifiedOnly ? 'everyone' : 'verified')}
-        />
+        <Note className="flex items-start gap-2">
+          <ShieldCheck size={14} className="mt-px shrink-0 text-cp-link" />
+          <span>Everyone who asks to join your trips has a verified government ID. For more trust, turn on Extra trusted travellers only when you post a trip.</span>
+        </Note>
       </SettingsSection>
       <SettingsSection title="Who can message you" footer="People you already chat with can always reply.">
         <MessageRequestChoices />

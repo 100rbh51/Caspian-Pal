@@ -38,7 +38,7 @@ export const POPULAR_DESTINATIONS = [
   'Kedarkantha', 'Ladakh', 'Goa', 'Jaipur', 'Udaipur', 'Varanasi'
 ];
 
-export const TRIP_COLUMNS = 'id,trip_code,creator_id,title,destination,origin_city,start_date,end_date,budget_per_person,max_companions,gender_preference,verified_only,description,status,budget_spent,companions_count,group_chat_id,created_at,updated_at';
+export const TRIP_COLUMNS = 'id,trip_code,creator_id,title,destination,origin_city,start_date,end_date,budget_per_person,max_companions,gender_preference,verified_only,trusted_only,est_cab,est_stay,est_trek,est_food,description,status,budget_spent,companions_count,group_chat_id,created_at,updated_at';
 export const TRAVELLER_COLUMNS = 'id,username,full_name,avatar_url,is_verified,gender';
 
 // What companions share on a trip (trips.cost_split), shown as "Cab split", "Stay split", …
@@ -166,7 +166,8 @@ const JOIN_BLOCK_MESSAGES = {
   full: 'This trip is full.',
   girls_only: 'This trip is for girls only.',
   boys_only: 'This trip is for boys only.',
-  verified_only: 'Only verified members can request to join this trip.'
+  not_verified: 'Verify your government ID to join trips.',
+  verified_only: 'Verify your government ID to join trips.'
 };
 
 /** Why the viewer can't request to join (a key of JOIN_BLOCK_MESSAGES), or '' when they can. */
@@ -177,9 +178,10 @@ export const joinBlockCode = (trip, viewer, { isMember = false, today = todayIST
   if (trip.status !== 'Planning') return 'closed';
   if (trip.start_date < today) return 'started';
   if (spotsLeft(trip) === 0) return 'full';
+  // Everyone needs a verified government ID to join a trip (20261231160000).
+  if (!viewer.is_verified) return 'not_verified';
   if (trip.gender_preference === 'Girls Only' && viewer.gender !== 'Female') return 'girls_only';
   if (trip.gender_preference === 'Boys Only' && viewer.gender !== 'Male') return 'boys_only';
-  if (trip.verified_only && !viewer.is_verified) return 'verified_only';
   return '';
 };
 

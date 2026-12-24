@@ -92,7 +92,8 @@ const SEARCH_ENTRIES = [
   ['Your activity', 'account', 'your-activity', 'screen time likes comments history'],
   ['Deactivate your account', 'deactivate', '', 'delete account close remove leave'],
   ['Security', 'verification', '', 'verification verified badge blue tick password protection'],
-  ['Request verification', 'verification', 'request-verification', 'verified badge blue tick get verified'],
+  ['Verify your government ID', 'verification', 'request-verification', 'verified badge blue tick get verified aadhaar pan passport driving licence voter id kyc'],
+  ['ID review', 'verification', 'admin-id-review', 'admin review verification approve reject revoke'],
   ['Apps and sessions', 'sessions', '', 'devices logged in phone browser session'],
   ['Sign out of all other sessions', 'sessions', 'sign-out-others', 'log out other devices'],
   ['Connected accounts', 'connected', '', 'google email sign in login provider linked'],
@@ -105,7 +106,7 @@ const SEARCH_ENTRIES = [
   ['Close Friends', 'close-friends', '', 'stories close friends list'],
   ['Hide your story from', 'story-visibility', '', 'story visibility stories hide'],
   ['Trip requests and DMs', 'trip-dms', '', 'join requests direct messages'],
-  ['Only verified travellers can request to join my trips', 'trip-dms', 'verified-trip-requests', 'verified join trip requests'],
+  ['Who can request to join my trips', 'trip-dms', 'verified-trip-requests', 'verified government id join trip requests'],
   ['Who can message you', 'message-requests', 'who-can-message', 'message requests controls dm everyone companions followers no one'],
   ['Interactions', 'interactions', '', 'comments tags mentions sharing'],
   ['Who can comment', 'interactions', 'who-can-comment', 'comments'],
@@ -136,7 +137,7 @@ const SEARCH_ENTRIES = [
   ['Daily time reminder', 'notifications', 'daily-reminder', 'screen time usage limit'],
   ['Travel preferences', 'trips', 'travel-preferences', 'budget pace interests regions'],
   ['Who can join new trips', 'trips', 'default-gender', 'girls only boys only gender default'],
-  ['Verified travellers only for new trips', 'trips', 'default-verified', 'default verified'],
+  ['Extra trusted travellers only for new trips', 'trips', 'default-trusted', 'default trusted completed trips'],
   ['Feed topics', 'feed-topics', '', 'home recommendations interests'],
   ['Favorites', 'favorites', '', 'favourite people feed'],
   ['Message sound', 'chat', 'message-sound', 'sound tone ring'],
@@ -169,15 +170,17 @@ const SEARCH_INDEX = [
     page,
     rowId,
     trail: (isPage ? trail.slice(0, -1) : trail).join(' › '),
-    haystack: `${label} ${words} ${trail.join(' ')}`.toLowerCase()
+    haystack: `${label} ${words} ${trail.join(' ')}`.toLowerCase(),
+    // Only admins have the ID review queue.
+    adminOnly: rowId === 'admin-id-review'
   };
 });
-const searchSettings = (query) => {
+const searchSettings = (query, isAdmin = false) => {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
   const label = query.trim().toLowerCase();
   return SEARCH_INDEX
-    .filter((entry) => terms.every((term) => entry.haystack.includes(term)))
+    .filter((entry) => (isAdmin || !entry.adminOnly) && terms.every((term) => entry.haystack.includes(term)))
     .map((entry) => {
       const name = entry.label.toLowerCase();
       return { entry, score: name.startsWith(label) ? 0 : name.includes(label) ? 1 : 2 };
@@ -194,7 +197,9 @@ export default function SettingsScreen({
   supabase, currentUser, profile: initialProfile = null, initialPage = '', chatInbox = null,
   // covered: an info page or sheet opened from here sits on top; back closes it (onUncover) first.
   covered = false, onUncover = null, onClose, onToast, onProfileUpdated, onIdentityUpdated, onSafetyChanged, onSocialChanged, onChatDataCleared,
-  onOpenInfoPage, onOpenPreferences, onOpenProfilePanel, onLogout
+  onOpenInfoPage, onOpenPreferences, onOpenProfilePanel, onLogout,
+  // Government ID checks: admins review them; onVerified tells the app the member is verified.
+  isAdmin = false, onOpenAdminReview = null, onVerified = null
 }) {
   const userId = currentUser?.id || '';
   const theme = useTheme();
@@ -336,16 +341,19 @@ export default function SettingsScreen({
     onOpenInfoPage: onOpenInfoPage || (() => {}),
     onOpenPreferences: onOpenPreferences || (() => {}),
     onOpenProfilePanel: onOpenProfilePanel || (() => {}),
-    onLogout: onLogout || (() => {})
+    onLogout: onLogout || (() => {}),
+    isAdmin: Boolean(isAdmin),
+    onOpenAdminReview: onOpenAdminReview || (() => {}),
+    onVerified: onVerified || (() => {})
   }), [
-    authUser, back, chatInbox, currentUser, go, highlight, onChatDataCleared, onIdentityUpdated, onLogout, onOpenInfoPage,
+    authUser, back, chatInbox, currentUser, go, highlight, isAdmin, onChatDataCleared, onIdentityUpdated, onLogout, onOpenAdminReview, onOpenInfoPage,
     onOpenPreferences, onOpenProfilePanel, onSafetyChanged, onSocialChanged, profile, saveNotifications, savePrivacy,
-    saveProfile, setProfileRow, settings, supabase, toast, userId
+    onVerified, saveProfile, setProfileRow, settings, supabase, toast, userId
   ]);
 
   const [title, , Page] = PAGES[top];
   const atRoot = top === 'root';
-  const results = atRoot ? searchSettings(query) : [];
+  const results = atRoot ? searchSettings(query, isAdmin) : [];
   const searching = atRoot && query.trim().length > 0;
   const username = profile?.username || currentUser?.username || '';
 

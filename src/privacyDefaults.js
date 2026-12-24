@@ -32,7 +32,7 @@ export const DEFAULT_PRIVACY_SETTINGS = Object.freeze({
     only_following: false
   }),
   // What a new trip starts with in Create trip.
-  trip_defaults: Object.freeze({ gender_preference: 'Anyone', verified_only: false }),
+  trip_defaults: Object.freeze({ gender_preference: 'Anyone', verified_only: false, trusted_only: false }),
   trips_private: false,
   trip_requests_from: 'everyone',
   tagging: 'everyone',

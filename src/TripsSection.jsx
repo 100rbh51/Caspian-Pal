@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BadgeCheck, Bookmark, CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Compass, Flag, Flame, Inbox, LogOut, MapPin,
-  Plus, RefreshCw, Route, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, Users, Wallet, X
+  Bookmark, CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Compass, Flag, Flame, IdCard, Inbox, LogOut, MapPin,
+  Pencil, Plus, RefreshCw, Route, Search, Send, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Users, Wallet, X
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
 import {
@@ -15,6 +15,13 @@ import {
 } from './travelUi';
 import { ui } from './travelTheme';
 import ReportSheet from './ReportSheet';
+import { useBackLayer } from './backStack';
+import { CostBreakdown, ExpenseSplitter, SafetyCard, TripRouteSection } from './TripPlanPanels';
+import { STOP_COLUMNS, routeForTrip } from './tripRoute';
+import { equalShare, estimateTotalOf, formatMoney, groupSizeOf } from './tripMoney';
+
+// Edit trip reuses the Post a trip sheet.
+const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
 
 const VIEWS = [
   ['explore', 'Explore'],
@@ -55,13 +62,24 @@ function TripTags({ trip, pendingCount = 0 }) {
       {pendingCount > 0 && <StatusPill tone="accent"><Inbox size={10} />{pendingCount} request{pendingCount === 1 ? '' : 's'}</StatusPill>}
       <CostSplitTags trip={trip} />
       {trip.gender_preference !== 'Anyone' && <StatusPill tone="accent">{trip.gender_preference}</StatusPill>}
-      {trip.verified_only && <StatusPill tone="good"><ShieldCheck size={10} />Verified only</StatusPill>}
+      {trip.trusted_only && <StatusPill tone="good"><Sparkles size={10} />Extra trusted</StatusPill>}
       {trip.status !== 'Planning' && <StatusPill>{trip.status}</StatusPill>}
     </>
   );
 }
 const hasTripTags = (trip, pendingCount = 0) => pendingCount > 0 || trip.cost_split?.length > 0
-  || trip.gender_preference !== 'Anyone' || Boolean(trip.verified_only) || trip.status !== 'Planning';
+  || trip.gender_preference !== 'Anyone' || Boolean(trip.trusted_only) || trip.status !== 'Planning';
+
+// The host's estimate split equally (total / (1 + companions)), or the budget per person.
+function CostMetric({ trip }) {
+  const total = estimateTotalOf(trip);
+  if (!total) return <TripMetric icon={Wallet} label="Budget/person" value={formatINR(trip.budget_per_person)} />;
+  return (
+    <TripMetric icon={Wallet} label="Per person" value={formatMoney(equalShare(total, groupSizeOf(trip)))}>
+      <span className="mt-0.5 block truncate text-[10px] tabular-nums text-cp-faint" data-card-total>of {formatMoney(total)} total</span>
+    </TripMetric>
+  );
+}
 
 function TripMetric({ icon: Icon, label, value, children = null }) {
   return (
@@ -85,9 +103,9 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
     : role === 'member' ? 'open'
       : myRequest?.status === 'pending' ? 'sent'
         : myRequest ? 'view'
-          : blockCode === 'verified_only' ? 'verify'
+          : blockCode === 'not_verified' ? 'verify'
             : blockCode ? 'view' : 'request';
-  const cta = { manage: 'Manage', open: 'Open', sent: 'Request sent', view: 'View', verify: 'Verify to join', request: 'Request to join' }[action];
+  const cta = { manage: 'Manage', open: 'Open', sent: 'Request sent', view: 'View', verify: 'Verify ID to join', request: 'Request to join' }[action];
   const onCta = action === 'request' ? () => onRequest(trip.id)
     : action === 'verify' ? onVerify
       : () => onOpen(trip.id);
@@ -114,7 +132,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
           <div className="mt-3 grid grid-cols-2 gap-2">
             <TripMetric icon={CalendarDays} label="Dates" value={datesLabel(trip)} />
             <TripMetric icon={Clock3} label="Duration" value={durationLabel(trip)} />
-            <TripMetric icon={Wallet} label="Budget/person" value={formatINR(trip.budget_per_person)} />
+            <CostMetric trip={trip} />
             <TripMetric
               icon={Users}
               label={trip.status === 'Planning' ? 'Spots left' : 'Travellers'}
@@ -140,7 +158,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
               className={`pointer-events-auto h-9 shrink-0 px-3.5 text-[13px] ${action === 'request' ? ui.primary : ui.secondary} ${action === 'sent' ? 'text-emerald-300' : ''}`}
             >
               {action === 'sent' && <Check size={14} />}
-              {action === 'verify' && <BadgeCheck size={14} className="text-cp-link" />}
+              {action === 'verify' && <IdCard size={14} className="text-cp-link" />}
               {cta}
               {['manage', 'open', 'view'].includes(action) && <ChevronRight size={14} />}
             </button>
@@ -237,12 +255,12 @@ function RequestSentPanel({ host, busy, onCancel }) {
   );
 }
 
-function VerifyToJoin({ text, onVerify }) {
+function VerifyToJoin({ onVerify }) {
   return (
-    <div className={`${ui.card} p-3.5`}>
-      <p className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck size={15} className="text-cp-link" />Verified members only</p>
-      <p className="mt-1 text-xs leading-relaxed text-cp-sub">{text} Verification is free, and once your badge is approved you can send your request.</p>
-      <button type="button" onClick={onVerify} className={`${ui.primary} mt-3 h-10 w-full text-sm`}><BadgeCheck size={16} />Verify profile to join</button>
+    <div data-verify-gate="join" className="rounded-2xl border border-[#2563EB]/35 bg-[#2563EB]/[0.09] p-3.5">
+      <p className="flex items-center gap-1.5 text-sm font-bold"><ShieldCheck size={16} className="text-cp-link" />Verify government ID to host or join trips</p>
+      <p className="mt-1 text-xs leading-relaxed text-cp-sub">Every traveller shows a government ID before joining a group. It takes about 2 minutes, and your full ID number never leaves your phone.</p>
+      <button type="button" onClick={onVerify} className={`${ui.primary} mt-3 h-10 w-full text-sm`}><IdCard size={16} />Verify my ID</button>
     </div>
   );
 }
@@ -253,7 +271,7 @@ function ActionError({ text, needsVerify = false, onVerify }) {
   return (
     <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
       {text}
-      {needsVerify && <button type="button" onClick={onVerify} className={`${ui.primary} mt-2.5 h-9 w-full text-xs`}><BadgeCheck size={14} />Verify profile to join</button>}
+      {needsVerify && <button type="button" onClick={onVerify} className={`${ui.primary} mt-2.5 h-9 w-full text-xs`}><IdCard size={14} />Verify my ID</button>}
     </div>
   );
 }
@@ -269,106 +287,9 @@ function JoinSection({ trip, host, viewer, isMember = false, myRequest, note, on
     return <p className={`${ui.card} p-3 text-xs text-cp-sub`}>Your request for this trip was not accepted. Explore other trips going your way.</p>;
   }
   const blockCode = joinBlockCode(trip, viewer);
-  if (blockCode === 'verified_only') return <VerifyToJoin text={joinBlockReason(trip, viewer)} onVerify={onVerify} />;
+  if (blockCode === 'not_verified') return <VerifyToJoin onVerify={onVerify} />;
   if (blockCode) return <p className={`${ui.card} p-3 text-xs text-cp-sub`}>{joinBlockReason(trip, viewer)}</p>;
   return <JoinComposer trip={trip} note={note} onNoteChange={onNoteChange} busy={busy} onSend={onRequest} />;
-}
-
-// Free profile verification, requested right from the trip (the same request as Settings and
-// privacy → Security and access → Security). The team approves it; the badge then unlocks verified-only trips.
-function VerifySheet({ supabase, userId, verified, onClose }) {
-  const [state, setState] = useState('loading');
-  const [requests, setRequests] = useState([]);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    const { data, error: loadError } = await supabase.from('verification_requests')
-      .select('id,status,created_at').eq('user_id', userId)
-      .order('created_at', { ascending: false }).limit(5);
-    if (loadError) {
-      console.error('Verification status load error:', loadError.message);
-      setState(isMissingSchemaError(loadError) ? 'missing' : 'error');
-      return;
-    }
-    setRequests(data || []);
-    setState('ready');
-  }, [supabase, userId]);
-
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- false positive: state is only set after the fetch.
-    void load();
-  }, [load]);
-
-  const pending = requests.find((row) => row.status === 'pending');
-  const submit = async (event) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    const { data, error: insertError } = await supabase.from('verification_requests')
-      .insert({ user_id: userId, note: note.trim().slice(0, 300) })
-      .select('id,status,created_at').single();
-    setBusy(false);
-    if (insertError) {
-      console.error('Verification request error:', insertError.message);
-      // Already under review (sent from another device or Settings): show that instead.
-      if (insertError.code === '23505') {
-        void load();
-        return;
-      }
-      setError(isMissingSchemaError(insertError)
-        ? 'Verification is not available right now. Please try again later.'
-        : /already verified/i.test(insertError.message || '')
-          ? 'Your profile is already verified. Reopen the app to see your badge.'
-          : friendlyTripError(insertError, 'Could not send the verification request.'));
-      return;
-    }
-    setRequests((rows) => [data, ...rows]);
-  };
-
-  const done = verified || pending;
-  return (
-    <Sheet title="Verify your profile" onClose={onClose} busy={busy}>
-      <div className="space-y-4 pt-1">
-        <div className={`flex items-start gap-3 rounded-2xl border p-4 ${done ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-white/[0.08] bg-white/[0.03]'}`}>
-          <BadgeCheck size={22} className={`shrink-0 ${done ? 'text-emerald-300' : 'text-cp-link'}`} />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">{verified ? 'Your profile is verified' : pending ? 'Verification under review' : 'Get the free verified badge'}</p>
-            <p className="mt-1 text-xs leading-relaxed text-cp-sub">
-              {verified
-                ? 'You can request to join verified-only trips.'
-                : pending
-                  ? `Requested ${new Date(pending.created_at).toLocaleDateString('en-IN', { dateStyle: 'medium' })}. Our team will contact you if anything else is needed. Once it's approved, you can request to join verified-only trips.`
-                  : 'Verification is free. Our team checks that your profile belongs to a real person, which helps hosts and companions trust you. Once it\'s approved, you can join verified-only trips.'}
-            </p>
-          </div>
-        </div>
-        {state === 'loading' && !done && <p className="text-center text-sm text-cp-faint">Checking your verification status…</p>}
-        {state === 'missing' && <p className="text-center text-sm text-cp-faint">Verification isn't available right now. Please try again later.</p>}
-        {state === 'error' && (
-          <p className="text-center text-sm text-cp-faint">
-            Could not load your verification status. <button type="button" onClick={() => { setState('loading'); void load(); }} className="font-semibold text-cp-link">Try again</button>
-          </p>
-        )}
-        {state === 'ready' && !done && (
-          <form onSubmit={submit} className="space-y-3">
-            {requests[0]?.status === 'rejected' && (
-              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">Your last request was not approved. Add a clear profile photo and your real name, then try again.</p>
-            )}
-            <label className={ui.label}>Anything we should know? (optional)
-              <textarea rows={3} maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. I head to the hills most weekends from Delhi." className={`${ui.textarea} mt-1`} />
-            </label>
-            <p className="text-[11px] leading-relaxed text-cp-faint">Tip: a clear face photo, your real name and a short bio speed up approval. We never ask for passwords or OTPs.</p>
-            {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
-            <button type="submit" disabled={busy} className={`${ui.primary} h-12 w-full text-[15px]`}>{busy ? 'Sending…' : 'Request free verification'}</button>
-          </form>
-        )}
-        {(done || state === 'missing') && <button type="button" onClick={onClose} className={`${ui.secondary} h-11 w-full text-sm`}>Done</button>}
-      </div>
-    </Sheet>
-  );
 }
 
 export default function TripsSection({
@@ -385,7 +306,12 @@ export default function TripsSection({
   onOpenProfile,
   onPendingCountChange,
   viewRequest = null,
-  focusTripRequest = null
+  focusTripRequest = null,
+  // Government ID checks (App opens the sheet), the admin review queue, and the member's safety contact.
+  onOpenVerification = null,
+  onOpenAdminReview = null,
+  safetySettings = null,
+  onOpenSafetySettings = null
 }) {
   const userId = currentUser?.id || '';
   // Built from the values, not the profile object: App hands down a new object after every feed
@@ -393,6 +319,7 @@ export default function TripsSection({
   const viewerGender = travellerProfile?.gender || '';
   const viewerVerified = Boolean(travellerProfile?.is_verified);
   const viewer = useMemo(() => ({ id: userId, gender: viewerGender, is_verified: viewerVerified }), [userId, viewerGender, viewerVerified]);
+  const isAdmin = Boolean(travellerProfile?.is_admin);
   // Trips from hosts the member has blocked are hidden while rendering, so a block-list change
   // needs no reload.
   const blockedKey = (travellerProfile?.blocked_users || []).join(',');
@@ -434,7 +361,10 @@ export default function TripsSection({
   const [reportTripId, setReportTripId] = useState('');
   // The quick "Request to join" sheet opened from a trip card.
   const [joinTripId, setJoinTripId] = useState('');
-  const [verifyOpen, setVerifyOpen] = useState(false);
+  // Routes per trip (trip_stops), loaded when a trip opens; and the trip being edited.
+  const [stopsByTrip, setStopsByTrip] = useState({});
+  const [editTripId, setEditTripId] = useState('');
+  const openVerify = useCallback(() => onOpenVerification?.('join'), [onOpenVerification]);
   // The server refused a request only because the member isn't verified.
   const [actionNeedsVerify, setActionNeedsVerify] = useState(false);
   // Pending join requests per trip the viewer hosts.
@@ -688,6 +618,16 @@ export default function TripsSection({
   }, [isActive, supabase, userId]);
 
   const detailTrip = detailId ? tripsById[detailId] : null;
+  useEffect(() => {
+    if (!detailId || stopsByTrip[detailId]) return undefined;
+    let active = true;
+    void supabase.from('trip_stops').select(STOP_COLUMNS).eq('trip_id', detailId).order('stop_order', { ascending: true }).then(({ data, error: stopsError }) => {
+      if (!active) return;
+      if (stopsError && !isMissingSchemaError(stopsError)) console.error('Trip route load error:', stopsError.message);
+      setStopsByTrip((previous) => ({ ...previous, [detailId]: data || [] }));
+    });
+    return () => { active = false; };
+  }, [detailId, stopsByTrip, supabase]);
   const joinTrip = joinTripId ? tripsById[joinTripId] : null;
   const detailRole = detailId ? roles[detailId] : '';
   const isHost = Boolean(detailTrip && detailTrip.creator_id === userId);
@@ -783,6 +723,9 @@ export default function TripsSection({
     setDetailId('');
     setConfirmAction('');
   };
+  // Android back (and Escape) closes the trip sheets, the one opened last first, while Explore shows.
+  useBackLayer(isActive && Boolean(detailId), closeDetail);
+  useBackLayer(isActive && Boolean(joinTripId), closeJoin);
 
   const requestToJoin = async (trip) => {
     if (!trip || actionBusy) return;
@@ -798,10 +741,8 @@ export default function TripsSection({
       if (isPolicyError(insertError)) {
         const { data: reason } = await supabase.rpc('caspian_trip_join_block_reason', { p_trip_id: trip.id });
         message = reason || 'You cannot request to join this trip.';
-        // Verified members only (the trip's setting or the host's own): offer verification
-        // instead of a dead end.
-        needsVerify = !viewer.is_verified && /verified members/i.test(message);
-        if (needsVerify) message = message.replace(/\s*Request free verification.*$/i, '');
+        // Not verified yet: offer the ID check instead of a dead end.
+        needsVerify = !viewer.is_verified && /government ID/i.test(message);
       }
       setActionError(message);
       setActionNeedsVerify(needsVerify);
@@ -919,7 +860,7 @@ export default function TripsSection({
             pendingCount={trip.creator_id === userId ? hostPending[trip.id] || 0 : 0}
             onOpen={openDetail}
             onRequest={openJoin}
-            onVerify={() => setVerifyOpen(true)}
+            onVerify={openVerify}
           />
         ))}
       </div>
@@ -962,7 +903,12 @@ export default function TripsSection({
             <h1 className="m-0 text-[22px] font-extrabold tracking-[-0.02em]">Explore</h1>
             <p className="truncate text-xs text-cp-sub">Open trips from travellers across India</p>
           </div>
-          <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-10 shrink-0 px-3.5 text-sm`}><Plus size={17} />Post a trip</button>
+          <div className="flex shrink-0 items-center gap-2">
+            {isAdmin && onOpenAdminReview && (
+              <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className={`${ui.secondary} h-10 w-10 shrink-0`} data-admin-review-open><ShieldCheck size={18} /></button>
+            )}
+            <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-10 shrink-0 px-3.5 text-sm`}><Plus size={17} />Post a trip</button>
+          </div>
         </div>
         <div role="tablist" aria-label="Trips views" className="mt-3 grid grid-cols-3 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
           {VIEWS.map(([key, label]) => (
@@ -1134,7 +1080,7 @@ export default function TripsSection({
             confirmAction={confirmAction}
             onRequest={() => void requestToJoin(detailTrip)}
             onWithdraw={() => void withdrawRequest(detailTrip)}
-            onVerify={() => setVerifyOpen(true)}
+            onVerify={openVerify}
             onRespond={respond}
             onCancel={cancelTrip}
             onLeave={leaveTrip}
@@ -1144,8 +1090,29 @@ export default function TripsSection({
             saved={savedTripIds.has(detailTrip.id)}
             onToggleSave={savingAvailable ? () => void toggleSaveTrip(detailTrip.id) : null}
             onReport={() => setReportTripId(detailTrip.id)}
+            supabase={supabase}
+            stops={stopsByTrip[detailTrip.id]}
+            safetySettings={safetySettings}
+            onOpenSafetySettings={onOpenSafetySettings}
+            onEdit={() => setEditTripId(detailTrip.id)}
           />
         </Sheet>
+      )}
+
+      {editTripId && tripsById[editTripId] && (
+        <Suspense fallback={null}>
+          <CreateTripSheet
+            currentUser={currentUser}
+            supabase={supabase}
+            travellerProfile={travellerProfile}
+            editTrip={tripsById[editTripId]}
+            onClose={() => setEditTripId('')}
+            onSaved={(trip, stops) => {
+              rememberTrips([trip]);
+              if (stops) setStopsByTrip((previous) => ({ ...previous, [trip.id]: stops }));
+            }}
+          />
+        </Suspense>
       )}
 
       {joinTrip && (
@@ -1162,7 +1129,7 @@ export default function TripsSection({
                 <VerifiedBadge verified={profiles[joinTrip.creator_id]?.is_verified} size={13} />
               </p>
             </div>
-            <ActionError text={actionError} needsVerify={actionNeedsVerify} onVerify={() => setVerifyOpen(true)} />
+            <ActionError text={actionError} needsVerify={actionNeedsVerify} onVerify={openVerify} />
             <JoinSection
               trip={joinTrip}
               host={profiles[joinTrip.creator_id]}
@@ -1174,7 +1141,7 @@ export default function TripsSection({
               busy={actionBusy}
               onRequest={() => void requestToJoin(joinTrip)}
               onWithdraw={() => void withdrawRequest(joinTrip)}
-              onVerify={() => setVerifyOpen(true)}
+              onVerify={openVerify}
             />
             <div className="flex items-center justify-between gap-3 pb-1">
               <button type="button" disabled={Boolean(actionBusy)} onClick={() => openDetail(joinTrip.id)} className="text-xs font-semibold text-cp-link disabled:opacity-40">See trip details</button>
@@ -1184,10 +1151,6 @@ export default function TripsSection({
             </div>
           </div>
         </Sheet>
-      )}
-
-      {verifyOpen && (
-        <VerifySheet supabase={supabase} userId={userId} verified={viewer.is_verified} onClose={() => setVerifyOpen(false)} />
       )}
 
       {reportTripId && (
@@ -1207,7 +1170,8 @@ function TripDetail({
   trip, host, hostStats, viewer, role, isHost, myRequest, requests, profiles, stats,
   introNote, onIntroChange, actionBusy, actionError, actionNeedsVerify = false, confirmAction,
   onRequest, onWithdraw, onVerify, onRespond, onCancel, onLeave, onOpenJourney, onOpenChat, onOpenProfile,
-  saved = false, onToggleSave = null, onReport = null
+  saved = false, onToggleSave = null, onReport = null,
+  supabase = null, stops = undefined, safetySettings = null, onOpenSafetySettings = null, onEdit = null
 }) {
   const left = spotsLeft(trip);
   const timing = tripTiming(trip);
@@ -1215,6 +1179,8 @@ function TripDetail({
   const canCancel = isHost && ['Planning', 'Companions Locked'].includes(trip.status);
   const capacity = Math.max(1, Number(trip.max_companions) || 1);
   const filled = Math.min(capacity, Number(trip.companions_count) || 0);
+  const canEdit = isHost && trip.status === 'Planning' && Boolean(onEdit);
+  const routeStops = routeForTrip(trip, stops || []).stops;
 
   return (
     <div className="space-y-4 pt-1">
@@ -1234,7 +1200,7 @@ function TripDetail({
       <div className="grid grid-cols-2 gap-2">
         <TripMetric icon={CalendarDays} label="Dates" value={datesLabel(trip)} />
         <TripMetric icon={Clock3} label="Duration" value={durationLabel(trip)} />
-        <TripMetric icon={Wallet} label="Budget/person" value={formatINR(trip.budget_per_person)} />
+        <CostMetric trip={trip} />
         <TripMetric
           icon={Users}
           label={trip.status === 'Planning' ? 'Spots left' : 'Travellers'}
@@ -1248,6 +1214,9 @@ function TripDetail({
       <p className="flex items-center gap-1.5 text-xs text-cp-sub"><Clock3 size={13} />{timing.label}</p>
 
       {trip.description && <p className="whitespace-pre-wrap text-sm leading-relaxed text-cp-ink">{trip.description}</p>}
+
+      <TripRouteSection trip={trip} stops={stops} loading={stops === undefined} />
+      <CostBreakdown trip={trip} />
 
       <button type="button" onClick={() => onOpenProfile?.(trip.creator_id)} className={`${ui.card} flex w-full items-center gap-3 p-3 text-left`}>
         <TravellerAvatar profile={host} size="h-11 w-11" />
@@ -1266,8 +1235,12 @@ function TripDetail({
           <button type="button" onClick={onOpenJourney} className={`${ui.primary} h-11 text-sm`}><Route size={16} />Journey tracker</button>
           <button type="button" disabled={!trip.group_chat_id} onClick={onOpenChat} className={`${ui.secondary} h-11 text-sm`}><MessagesIcon size={16} />Trip chat</button>
           {!trip.group_chat_id && <p className="col-span-2 text-[11px] text-cp-sub">The trip chat opens automatically when the first companion is accepted.</p>}
+          {canEdit && <button type="button" onClick={onEdit} className={`${ui.secondary} col-span-2 h-10 text-sm`} data-trip-edit><Pencil size={15} />Edit trip</button>}
         </div>
       )}
+
+      {(isHost || isMember) && supabase && <ExpenseSplitter supabase={supabase} trip={trip} userId={viewer.id} isHost={isHost} />}
+      {(isHost || isMember) && <SafetyCard trip={trip} stops={routeStops} safetySettings={safetySettings} onOpenSafetySettings={onOpenSafetySettings} />}
 
       {isHost && trip.status === 'Planning' && (
         <section>
