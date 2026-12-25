@@ -204,7 +204,7 @@ const PRIVACY = {
             'What you create: posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip chats and expense records.',
             'Government ID check: the ID type, the name and date of birth on it, the last 4 characters of the number, a one-way fingerprint of the number, and photos of the ID and a selfie.',
             'Safety details: your emergency contact’s name and phone number, your safety check-in setting, reports you send and messages to our support team.',
-            'Creator earnings: your Caspian Coins balance and Coin history, your withdrawals, and the payout details you save (a UPI ID, or the last 4 digits and IFSC of a bank account). We never ask for or store your full bank account number in the app.'
+            'Creator earnings: your Caspian Coins balance and Coin history, your withdrawals, and the payout details you save: a UPI ID, or a bank account’s full number, IFSC and the name on it. The full account number is stored encrypted; the app shows only its last 4 digits.'
           ]
         },
         'Information we collect when you use the app:',
@@ -287,7 +287,7 @@ const PRIVACY = {
             'Trips you host appear in Explore with their plan, dates and budget. When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
             'Messages are seen only by the people in the chat.',
             'Your emergency contact is seen only by you. Your ID is seen only by our review team.',
-            'Your Coins, payout details and withdrawals are seen only by you and the Caspian Pal team that sends withdrawals.'
+            'Your Coins, payout details and withdrawals are seen only by you and the Caspian Pal team that sends withdrawals. Only that team can read a full bank account number, to send a withdrawal you asked for.'
           ]
         }
       ]
@@ -585,7 +585,8 @@ const CREATOR_TERMS = {
             'The 6 months (180 days) start with your first Reel of 15 seconds to 3 minutes.',
             'You need at least 500 Coins, a verified government ID and a saved UPI ID or bank account. The app checks all four itself.',
             'A withdrawal sends your whole balance, one withdrawal at a time. It goes to your UPI ID when you have one, otherwise to your bank account.',
-            'For a bank account we save only the last 4 digits and the IFSC, so we need the full account number from you before a bank withdrawal can be sent.',
+            'For a bank account you add its full number, its IFSC and the name on the account. The number is stored encrypted, the app shows only its last 4 digits, and only our payouts team can read it to send your withdrawal.',
+            'Changing payout details asks you to verify it’s you, and they can’t change while a withdrawal is in progress.',
             'If a withdrawal can’t be sent, its Coins go back to your balance.'
           ]
         }

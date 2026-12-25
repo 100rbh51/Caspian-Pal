@@ -761,3 +761,38 @@
 @media (prefers-reduced-motion: reduce) {
   :root .cp-bubble-flash { animation: none; }
 }
+
+/* ---------- The website (src/website, caspianpal.me on the web) ----------
+   It has its own fixed palette: light editorial sections between a dark photo hero and the
+   royal-blue footer. The app's Light-mode remaps (white ink turning slate, and so on) are put back
+   here, numbers set proportionally, and the page grows with its content instead of filling the
+   app's fixed frame. main.jsx sets data-site on <html> while it is on screen. */
+.cp-site {
+  --color-white: #fff;
+  --color-slate-100: #f1f5f9;
+  color: #0B1220;
+  background: #fff;
+  color-scheme: light;
+  font-variant-numeric: normal;
+}
+html[data-site],
+html[data-site] body,
+html[data-site] #root {
+  height: auto;
+  min-height: 100%;
+  background: #07101f;
+}
+html[data-site] .cp-launch-logo { display: none; }
+@keyframes cp-site-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cp-site-drop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.cp-site-rise { animation: cp-site-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.cp-site-drop { animation: cp-site-drop 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: top center; }
+@media (prefers-reduced-motion: reduce) {
+  .cp-site-rise, .cp-site-drop { animation: none; }
+}

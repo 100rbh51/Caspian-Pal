@@ -67,7 +67,7 @@ export default function CreatorStudioSheet({
   const [state, setState] = useState({ status: 'loading', studio: null, error: '' });
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState('');
-  const [form, setForm] = useState({ upi: '', last4: '', ifsc: '' });
+  const [form, setForm] = useState({ upi: '', accountNumber: '', confirmNumber: '', ifsc: '', holder: '' });
   const [formProblem, setFormProblem] = useState('');
   const [busy, setBusy] = useState('');
   const [authUser, setAuthUser] = useState(null);
@@ -107,13 +107,18 @@ export default function CreatorStudioSheet({
   const checks = withdrawalChecks(studio, progress);
   const ready = checks.every((item) => item.ok) && !studio?.openPayout;
   const destination = studio?.upiId ? studio.upiId : studio?.bankLast4 ? `the bank account ending ${studio.bankLast4}` : '';
+  // The team pays the account a withdrawal was asked for, so details stay put until it is settled.
+  const locked = Boolean(studio?.openPayout);
 
   const startEditing = (method) => {
     setFormProblem('');
+    // The full account number never comes back from the server, so it is always typed again.
     setForm({
       upi: method === 'upi' ? studio?.upiId || '' : '',
-      last4: method === 'bank' ? studio?.bankLast4 || '' : '',
-      ifsc: method === 'bank' ? studio?.bankIfsc || '' : ''
+      accountNumber: '',
+      confirmNumber: '',
+      ifsc: method === 'bank' ? studio?.bankIfsc || '' : '',
+      holder: method === 'bank' ? studio?.bankHolder || '' : ''
     });
     setEditing(method);
     window.requestAnimationFrame(() => payoutRef.current?.scrollIntoView({ block: 'center' }));
@@ -122,7 +127,7 @@ export default function CreatorStudioSheet({
   const saveDetails = async (retried = false) => {
     setBusy('save');
     try {
-      await savePayoutDetails(supabase, studio, { method: editing, ...form });
+      await savePayoutDetails(supabase, { method: editing, ...form });
       setBusy('');
       setEditing('');
       onToast?.(editing === 'upi' ? 'UPI ID saved.' : 'Bank account saved.');
@@ -151,7 +156,7 @@ export default function CreatorStudioSheet({
     const run = async () => {
       setBusy(`remove-${method}`);
       try {
-        await removePayoutMethod(supabase, studio, method);
+        await removePayoutMethod(supabase, method);
         setBusy('');
         onToast?.(method === 'upi' ? 'UPI ID removed.' : 'Bank account removed.');
         reload();
@@ -314,33 +319,39 @@ export default function CreatorStudioSheet({
               {!editing && (
                 <div className="mt-3 space-y-2">
                   {studio.upiId && (
-                    <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-2">
-                      <Smartphone size={18} aria-hidden className="shrink-0 text-cp-ink-2" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-semibold text-cp-sub">UPI ID</span>
-                        <span className="block truncate text-[13.5px] font-semibold text-cp-ink" data-saved-upi="">{studio.upiId}</span>
-                      </span>
-                      <button type="button" disabled={Boolean(busy)} onClick={() => startEditing('upi')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-link-soft active:bg-white/[0.06] cp-hit">Change</button>
-                      <button type="button" disabled={Boolean(busy)} onClick={() => void removeMethod('upi')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-sub active:bg-white/[0.06] cp-hit">Remove</button>
+                    <div className="flex items-start gap-3 rounded-xl bg-white/[0.04] py-1.5 pl-3 pr-1.5">
+                      <Smartphone size={18} aria-hidden className="mt-2.5 shrink-0 text-cp-ink-2" />
+                      <div className="min-w-0 flex-1 pb-1.5">
+                        <div className="flex items-center gap-1">
+                          <span className="min-w-0 flex-1 text-xs font-semibold text-cp-sub">UPI ID</span>
+                          <button type="button" disabled={Boolean(busy) || locked} onClick={() => startEditing('upi')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-link-soft active:bg-white/[0.06] disabled:opacity-50 cp-hit">Change</button>
+                          <button type="button" disabled={Boolean(busy) || locked} onClick={() => void removeMethod('upi')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-sub active:bg-white/[0.06] disabled:opacity-50 cp-hit">Remove</button>
+                        </div>
+                        <span className="block pr-1.5 text-[13.5px] font-semibold text-cp-ink [overflow-wrap:anywhere]" data-saved-upi="">{studio.upiId}</span>
+                      </div>
                     </div>
                   )}
                   {studio.bankLast4 && (
-                    <div className="flex items-center gap-3 rounded-xl bg-white/[0.04] px-3 py-2">
-                      <Landmark size={18} aria-hidden className="shrink-0 text-cp-ink-2" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-semibold text-cp-sub">Bank account</span>
-                        <span className="block truncate text-[13.5px] font-semibold text-cp-ink" data-saved-bank="">Ending {studio.bankLast4}, IFSC {studio.bankIfsc}</span>
-                      </span>
-                      <button type="button" disabled={Boolean(busy)} onClick={() => startEditing('bank')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-link-soft active:bg-white/[0.06] cp-hit">Change</button>
-                      <button type="button" disabled={Boolean(busy)} onClick={() => void removeMethod('bank')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-sub active:bg-white/[0.06] cp-hit">Remove</button>
+                    <div className="flex items-start gap-3 rounded-xl bg-white/[0.04] py-1.5 pl-3 pr-1.5">
+                      <Landmark size={18} aria-hidden className="mt-2.5 shrink-0 text-cp-ink-2" />
+                      <div className="min-w-0 flex-1 pb-1.5">
+                        <div className="flex items-center gap-1">
+                          <span className="min-w-0 flex-1 text-xs font-semibold text-cp-sub">Bank account</span>
+                          <button type="button" disabled={Boolean(busy) || locked} onClick={() => startEditing('bank')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-link-soft active:bg-white/[0.06] disabled:opacity-50 cp-hit">Change</button>
+                          <button type="button" disabled={Boolean(busy) || locked} onClick={() => void removeMethod('bank')} className="flex h-9 shrink-0 items-center rounded-full px-2.5 text-[13px] font-semibold text-cp-sub active:bg-white/[0.06] disabled:opacity-50 cp-hit">Remove</button>
+                        </div>
+                        <span className="block pr-1.5 text-[13.5px] font-semibold text-cp-ink [overflow-wrap:anywhere]" data-saved-bank="">Ending {studio.bankLast4}, IFSC {studio.bankIfsc}</span>
+                        {studio.bankHolder && <span className="mt-0.5 block pr-1.5 text-xs text-cp-sub [overflow-wrap:anywhere]" data-saved-holder="">{studio.bankHolder}</span>}
+                      </div>
                     </div>
                   )}
                   {(!studio.upiId || !studio.bankLast4) && (
                     <div className="grid grid-cols-2 gap-2">
-                      {!studio.upiId && <button type="button" onClick={() => startEditing('upi')} className={`${ui.secondary} h-11 text-[13px]`}><Smartphone size={15} aria-hidden /> Add UPI ID</button>}
-                      {!studio.bankLast4 && <button type="button" onClick={() => startEditing('bank')} className={`${ui.secondary} h-11 text-[13px] ${studio.upiId ? 'col-span-2' : ''}`}><Landmark size={15} aria-hidden /> Add bank account</button>}
+                      {!studio.upiId && <button type="button" disabled={locked} onClick={() => startEditing('upi')} className={`${ui.secondary} h-11 text-[13px] ${studio.bankLast4 ? 'col-span-2' : ''}`}><Smartphone size={15} aria-hidden /> Add UPI ID</button>}
+                      {!studio.bankLast4 && <button type="button" disabled={locked} onClick={() => startEditing('bank')} className={`${ui.secondary} h-11 text-[13px] ${studio.upiId ? 'col-span-2' : ''}`}><Landmark size={15} aria-hidden /> Add bank account</button>}
                     </div>
                   )}
+                  {locked && <p className="m-0 text-[12px] leading-relaxed text-cp-faint" data-payout-locked="">You can change these once your withdrawal in progress is settled.</p>}
                 </div>
               )}
 
@@ -365,15 +376,30 @@ export default function CreatorStudioSheet({
                   ) : (
                     <>
                       <label className="block">
-                        <span className={ui.label}>Last 4 digits of the account number</span>
+                        <span className={ui.label}>Account number</span>
                         <input
-                          value={form.last4}
-                          onChange={(event) => setForm((current) => ({ ...current, last4: event.target.value.replace(/\D/g, '').slice(0, 4) }))}
-                          placeholder="1234"
+                          value={form.accountNumber}
+                          onChange={(event) => setForm((current) => ({ ...current, accountNumber: event.target.value.replace(/\D/g, '').slice(0, 18) }))}
+                          placeholder="9 to 18 digits"
                           inputMode="numeric"
                           autoComplete="off"
-                          maxLength={4}
-                          name="last4"
+                          spellCheck={false}
+                          maxLength={18}
+                          name="account-number"
+                          className={`${ui.input} mt-1.5 tabular-nums`}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className={ui.label}>Account number again</span>
+                        <input
+                          value={form.confirmNumber}
+                          onChange={(event) => setForm((current) => ({ ...current, confirmNumber: event.target.value.replace(/\D/g, '').slice(0, 18) }))}
+                          placeholder="Type it once more"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          spellCheck={false}
+                          maxLength={18}
+                          name="account-number-again"
                           className={`${ui.input} mt-1.5 tabular-nums`}
                         />
                       </label>
@@ -391,7 +417,21 @@ export default function CreatorStudioSheet({
                           className={`${ui.input} mt-1.5 uppercase`}
                         />
                       </label>
-                      <p className="m-0 text-[12px] leading-relaxed text-cp-faint">Only the last 4 digits and the IFSC are saved, so a bank withdrawal needs the full account number from you before it can be sent. UPI is quicker.</p>
+                      <label className="block">
+                        <span className={ui.label}>Name on the account</span>
+                        <input
+                          value={form.holder}
+                          onChange={(event) => setForm((current) => ({ ...current, holder: event.target.value.slice(0, 100) }))}
+                          placeholder="As your bank has it"
+                          autoComplete="off"
+                          autoCapitalize="words"
+                          spellCheck={false}
+                          maxLength={100}
+                          name="account-holder"
+                          className={`${ui.input} mt-1.5`}
+                        />
+                      </label>
+                      <p className="m-0 text-[12px] leading-relaxed text-cp-faint" data-bank-note="">Your account number is stored encrypted. The app shows only its last 4 digits, and only our payouts team can read it to send your withdrawal.</p>
                     </>
                   )}
                   {formProblem && <p role="alert" className="m-0 text-[12.5px] text-rose-300">{formProblem}</p>}

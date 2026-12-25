@@ -78,6 +78,24 @@ const kycAssetsPlugin = () => ({
   }
 });
 
+// The Android download on caspianpal.me (/download/caspian-pal.apk). The signed release APK is kept in
+// downloads/ and added only to website builds on Vercel (VERCEL is set there), never to the build the
+// Android app ships, so the app doesn't carry a copy of itself. CASPIAN_SITE_DOWNLOADS=1 adds it to
+// a local build for testing.
+const SITE_APK = new URL('./downloads/caspian-pal.apk', import.meta.url);
+const siteDownloadsPlugin = () => ({
+  name: 'caspian-site-downloads',
+  apply: 'build',
+  generateBundle() {
+    if (!process.env.VERCEL && process.env.CASPIAN_SITE_DOWNLOADS !== '1') return;
+    if (!existsSync(SITE_APK)) {
+      this.warn('downloads/caspian-pal.apk is missing, so the website has no Android download.');
+      return;
+    }
+    this.emitFile({ type: 'asset', fileName: 'download/caspian-pal.apk', source: readFileSync(SITE_APK) });
+  }
+});
+
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 export default defineConfig(({ mode }) => {
@@ -88,7 +106,7 @@ export default defineConfig(({ mode }) => {
     && loadEnv(mode, process.cwd(), 'VITE_').VITE_FCM_ENABLED !== 'false';
 
   return {
-    plugins: [react(), tailwindcss(), kycAssetsPlugin(), serviceWorkerPlugin()],
+    plugins: [react(), tailwindcss(), kycAssetsPlugin(), siteDownloadsPlugin(), serviceWorkerPlugin()],
     base: './',
     define: {
       // Shown at the foot of Settings and privacy.

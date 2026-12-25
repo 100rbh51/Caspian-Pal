@@ -1,5 +1,6 @@
 // Caspian Coins for creators: what the earnings screen shows and does.
-// Server side: supabase/migrations/20261231230000_creator_monetization_and_views.sql. Coins come
+// Server side: supabase/migrations/20261231230000_creator_monetization_and_views.sql and
+// 20261231240000_creator_full_bank_account.sql (bank account numbers, stored encrypted). Coins come
 // only from verified net revenue (35% to the creator, 1 Coin = ₹1); the server checks every
 // withdrawal rule itself, so these checks are only for showing them.
 import { isMissingSchemaError } from './tripUtils';
@@ -17,7 +18,14 @@ export const COIN_RULES = Object.freeze({
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const UPI_PATTERN = /^[a-z0-9._-]{2,200}@[a-z][a-z0-9]{1,63}$/;
 export const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
-export const LAST4_PATTERN = /^[0-9]{4}$/;
+export const ACCOUNT_NUMBER_PATTERN = /^[0-9]{9,18}$/;
+// Bank transfers carry the name in English letters.
+export const HOLDER_PATTERN = /^[A-Za-z][A-Za-z .'-]*$/;
+
+/** "0012 3456-7890" → "001234567890": spaces and dashes are dropped, leading zeros kept. */
+export const cleanAccountNumber = (value) => String(value || '').replace(/[\s-]/g, '');
+/** Collapses inner spaces and trims. */
+export const cleanHolder = (value) => String(value || '').replace(/\s+/g, ' ').trim();
 
 const money = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
@@ -51,6 +59,7 @@ export function normalizeStudio(raw) {
     upiId: data.upi_id || '',
     bankLast4: data.bank_account_last4 || '',
     bankIfsc: data.bank_ifsc || '',
+    bankHolder: data.bank_account_holder || '',
     openPayout: data.open_payout && typeof data.open_payout === 'object'
       ? { ...data.open_payout, amount: money(data.open_payout.amount_inr) }
       : null,
@@ -98,17 +107,21 @@ export function withdrawalChecks(studio, progress) {
   ];
 }
 
-/** A message for the payout form, or '' when it can be saved. */
-export function payoutDetailsProblem({ method, upi, last4, ifsc }) {
+/** A message for the payout form, or '' when it can be saved. Same rules as the server. */
+export function payoutDetailsProblem({ method, upi, accountNumber, confirmNumber, ifsc, holder }) {
   if (method === 'upi') {
     const value = String(upi || '').trim().toLowerCase();
     if (!value) return 'Enter your UPI ID.';
     return UPI_PATTERN.test(value) ? '' : 'Enter a UPI ID like yourname@bank.';
   }
-  const digits = String(last4 || '').trim();
+  const number = cleanAccountNumber(accountNumber);
+  const name = cleanHolder(holder);
   const code = String(ifsc || '').trim().toUpperCase();
-  if (!LAST4_PATTERN.test(digits)) return 'Enter the last 4 digits of your account number.';
-  return IFSC_PATTERN.test(code) ? '' : 'Enter the 11-character IFSC, like ABCD0123456.';
+  if (!ACCOUNT_NUMBER_PATTERN.test(number)) return 'Enter the full account number: 9 to 18 digits.';
+  if (cleanAccountNumber(confirmNumber) !== number) return 'The two account numbers don’t match.';
+  if (!IFSC_PATTERN.test(code)) return 'Enter the 11-character IFSC, like ABCD0123456.';
+  if (name.length < 2 || name.length > 100 || !HOLDER_PATTERN.test(name)) return 'Enter the name on the bank account in English letters, as the bank has it.';
+  return '';
 }
 
 export async function loadCreatorStudio(db) {
@@ -123,22 +136,27 @@ const failure = (error) => Object.assign(new Error(error?.message || 'Try again.
   reauth: needsFreshSignIn(error)
 });
 
-/** Saves one payout method; the other is kept. Throws with .reauth when a fresh sign-in is needed. */
-export async function savePayoutDetails(db, studio, { method, upi, last4, ifsc }) {
-  const args = method === 'upi'
-    ? { p_upi_id: String(upi || '').trim().toLowerCase(), p_bank_account_last4: studio?.bankLast4 || null, p_bank_ifsc: studio?.bankIfsc || null }
-    : { p_upi_id: studio?.upiId || null, p_bank_account_last4: String(last4 || '').trim(), p_bank_ifsc: String(ifsc || '').trim().toUpperCase() };
-  const { data, error } = await db.rpc('set_creator_payout_details', args);
+/**
+ * Saves one payout method; the other is kept by the server. The full account number goes to the
+ * server once and never comes back to the phone. Throws with .reauth when a fresh sign-in is needed.
+ */
+export async function savePayoutDetails(db, { method, upi, accountNumber, ifsc, holder }) {
+  const { data, error } = method === 'upi'
+    ? await db.rpc('set_creator_upi_id', { p_upi_id: String(upi || '').trim().toLowerCase() })
+    : await db.rpc('set_creator_bank_account', {
+      p_account_number: cleanAccountNumber(accountNumber),
+      p_ifsc: String(ifsc || '').trim().toUpperCase(),
+      p_account_holder: cleanHolder(holder)
+    });
   if (error) throw failure(error);
   return data;
 }
 
 /** Removes one payout method, keeping the other. */
-export async function removePayoutMethod(db, studio, method) {
-  const args = method === 'upi'
-    ? { p_upi_id: null, p_bank_account_last4: studio?.bankLast4 || null, p_bank_ifsc: studio?.bankIfsc || null }
-    : { p_upi_id: studio?.upiId || null, p_bank_account_last4: null, p_bank_ifsc: null };
-  const { data, error } = await db.rpc('set_creator_payout_details', args);
+export async function removePayoutMethod(db, method) {
+  const { data, error } = method === 'upi'
+    ? await db.rpc('set_creator_upi_id', { p_upi_id: '' })
+    : await db.rpc('set_creator_bank_account', { p_account_number: '', p_ifsc: '', p_account_holder: '' });
   if (error) throw failure(error);
   return data;
 }

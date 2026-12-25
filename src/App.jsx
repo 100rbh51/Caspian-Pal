@@ -43,6 +43,7 @@ import AccountLifecycleGate from './AccountLifecycleGate';
 import { readTravelStyle } from './travelStyle';
 import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digilocker';
 import WelcomeFlow from './WelcomeFlow';
+import { openWebsite } from './website/siteRoute.js';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 import { userError } from './userMessages';
 import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad } from './backgroundRetry';
@@ -2356,6 +2357,8 @@ export default function App() {
       if (changed) {
         const remainingHash = hashParams.toString();
         currentUrl.hash = remainingHash ? `#${remainingHash}` : '';
+        // Google returns to the home page; the member is in the app now, so the address says so.
+        if (currentUrl.pathname === '/' || currentUrl.pathname === '/index.html') currentUrl.pathname = '/app';
         window.history.replaceState({}, document.title, currentUrl.toString());
       }
     };
@@ -5147,7 +5150,7 @@ export default function App() {
 
         {/* WELCOME: logged-out onboarding, then Google sign-in */}
         {screen === 'welcome' && (
-          <WelcomeFlow onGoogleLogin={googleLogin} busy={oauthSignIn} onOpenLegal={openLegal} />
+          <WelcomeFlow onGoogleLogin={googleLogin} busy={oauthSignIn} onOpenLegal={openLegal} onBackToWebsite={Capacitor.isNativePlatform() ? null : openWebsite} />
         )}
 
         {/* DASHBOARD */}

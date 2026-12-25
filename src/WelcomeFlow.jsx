@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useBackLayer } from './backStack';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 
 /** Google's standard multi-colour "G" mark, as required on Google sign-in buttons. */
 const GoogleMark = () => (
@@ -25,7 +25,8 @@ const PANEL_PADDING = {
  * slide with a transform; the step that is off screen is inert, so it can't take focus.
  */
 // onOpenLegal opens the Terms of Service or Privacy Policy in the app's reader, over this screen.
-export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal }) {
+// onBackToWebsite (web only) goes back to the caspianpal.me website.
+export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, onBackToWebsite = null }) {
   const [step, setStep] = useState(1);
   const welcomeHeadingRef = useRef(null);
   const joinHeadingRef = useRef(null);
@@ -57,6 +58,23 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal }
       >
         {/* Step 1: welcome */}
         <section aria-labelledby="cp-welcome-title" inert={step !== 1} className="flex h-full w-1/2 flex-col px-6" style={PANEL_PADDING}>
+          {onBackToWebsite && (
+            <div className="shrink-0">
+              <a
+                href="/"
+                data-back-to-website=""
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onBackToWebsite();
+                }}
+                className="-ml-2 inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-[14px] font-semibold text-cp-sub transition-colors duration-150 hover:text-white"
+              >
+                <ArrowLeft size={17} strokeWidth={2} aria-hidden />
+                Back to website
+              </a>
+            </div>
+          )}
           <div className="native-scrollbar-hidden flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="my-auto flex flex-col items-center py-2">
               <div className="size-[clamp(88px,15svh,144px)] shrink-0 overflow-hidden rounded-[28px] border-2 border-white shadow-[0_8px_24px_rgba(0,0,0,0.45)]">

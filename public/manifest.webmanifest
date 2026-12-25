@@ -3,7 +3,7 @@
   "name": "Caspian",
   "short_name": "Caspian",
   "description": "Find travel companions going to the same place, on the same dates and within the same budget.",
-  "start_url": "./",
+  "start_url": "./app",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
