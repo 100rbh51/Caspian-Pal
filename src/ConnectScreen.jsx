@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Lock, Plus, Search, SquarePen, UserCheck, Users, X } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
 import { EmptyState, Sheet, Skeleton, SkeletonGroup, TravellerAvatar, VerifiedBadge } from './travelUi';
@@ -9,7 +9,8 @@ import { FollowButton } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
 import { errorReason, userError } from './userMessages';
 import { timeAgo } from './reels/reelsApi';
-import { cleanQuery, fetchSuggestedTravelers, recommendationReason, searchPeople, searchReason } from './connectApi';
+import { cleanQuery, fetchSuggestedTravelers, rankByTravelStyle, recommendationReason, searchPeople, searchReason, withTravelStyles } from './connectApi';
+import { readTravelStyle } from './travelStyle';
 
 // Connect: your follow requests, travel and social recommendations (mutual friends, shared
 // interests, your city, upcoming trips) and people search. There is no list of every member:
@@ -104,6 +105,7 @@ const REASON_TONES = {
   mutual: 'border-[#2563EB]/40 bg-[#2563EB]/[0.14] text-cp-link-soft',
   follows: 'border-[#2563EB]/40 bg-[#2563EB]/[0.14] text-cp-link-soft',
   interest: 'border-[#2563EB]/25 bg-[#2563EB]/[0.08] text-cp-link-soft',
+  style: 'border-[#2563EB]/25 bg-[#2563EB]/[0.08] text-cp-link-soft',
   city: 'border-white/[0.1] bg-white/[0.05] text-cp-ink-2',
   active: 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300',
   new: 'border-white/[0.1] bg-white/[0.05] text-cp-ink-2'
@@ -254,6 +256,9 @@ export default function ConnectScreen({
   const focus = FOCUS_BY_FILTER[filter];
   const recsKey = `${userId}:${refreshToken}:${reloadKey}:${focus ?? 'none'}`;
   const current = focus === undefined ? null : recs[recsKey] || null;
+  // Your travel preferences explain matches, and lead the Shared interests list.
+  const myStyleKey = JSON.stringify(viewerProfile?.privacy_settings?.travel_style || null);
+  const myStyle = useMemo(() => readTravelStyle({ travel_style: JSON.parse(myStyleKey) }), [myStyleKey]);
 
   // Recommendations for the chosen filter, once per filter until a refresh. Each answer is kept
   // under its own filter, so switching back and forth never loads one twice.
@@ -262,6 +267,7 @@ export default function ConnectScreen({
     if (!userId || focus === undefined || recs[key] || loadingKeysRef.current.has(key)) return undefined;
     loadingKeysRef.current.add(key);
     fetchSuggestedTravelers(supabase, { focus })
+      .then((people) => withTravelStyles(supabase, people))
       .then((people) => setRecs((previous) => ({ ...previous, [key]: { status: 'ready', people, error: '' } })))
       .catch((error) => {
         console.error('Connect suggestions error:', error?.message || error);
@@ -364,7 +370,7 @@ export default function ConnectScreen({
   const followState = (id) => followStateFor(id, followingUserIds, pendingFollowUserIds);
   const requests = followRequests.filter((request) => request?.follower_id && request.profile);
   const recStatus = current?.status || 'loading';
-  const allPeople = current?.people || [];
+  const allPeople = focus === 'interests' ? rankByTravelStyle(current?.people || [], myStyle) : current?.people || [];
   const people = allPeople.filter((person) => !dismissed.has(person.id));
   const hiddenCount = allPeople.length - people.length;
   const copy = RECOMMENDATION_COPY[filter];
@@ -555,7 +561,7 @@ export default function ConnectScreen({
                           <RecommendationCard
                             key={person.id}
                             person={person}
-                            reason={recommendationReason(person, focus)}
+                            reason={recommendationReason(person, focus, myStyle)}
                             followState={followState(person.id)}
                             busy={busyIds.has(person.id)}
                             onToggleFollow={toggleFollow}

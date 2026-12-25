@@ -37,6 +37,7 @@ import {
 import { usePullToRefresh } from './home/usePullToRefresh';
 import { resetHiddenAuthors, setHiddenAuthors, useHiddenAuthors } from './hiddenAuthors';
 import SideDrawer from './SideDrawer';
+import { readTravelStyle } from './travelStyle';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 import { userError } from './userMessages';
@@ -74,7 +75,9 @@ const TravelOnboarding = lazy(() => import('./TravelOnboarding'));
 const CompanionsScreen = lazy(() => import('./CompanionsScreen'));
 const ConnectScreen = lazy(() => import('./ConnectScreen'));
 const InfoScreen = lazy(() => import('./InfoScreens'));
-const TravelPreferencesSheet = lazy(() => import('./TravelPreferencesSheet'));
+const TravelPreferencesScreen = lazy(() => import('./TravelPreferencesScreen'));
+const MyReelsScreen = lazy(() => import('./drawer/MyReelsScreen'));
+const SavedHub = lazy(() => import('./drawer/SavedHub'));
 const SettingsScreen = lazy(() => import('./SettingsScreen'));
 const PostViewer = lazy(() => import('./PostViewer'));
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
@@ -875,11 +878,18 @@ export default function App() {
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [companionsOpen, setCompanionsOpen] = useState(false);
+  // Side drawer screens: your Reels with their stats, and everything you saved.
+  const [myReelsOpen, setMyReelsOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [infoPage, setInfoPage] = useState('');
   const [infoTopic, setInfoTopic] = useState('');
   // Settings and privacy: '' when closed, otherwise the page it opened on.
   const [settingsPage, setSettingsPage] = useState('');
+  // Opened straight on one page from Help and safety: Back returns to Help, not up through Settings.
+  const [settingsFlat, setSettingsFlat] = useState(false);
+  const [settingsMount, setSettingsMount] = useState(0);
+  const settingsReturnRef = useRef('');
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [profileRequest, setProfileRequest] = useState(null);
   const [profileRefreshBump, setProfileRefreshBump] = useState(0);
@@ -2252,6 +2262,8 @@ export default function App() {
     setReelStudioAudio(null);
     setDrawerOpen(false);
     setCompanionsOpen(false);
+    setMyReelsOpen(false);
+    setSavedOpen(false);
     setInfoPage('');
     setPreferencesOpen(false);
     setNotificationOpen(false);
@@ -2570,7 +2582,7 @@ export default function App() {
     onboardingCheckedFor.current = userId;
     void (async () => {
       const { data, error } = await supabase.from('profiles')
-        .select(`${TRAVEL_PROFILE_COLUMNS},is_admin`).eq('id', userId).maybeSingle();
+        .select(`${TRAVEL_PROFILE_COLUMNS},is_admin,city`).eq('id', userId).maybeSingle();
       if (onboardingCheckedFor.current !== userId) return;
       if (error) {
         if (!isMissingSchemaError(error)) console.error('Traveller profile load error:', error.message);
@@ -2684,7 +2696,15 @@ export default function App() {
     setReelStudioAudio(audio?.name ? { name: String(audio.name), artist: String(audio.artist || '') } : null);
     setReelStudioToken(Date.now());
   }, []);
+  // Screens opened from the side drawer close when another part of the app takes over.
+  const closeDrawerScreens = useCallback(() => {
+    setCompanionsOpen(false);
+    setMyReelsOpen(false);
+    setSavedOpen(false);
+  }, []);
+
   const openCreatorStudio = () => {
+    closeDrawerScreens();
     setSelectedProfileId('');
     setTab('reels');
     setCreatorStudioToken(Date.now());
@@ -2693,20 +2713,22 @@ export default function App() {
   // Cross-screen navigation. Requests carry a fresh key so repeating the same request works.
   const openTrip = useCallback((tripId) => {
     if (!tripId) return;
+    closeDrawerScreens();
     setConnectOpen(false);
     setSelectedProfileId('');
     setJourneyTripId('');
     setTripFocusRequest({ id: tripId, key: Date.now() });
     setTab('trips');
-  }, []);
+  }, [closeDrawerScreens]);
 
   const openTripsView = useCallback((view) => {
+    closeDrawerScreens();
     setConnectOpen(false);
     setSelectedProfileId('');
     setJourneyTripId('');
     setTripsViewRequest({ view, key: Date.now() });
     setTab('trips');
-  }, []);
+  }, [closeDrawerScreens]);
 
   const openProfileTarget = useCallback((target) => {
     setProfileRequest({ target, key: Date.now() });
@@ -2714,6 +2736,7 @@ export default function App() {
   }, []);
 
   const openDirectMessage = useCallback((recipientId) => {
+    closeDrawerScreens();
     communityReturnRef.current = null;
     setConnectOpen(false);
     setJourneyTripId('');
@@ -2722,7 +2745,7 @@ export default function App() {
     setDirectMessageKey(Date.now());
     setMessageMode('direct');
     setTab('message');
-  }, []);
+  }, [closeDrawerScreens]);
 
   // Sheets and panels that would cover a screen opened from a banner or a phone notification.
   // Composers (post, story, trip) stay open so nothing typed is lost.
@@ -2730,9 +2753,13 @@ export default function App() {
     setNotificationOpen(false);
     setDrawerOpen(false);
     setCompanionsOpen(false);
+    setMyReelsOpen(false);
+    setSavedOpen(false);
     setConnectOpen(false);
     setPreferencesOpen(false);
     setInfoPage('');
+    settingsReturnRef.current = '';
+    setSettingsFlat(false);
     setSettingsPage('');
     setCreateChooserOpen(false);
     setStoryViewerId(null);
@@ -3003,9 +3030,9 @@ export default function App() {
     switch (key) {
       case 'profile': setTab('profile'); break;
       case 'trips': openTripsView('mine'); break;
-      case 'reels': openProfileTarget('reels'); break;
+      case 'reels': setMyReelsOpen(true); break;
       case 'companions': setCompanionsOpen(true); break;
-      case 'saved': openProfileTarget('saved'); break;
+      case 'saved': setSavedOpen(true); break;
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
       case 'settings': setSettingsPage('root'); break;
@@ -3022,7 +3049,7 @@ export default function App() {
     setTravellerProfile((current) => ({
       ...current,
       ...Object.fromEntries(
-        ['username', 'full_name', 'avatar_url', 'bio', 'gender', 'is_verified', 'travel_interests', 'visited_places', 'blocked_users']
+        ['username', 'full_name', 'avatar_url', 'bio', 'gender', 'is_verified', 'travel_interests', 'visited_places', 'blocked_users', 'city']
           .filter((key) => profile[key] !== undefined)
           .map((key) => [key, profile[key]])
       )
@@ -3047,11 +3074,26 @@ export default function App() {
   }, [currentUser?.id, fetchSocialData, syncTravellerProfile]);
   const closeSettings = useCallback(() => {
     setSettingsPage('');
+    setSettingsFlat(false);
     if (settingsChangedRef.current) {
       settingsChangedRef.current = false;
       setProfileRefreshBump((value) => value + 1);
     }
+    const returnTo = settingsReturnRef.current;
+    settingsReturnRef.current = '';
+    if (returnTo) setInfoPage(returnTo);
   }, []);
+  // Help and safety links straight to a Settings page. From the drawer, Back on that page comes
+  // back to Help; when Help was opened from Settings, Settings reopens on the page instead.
+  const openSettingsFromHelp = useCallback((page) => {
+    const fromSettings = Boolean(settingsPage);
+    setInfoPage('');
+    setInfoTopic('');
+    settingsReturnRef.current = fromSettings ? '' : 'help';
+    setSettingsFlat(!fromSettings);
+    setSettingsPage(page);
+    setSettingsMount((value) => value + 1);
+  }, [settingsPage]);
   const updateIdentityFromSettings = useCallback((updates) => {
     setCurrentUser((user) => (user ? {
       ...user,
@@ -3257,14 +3299,25 @@ export default function App() {
     && (!safetySettings.last_checkin_at || istDayKey(safetySettings.last_checkin_at) !== istDayKey())
   );
   const drawerUsername = privacyProfile?.username || travellerProfile?.username || currentUser?.username || '';
-  const drawerFullName = privacyProfile?.full_name || travellerProfile?.full_name || currentUser?.name || '';
+  // currentUser.name can be the sign-in email, which never shows as a name.
+  const drawerFullName = privacyProfile?.full_name || travellerProfile?.full_name || (String(currentUser?.name || '').includes('@') ? '' : currentUser?.name || '');
+  // The feed's profile rows leave the city out; the member's own traveller profile has it.
+  const drawerCity = String(privacyProfile?.city ?? travellerProfile?.city ?? '').trim();
+  const drawerPrivate = Boolean(privacyProfile?.is_private);
   const drawerVerified = Boolean(privacyProfile?.is_verified ?? travellerProfile?.is_verified);
   const drawerProfile = useMemo(() => ({
     username: drawerUsername,
     full_name: drawerFullName,
     avatar_url: resolvedAvatarUrl,
-    is_verified: drawerVerified
-  }), [drawerFullName, drawerUsername, drawerVerified, resolvedAvatarUrl]);
+    is_verified: drawerVerified,
+    city: drawerCity,
+    is_private: drawerPrivate
+  }), [drawerCity, drawerFullName, drawerPrivate, drawerUsername, drawerVerified, resolvedAvatarUrl]);
+  // Counts on the drawer reload when the network comes back, a follow changes or a profile saves.
+  const drawerRefreshKey = `${networkRefreshKey}|${followingUserIds.length}|${profileRefreshBump}`;
+  // Travel preferences (privacy_settings.travel_style): Explore puts matching trips first.
+  const travelStyleKey = JSON.stringify(privacyProfile?.privacy_settings?.travel_style || null);
+  const travelStyle = useMemo(() => readTravelStyle({ travel_style: JSON.parse(travelStyleKey) }), [travelStyleKey]);
   // Home feed: posts, Reels and open trips together.
   //   For you  - in the order get_home_feed ranked them (rank_position), or by forYouScore when the
   //              database doesn't have it yet; pages stay in load order so "load more" only appends.
@@ -3758,11 +3811,12 @@ export default function App() {
 
   // Caption links: a #hashtag opens Search on it, an @mention that person's profile.
   const openTag = useCallback((tag) => {
+    closeDrawerScreens();
     setPostViewer(null);
     setSelectedProfileId('');
     setSearchTagRequest({ tag, key: Date.now() });
     setTab('search');
-  }, []);
+  }, [closeDrawerScreens]);
   const openMention = useCallback(async (username) => {
     const { id, error } = await profileIdByUsername(username);
     if (error) showToast(userError('That profile could not be opened.', error), 'err');
@@ -4806,6 +4860,8 @@ export default function App() {
   useBackLayer(Boolean(activeStory) && !storyViewersOpen, () => showStory(null));
   useBackLayer(Boolean(reportTarget), () => setReportTarget(null));
   useBackLayer(Boolean(repostChoice), () => setRepostChoice(null));
+  // A traveller's profile opened over any screen: Back closes it.
+  useBackLayer(Boolean(selectedProfileId), () => setSelectedProfileId(''));
 
   // The + button floats over the feed's right edge, above the bottom bar. When a card's Save button
   // would sit under it, it slides up just past that button (at most about 80px), so it stays in
@@ -4861,10 +4917,6 @@ export default function App() {
   const onDrawerLogout = useCallback(() => { setDrawerOpen(false); void feedActionsRef.current?.logout(); }, []);
   const logoutFromSettings = useCallback(() => { setSettingsPage(''); onDrawerLogout(); }, [onDrawerLogout]);
   const openPreferences = useCallback(() => setPreferencesOpen(true), []);
-  const uncoverSettings = useCallback(() => {
-    setInfoPage('');
-    setPreferencesOpen(false);
-  }, []);
   // Bottom navigation tabs.
   const navItems = [
     { key: 'home', label: 'Home', Icon: Home },
@@ -5326,6 +5378,7 @@ export default function App() {
                         onOpenAdminReview={() => setAdminReviewOpen(true)}
                         safetySettings={safetySettings}
                         onOpenSafetySettings={() => setSettingsPage('safety')}
+                        travelStyle={travelStyle}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -6173,6 +6226,8 @@ export default function App() {
         )}
 
         {verificationIntent && currentUser && (
+          // Above the drawer screens (Help and safety opens it too).
+          <div className="relative z-[91]">
           <Suspense fallback={null}>
             <VerificationSheet
               supabase={supabase}
@@ -6187,6 +6242,7 @@ export default function App() {
               }}
             />
           </Suspense>
+          </div>
         )}
 
         {adminReviewOpen && currentUser && (
@@ -6220,10 +6276,12 @@ export default function App() {
             supabase={supabase}
             currentUser={currentUser}
             profile={drawerProfile}
+            refreshKey={drawerRefreshKey}
             onClose={closeDrawer}
             onOpenProfileCounter={onDrawerProfileCounter}
             onSelect={onDrawerSelect}
             onLogout={onDrawerLogout}
+            onToast={showToast}
           />
         )}
 
@@ -6261,8 +6319,37 @@ export default function App() {
               blockedIds={privacyProfile?.blocked_users || EMPTY_IDS}
               onClose={() => setCompanionsOpen(false)}
               onOpenProfile={setSelectedProfileId}
-              onMessage={(recipientId) => { setCompanionsOpen(false); openDirectMessage(recipientId); }}
-              onExplore={() => { setCompanionsOpen(false); setTab('trips'); }}
+              onMessage={openDirectMessage}
+              onExplore={() => openTripsView('explore')}
+              onOpenTrip={openTrip}
+            />
+          </Suspense>
+        )}
+
+        {myReelsOpen && currentUser && (
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+            <MyReelsScreen
+              currentUser={currentUser}
+              onClose={() => setMyReelsOpen(false)}
+              onOpenStudio={openCreatorStudio}
+              onCreateReel={() => { closeDrawerScreens(); openReelStudio(); }}
+              onOpenProfile={setSelectedProfileId}
+              onBrowseTag={openTag}
+            />
+          </Suspense>
+        )}
+
+        {savedOpen && currentUser && (
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+            <SavedHub
+              supabase={supabase}
+              currentUser={currentUser}
+              onClose={() => setSavedOpen(false)}
+              onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
+              onOpenTrip={openTrip}
+              onOpenProfile={setSelectedProfileId}
+              onBrowseTag={openTag}
+              onExplore={() => openTripsView('explore')}
             />
           </Suspense>
         )}
@@ -6270,14 +6357,14 @@ export default function App() {
         {settingsPage && currentUser && (
           <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
             <SettingsScreen
-              key={currentUser.id}
+              key={`${currentUser.id}:${settingsMount}`}
               supabase={supabase}
               currentUser={currentUser}
               profile={privacyProfile}
               initialPage={settingsPage}
+              flat={settingsFlat}
               chatInbox={chatInbox}
               covered={Boolean(infoPage) || preferencesOpen}
-              onUncover={uncoverSettings}
               onClose={closeSettings}
               onToast={showToast}
               onProfileUpdated={applySettingsProfileRow}
@@ -6306,22 +6393,24 @@ export default function App() {
               initialTopic={infoTopic}
               onClose={() => { setInfoPage(''); setInfoTopic(''); }}
               onOpenPage={(page) => { setInfoTopic(''); setInfoPage(page); }}
+              onOpenSettingsPage={openSettingsFromHelp}
+              onVerify={() => setVerificationIntent('settings')}
             />
           </Suspense>
         )}
 
         {preferencesOpen && currentUser && (
-          // Above Settings and privacy, which opens it too.
-          <div className="relative z-[90]">
+          // Above Settings and privacy, which opens it too. A full-screen box: the screen inside fills it.
+          <div className="absolute inset-0 z-[90]">
           <Suspense fallback={null}>
-            <TravelPreferencesSheet
+            <TravelPreferencesScreen
               supabase={supabase}
               currentUser={currentUser}
               onClose={() => setPreferencesOpen(false)}
-              onSaved={(profile) => {
+              onSaved={(profile, { quiet = false } = {}) => {
                 applyProfileRow(profile);
                 setProfileRefreshBump((value) => value + 1);
-                showToast('Travel preferences saved.');
+                if (!quiet) showToast('Travel preferences saved.');
               }}
             />
           </Suspense>

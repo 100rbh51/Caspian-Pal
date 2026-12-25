@@ -10,7 +10,7 @@ export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verif
 ) : null);
 
 export const TripCodeBadge = ({ code, className = '' }) => (
-  <span className={mergeClasses('inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-cp-link', className)}>
+  <span className={mergeClasses('inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-cp-link-soft', className)}>
     {code}
   </span>
 );
@@ -32,7 +32,7 @@ export const StatusPill = ({ children, tone = 'neutral' }) => {
   const tones = {
     neutral: 'border-white/[0.08] bg-white/[0.04] text-cp-sub',
     soft: 'border-white/[0.1] bg-white/[0.05] text-cp-ink-2',
-    accent: 'border-[#2563EB]/40 bg-[#2563EB]/10 text-cp-link',
+    accent: 'border-[#2563EB]/40 bg-[#2563EB]/10 text-cp-link-soft',
     good: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     bad: 'border-rose-500/30 bg-rose-500/10 text-rose-300'
   };

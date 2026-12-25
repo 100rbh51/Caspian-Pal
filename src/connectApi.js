@@ -3,6 +3,8 @@
 // way, people who turned account suggestions off only if you already follow them, and private
 // accounts without their city or interests.
 
+import { readTravelStyle, styleMatchLabel } from './travelStyle';
+
 export const SUGGESTION_COUNT = 18;
 export const SEARCH_LIMIT = 25;
 export const QUERY_MAX = 60;
@@ -34,6 +36,27 @@ export async function fetchSuggestedTravelers(supabase, { focus = '', limit = SU
   return (data || []).map(toPerson).filter((person) => person.id && person.username);
 }
 
+/**
+ * Adds the travel style (pace, budget, transport) of public accounts, read from
+ * privacy_settings.travel_style alone. Private accounts keep theirs to themselves, like their city
+ * and interests. If it cannot load, the people come back as they were.
+ */
+export async function withTravelStyles(supabase, people) {
+  const ids = people.filter((person) => !person.is_private).map((person) => person.id);
+  if (!ids.length) return people;
+  const { data, error } = await supabase.from('profiles').select('id,travel_style:privacy_settings->travel_style').in('id', ids);
+  if (error) return people;
+  const styles = new Map((data || []).map((row) => [row.id, readTravelStyle({ travel_style: row.travel_style })]));
+  return people.map((person) => (styles.has(person.id) ? { ...person, travel_style: styles.get(person.id) } : person));
+}
+
+/** People whose travel style matches yours first; everyone else keeps their order. */
+export function rankByTravelStyle(people, myStyle) {
+  const matched = people.filter((person) => styleMatchLabel(myStyle, person.travel_style));
+  if (!matched.length || matched.length === people.length) return people;
+  return [...matched, ...people.filter((person) => !matched.includes(person))];
+}
+
 /** The search text as the server takes it: no leading @ or #, at most 60 characters. */
 export const cleanQuery = (term) => String(term || '').trim().replace(/^[@#]+/, '').trim().slice(0, QUERY_MAX);
 
@@ -52,17 +75,19 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
  * Why someone is recommended, in a few words: { kind, label } or null. The filter you picked
  * leads ("Nearby" shows the city first).
  */
-export function recommendationReason(person, focus = '') {
+export function recommendationReason(person, focus = '', myStyle = null) {
   const interest = person.shared_interests?.[0];
+  const style = styleMatchLabel(myStyle, person.travel_style);
   const reasons = [
     person.mutual_count > 0 && { kind: 'mutual', label: plural(person.mutual_count, 'mutual') },
     person.follows_you && { kind: 'follows', label: 'Follows you' },
+    style && { kind: 'style', label: style },
     interest && { kind: 'interest', label: `Likes ${interest}` },
     person.same_city && person.city && { kind: 'city', label: `From ${person.city}` },
     person.active_traveler && { kind: 'active', label: 'Active traveller' },
     person.is_new && { kind: 'new', label: 'New on Caspian' }
   ].filter(Boolean);
-  const lead = focus === 'nearby' ? 'city' : focus === 'interests' ? 'interest' : '';
+  const lead = focus === 'nearby' ? 'city' : focus === 'interests' ? (interest ? 'interest' : 'style') : '';
   return reasons.find((reason) => reason.kind === lead) || reasons[0] || null;
 }
 

@@ -23,6 +23,8 @@ import { stopLiveShare } from './tripLiveShare';
 import { equalShare, estimateTotalOf, formatMoney, groupSizeOf } from './tripMoney';
 import OriginPicker from './OriginPicker';
 import { originPattern } from './originFilter';
+import { rankTripsForStyle, tripStyleScore } from './travelStyle';
+import useEdgeFade from './drawer/useEdgeFade';
 
 // Edit trip reuses the Post a trip sheet.
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
@@ -32,6 +34,40 @@ const VIEWS = [
   ['mine', 'My trips'],
   ['requests', 'Requests']
 ];
+// My trips, split up: upcoming trips you host, upcoming trips you joined, requests you sent, and
+// trips that are over.
+const MINE_TABS = [
+  ['hosted', 'Hosted'],
+  ['joined', 'Joined'],
+  ['requests', 'Requests'],
+  ['past', 'Past']
+];
+const isPastTrip = (trip) => ['ended', 'done'].includes(tripTiming(trip).phase);
+
+// The My trips segments; on a small phone the row scrolls and fades at the edge with more.
+function MineTabs({ value, counts, onChange }) {
+  const ref = useEdgeFade(value);
+  return (
+    <div ref={ref} role="tablist" aria-label="My trips" className="cp-edge-fade native-scrollbar-hidden -mx-4 mb-1 flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
+      {MINE_TABS.map(([key, label]) => {
+        const on = value === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onChange(key)}
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${on ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-2 hover:text-cp-ink'} cp-hit`}
+          >
+            {label}
+            <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${on ? 'bg-white/20 text-white' : 'bg-white/[0.07] text-cp-sub'}`}>{counts[key]}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 const REGIONS = ['All', ...Object.keys(DESTINATION_REGIONS)];
 const EMPTY = Promise.resolve({ data: [], error: null });
 // Coming back to the Explore tab within this long keeps the list as it is.
@@ -60,6 +96,9 @@ function TripRoute({ trip, className = '' }) {
 
 // Who can join and what's shared: cost-split tags, gender preference (when not "Anyone"),
 // verified-only and the trip status once it's past Planning.
+// The status tag is left out where the timing chip already says it (a completed trip).
+const showsStatusTag = (trip) => trip.status !== 'Planning' && trip.status !== 'Trip Completed';
+
 function TripTags({ trip, pendingCount = 0 }) {
   return (
     <>
@@ -67,12 +106,12 @@ function TripTags({ trip, pendingCount = 0 }) {
       <CostSplitTags trip={trip} />
       {trip.gender_preference !== 'Anyone' && <StatusPill tone="accent">{trip.gender_preference}</StatusPill>}
       {trip.trusted_only && <StatusPill tone="good"><Sparkles size={10} />Extra trusted</StatusPill>}
-      {trip.status !== 'Planning' && <StatusPill>{trip.status}</StatusPill>}
+      {showsStatusTag(trip) && <StatusPill>{trip.status}</StatusPill>}
     </>
   );
 }
 const hasTripTags = (trip, pendingCount = 0) => pendingCount > 0 || trip.cost_split?.length > 0
-  || trip.gender_preference !== 'Anyone' || Boolean(trip.trusted_only) || trip.status !== 'Planning';
+  || trip.gender_preference !== 'Anyone' || Boolean(trip.trusted_only) || showsStatusTag(trip);
 
 // The host's estimate split equally (total / (1 + companions)), or the budget per person.
 function CostMetric({ trip }) {
@@ -96,7 +135,7 @@ function TripMetric({ icon: Icon, label, value, children = null }) {
   );
 }
 
-function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount = 0, onOpen, onRequest, onVerify }) {
+function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount = 0, onOpen, onRequest, onVerify, match = false, onEdit = null }) {
   const left = spotsLeft(trip);
   const timing = tripTiming(trip);
   const capacity = Math.max(1, Number(trip.max_companions) || 1);
@@ -121,6 +160,11 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-3.5">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {hasTripTags(trip, pendingCount) && <TripTags trip={trip} pendingCount={pendingCount} />}
+            {match && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#2563EB]/12 px-2 py-0.5 text-[10px] font-bold text-cp-link-soft" data-style-match="">
+                <Sparkles size={10} aria-hidden />Fits your style
+              </span>
+            )}
           </div>
           {timing.phase !== 'ended' && (
             <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${timing.phase === 'live' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.06] text-cp-ink-3'}`}>
@@ -156,6 +200,18 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
                 ? <span className="mt-0.5 inline-flex rounded-full bg-white/[0.05] px-1.5 py-px"><RatingSummary stats={hostStats} /></span>
                 : <span className="block text-[11px] text-cp-faint">Host</span>}
             </span>
+            {onEdit && role === 'creator' && trip.status === 'Planning' && (
+              <button
+                type="button"
+                onClick={() => onEdit(trip.id)}
+                aria-label={`Edit trip: ${trip.title}`}
+                title="Edit trip"
+                data-trip-card-edit=""
+                className={`pointer-events-auto h-9 w-9 shrink-0 ${ui.secondary} cp-hit`}
+              >
+                <Pencil size={15} />
+              </button>
+            )}
             <button
               type="button"
               onClick={onCta}
@@ -315,7 +371,9 @@ export default function TripsSection({
   onOpenVerification = null,
   onOpenAdminReview = null,
   safetySettings = null,
-  onOpenSafetySettings = null
+  onOpenSafetySettings = null,
+  // The member's travel style (travelStyle.js): open trips that fit it come first in Explore.
+  travelStyle = null
 }) {
   const userId = currentUser?.id || '';
   // Built from the values, not the profile object: App hands down a new object after every feed
@@ -369,6 +427,8 @@ export default function TripsSection({
   // Routes per trip (trip_stops), loaded when a trip opens; and the trip being edited.
   const [stopsByTrip, setStopsByTrip] = useState({});
   const [editTripId, setEditTripId] = useState('');
+  // The My trips segment the member picked ('' until they pick one: the first with trips shows).
+  const [mineTab, setMineTab] = useState('');
   const openVerify = useCallback(() => onOpenVerification?.('join'), [onOpenVerification]);
   // The server refused a request only because the member isn't verified.
   const [actionNeedsVerify, setActionNeedsVerify] = useState(false);
@@ -850,9 +910,16 @@ export default function TripsSection({
     await refreshTrip(detailTrip.id);
   };
 
-  const renderTrips = (ids, emptyText) => {
+  const renderTrips = (ids, emptyText, { matches = null, editable = false, emptyAction = null } = {}) => {
     const rows = ids.map((id) => tripsById[id]).filter(Boolean);
-    if (!rows.length) return <p className="rounded-2xl border border-dashed border-white/[0.08] px-4 py-6 text-center text-sm text-cp-sub">{emptyText}</p>;
+    if (!rows.length) {
+      return (
+        <div className="rounded-2xl border border-dashed border-white/[0.08] px-4 py-6 text-center">
+          <p className="m-0 text-sm text-cp-sub">{emptyText}</p>
+          {emptyAction}
+        </div>
+      );
+    }
     return (
       <div className="space-y-4">
         {rows.map((trip) => (
@@ -868,6 +935,8 @@ export default function TripsSection({
             onOpen={openDetail}
             onRequest={openJoin}
             onVerify={openVerify}
+            match={Boolean(matches?.has(trip.id))}
+            onEdit={editable ? setEditTripId : null}
           />
         ))}
       </div>
@@ -879,6 +948,33 @@ export default function TripsSection({
     () => exploreIds.filter((id) => !blockedUsers.has(tripsById[id]?.creator_id)),
     [blockedUsers, exploreIds, tripsById]
   );
+  // With no search or filters, open trips that fit the member's travel style come first.
+  const styleKey = travelStyle ? JSON.stringify(travelStyle) : '';
+  const interestsKey = (travellerProfile?.travel_interests || []).join('|');
+  const personalised = !debouncedQuery && region === 'All' && !activeFilterCount;
+  const exploreOrder = useMemo(() => {
+    if (!personalised) return { ids: visibleExploreIds, matches: null };
+    const style = styleKey ? JSON.parse(styleKey) : null;
+    const interests = interestsKey ? interestsKey.split('|') : [];
+    const trips = visibleExploreIds.map((id) => tripsById[id]).filter(Boolean);
+    const ranked = rankTripsForStyle(trips, style, interests);
+    if (ranked === trips) return { ids: visibleExploreIds, matches: null };
+    const matches = new Set(ranked.filter((trip) => tripStyleScore(trip, style, interests) >= 2).map((trip) => trip.id));
+    return { ids: ranked.map((trip) => trip.id), matches: matches.size ? matches : null };
+  }, [interestsKey, personalised, styleKey, tripsById, visibleExploreIds]);
+  const mineGroups = useMemo(() => {
+    const past = (id) => Boolean(tripsById[id]) && isPastTrip(tripsById[id]);
+    const byEndDesc = (first, second) => String(tripsById[second]?.end_date || '').localeCompare(String(tripsById[first]?.end_date || ''));
+    return {
+      hosted: mine.hosting.filter((id) => !past(id)),
+      joined: mine.joined.filter((id) => !past(id)),
+      requests: mine.requested,
+      past: [...mine.hosting, ...mine.joined].filter(past).sort(byEndDesc)
+    };
+  }, [mine, tripsById]);
+  const mineSelected = mineTab || MINE_TABS.map(([key]) => key).find((key) => mineGroups[key].length) || 'hosted';
+  const mineCounts = Object.fromEntries(MINE_TABS.map(([key]) => [key, mineGroups[key].length]));
+  const incomingCount = incomingLoaded ? incoming.length : pendingCount;
   const viewHasContent = view === 'explore' ? visibleExploreIds.length > 0
     : view === 'mine' ? mine.hosting.length + mine.joined.length + mine.requested.length > 0
       : incoming.length > 0;
@@ -1007,7 +1103,16 @@ export default function TripsSection({
         )}
 
         {showList && view === 'explore' && (
-          visibleExploreIds.length ? renderTrips(visibleExploreIds, '') : (
+          visibleExploreIds.length ? (
+            <>
+              {exploreOrder.matches && (
+                <p className="mb-2.5 flex items-center gap-1.5 text-xs text-cp-sub" data-style-note="">
+                  <Sparkles size={13} aria-hidden className="shrink-0 text-cp-link" />Trips that fit your travel style come first.
+                </p>
+              )}
+              {renderTrips(exploreOrder.ids, '', { matches: exploreOrder.matches })}
+            </>
+          ) : (
             <EmptyState
               icon={Compass}
               title={debouncedQuery || region !== 'All' || activeFilterCount ? 'No trips posted for this route yet' : 'No trips posted yet'}
@@ -1019,21 +1124,31 @@ export default function TripsSection({
         )}
 
         {showList && view === 'mine' && (
-          <div className="space-y-6">
-            <section>
-              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-cp-sub">Hosting</h2>
-              {renderTrips(mine.hosting, 'You are not hosting any trips yet.')}
-            </section>
-            <section>
-              <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-cp-sub">Joined</h2>
-              {renderTrips(mine.joined, 'Trips you join will show up here.')}
-            </section>
-            {mine.requested.length > 0 && (
-              <section>
-                <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-cp-sub">Requests sent</h2>
-                {renderTrips(mine.requested, '')}
-              </section>
+          <div data-mine-tab={mineSelected}>
+            <MineTabs value={mineSelected} counts={mineCounts} onChange={setMineTab} />
+            {mineSelected === 'hosted' && renderTrips(mineGroups.hosted, 'You are not hosting any upcoming trips.', {
+              editable: true,
+              emptyAction: <button type="button" onClick={onCreateTrip} className={`${ui.primary} mt-3 h-10 px-4 text-sm cp-hit`}><Plus size={16} />Post a trip</button>
+            })}
+            {mineSelected === 'joined' && renderTrips(mineGroups.joined, 'Upcoming trips you join show up here.', {
+              emptyAction: <button type="button" onClick={() => setView('explore')} className={`${ui.secondary} mt-3 h-10 px-4 text-sm cp-hit`}><Compass size={16} />Explore trips</button>
+            })}
+            {mineSelected === 'requests' && (
+              <div className="space-y-3">
+                {incomingCount > 0 && (
+                  <button type="button" onClick={() => setView('requests')} className={`${ui.card} flex w-full items-center gap-3 p-3.5 text-left transition active:scale-[0.99]`} data-mine-incoming="">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/12 text-cp-link"><Inbox size={18} aria-hidden /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">{incomingCount} request{incomingCount === 1 ? '' : 's'} on your trips</span>
+                      <span className="block text-xs text-cp-sub">Review who wants to join</span>
+                    </span>
+                    <ChevronRight size={17} aria-hidden className="shrink-0 text-cp-faint" />
+                  </button>
+                )}
+                {renderTrips(mineGroups.requests, 'Requests you send to join trips show up here.')}
+              </div>
             )}
+            {mineSelected === 'past' && renderTrips(mineGroups.past, 'Trips you hosted or joined show up here once they end.')}
           </div>
         )}
 

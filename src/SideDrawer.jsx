@@ -1,85 +1,104 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  Bookmark, CircleHelp, LogOut, Luggage, Moon, Settings, SlidersHorizontal, Sun, UserRound, Users, X
+  BadgeCheck, Bookmark, CircleHelp, Clock3, Lock, LogOut, Luggage, MapPin, Moon, QrCode, Settings, ShieldAlert,
+  SlidersHorizontal, Sun, UserRound, Users, X
 } from 'lucide-react';
 import ReelsIcon from './ReelsIcon';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
-import { toggleTheme, useTheme } from './devicePrefs';
+import { setTheme, useTheme } from './devicePrefs';
+import { useBackLayer } from './backStack';
+import useDrawerStats, { compactStat } from './drawer/useDrawerStats';
+import ProfileShareSheet from './drawer/ProfileShareSheet';
 
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
+
+// [key, label, icon, the count shown on the row]
 const NAV_ITEMS = [
-  ['profile', 'My profile', UserRound],
-  ['trips', 'My trips', Luggage],
-  ['reels', 'My Reels', ReelsIcon],
-  ['companions', 'Companions', Users],
-  ['saved', 'Saved trips and Reels', Bookmark],
-  ['preferences', 'Travel preferences', SlidersHorizontal]
+  ['profile', 'My profile', UserRound, ''],
+  ['trips', 'My trips', Luggage, 'trips'],
+  ['reels', 'My Reels', ReelsIcon, 'reels'],
+  ['companions', 'Companions', Users, 'companions'],
+  ['saved', 'Saved trips and Reels', Bookmark, 'saved'],
+  ['preferences', 'Travel preferences', SlidersHorizontal, '']
 ];
 const SUPPORT_ITEMS = [
-  ['settings', 'Settings and privacy', Settings],
-  ['help', 'Help & safety', CircleHelp]
+  ['settings', 'Settings and privacy', Settings, ''],
+  ['help', 'Help & safety', CircleHelp, '']
 ];
 
-const countLabel = (value) => (value === null ? '–' : value > 9999 ? `${Math.round(value / 1000)}k` : value > 999 ? `${(value / 1000).toFixed(1)}k` : value);
+const VERIFICATION = {
+  verified: { label: 'Verified', Icon: BadgeCheck, tone: 'bg-[#2563EB]/[0.14] text-cp-link-soft' },
+  pending: { label: 'In review', Icon: Clock3, tone: 'bg-amber-500/[0.14] text-amber-300' },
+  none: { label: 'Verify ID', Icon: ShieldAlert, tone: 'bg-white/[0.07] text-cp-sub' }
+};
 
-const DrawerRow = ({ open, label, Icon, onClick }) => (
-  <button
-    type="button"
-    tabIndex={open ? 0 : -1}
-    onClick={onClick}
-    className="group flex min-h-11 w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
-  >
-    <Icon size={19} strokeWidth={1.9} className="shrink-0 text-cp-ink transition group-active:scale-90" />
-    <span className="min-w-0 flex-1 truncate text-[14.5px] font-semibold tracking-[-0.01em]">{label}</span>
-  </button>
-);
+// A number that has not loaded on this phone yet shows as a soft placeholder, never a dash.
+const StatValue = ({ value }) => (value === null || value === undefined
+  ? <span aria-hidden className="cp-skeleton inline-block h-3.5 w-5 rounded align-[-2px]" />
+  : <span className="font-bold tabular-nums text-cp-ink">{compactStat(value)}</span>);
+
+const DrawerRow = ({ open, label, Icon, count = null, status = null, onClick }) => {
+  const spoken = [label, count ? `${count}` : '', status?.spoken || ''].filter(Boolean).join(', ');
+  return (
+    <button
+      type="button"
+      tabIndex={open ? 0 : -1}
+      aria-label={spoken}
+      onClick={onClick}
+      className="group flex min-h-11 w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
+    >
+      <Icon size={19} strokeWidth={1.9} className="shrink-0 text-cp-ink transition group-active:scale-90" />
+      {/* The status pill sits beside the label when it fits and drops under it when it doesn't. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="max-w-full truncate text-[14.5px] font-semibold tracking-[-0.01em]">{label}</span>
+        {status && (
+          <span aria-hidden data-drawer-status="" className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>
+            {status.isPrivate && <Lock size={10.5} strokeWidth={2.4} />}
+            <status.Icon size={11.5} strokeWidth={2.4} />
+            {status.label}
+          </span>
+        )}
+      </span>
+      {count > 0 && (
+        <span aria-hidden className="shrink-0 rounded-full bg-white/[0.07] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-cp-sub">{compactStat(count)}</span>
+      )}
+    </button>
+  );
+};
 
 // Slide-over menu opened from the profile photo in the top-left of the header.
 function SideDrawer({
-  open, supabase, currentUser, profile, onClose, onOpenProfileCounter, onSelect, onLogout
+  open, supabase, currentUser, profile, refreshKey = '', onClose, onOpenProfileCounter, onSelect, onLogout, onToast
 }) {
   const userId = currentUser?.id || '';
   const theme = useTheme();
-  const [counts, setCounts] = useState({ followers: null, following: null });
   const [confirmLogout, setConfirmLogout] = useState(false);
-  // The confirmation belongs to this opening of the menu.
+  const [sharing, setSharing] = useState(false);
+  // The confirmation and the share sheet belong to this opening of the menu.
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) setConfirmLogout(false);
+    if (!open) {
+      setConfirmLogout(false);
+      setSharing(false);
+    }
   }
+  const { stats } = useDrawerStats({ supabase, userId, open, refreshKey });
 
-  useEffect(() => {
-    if (!open || !userId) return undefined;
-    let active = true;
-    const head = { count: 'exact', head: true };
-    void Promise.all([
-      supabase.from('follows').select('follower_id', head).eq('following_id', userId).eq('status', 'accepted'),
-      supabase.from('follows').select('following_id', head).eq('follower_id', userId).eq('status', 'accepted')
-    ]).then(([followersResult, followingResult]) => {
-      if (!active) return;
-      setCounts({
-        followers: followersResult.error ? null : followersResult.count || 0,
-        following: followingResult.error ? null : followingResult.count || 0
-      });
-    });
-    return () => { active = false; };
-  }, [open, supabase, userId]);
+  // Android back and Escape: the logout question first, then the menu (the share sheet has its own).
+  useBackLayer(open && !sharing, onClose);
+  useBackLayer(open && confirmLogout, () => setConfirmLogout(false));
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => {
-      if (event.key !== 'Escape') return;
-      if (confirmLogout) setConfirmLogout(false);
-      else onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [confirmLogout, onClose, open]);
-
-  const name = profile?.full_name || currentUser?.name || 'Traveller';
-  const username = profile?.username || currentUser?.username || '';
+  const name = profile?.full_name || profile?.username || 'Traveller';
+  const username = profile?.username || '';
+  const city = String(profile?.city || '').trim();
   const lightTheme = theme === 'light';
-  const ThemeIcon = lightTheme ? Moon : Sun;
+  const verification = VERIFICATION[stats.verification] || null;
+  const settingsStatus = verification && {
+    ...verification,
+    isPrivate: Boolean(profile?.is_private),
+    spoken: `${verification.label === 'Verify ID' ? 'not verified' : verification.label}${profile?.is_private ? ', private account' : ''}`
+  };
 
   return (
     <div className={`absolute inset-0 z-[84] ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
@@ -95,64 +114,86 @@ function SideDrawer({
         aria-modal="true"
         aria-label="Menu"
         data-side-drawer=""
-        className={`absolute inset-y-0 left-0 flex w-[270px] max-w-[74%] flex-col overflow-hidden rounded-r-[24px] border-r border-white/[0.08] bg-cp-card text-cp-ink shadow-[8px_0_24px_rgba(0,0,0,0.35)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 flex w-[284px] max-w-[79%] flex-col overflow-hidden rounded-r-[24px] border-r border-white/[0.08] bg-cp-card text-cp-ink shadow-[8px_0_24px_rgba(0,0,0,0.35)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
       >
-        <div className="relative shrink-0 px-4 pb-3" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
+        <div className="relative shrink-0 border-b border-white/[0.06] px-4 pb-2" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
           <div className="flex items-start justify-between gap-2">
             <button type="button" tabIndex={open ? 0 : -1} aria-label="My profile" onClick={() => onSelect('profile')} className="rounded-full transition-transform duration-150 active:scale-95">
-              <TravellerAvatar profile={{ ...profile, avatar_url: profile?.avatar_url || currentUser?.avatar_url, username }} size="h-11 w-11" />
+              <TravellerAvatar profile={{ ...profile, username }} size="h-14 w-14" />
             </button>
-            <button type="button" tabIndex={open ? 0 : -1} aria-label="Close menu" onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90 cp-hit"><X size={17} /></button>
+            <div className="-mr-1.5 flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                tabIndex={open ? 0 : -1}
+                aria-label="Share your profile"
+                data-drawer-share=""
+                onClick={() => setSharing(true)}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-cp-ink transition hover:bg-white/[0.1] active:scale-90"
+              >
+                <QrCode size={18} strokeWidth={1.9} />
+              </button>
+              <button type="button" tabIndex={open ? 0 : -1} aria-label="Close menu" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90">
+                <X size={19} />
+              </button>
+            </div>
           </div>
-          <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="mt-2.5 block max-w-full text-left">
-            <span className="flex items-center gap-1 text-[16px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
+          <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="mt-2.5 block max-w-full text-left" data-drawer-identity="">
+            <span className="flex items-center gap-1 text-[17px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
             {username && <span className="mt-0.5 block truncate text-sm text-cp-sub">{username}</span>}
+            {city && <span className="mt-1 flex items-center gap-1 text-xs text-cp-faint"><MapPin size={12} aria-hidden className="shrink-0" /><span className="truncate">{city}</span></span>}
           </button>
-          <div className="mt-2 flex items-center gap-1.5 text-[13px]" data-drawer-counts="">
-            <button type="button" tabIndex={open ? 0 : -1} onClick={() => onOpenProfileCounter('following')} className="rounded-md hover:underline">
-              <span className="font-bold tabular-nums text-cp-ink">{countLabel(counts.following)}</span> <span className="text-cp-sub">Following</span>
+          <div className="mt-0.5 flex items-center gap-1 text-[13px]" data-drawer-counts="">
+            <button type="button" tabIndex={open ? 0 : -1} onClick={() => onOpenProfileCounter('following')} className="-ml-1 inline-flex h-11 items-center gap-1 rounded-lg px-1 hover:bg-white/[0.04]">
+              <StatValue value={stats.following} /> <span className="text-cp-sub">Following</span>
             </button>
             <span aria-hidden className="text-cp-faint">·</span>
-            <button type="button" tabIndex={open ? 0 : -1} onClick={() => onOpenProfileCounter('followers')} className="rounded-md hover:underline">
-              <span className="font-bold tabular-nums text-cp-ink">{countLabel(counts.followers)}</span> <span className="text-cp-sub">Followers</span>
+            <button type="button" tabIndex={open ? 0 : -1} onClick={() => onOpenProfileCounter('followers')} className="inline-flex h-11 items-center gap-1 rounded-lg px-1 hover:bg-white/[0.04]">
+              <StatValue value={stats.followers} /> <span className="text-cp-sub">Followers</span>
             </button>
           </div>
         </div>
 
         {/* The rows spread over the full height between the profile header and the footer. */}
-        <nav aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden relative flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-1.5 py-1">
-          {NAV_ITEMS.map(([key, label, Icon]) => (
-            <DrawerRow key={key} open={open} label={label} Icon={Icon} onClick={() => onSelect(key)} />
+        <nav aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden relative flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-1.5 py-1.5">
+          {NAV_ITEMS.map(([key, label, Icon, stat]) => (
+            <DrawerRow key={key} open={open} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />
           ))}
           <div role="separator" className="mx-3 h-px shrink-0 bg-white/[0.08]" />
           {SUPPORT_ITEMS.map(([key, label, Icon]) => (
-            <DrawerRow key={key} open={open} label={label} Icon={Icon} onClick={() => onSelect(key)} />
+            <DrawerRow key={key} open={open} label={label} Icon={Icon} status={key === 'settings' ? settingsStatus : null} onClick={() => onSelect(key)} />
           ))}
         </nav>
 
-        <div className="relative shrink-0 px-1.5 pt-1.5" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
-          <div className="px-3 pb-1">
-            <button
-              type="button"
-              tabIndex={open ? 0 : -1}
-              aria-label={lightTheme ? 'Switch to Dark mode' : 'Switch to Light mode'}
-              title={lightTheme ? 'Dark mode' : 'Light mode'}
-              data-theme-toggle={theme}
-              onClick={toggleTheme}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.1] text-cp-ink transition duration-150 hover:bg-white/[0.06] active:scale-90 cp-hit"
-            >
-              <ThemeIcon size={18} strokeWidth={1.9} />
-            </button>
+        <div className="relative shrink-0 border-t border-white/[0.06] px-3 pt-2.5" style={{ paddingBottom: 'max(0.625rem, var(--cp-safe-bottom))' }}>
+          <div role="radiogroup" aria-label="Appearance" data-theme-toggle={theme} className="grid grid-cols-2 gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] p-1">
+            {[['light', 'Light mode', Sun], ['dark', 'Dark mode', Moon]].map(([value, label, Icon]) => {
+              const on = (value === 'light') === lightTheme;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  tabIndex={open ? 0 : -1}
+                  onClick={() => { if (!on) setTheme(value); }}
+                  className={`flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-semibold transition-colors duration-150 ${on ? 'bg-[#2563EB] text-white shadow-sm' : 'text-cp-sub hover:text-cp-ink'} cp-hit`}
+                >
+                  <Icon size={15} strokeWidth={2} aria-hidden className="shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
           </div>
           <button
             type="button"
             tabIndex={open ? 0 : -1}
             onClick={() => setConfirmLogout(true)}
-            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
+            className="mt-1.5 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
           >
             <LogOut size={19} strokeWidth={1.9} className="shrink-0" />
             <span className="text-[14.5px] font-semibold">Log out</span>
           </button>
+          <p className="m-0 px-3 pt-0.5 text-[11px] text-cp-faint" data-app-version="">Caspian Pal · v{APP_VERSION}</p>
         </div>
 
         {confirmLogout && (
@@ -168,6 +209,7 @@ function SideDrawer({
           </div>
         )}
       </aside>
+      {open && sharing && <ProfileShareSheet profile={profile} onClose={() => setSharing(false)} onToast={onToast} />}
     </div>
   );
 }

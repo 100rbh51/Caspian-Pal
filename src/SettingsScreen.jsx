@@ -202,7 +202,10 @@ const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0
 
 export default function SettingsScreen({
   supabase, currentUser, profile: initialProfile = null, initialPage = '', chatInbox = null,
-  // covered: an info page or sheet opened from here sits on top; back closes it (onUncover) first.
+  // flat: open on initialPage alone, so Back closes Settings instead of stepping up to its parents.
+  flat = false,
+  // covered: an info page or sheet opened from here sits on top. Back is left to it (it has its own
+  // back layer) unless onUncover is given, which then runs instead.
   covered = false, onUncover = null, onClose, onToast, onProfileUpdated, onIdentityUpdated, onSafetyChanged, onSocialChanged, onChatDataCleared,
   onOpenInfoPage, onOpenPreferences, onOpenProfilePanel, onLogout,
   // Government ID checks: admins review them; onVerified tells the app the member is verified.
@@ -210,7 +213,7 @@ export default function SettingsScreen({
 }) {
   const userId = currentUser?.id || '';
   const theme = useTheme();
-  const [stack, setStack] = useState(() => pathTo(initialPage || 'root'));
+  const [stack, setStack] = useState(() => (flat && PAGES[initialPage] ? [initialPage] : pathTo(initialPage || 'root')));
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState('');
   const [profile, setProfile] = useState(initialProfile);
