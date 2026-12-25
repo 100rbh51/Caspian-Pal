@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, SquareUser, X
+  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Coins, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, SquareUser, X
 } from 'lucide-react';
 import RepostIcon from './RepostIcon';
 import QRCode from 'qrcode';
@@ -83,6 +83,7 @@ const ProfileSection = ({
   onCreatePost = null,
   onCreateReel = null,
   onOpenCreatorStudio = null,
+  onOpenEarnings = null,
   onCreateStory = null,
   onOpenOwnStory = null,
   onOpenPost = null,
@@ -1580,8 +1581,13 @@ const ProfileSection = ({
               <button onClick={openEditor} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">Edit profile</button>
               <button onClick={() => void shareProfile()} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">Share profile</button>
               {typeof onOpenCreatorStudio === 'function' && (
-                <button onClick={onOpenCreatorStudio} className="col-span-2 flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">
+                <button onClick={onOpenCreatorStudio} className={`${typeof onOpenEarnings === 'function' ? '' : 'col-span-2 '}flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit`}>
                   <BarChart3 size={15} aria-hidden /> Creator studio
+                </button>
+              )}
+              {typeof onOpenEarnings === 'function' && (
+                <button onClick={onOpenEarnings} data-profile-earnings="" className={`${typeof onOpenCreatorStudio === 'function' ? '' : 'col-span-2 '}flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit`}>
+                  <Coins size={15} aria-hidden /> Earnings
                 </button>
               )}
             </div>

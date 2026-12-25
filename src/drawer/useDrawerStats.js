@@ -1,12 +1,13 @@
-// The numbers on the side drawer: followers, following, companions, saved items and the ID check. They load every time the drawer opens (and when `refreshKey` changes while it is
+// The numbers on the side drawer: followers, following, companions, saved items, the ID check and your Caspian Coins. They load every time the drawer opens (and when `refreshKey` changes while it is
 // open), each on its own, so one failing count never blanks the others. The last numbers are kept
 // on this phone per account, so the drawer shows them at once; a count that fails is retried.
 import { useEffect, useRef, useState } from 'react';
+import { isMissingSchemaError } from '../tripUtils';
 
 const STORE = 'caspian.drawerStats.';
 const RETRY_MS = 1500;
 const MAX_TRIES = 3;
-export const STAT_KEYS = ['followers', 'following', 'companions', 'saved', 'verification'];
+export const STAT_KEYS = ['followers', 'following', 'companions', 'saved', 'verification', 'coins'];
 const EMPTY = Object.freeze(Object.fromEntries(STAT_KEYS.map((key) => [key, null])));
 
 const readStored = (userId) => {
@@ -58,6 +59,15 @@ const LOADERS = {
     }
     // Saved trips need a newer database; without it they simply don't add up.
     return postIds.size + reelIds.size + (trips.error ? 0 : trips.count || 0);
+  },
+  // Your Caspian Coins balance (20261231230000); 0 before you have a wallet.
+  coins: async (db, userId) => {
+    const { data, error } = await db.from('creator_wallets').select('coins_balance').eq('user_id', userId).maybeSingle();
+    if (error) {
+      if (isMissingSchemaError(error)) return 0;
+      throw error;
+    }
+    return Math.round((Number(data?.coins_balance) || 0) * 100) / 100;
   },
   // 'verified', 'pending' (an ID is with the team) or 'none'.
   verification: async (db, userId) => {

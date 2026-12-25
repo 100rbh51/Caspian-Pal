@@ -10,7 +10,7 @@ import ReelCard from './reels/ReelCard';
 import { CustomizeFeedSheet, ReelsTopBar } from './reels/ReelsFeedControls';
 import {
   REEL_PAGE_SIZE, categoryLabel, deleteOwnReel, fetchReelCards, fetchReelsFeed, isReelId, profileIdByUsername,
-  recordReelShare, recordReelView, reelLink, resetRecommendations, sendReelFeedback, setFollow, setReelLike,
+  recordQualifiedReelView, recordReelShare, recordReelView, reelLink, resetRecommendations, sendReelFeedback, setFollow, setReelLike,
   setReelRepost, setReelSave, undoReelFeedback, unmuteCreator
 } from './reels/reelsApi';
 import { useDailyWatch, usePageVisible, useReelPrefs } from './reels/reelsHooks';
@@ -342,6 +342,20 @@ export default function ReelsSection({
       if (error) console.warn('Reel view could not be recorded:', error.message);
     });
   }, []);
+  // A view counts after 10 seconds of watching, once per account; the count goes up when it did.
+  const qualifiedIds = useRef(new Set());
+  const onQualifiedWatch = useCallback((id, seconds) => {
+    if (qualifiedIds.current.has(id)) return;
+    qualifiedIds.current.add(id);
+    void recordQualifiedReelView(id, seconds).then(({ data, error }) => {
+      if (error) {
+        qualifiedIds.current.delete(id);
+        console.warn('Reel view could not be counted:', error.message);
+        return;
+      }
+      if (data === true) patchReel(id, (current) => ({ views_count: (Number(current.views_count) || 0) + 1 }));
+    });
+  }, [patchReel]);
 
   const onLike = useCallback(async (reel, liked) => {
     patchReel(reel.id, (current) => (current.is_liked === liked ? {} : { is_liked: liked, likes_count: Math.max(current.likes_count + (liked ? 1 : -1), 0) }));
@@ -639,6 +653,7 @@ export default function ReelsSection({
               onCategory={onCategory}
               onWatchTick={onWatchTick}
               onWatchReport={onWatchReport}
+              onQualifiedWatch={onQualifiedWatch}
               onAudio={onAudio}
               onMention={onOpenProfile ? onMention : undefined}
               onOpenProfile={onOpenProfile ? openProfile : undefined}

@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, ChevronRight, Clock3, Code2, FileText, ListOrdered, Lock, Mail, Phone } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronRight, Clock3, Code2, Coins, FileText, ListOrdered, Lock, Mail, Phone } from 'lucide-react';
 import DrawerScreen from '../drawer/DrawerScreen';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_TEL } from '../supportContact';
 import { LEGAL_DOCS, LEGAL_UPDATED, OTHER_LEGAL } from './legalDocs';
 
 const OTHER = { terms: 'privacy', privacy: 'terms' };
-const OTHER_ICONS = { guidelines: BookOpen, retention: Clock3, 'open-source': Code2 };
+const OTHER_ICONS = { guidelines: BookOpen, 'creator-terms': Coins, retention: Clock3, 'open-source': Code2 };
 const OTHER_DETAILS = {
   guidelines: 'How travellers look out for each other.',
+  'creator-terms': 'How Reels earn Caspian Coins and how withdrawals work.',
   retention: 'How long we keep your information.',
   'open-source': 'The software and map data we build on.'
 };

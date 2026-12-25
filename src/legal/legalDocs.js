@@ -1,5 +1,5 @@
-// The Terms of Service, Privacy Policy and Other legal (community guidelines, data retention,
-// open-source notices), shown inside the app by LegalReaderScreen.
+// The Terms of Service, Privacy Policy and Other legal (community guidelines, creator terms, data
+// retention, open-source notices), shown inside the app by LegalReaderScreen.
 // Each section has blocks: a string is a paragraph, { list: [...] } is a bulleted list.
 // Keep these in step with how the app really works (ID checks, live location, deletion), and change
 // LEGAL_UPDATED whenever the wording changes.
@@ -15,6 +15,7 @@ const TERMS = {
     'You must be 18 or older, and your profile must be the real you.',
     'You own what you post. You let us show it to the people your settings allow.',
     'Hosting or joining a trip needs a verified government ID. Trips are plans between travellers; we are not a travel agent.',
+    'Reels can earn Caspian Coins from verified net revenue. The creator terms explain how.',
     'Harassment, hate, scams and anything that puts people at risk are removed, and can end an account.'
   ],
   sections: [
@@ -91,6 +92,16 @@ const TERMS = {
         'You own the photos, videos, Reels, stories, comments, messages and trip plans you create.',
         'So that we can run Caspian Pal, you give us a non-exclusive, royalty-free, worldwide licence to host, store, copy, resize, show and share your content inside Caspian Pal, to the people your settings allow. This licence ends when you delete the content or your account, apart from copies the law requires us to keep.',
         'Only post what you have the right to share. If your content shows other people, ask them first, especially in photos and videos.'
+      ]
+    },
+    {
+      id: 'creator-earnings',
+      heading: 'Creator monetization & Caspian Coins',
+      blocks: [
+        'Reels must be between 15 seconds and 3 minutes long. 1 view = minimum 10 seconds watched, strictly 1 per account, and your own views don’t count.',
+        'When a Reel generates verified net revenue, you receive 35% of it as Caspian Coins (1 Coin = ₹1). ' + 'Example: If your video generates ₹10 in net earnings (after streaming/gateway costs), you receive ₹3.50 (3.50 Caspian Coins). Likes, comments, and shares do not generate payouts. If net ad revenue is ₹0, 0 Coins are credited.',
+        'Earnings accumulate as Caspian Coins for the first 6 months and unlock for direct bank/UPI withdrawal starting in Month 7 (minimum ₹500 balance + Govt ID verified).',
+        'Caspian Pal has no ads or paid features today, so no Reel earns revenue yet. The full Creator monetization & Caspian Coins terms, including taxes and what happens to Coins when an account closes, are in Other legal.'
       ]
     },
     {
@@ -192,13 +203,15 @@ const PRIVACY = {
             'Travel preferences: your pace, budget, trip types, how you like to travel and places you’ve visited.',
             'What you create: posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip chats and expense records.',
             'Government ID check: the ID type, the name and date of birth on it, the last 4 characters of the number, a one-way fingerprint of the number, and photos of the ID and a selfie.',
-            'Safety details: your emergency contact’s name and phone number, your safety check-in setting, reports you send and messages to our support team.'
+            'Safety details: your emergency contact’s name and phone number, your safety check-in setting, reports you send and messages to our support team.',
+            'Creator earnings: your Caspian Coins balance and Coin history, your withdrawals, and the payout details you save (a UPI ID, or the last 4 digits and IFSC of a bank account). We never ask for or store your full bank account number in the app.'
           ]
         },
         'Information we collect when you use the app:',
         {
           list: [
             'Your live location, only while you share it on a trip.',
+            'Which Reels you watched for 10 seconds or more, so each account counts as one view. Creators see only the count, never who watched.',
             'A notification token for each phone you sign in on, so we can send the notifications you allow.',
             'How long you use the app each day, shown to you in Your activity and used for the daily reminder you set.',
             'Standard server logs, such as IP address, time and the request made, kept to secure the service and fix problems.'
@@ -217,6 +230,7 @@ const PRIVACY = {
             'To show your content to the people your settings allow.',
             'To suggest trips and travellers. Explore and Connect use your interests, travel preferences, home city and who you follow. You can turn this off with Personalise my suggestions in Travel preferences.',
             'To keep people safe: ID checks, reviewing reports, and stopping spam and abuse.',
+            'To pay creators: counting qualified views, crediting Caspian Coins and sending the withdrawals you ask for.',
             'To answer you when you contact our team.',
             'To meet our legal obligations.'
           ]
@@ -272,7 +286,8 @@ const PRIVACY = {
             'Stories follow your story settings, including Close Friends and Hide your story from.',
             'Trips you host appear in Explore with their plan, dates and budget. When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
             'Messages are seen only by the people in the chat.',
-            'Your emergency contact is seen only by you. Your ID is seen only by our review team.'
+            'Your emergency contact is seen only by you. Your ID is seen only by our review team.',
+            'Your Coins, payout details and withdrawals are seen only by you and the Caspian Pal team that sends withdrawals.'
           ]
         }
       ]
@@ -323,6 +338,7 @@ const PRIVACY = {
             'When you delete something you posted, it is removed from Caspian Pal.',
             'A deactivated account is hidden from everyone and kept until you sign in again.',
             'When you delete your account, it is hidden at once and permanently removed 45 days later: your profile, posts, Reels, messages, the trips you host and all your uploaded files, including ID photos. Sign in before then to keep it.',
+            'Your Coin history, withdrawals and payout details are deleted with your account. Coins not yet withdrawn are cancelled.',
             'We may keep limited records for longer when the law requires it, or to deal with a safety report or a legal claim.'
           ]
         }
@@ -469,6 +485,11 @@ const RETENTION = {
       blocks: ['We keep the last 4 characters of your ID number, a locked one-way fingerprint of it so one ID can verify only one account, the name and date of birth on it, and the photos or DigiLocker document you sent. They are kept while your verification is in use and deleted with your account.']
     },
     {
+      id: 'earnings',
+      heading: 'Creator earnings',
+      blocks: ['Your Coins balance, Coin history, withdrawals and payout details are kept while your account is open and deleted with it; Coins not yet withdrawn are cancelled. That you watched a Reel for 10 seconds is kept while the Reel and your account exist, so your view counts only once, even after you clear your watch history.']
+    },
+    {
       id: 'location',
       heading: 'Live location',
       blocks: ['Only your latest point is kept, and only while you share it with a trip. It is cleared when you stop sharing, leave the trip or the trip is completed.']
@@ -487,6 +508,108 @@ const RETENTION = {
       id: 'copy',
       heading: 'Get a copy first',
       blocks: ['Settings and privacy → Your account → Download your data gives you a file with your profile, trips, posts and messages, made on your phone.']
+    }
+  ]
+};
+
+const CREATOR_TERMS = {
+  id: 'creator-terms',
+  title: 'Creator monetization & Caspian Coins terms',
+  noun: 'these terms',
+  intro: 'How Reels earn Caspian Coins, how views are counted and how withdrawals work. They are part of our Terms of Service.',
+  summary: [
+    'Reels must be 15 seconds to 3 minutes long. 1 view = minimum 10 seconds watched, strictly 1 per account.',
+    'You get 35% of a Reel’s verified net revenue as Caspian Coins. 1 Coin = ₹1.',
+    'Coins unlock for withdrawal from Month 7, with at least ₹500 and a verified government ID.',
+    'Today no Reel earns revenue yet, so every balance is 0 Coins.'
+  ],
+  sections: [
+    {
+      id: 'today',
+      heading: 'Where earnings stand today',
+      blocks: [
+        'Caspian Pal has no ads or paid features today, so Reels don’t generate net revenue yet and every balance is 0 Coins. These terms explain how earnings work once revenue starts. Before we show ads or change how Caspian Pal earns money, we update these terms and our Privacy Policy and tell you in the app.'
+      ]
+    },
+    {
+      id: 'eligible',
+      heading: 'Which Reels can earn',
+      blocks: [
+        {
+          list: [
+            'Reels must be between 15 seconds and 3 minutes long. The app won’t post a Reel outside that range, and only Reels of that length earn.',
+            'The Reel must be yours: you filmed it or have the right to share it, including its sound.',
+            'It must follow our Terms of Service and Community & travel safety guidelines. A Reel removed for breaking them earns nothing from then on.'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'views',
+      heading: 'How views are counted',
+      blocks: [
+        {
+          list: [
+            '1 view = minimum 10 seconds watched, strictly 1 per account.',
+            'Your own views of your Reels don’t count.',
+            'Clearing your watch history doesn’t let a view count again.',
+            'We may leave out views that look automated, bought or fake.'
+          ]
+        },
+        'Views decide how many people saw a Reel. They are not paid on their own: Coins come only from net revenue.'
+      ]
+    },
+    {
+      id: 'share',
+      heading: 'Your share',
+      blocks: [
+        'You receive 35% of the verified net revenue a Reel generates, as Caspian Coins, rounded to the paisa. Net revenue is what a Reel earns after the costs of streaming it and payment gateway fees.',
+        'Example: If your video generates ₹10 in net earnings (after streaming/gateway costs), you receive ₹3.50 (3.50 Caspian Coins). Likes, comments, and shares do not generate payouts. If net ad revenue is ₹0, 0 Coins are credited.',
+        'Every credit is listed in Coin history in Creator studio & earnings, including credits of 0 Coins.'
+      ]
+    },
+    {
+      id: 'coins',
+      heading: 'Caspian Coins',
+      blocks: [
+        '1 Coin = ₹1. Coins are a record of what you have earned on Caspian Pal. They are not money, a deposit or a payment instrument, and they can’t be bought, sold, given to someone else or spent in the app.'
+      ]
+    },
+    {
+      id: 'withdrawals',
+      heading: 'Withdrawals',
+      blocks: [
+        'Earnings accumulate as Caspian Coins for the first 6 months and unlock for direct bank/UPI withdrawal starting in Month 7 (minimum ₹500 balance + Govt ID verified).',
+        {
+          list: [
+            'The 6 months (180 days) start with your first Reel of 15 seconds to 3 minutes.',
+            'You need at least 500 Coins, a verified government ID and a saved UPI ID or bank account. The app checks all four itself.',
+            'A withdrawal sends your whole balance, one withdrawal at a time. It goes to your UPI ID when you have one, otherwise to your bank account.',
+            'For a bank account we save only the last 4 digits and the IFSC, so we need the full account number from you before a bank withdrawal can be sent.',
+            'If a withdrawal can’t be sent, its Coins go back to your balance.'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'tax',
+      heading: 'Taxes',
+      blocks: [
+        'Earnings may be taxable. We may ask for your PAN or other details the law requires, and deduct tax where the law says we must. You are responsible for any tax you owe on your earnings.'
+      ]
+    },
+    {
+      id: 'ending',
+      heading: 'Fraud, changes and closing your account',
+      blocks: [
+        {
+          list: [
+            'We may hold, reverse or cancel Coins that came from fake views, spam, content you had no right to post or anything else that breaks our terms.',
+            'Coins that haven’t been withdrawn are cancelled when your account is deleted. Withdraw first if you can.',
+            'We may change these rules. Changes apply from the date they take effect, never to Coins already credited, and we tell you in the app before they apply.'
+          ]
+        }
+      ]
     }
   ]
 };
@@ -539,7 +662,7 @@ const OPEN_SOURCE = {
   ]
 };
 
-export const LEGAL_DOCS = { terms: TERMS, privacy: PRIVACY, guidelines: GUIDELINES, retention: RETENTION, 'open-source': OPEN_SOURCE };
+export const LEGAL_DOCS = { terms: TERMS, privacy: PRIVACY, guidelines: GUIDELINES, 'creator-terms': CREATOR_TERMS, retention: RETENTION, 'open-source': OPEN_SOURCE };
 // Listed under Other legal.
-export const OTHER_LEGAL = ['guidelines', 'retention', 'open-source'];
+export const OTHER_LEGAL = ['guidelines', 'creator-terms', 'retention', 'open-source'];
 export const isLegalDoc = (id) => Object.prototype.hasOwnProperty.call(LEGAL_DOCS, id);

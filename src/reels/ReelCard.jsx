@@ -2,7 +2,7 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Bookmark, Heart, MessageCircle, MoreVertical, Music2, Pause, Play, RotateCcw, Share2, Volume2, VolumeX } from 'lucide-react';
 import { VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
-import { captionParts, categoryLabel, compactCount, formatClock } from './reelsApi';
+import { QUALIFIED_VIEW_SECONDS, captionParts, categoryLabel, compactCount, formatClock } from './reelsApi';
 import { useCentered } from '../audio/AudioPlaybackManager';
 
 const DOUBLE_TAP_MS = 280;
@@ -52,7 +52,7 @@ const RailButton = ({ label, count, pressed, onClick, children }) => (
 function ReelCard({
   reel, playing, paused, loadVideo, nearby, dataSaver, muted,
   onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onRepost, onShare, onSave, onMore,
-  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onAudio, onMention, onOpenProfile, followBusy = false
+  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onQualifiedWatch = null, onAudio, onMention, onOpenProfile, followBusy = false
 }) {
   const articleRef = useRef(null);
   const videoRef = useRef(null);
@@ -64,6 +64,8 @@ function ReelCard({
   const tapTimer = useRef(0);
   const pointer = useRef(null);
   const watch = useRef({ seconds: 0, completed: false, last: null });
+  // Watching adds up across pauses; at 10 seconds the view counts, once per Reel here.
+  const qualify = useRef({ id: reel.id, seconds: 0, sent: false });
   const [flash, setFlash] = useState(null);
   const [bursts, setBursts] = useState([]);
   const [likePop, setLikePop] = useState(0);
@@ -110,7 +112,14 @@ function ReelCard({
     if (!(delta > 0) || delta > 1.5) return;
     watch.current.seconds += delta;
     onWatchTick(delta);
-  }, [onWatchTick]);
+    if (qualify.current.id !== reel.id) qualify.current = { id: reel.id, seconds: 0, sent: false };
+    const counted = qualify.current;
+    counted.seconds += delta;
+    if (!counted.sent && counted.seconds >= QUALIFIED_VIEW_SECONDS && onQualifiedWatch) {
+      counted.sent = true;
+      onQualifiedWatch(reel.id, counted.seconds);
+    }
+  }, [onWatchTick, onQualifiedWatch, reel.id]);
 
   const setFill = useCallback((ratio) => {
     if (fillRef.current) fillRef.current.style.transform = `scaleX(${Math.min(Math.max(ratio, 0), 1)})`;

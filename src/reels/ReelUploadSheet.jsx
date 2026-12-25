@@ -3,7 +3,7 @@ import { ArrowLeft, Camera, Globe2, ImagePlus, Lock, Music2, Play, Save, Users, 
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
 import {
-  DEFAULT_CATEGORY, REEL_CAPTION_MAX, REEL_MAX_BYTES, REEL_MAX_SECONDS, REEL_VIDEO_TYPES,
+  DEFAULT_CATEGORY, REEL_CAPTION_MAX, REEL_LENGTH_MESSAGE, REEL_MAX_BYTES, REEL_MAX_SECONDS, REEL_MIN_SECONDS, REEL_VIDEO_TYPES,
   categoryLabel, formatClock, insertReel, isCategory, parseHashtags, reelAuthor, reelMediaUrl, removeReelFiles, uploadReelFile
 } from './reelsApi';
 import { deleteDraft, newDraftId, saveDraft } from './reelDrafts';
@@ -93,7 +93,8 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   }, []);
 
   const selected = round1(Math.max(trim.end - trim.start, 0));
-  const tooLong = selected > REEL_MAX_SECONDS;
+  // The part that will play must be 15 seconds to 3 minutes; Next and Share wait until it is.
+  const badLength = selected < REEL_MIN_SECONDS || selected > REEL_MAX_SECONDS;
   const parsedTags = useMemo(() => parseHashtags(tags), [tags]);
 
   const choose = (event) => {
@@ -126,13 +127,15 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
         setStep('pick');
         return;
       }
-      if (duration < 1) {
-        setProblem('This video is too short. Reels need at least 1 second.');
+      // A video under 15 seconds can't be trimmed into a Reel. A longer one opens with its first
+      // 3 minutes selected, to trim.
+      if (duration < REEL_MIN_SECONDS) {
+        setProblem(REEL_LENGTH_MESSAGE);
         setStep('pick');
         return;
       }
       if (duration > MAX_SOURCE_SECONDS) {
-        setProblem('Choose a video under 10 minutes, then trim it to 90 seconds or less.');
+        setProblem('Choose a video under 10 minutes, then trim it to 3 minutes or less.');
         setStep('pick');
         return;
       }
@@ -227,7 +230,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   };
 
   const publish = async () => {
-    if (!file || !cover.blob || tooLong) return;
+    if (!file || !cover.blob || badLength) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setStep('uploading');
@@ -348,10 +351,10 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
         </button>
         <h2 className="m-0 min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
         {step === 'edit' && (
-          <button type="button" disabled={!cover.blob || tooLong || !length} onClick={() => { videoRef.current?.pause(); setPreviewPlaying(false); setStep('details'); }} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Next</button>
+          <button type="button" disabled={!cover.blob || badLength || !length} onClick={() => { videoRef.current?.pause(); setPreviewPlaying(false); setStep('details'); }} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Next</button>
         )}
         {step === 'details' && (
-          <button type="button" disabled={!cover.blob || tooLong} onClick={() => void publish()} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Share</button>
+          <button type="button" disabled={!cover.blob || badLength} onClick={() => void publish()} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Share</button>
         )}
       </header>
 
@@ -375,7 +378,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-cp-ink"><ImagePlus size={22} /></span>
               <span><span className="block text-base font-semibold">Choose from gallery</span><span className="block text-xs text-cp-sub">MP4, WebM or MOV</span></span>
             </button>
-            <p className="m-0 mt-1 text-center text-xs text-cp-sub">Reels can be up to 90 seconds and 40 MB.</p>
+            <p className="m-0 mt-1 text-center text-xs text-cp-sub">Reels are 15 seconds to 3 minutes long, up to 40 MB.</p>
             {problem && <p role="alert" className="m-0 rounded-xl bg-rose-500/10 px-3 py-2.5 text-center text-sm text-rose-300">{problem}</p>}
           </div>
         )}
@@ -407,7 +410,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
                 <div>
                   <div className="flex items-baseline justify-between">
                     <span className={ui.label}>Trim</span>
-                    <span className={`text-xs font-semibold tabular-nums ${tooLong ? 'text-rose-300' : 'text-cp-sub'}`}>{formatClock(selected)} selected</span>
+                    <span className={`text-xs font-semibold tabular-nums ${badLength ? 'text-rose-300' : 'text-cp-sub'}`}>{formatClock(selected)} selected</span>
                   </div>
                   <label className="mt-2 flex items-center gap-3 text-xs text-cp-sub">
                     <span className="w-9">Start</span>
@@ -419,7 +422,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
                     <input type="range" min={0} max={round1(length)} step={0.1} value={trim.end} onChange={(event) => setEnd(Number(event.target.value))} className="min-w-0 flex-1 accent-[#2563EB]" aria-label="Trim end" />
                     <span className="w-9 text-right tabular-nums">{formatClock(trim.end)}</span>
                   </label>
-                  {tooLong && <p role="alert" className="m-0 mt-1 text-xs text-rose-300">Reels can be up to 90 seconds. Move the start or end to shorten it.</p>}
+                  {badLength && length > 0 && <p role="alert" data-reel-length-alert="" className="m-0 mt-1 text-xs text-rose-300">{REEL_LENGTH_MESSAGE} {selected > REEL_MAX_SECONDS ? 'Move the start or end to shorten it.' : 'Move the start or end to make it longer.'}</p>}
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="relative aspect-[9/16] w-14 shrink-0 overflow-hidden rounded-lg bg-black">

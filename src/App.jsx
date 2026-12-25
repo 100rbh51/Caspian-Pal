@@ -24,7 +24,7 @@ import { listCommunities, sendCommunityMessage } from './communitiesApi';
 import { backLayerCount, subscribeBackLayers, useBackLayer } from './backStack';
 import { installAudioPlaybackManager, pauseAllMedia } from './audio/AudioPlaybackManager';
 import MentionInput from './reels/MentionInput';
-import { profileIdByUsername, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
+import { profileIdByUsername, recordQualifiedReelView, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
 import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
 } from './home/homeApi';
@@ -81,9 +81,10 @@ const InfoScreen = lazy(() => import('./InfoScreens'));
 const TravelPreferencesScreen = lazy(() => import('./TravelPreferencesScreen'));
 const SupportFeedbackScreen = lazy(() => import('./drawer/SupportFeedbackScreen'));
 const SavedHub = lazy(() => import('./drawer/SavedHub'));
+const CreatorStudioSheet = lazy(() => import('./CreatorStudioSheet'));
 const LegalReaderScreen = lazy(() => import('./legal/LegalReaderScreen'));
 // What the legal reader can open (kept here so the documents' text stays out of the main bundle).
-const LEGAL_READER_DOCS = new Set(['terms', 'privacy', 'other', 'guidelines', 'retention', 'open-source']);
+const LEGAL_READER_DOCS = new Set(['terms', 'privacy', 'other', 'guidelines', 'retention', 'open-source', 'creator-terms']);
 const SettingsScreen = lazy(() => import('./SettingsScreen'));
 const PostViewer = lazy(() => import('./PostViewer'));
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
@@ -629,6 +630,7 @@ const FeedCard = React.memo(function FeedCard({
           audioPaused={feedAudioPaused}
           onDoubleTap={() => { if (!isLiked) void likeItem(); }}
           onView={isReel ? () => void actions.recordFeedReelView(item.id) : () => actions.recordFeedPostView(item.id)}
+          onWatched={isVideo ? (seconds) => void actions.recordFeedReelWatch(item.id, seconds) : null}
           onOpen={isReel ? () => actions.openFeedReel(item.id) : null}
         >
           {!isReel && item.music_preview_url && <MusicSegmentPlayer
@@ -893,6 +895,7 @@ export default function App() {
   // Side drawer screens: everything you saved, and Support and feedback (with the tab it was
   // opened from, so a bug report starts on the right part of the app).
   const [savedOpen, setSavedOpen] = useState(false);
+  const [earningsOpen, setEarningsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportFrom, setSupportFrom] = useState('');
   // The drawer's Support rows open Support and feedback at one section.
@@ -2778,6 +2781,7 @@ export default function App() {
     setCompanionsOpen(false);
     setSavedOpen(false);
     setSupportOpen(false);
+    setEarningsOpen(false);
   }, []);
 
   const openCreatorStudio = () => {
@@ -3111,6 +3115,7 @@ export default function App() {
       case 'saved': setSavedOpen(true); break;
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
+      case 'earnings': setEarningsOpen(true); break;
       case 'settings': setSettingsPage('root'); break;
       case 'support': setSupportFrom(tab); setSupportFocus(''); setSupportOpen(true); break;
       case 'support-trips':
@@ -3622,17 +3627,30 @@ export default function App() {
     showToast(wasSaved ? 'Removed from Saved.' : 'Saved.');
   };
 
-  // One view per Reel per session; a repeat view (23505) is already counted.
+  // Puts the Reel in watch history, once per session (a repeat, 23505, is already there). The view
+  // itself counts only after 10 seconds of playing (recordFeedReelWatch).
   const recordFeedReelView = async (reelId) => {
     if (!currentUser?.id || viewedFeedReelIds.current.has(reelId)) return;
     viewedFeedReelIds.current.add(reelId);
     const { error } = await supabase.from('reel_views').insert({ reel_id: reelId, user_id: currentUser.id });
     if (error && error.code !== '23505') {
       viewedFeedReelIds.current.delete(reelId);
-      console.error('Reel view count error:', error.message);
+      console.error('Reel watch history error:', error.message);
+    }
+  };
+
+  // 10 seconds played on Home: a qualified view, once per account (the server keeps it to one).
+  const qualifiedFeedReelIds = useRef(new Set());
+  const recordFeedReelWatch = async (reelId, seconds) => {
+    if (!currentUser?.id || qualifiedFeedReelIds.current.has(reelId)) return;
+    qualifiedFeedReelIds.current.add(reelId);
+    const { data, error } = await recordQualifiedReelView(reelId, seconds);
+    if (error) {
+      qualifiedFeedReelIds.current.delete(reelId);
+      console.warn('Reel view could not be counted:', error.message);
       return;
     }
-    if (!error) {
+    if (data === true) {
       setFeedReels((previous) => previous.map((reel) => reel.id === reelId
         ? { ...reel, views_count: (Number(reel.views_count) || 0) + 1 }
         : reel));
@@ -4954,7 +4972,7 @@ export default function App() {
   useEffect(() => {
     feedActionsRef.current = {
       toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
-      deletePost, hidePost, recordFeedReelView, openComments, openReelShare, openShare, togglePostRepost,
+      deletePost, hidePost, recordFeedReelView, recordFeedReelWatch, openComments, openReelShare, openShare, togglePostRepost,
       handleDrawerSelect, logout, openTag, openMention, copyItemLink, reportItem, editPost, openTrip,
       toggleReelRepost, openFeedReel, markNotInterested, recordFeedPostView, votePoll, openRepostChoice, openQuoted, openInsights
     };
@@ -5057,6 +5075,7 @@ export default function App() {
       deletePost: call('deletePost'),
       hidePost: call('hidePost'),
       recordFeedReelView: call('recordFeedReelView'),
+      recordFeedReelWatch: call('recordFeedReelWatch'),
       openComments: call('openComments'),
       openReelShare: call('openReelShare'),
       openShare: call('openShare'),
@@ -5547,6 +5566,7 @@ export default function App() {
                         onCreatePost={openPostComposer}
                         onCreateReel={openReelStudio}
                         onOpenCreatorStudio={openCreatorStudio}
+                        onOpenEarnings={() => setEarningsOpen(true)}
                         onCreateStory={() => storyFileRef.current?.click()}
                         onOpenOwnStory={() => { setTab('home'); openStoryGroup(naturalStoryGroups[0]); }}
                         onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
@@ -6477,6 +6497,21 @@ export default function App() {
               onOpenProfile={setSelectedProfileId}
               onBrowseTag={openTag}
               onExplore={() => openTripsView('explore')}
+            />
+          </Suspense>
+        )}
+
+        {earningsOpen && currentUser && (
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+            <CreatorStudioSheet
+              supabase={supabase}
+              isVerified={drawerVerified}
+              onClose={() => setEarningsOpen(false)}
+              onOpenReelStats={openCreatorStudio}
+              onCreateReel={() => { setEarningsOpen(false); openReelStudio(); }}
+              onVerify={() => setVerificationIntent('settings')}
+              onOpenLegal={openLegal}
+              onToast={showToast}
             />
           </Suspense>
         )}

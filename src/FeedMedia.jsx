@@ -7,6 +7,8 @@ import { FeedPlaybackContext, observeCentered } from './audio/AudioPlaybackManag
 const DOUBLE_TAP_MS = 280;
 // A Reel or a post counts as viewed after this long on screen (videos, slideshows and photos).
 const VIEW_AFTER_MS = 1200;
+// A Reel's view counts once it has played this long (seconds), added up across pauses.
+const QUALIFIED_VIEW_SECONDS = 10;
 
 const subscribeVisibility = (callback) => {
   document.addEventListener('visibilitychange', callback);
@@ -37,6 +39,7 @@ export function FeedMedia({
   audioPaused = false,
   onDoubleTap = () => {},
   onView = null,
+  onWatched = null,
   onOpen = null,
   children = null
 }) {
@@ -47,6 +50,8 @@ export function FeedMedia({
   const lastTapRef = useRef(0);
   const viewedRef = useRef(false);
   const onViewRef = useRef(onView);
+  const onWatchedRef = useRef(onWatched);
+  const playedRef = useRef({ seconds: 0, last: null, sent: false });
   const onMuteRequiredRef = useRef(onMuteRequired);
   const [inView, setInView] = useState(false);
   // Within about one screen of the viewport: only then does a video hold its source.
@@ -61,6 +66,7 @@ export function FeedMedia({
 
   useEffect(() => {
     onViewRef.current = onView;
+    onWatchedRef.current = onWatched;
     onMuteRequiredRef.current = onMuteRequired;
   });
 
@@ -133,6 +139,20 @@ export function FeedMedia({
     }, VIEW_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [hasOnView, inView, pageVisible, paused]);
+
+  // Only time actually played counts: a jump (a loop back to the start, a seek) adds nothing.
+  const handleTimeUpdate = (event) => {
+    const played = playedRef.current;
+    if (played.sent || !onWatchedRef.current) return;
+    const now = event.currentTarget.currentTime;
+    const delta = played.last === null ? 0 : now - played.last;
+    played.last = now;
+    if (delta > 0 && delta <= 1.5) played.seconds += delta;
+    if (played.seconds >= QUALIFIED_VIEW_SECONDS) {
+      played.sent = true;
+      onWatchedRef.current(Math.round(played.seconds * 10) / 10);
+    }
+  };
 
   const handleTap = (event) => {
     const now = event.timeStamp || 0;
@@ -215,7 +235,8 @@ export function FeedMedia({
             playsInline
             preload={loadMedia ? 'metadata' : 'none'}
             onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
+            onPause={() => { playedRef.current.last = null; setPlaying(false); }}
+            onTimeUpdate={handleTimeUpdate}
             className="h-full w-full object-cover"
           />
         ) : <MediaUnavailable />

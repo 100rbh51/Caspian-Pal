@@ -129,6 +129,19 @@
   button, a, [role="button"], input, select, textarea {
     touch-action: manipulation;
   }
+
+  /* No visible scrollbars anywhere in the app: the Messages chat list and conversation, sheets and
+     every inner panel still scroll by touch, wheel and keyboard. (.no-scrollbar below also adds
+     smooth scrolling, so it isn't used for lists the app scrolls itself.) */
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
 }
 
 /* Caspian dark theme tokens: a deep navy base, flat card surfaces with hairline borders (one device

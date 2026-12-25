@@ -8,7 +8,12 @@ import { isMissingSchemaError } from '../tripUtils';
 
 export const REELS_BUCKET = 'reels';
 export const REEL_MAX_BYTES = 40 * 1024 * 1024;
-export const REEL_MAX_SECONDS = 90;
+// Every new Reel is 15 seconds to 3 minutes long (20261231230000 checks it too).
+export const REEL_MIN_SECONDS = 15;
+export const REEL_MAX_SECONDS = 180;
+export const REEL_LENGTH_MESSAGE = 'Reels must be between 15 seconds and 3 minutes long.';
+// A view counts once someone else has watched a Reel for this long, once per account.
+export const QUALIFIED_VIEW_SECONDS = 10;
 export const REEL_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 export const REEL_CAPTION_MAX = 2200;
 export const REEL_PAGE_SIZE = 8;
@@ -254,6 +259,12 @@ export const recordReelView = (reelId, seconds, completed) => supabase.rpc('casp
   p_reel_id: reelId,
   p_watch_sec: Math.round(Math.min(Math.max(seconds, 0), 3600) * 10) / 10,
   p_completed: Boolean(completed)
+});
+
+/** Counts a qualified view after 10 seconds of watching. data is true when it counted now. */
+export const recordQualifiedReelView = (reelId, seconds) => supabase.rpc('record_reel_view', {
+  p_reel_id: reelId,
+  p_watch_seconds: Math.round(Math.min(Math.max(seconds, 0), 3600) * 10) / 10
 });
 
 export async function sendReelFeedback(reelId, type) {

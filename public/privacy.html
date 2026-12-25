@@ -8,38 +8,105 @@
     body { font-family: system-ui, -apple-system, sans-serif; background: #09090b; color: #e4e4e7; max-width: 760px; margin: 0 auto; padding: 32px 20px; line-height: 1.65; }
     h1, h2 { color: #ffffff; }
     h1 { border-bottom: 1px solid #27272a; padding-bottom: 12px; }
+    h2 { font-size: 1.15rem; margin-top: 0; }
     .card { background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 20px; margin: 20px 0; }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin: 4px 0; }
     a { color: #60a5fa; }
   </style>
 </head>
 <body>
   <h1>Privacy Policy: Caspian Pal</h1>
   <p><strong>Last updated:</strong> 25 December 2026 | <strong>Website:</strong> <a href="https://caspianpal.me">https://caspianpal.me</a></p>
-  <p>This is a short summary. The full Privacy Policy, including how we handle government ID checks and trip location, is in the app under <strong>Settings and privacy → Privacy and safety → Privacy Policy</strong>.</p>
+  <p>This page follows the Privacy Policy in the Caspian Pal app. In the app, open the menu, then <strong>More information → Privacy Policy</strong>. We don’t sell your data and we don’t show ads.</p>
 
   <div class="card">
-    <h2>1. Information We Collect</h2>
-    <p>Caspian Pal collects account details you provide (such as your email address, display name, username, profile photo) and content you choose to upload (photos, videos, stories, reels, comments, and direct messages) strictly to operate the social platform.</p>
+    <h2>1. What we collect</h2>
+    <ul>
+      <li><strong>Account details:</strong> the email address from your sign-in (Google or email), your name, username, profile photo, bio, home city, website and interests.</li>
+      <li><strong>Travel preferences:</strong> your pace, budget, trip types, how you like to travel and places you’ve visited.</li>
+      <li><strong>What you create:</strong> posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip chats and expense records.</li>
+      <li><strong>Government ID check:</strong> the ID type, the name and date of birth on it, the last 4 characters of the number, a one-way fingerprint of the number, photos of the ID and a selfie, and the results of the checks your phone ran.</li>
+      <li><strong>Safety details:</strong> your emergency contact’s name and phone number, your safety check-in setting, reports you send and messages to our support team.</li>
+      <li><strong>Creator earnings:</strong> your Caspian Coins balance and history, your withdrawals, and the payout details you save (a UPI ID, or the last 4 digits and IFSC of a bank account). We never store your full bank account number in the app.</li>
+      <li><strong>While you use the app:</strong> your live location only while you share it on a trip, a notification token for each phone you sign in on, how long you use the app each day, which Reels you watched for 10 seconds or more (so each account counts as one view), and standard server logs such as IP address and time.</li>
+    </ul>
+    <p>We don’t use advertising trackers or third-party analytics.</p>
   </div>
 
   <div class="card">
-    <h2>2. How We Use & Protect Data</h2>
-    <p>Your data is encrypted in transit (HTTPS) and stored securely via Supabase infrastructure. We do not sell your personal information to third parties. Privacy controls allow you to set your account to Private, block or restrict users, and export your data.</p>
+    <h2>2. How we use it</h2>
+    <ul>
+      <li>To run Caspian Pal: your profile, feed, messages, trips and notifications.</li>
+      <li>To show your content to the people your settings allow.</li>
+      <li>To suggest trips and travellers from your interests, travel preferences, home city and who you follow. You can turn this off in Travel preferences.</li>
+      <li>To keep people safe: ID checks, reviewing reports, and stopping spam and abuse.</li>
+      <li>To pay creators: counting qualified views, crediting Caspian Coins and sending the withdrawals you ask for.</li>
+      <li>To answer you when you contact our team, and to meet our legal obligations.</li>
+    </ul>
   </div>
 
   <div class="card">
-    <h2>3. Child Safety & Community Standards</h2>
-    <p>Caspian Pal is only for people aged 18 and over. If we learn that an account belongs to someone younger, we remove it. Caspian Pal strictly prohibits Child Sexual Abuse Material (CSAM) or exploitation of minors, and we report it to the authorities. Any abusive content can be reported in-app and is permanently removed.</p>
+    <h2>3. Your government ID and the automatic checks</h2>
+    <p>Hosting or joining a trip needs a verified government ID. The check is built to keep as little as possible:</p>
+    <ul>
+      <li>Before anything is sent, your phone checks the photos itself. It looks for one clear face in a live selfie, reads the text on the ID and compares it with the type, number and name you typed. The text it reads stays on your phone; only the results are sent: which checks passed, how many faces it found and how sure it was.</li>
+      <li>Your full ID number never leaves your phone. Your phone turns it into a one-way fingerprint (a hash), and our server locks that again with a secret key kept in a secure vault. It can’t be turned back into your number and is used only so one ID verifies one account. We keep only the last 4 characters.</li>
+      <li>When every check passes and the name matches your profile, your ID is verified straight away. Our review team can still see the photos and results, and may confirm or remove the verification. When a check can’t pass, a person reviews it instead.</li>
+      <li>ID photos and the selfie are kept in private, encrypted storage that only the review team can open, through links that expire after 5 minutes. Other members only ever see the Verified badge.</li>
+      <li>Every decision, automatic or by a person, is logged.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>4. Location and maps</h2>
+    <ul>
+      <li>Live location is off by default. You can share it only on a trip you host or have joined, and only the host and members of that trip see it.</li>
+      <li>Sharing works while Caspian Pal is open and stops when you turn it off, leave the trip or the trip is completed. Your last location is then cleared, and we keep no history of where you have been. Caspian Pal doesn’t track your location in the background.</li>
+      <li>Maps show tiles and place names from OpenStreetMap. Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data); we don’t store that position.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>5. Who can see what, and who we share it with</h2>
+    <ul>
+      <li>Your name, username and profile photo can always be seen. A public account’s posts and Reels can be seen by anyone on Caspian Pal; a private account’s only by approved followers.</li>
+      <li>Messages are seen only by the people in the chat. They are protected in transit and at rest, but they are not end-to-end encrypted.</li>
+      <li>Your emergency contact is seen only by you. Your ID is seen only by our review team. Your Coins, payout details and withdrawals are seen only by you and the team that sends withdrawals. Creators see how many people viewed a Reel, never who.</li>
+      <li>We share data only with service providers that host our database, storage and servers, the notification service built into your phone, and authorities when the law requires it or to protect someone from serious harm. We never sell your data.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>6. Kept only on your phone</h2>
+    <p>Your theme, chat wallpapers and their photos, Reel drafts, and some sound and data saver settings never leave your phone. Clearing the app’s data or uninstalling it removes them.</p>
+  </div>
+
+  <div class="card">
+    <h2>7. Child safety</h2>
+    <p>Caspian Pal is only for people aged 18 and over. If we learn that an account belongs to someone younger, we remove it. Caspian Pal strictly prohibits Child Sexual Abuse Material (CSAM) or exploitation of minors, and we report it to the authorities. Abusive content can be reported in the app, and our team reviews every report.</p>
   </div>
 
   <div class="card" id="delete-account">
-    <h2>4. Account & Data Deletion</h2>
-    <p>You can delete your posts, Reels and stories at any time, or deactivate or delete your whole account inside the app under <strong>Settings and privacy → Your account → Deactivate or delete</strong>. A deactivated account is hidden until you sign in again. A deleted account is hidden at once and permanently removed 45 days later, with your profile, posts, Reels, messages, the trips you host and your uploaded files. Sign in before then to keep it. You can download a copy of your data first under <strong>Settings and privacy → Your account → Download your data</strong>.</p>
+    <h2>8. Account and data deletion</h2>
+    <p>You can delete your posts, Reels and stories at any time, or deactivate or delete your whole account in the app under <strong>Settings and privacy → Your account → Deactivate or delete</strong>.</p>
+    <ul>
+      <li>A deactivated account is hidden from everyone until you sign in again. Nothing is deleted.</li>
+      <li>A deleted account is hidden at once and permanently removed 45 days later: your profile, posts, Reels, stories, comments, messages, the trips you host, your ID check and all your uploaded files, including ID photos. Coin history and payout details are deleted too, and Coins not yet withdrawn are cancelled.</li>
+      <li>Sign in before the 45 days end and choose Cancel deletion to keep your account.</li>
+      <li>You can download your data first in <strong>Settings and privacy → Your account → Download your data</strong>.</li>
+    </ul>
+    <p>We may keep limited records for longer when the law requires it, or to deal with a safety report or a legal claim.</p>
   </div>
 
   <div class="card">
-    <h2>5. Contact Us</h2>
-    <p>For privacy inquiries or support, contact us at: <strong>support@caspianpal.me</strong></p>
+    <h2>9. Your rights</h2>
+    <p>You can see, download and correct your data in the app at any time. Under India’s Digital Personal Data Protection Act, 2023, you can also ask us to access, correct or erase your data, and raise a grievance with us. Write to us and we will help.</p>
+  </div>
+
+  <div class="card">
+    <h2>10. Contact us</h2>
+    <p>For privacy questions or support, contact us at: <strong>support@caspianpal.me</strong></p>
   </div>
 </body>
 </html>
