@@ -9,9 +9,9 @@ import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
 import {
-  TRAVEL_INTERESTS, TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, stageIndex, tripTiming
+  TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, stageIndex, tripTiming
 } from './tripUtils';
-import { ChipToggleGroup, EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, VerifiedBadge } from './travelUi';
+import { EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, TripTypePicker, VerifiedBadge } from './travelUi';
 import { errorReason, isNetworkError, userError } from './userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, USERNAME_TAKEN, cleanUsername, usernameSaveError, usernameTaken } from './usernames';
 import useNow from './useNow';
@@ -2032,12 +2032,10 @@ const ProfileSection = ({
             {profile && Object.prototype.hasOwnProperty.call(profile, 'travel_interests') && (
               <>
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold text-zinc-400">Travel interests <span className="font-normal text-cp-faint">· up to 10</span></p>
-                  <ChipToggleGroup
-                    label="Travel interests"
-                    options={TRAVEL_INTERESTS}
+                  <p className="text-xs font-semibold text-zinc-400">Trip types</p>
+                  <TripTypePicker
+                    label="Trip types"
                     value={editForm.travel_interests}
-                    max={10}
                     onChange={(next) => setEditForm((form) => ({ ...form, travel_interests: next }))}
                   />
                 </div>

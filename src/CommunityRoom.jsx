@@ -528,6 +528,7 @@ export default function CommunityRoom({
       avatar_url: next.avatar_url,
       admins_only_edit: next.admins_only_edit,
       admins_only_add: next.admins_only_add,
+      ...(next.is_discoverable !== undefined ? { is_discoverable: next.is_discoverable } : {}),
       ...(added ? { member_count: Math.max(1, (community.member_count || 0) + added) } : {})
     });
   };

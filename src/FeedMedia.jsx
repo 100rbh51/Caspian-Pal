@@ -20,8 +20,9 @@ const serverVisibleSnapshot = () => true;
  * Media for one Home feed card.
  * Posts: 4:5 photos (swipe between several). Reels: 9:16 video or slideshow.
  * Videos autoplay muted while on screen; tap plays/pauses, double-tap likes.
- * With onOpen (Reels on Home) the Reel is a 4:5 preview with a play mark: one tap opens it in
- * the full screen Reels player, a double-tap still likes it.
+ * With onOpen (Reels on Home) the Reel is a 4:5 preview: one tap opens it in the full screen
+ * Reels player, a double-tap still likes it. The card's header already says "Reel", so the preview
+ * carries no extra play mark.
  * Every position here uses insets and flexbox.
  */
 export function FeedMedia({
@@ -265,13 +266,6 @@ export function FeedMedia({
             {urls.map((url, index) => <span key={`${index}-${url}`} className={`h-1.5 w-1.5 rounded-full ${index === slide ? 'bg-[#2563EB]' : 'bg-white/55'}`} />)}
           </span>
         </>
-      )}
-
-      {preview && (
-        // The card's header says "Reel"; here a play mark says one tap opens it.
-        <span aria-hidden data-reel-play className="pointer-events-none absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white">
-          <Play size={12} fill="currentColor" className="translate-x-px" />
-        </span>
       )}
 
       {isVideo && (userPaused || waitForTap) && !playing && (

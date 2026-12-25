@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowUp, CalendarDays, Check, CheckCircle2, MapPin, MessagesSquare, Quote, RefreshCw, Route, Users, WifiOff } from 'lucide-react';
+import { AlertCircle, ArrowUp, CalendarDays, Check, CheckCircle2, MapPin, MessagesSquare, Plus, Quote, RefreshCw, Route, Users, WifiOff } from 'lucide-react';
 import { EmptyState, Sheet, VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
 import { formatDateRange, formatINR, spotsLeft } from '../tripUtils';
@@ -8,7 +8,8 @@ import { PULL_THRESHOLD } from './usePullToRefresh';
 // The pieces around the Home feed: the For you / Following / Favorites / Trips / Communities switch
 // with Refresh, the "New posts" pill, the pull-to-refresh spinner, the offline and
 // retry banner, the end of the feed, the card for an open trip, the latest talk in your
-// communities, and the Repost or Quote choice.
+// communities (or, in none yet, suggested communities to join and Create), and the Repost or
+// Quote choice.
 
 const MODES = [['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites'], ['Trips', 'Trips'], ['Communities', 'Communities']];
 
@@ -278,7 +279,8 @@ const ago = (value) => {
   return `${Math.round(hours / 24)}d`;
 };
 
-export function CommunityFeed({ state, hidden, onOpenCommunity, onBrowse }) {
+// `discover` is what to show while you are in no community (SuggestedCommunities from App).
+export function CommunityFeed({ state, hidden, discover = null, onOpenCommunity, onCreate }) {
   if (state.status === 'loading' && !state.communities.length) {
     return (
       <div aria-hidden className="space-y-2 px-4 pb-3">
@@ -287,18 +289,7 @@ export function CommunityFeed({ state, hidden, onOpenCommunity, onBrowse }) {
       </div>
     );
   }
-  if (!state.communities.length) {
-    return (
-      <EmptyState
-        icon={MessagesSquare}
-        title="You're not in a travel community yet"
-        description="When a member adds you to one, its posts and latest talk show up here."
-        actionLabel="Open Communities"
-        onAction={onBrowse}
-        className="py-10"
-      />
-    );
-  }
+  if (!state.communities.length) return discover;
   const discussions = state.discussions
     .map((thread) => ({ ...thread, messages: thread.messages.filter((message) => !hidden.has(message.user_id)) }))
     .filter((thread) => thread.messages.length);
@@ -318,6 +309,17 @@ export function CommunityFeed({ state, hidden, onOpenCommunity, onBrowse }) {
             <span className="shrink-0 font-normal text-cp-faint">{Number(community.member_count) || 0}</span>
           </button>
         ))}
+        {onCreate && (
+          <button
+            type="button"
+            data-community-strip-create=""
+            onClick={onCreate}
+            aria-label="Create a travel community"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-dashed border-white/[0.16] px-3 text-xs font-semibold text-cp-sub transition active:scale-95 cp-hit"
+          >
+            <Plus size={14} strokeWidth={2.4} aria-hidden /> New
+          </button>
+        )}
       </div>
       {discussions.length > 0 && (
         <>

@@ -1,9 +1,9 @@
 // Small shared UI pieces for trips, the journey tracker and travel profiles.
 // Colours follow the Caspian dark theme tokens defined in index.css.
 import React, { useState } from 'react';
-import { BadgeCheck, Ban, BedDouble, Car, Mountain, Plus, Star, Utensils, X } from 'lucide-react';
+import { BadgeCheck, Ban, BedDouble, Car, Mountain, Plus, Search, Star, Utensils, X } from 'lucide-react';
 import { mergeClasses, ui } from './travelTheme';
-import { costSplitOf } from './tripUtils';
+import { TRIP_TYPE_CATALOG, TRIP_TYPE_LENGTH, TRIP_TYPE_MAX, cleanTripType, costSplitOf } from './tripUtils';
 
 export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verified ? (
   <BadgeCheck size={size} className={`shrink-0 text-cp-link ${className}`} aria-label="Verified" role="img" />
@@ -72,6 +72,111 @@ export const ChipToggleGroup = ({ options, value = [], onChange, max = 20, label
     })}
   </div>
 );
+
+const sameText = (first, second) => first.toLowerCase() === second.toLowerCase();
+
+/**
+ * Trip types with a search bar (Travel preferences, Edit profile). Typing filters the pills; a
+ * style that isn't in the list gets an Add pill (or Enter) so travellers can add their own, up
+ * to `max`. Their own styles come first and stay visible while picked.
+ */
+export function TripTypePicker({ value = [], onChange, max = TRIP_TYPE_MAX, label = 'Trip types', options = TRIP_TYPE_CATALOG }) {
+  const [query, setQuery] = useState('');
+  const own = value.filter((item) => !options.some((option) => sameText(option, item)));
+  const all = [...own, ...options];
+  const term = query.trim().toLowerCase();
+  const shown = term ? all.filter((option) => option.toLowerCase().includes(term)) : all;
+  const draft = cleanTripType(query);
+  const existing = draft ? all.find((option) => sameText(option, draft)) : '';
+  const full = value.length >= max;
+  const canAdd = draft.length >= 2 && !existing;
+
+  const toggle = (option) => {
+    const selected = value.includes(option);
+    if (!selected && full) return;
+    onChange(selected ? value.filter((item) => item !== option) : [...value, option]);
+  };
+  // Enter or the Add pill: a style already in the list is picked, a new one is added.
+  const add = () => {
+    if (existing) {
+      if (!value.includes(existing)) toggle(existing);
+      setQuery('');
+      return;
+    }
+    if (!canAdd || full) return;
+    onChange([...value, draft]);
+    setQuery('');
+  };
+
+  return (
+    <div className="space-y-3" data-trip-type-picker="">
+      <div className="relative">
+        <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-cp-faint" />
+        <input
+          type="text"
+          value={query}
+          maxLength={TRIP_TYPE_LENGTH + 10}
+          enterKeyHint="done"
+          autoComplete="off"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              add();
+            }
+          }}
+          placeholder="Search or add custom trip style"
+          aria-label="Search or add custom trip style"
+          className={`${ui.input} pl-10 ${query ? 'pr-11' : ''}`}
+        />
+        {query && (
+          <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] cp-hit">
+            <X size={15} />
+          </button>
+        )}
+      </div>
+      <p className="m-0 flex items-baseline justify-between gap-3 text-[11px] text-cp-faint" aria-live="polite">
+        <span>{full ? `You’ve picked ${max}. Remove one to add another.` : `Pick up to ${max}, or add your own.`}</span>
+        <span data-trip-type-count="" className="shrink-0 tabular-nums">{value.length}/{max}</span>
+      </p>
+      <div role="group" aria-label={label} className="flex flex-wrap gap-x-2 gap-y-2.5">
+        {canAdd && (
+          <button
+            type="button"
+            data-add-trip-type=""
+            disabled={full}
+            onClick={add}
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-dashed border-[#2563EB]/60 bg-[#2563EB]/10 px-3.5 py-2 text-xs font-semibold text-cp-link-soft transition duration-150 active:scale-95 disabled:opacity-40 cp-hit"
+          >
+            <Plus size={13} strokeWidth={2.6} aria-hidden className="shrink-0" />
+            <span className="truncate">Add “{draft}”</span>
+          </button>
+        )}
+        {shown.map((option) => {
+          const selected = value.includes(option);
+          const mine = own.includes(option);
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={selected}
+              aria-label={mine ? `${option} (your own). Tap to remove` : undefined}
+              disabled={!selected && full}
+              onClick={() => toggle(option)}
+              className={`inline-flex max-w-full items-center gap-1 rounded-full border px-3.5 py-2 text-xs font-semibold transition duration-150 active:scale-95 disabled:opacity-40 ${selected
+                ? 'border-[#2563EB] bg-[#2563EB] text-white'
+                : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
+            >
+              <span className="truncate">{option}</span>
+              {mine && <X size={12} aria-hidden className="-mr-1 shrink-0 opacity-80" />}
+            </button>
+          );
+        })}
+      </div>
+      {term && !shown.length && !canAdd && <p className="m-0 text-xs text-cp-sub">No trip styles match “{query.trim()}”.</p>}
+    </div>
+  );
+}
 
 // Free-form list of places ("Manali", "Goa", …) with add/remove chips.
 export const PlacesInput = ({ value = [], onChange, max = 60, placeholder = 'Add a place you have visited' }) => {

@@ -2,7 +2,8 @@
 // location, the Reel's topic and its audio title. Shared by Search's category chips and
 // the Home feed's "For You" ranking.
 
-// Keys match the profile interests in tripUtils.TRAVEL_INTERESTS (plus "Travel").
+// Keys match the trip types in tripUtils.TRIP_TYPE_CATALOG (plus "Travel"). A trip type of the
+// traveller's own (no list here) matches its own words.
 export const TOPIC_TERMS = {
   Travel: ['travel', 'travelling', 'traveling', 'traveller', 'traveler', 'trip', 'vacation', 'holiday', 'journey', 'destination', 'wanderlust', 'explore', 'exploring', 'tour'],
   Mountains: ['mountain', 'hill', 'himalaya', 'himalayan', 'manali', 'shimla', 'spiti', 'ladakh', 'leh', 'snow', 'peak', 'valley', 'kasol', 'mussoorie', 'darjeeling', 'sikkim', 'kashmir', 'gulmarg', 'auli'],
@@ -18,7 +19,21 @@ export const TOPIC_TERMS = {
   Food: ['food', 'foodie', 'street food', 'cafe', 'maggi', 'thali', 'restaurant'],
   Heritage: ['fort', 'palace', 'heritage', 'jaipur', 'udaipur', 'hampi', 'museum', 'monument'],
   Wildlife: ['wildlife', 'safari', 'tiger', 'corbett', 'birding', 'jungle'],
-  Adventure: ['adventure', 'rafting', 'paragliding', 'bungee', 'scuba', 'skydiving', 'zipline']
+  Adventure: ['adventure', 'rafting', 'paragliding', 'bungee', 'scuba', 'skydiving', 'zipline'],
+  'Darshan & Pilgrimage': ['darshan', 'pilgrimage', 'pilgrim', 'yatra', 'tirth', 'tirtha', 'dham', 'shrine', 'mandir'],
+  'Temples & Jyotirlinga': ['temple', 'mandir', 'jyotirlinga', 'somnath', 'mahakal', 'mahakaleshwar', 'omkareshwar', 'kashi vishwanath', 'trimbakeshwar', 'rameshwaram', 'tirupati', 'madurai'],
+  'Char Dham & Yatras': ['char dham', 'chardham', 'yatra', 'kedarnath', 'badrinath', 'gangotri', 'yamunotri', 'amarnath', 'vaishno devi'],
+  'Snow & Winter': ['snow', 'snowfall', 'winter', 'ski', 'skiing', 'gulmarg', 'auli', 'solang'],
+  'Hill Stations': ['hill station', 'hill', 'manali', 'shimla', 'mussoorie', 'ooty', 'munnar', 'kodaikanal', 'darjeeling', 'nainital', 'coorg'],
+  Waterfalls: ['waterfall', 'falls', 'dudhsagar', 'athirappilly'],
+  'Desert & Dunes': ['desert', 'dune', 'jaisalmer', 'thar', 'kutch', 'rann'],
+  Islands: ['island', 'andaman', 'lakshadweep', 'havelock'],
+  'Lakes & Rivers': ['lake', 'river', 'pangong', 'backwater', 'houseboat', 'ganga'],
+  Photography: ['photography', 'photographer', 'photo', 'sunrise', 'sunset', 'landscape'],
+  'Culture & Festivals': ['festival', 'culture', 'mela', 'kumbh', 'holi', 'diwali', 'durga puja', 'hornbill', 'navratri', 'pushkar'],
+  'Wellness & Yoga': ['yoga', 'wellness', 'retreat', 'ayurveda', 'meditation', 'spa'],
+  'Weekend Getaway': ['weekend', 'getaway', 'staycation', 'short trip'],
+  Luxury: ['luxury', 'resort', 'villa', 'five star', 'boutique hotel']
 };
 
 // Search chip labels that differ from the topic keys.

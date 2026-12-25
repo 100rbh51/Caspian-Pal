@@ -270,6 +270,23 @@
 /* Counts, views and likes drawn over photos and video (with a drop shadow) stay white in Light mode. */
 :root[data-theme='light'] [class*='drop-shadow'] { --color-white: #fff; }
 
+/* Desktop framing: on a wide window the app is a 430 px phone frame on a canvas (App.jsx, from the
+   sm breakpoint; below it the frame fills the window and covers the canvas). In Light mode only the
+   frame turns light: the canvas around it stays a soft dark backdrop, so a big bright page never
+   surrounds the app. The colour is set here, not through --cp-bg, which the frame inherits. */
+@media (min-width: 481px) {
+  :root[data-theme='light'],
+  :root[data-theme='light'] body,
+  :root[data-theme='light'] #root,
+  :root[data-theme='light'] [data-app-canvas] {
+    background: #0C111C;
+  }
+  :root[data-theme='light'] [data-app-frame] {
+    border-color: rgb(255 255 255 / 0.06);
+    box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.04);
+  }
+}
+
 /* App classes sit in the components layer, so a Tailwind utility on the same element wins. */
 @layer components {
   .safe-top {

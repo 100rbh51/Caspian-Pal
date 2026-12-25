@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlignLeft, ArrowLeft, Bell, BellOff, Camera, Check, ChevronRight, Eraser, Loader2, LogOut, MoreHorizontal,
+  AlignLeft, ArrowLeft, Bell, BellOff, Camera, Check, ChevronRight, Compass, Eraser, Loader2, LogOut, MoreHorizontal,
   Palette, Pencil, Search, Share2, ShieldCheck, ShieldOff, Timer, Trash2, UserMinus, UserPlus, UserRound, Users, X
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
@@ -117,6 +117,7 @@ export default function GroupInfoScreen({
   const [actionBusy, setActionBusy] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [permissionsBusy, setPermissionsBusy] = useState(false);
+  const [discoverBusy, setDiscoverBusy] = useState(false);
   const [memberQuery, setMemberQuery] = useState(null);
   const [creatorProfile, setCreatorProfile] = useState(null);
   const photoInputRef = useRef(null);
@@ -300,6 +301,27 @@ export default function GroupInfoScreen({
     toast(`${Noun} permissions updated.`);
   };
 
+  // Communities only: "Show in suggestions" (admins switch it; see SuggestedCommunities.jsx).
+  const listed = group.is_discoverable === true;
+  const changeDiscoverable = async () => {
+    if (discoverBusy || typeof api.setDiscoverable !== 'function') return;
+    if (!isAdmin) {
+      toast('Only community admins can change this.');
+      return;
+    }
+    const next = !listed;
+    setDiscoverBusy(true);
+    const result = await api.setDiscoverable(next);
+    setDiscoverBusy(false);
+    if (result.error) {
+      logError('Show in suggestions error', result.error);
+      toast(api.errorText(next ? 'Couldn’t show it in suggestions.' : 'Couldn’t take it out of suggestions.', result.error, result.migrationPending), 'err');
+      return;
+    }
+    onGroupChanged((current) => ({ ...current, is_discoverable: next }));
+    toast(next ? 'Shown in suggestions. Travellers can find and join it.' : 'Taken out of suggestions. Only members can add people now.');
+  };
+
   const runConfirmed = async () => {
     if (!confirm || actionBusy) return;
     if (confirm.kind === 'clear') {
@@ -344,7 +366,9 @@ export default function GroupInfoScreen({
     leave: {
       title: `Leave “${title}”?`,
       body: isCommunity
-        ? 'You’ll leave this community and its groups. You can join again from the Community tab.'
+        ? (listed
+          ? 'You’ll leave this community and its groups. You can join again from the suggestions.'
+          : 'You’ll leave this community and its groups. A member can add you back.')
         : `You’ll stop getting messages from this group. ${onlyAdmin ? 'The longest-standing member becomes group admin. ' : ''}Members can add you back.`,
       action: `Leave ${noun}`, busyAction: 'Leaving…', Icon: LogOut
     },
@@ -357,7 +381,7 @@ export default function GroupInfoScreen({
     },
     remove: {
       title: `Remove ${confirm?.member ? nameOf(confirm.member) : ''}?`,
-      body: isCommunity ? 'They’ll leave this community and its groups. They can join again later.' : 'They’ll stop getting messages from this group. You can add them back later.',
+      body: isCommunity ? 'They’ll leave this community and its groups and can’t join again on their own. A member can add them back.' : 'They’ll stop getting messages from this group. You can add them back later.',
       action: 'Remove', busyAction: 'Removing…', Icon: UserMinus
     }
   };
@@ -529,6 +553,18 @@ export default function GroupInfoScreen({
             </span>
             <ChevronRight size={17} aria-hidden className="shrink-0 text-zinc-600" />
           </button>
+          {isCommunity && typeof api.setDiscoverable === 'function' && (
+            <button type="button" role="switch" aria-checked={listed} aria-label="Show in suggestions" data-community-discoverable="" disabled={discoverBusy} onClick={() => void changeDiscoverable()} className={rowClass}>
+              <Compass size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] text-cp-ink">Show in suggestions</span>
+                <span className="block text-xs text-zinc-400">
+                  {listed ? 'On: travellers can find it and join' : isAdmin ? 'Off: only members can add people' : 'Off. Only admins can change this'}
+                </span>
+              </span>
+              <SwitchKnob on={listed} />
+            </button>
+          )}
           <button type="button" role="switch" aria-checked={!muted} aria-label="Notifications" data-group-mute="" onClick={onToggleMute} className={rowClass}>
             {muted ? <BellOff size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" /> : <Bell size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" />}
             <span className="min-w-0 flex-1">

@@ -1,19 +1,22 @@
-// Community tab: the travel communities you are in (communitiesApi.js). Communities are private:
-// one shows here only once you created it or a member added you, and there is no directory of other
-// people's communities and no joining on your own. Tapping one opens its chat (CommunityRoom.jsx).
+// Community tab: the travel communities you are in (communitiesApi.js). Communities are private by
+// default: one shows here once you created it, a member added you, or you joined it from the
+// suggestions (only communities whose admins switched on "Show in suggestions" are listed there,
+// under your own). Tapping one opens its chat (CommunityRoom.jsx). Home's "Create a travel
+// community" and its starter ideas open Create community here (createRequest from App).
 // Until the communities migration runs, the tab explains it is on its way.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { Globe, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { Compass, Globe, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import {
   COMMUNITIES_PENDING, COMMUNITY_ABOUT_MAX, COMMUNITY_NAME_MAX, COMMUNITY_NAME_MIN, COMMUNITY_TAGS, COMMUNITY_TAG_MAX,
-  communityError, createCommunity, listCommunities
+  communityError, createCommunity, listCommunities, setCommunityDiscoverable
 } from './communitiesApi';
 import CommunityRoom, { CommunityIcon } from './CommunityRoom';
+import SuggestedCommunities from './SuggestedCommunities';
 import { useLiveResume } from './liveSync';
 
 const membersLabel = (count) => `${count || 0} ${count === 1 ? 'member' : 'members'}`;
@@ -34,11 +37,20 @@ function useBackClose(active, onBack) {
   }, [active]);
 }
 
-function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
-  const [name, setName] = useState('');
-  const [tag, setTag] = useState('');
-  const [about, setAbout] = useState('');
+// A switch drawn inside a row button (the row carries role="switch").
+const SheetSwitch = ({ on }) => (
+  <span aria-hidden className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-[#2563EB]' : 'bg-zinc-700'}`}>
+    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${on ? 'left-[22px]' : 'left-0.5'}`} />
+  </span>
+);
+
+// `initial` fills it in (a starter idea from Home); everything stays editable.
+function CreateCommunitySheet({ busy, isVerified, initial = null, onClose, onCreate }) {
+  const [name, setName] = useState(() => String(initial?.name || '').slice(0, COMMUNITY_NAME_MAX));
+  const [tag, setTag] = useState(() => String(initial?.tag || '').slice(0, COMMUNITY_TAG_MAX));
+  const [about, setAbout] = useState(() => String(initial?.description || '').slice(0, COMMUNITY_ABOUT_MAX));
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [discoverable, setDiscoverable] = useState(false);
   const [error, setError] = useState('');
   useBackClose(true, () => { if (!busy) onClose(); });
   const trimmed = name.trim();
@@ -51,7 +63,7 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
       return;
     }
     setError('');
-    const problem = await onCreate({ name: trimmed, tag, description: about, verifiedOnly });
+    const problem = await onCreate({ name: trimmed, tag, description: about, verifiedOnly, discoverable });
     if (problem) setError(problem);
   };
 
@@ -129,13 +141,30 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
             <ShieldCheck size={20} className="shrink-0 text-cp-link" />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">Verified travellers only</span>
-              <span className="block text-xs leading-snug text-cp-sub">{isVerified ? 'Only travellers with a verified profile can be added.' : 'Only travellers with a verified profile can be added. You stay in as the creator.'}</span>
+              <span className="block text-xs leading-snug text-cp-sub">{isVerified ? 'Only travellers with a verified profile can join or be added.' : 'Only travellers with a verified profile can join or be added. You stay in as the creator.'}</span>
             </span>
-            <span aria-hidden className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${verifiedOnly ? 'bg-[#2563EB]' : 'bg-zinc-700'}`}>
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${verifiedOnly ? 'left-[22px]' : 'left-0.5'}`} />
-            </span>
+            <SheetSwitch on={verifiedOnly} />
           </button>
-          <p data-private-note="" className="px-1 text-xs leading-snug text-cp-sub">Private. Only travellers you or other members add can see it and read its chat.</p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={discoverable}
+            data-create-discoverable=""
+            onClick={() => setDiscoverable((value) => !value)}
+            className="flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-3.5 py-3 text-left ring-1 ring-white/[0.06]"
+          >
+            <Compass size={20} className="shrink-0 text-cp-link" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">Show in suggestions</span>
+              <span className="block text-xs leading-snug text-cp-sub">Travellers can find it on Home and join with one tap. You can change this later in Community info.</span>
+            </span>
+            <SheetSwitch on={discoverable} />
+          </button>
+          <p data-private-note="" className="px-1 text-xs leading-snug text-cp-sub">
+            {discoverable
+              ? 'Listed. Travellers see its name, description and member count in suggestions and can join. Only members read its chat.'
+              : 'Private. Only travellers you or other members add can see it and read its chat.'}
+          </p>
           {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
         </div>
 
@@ -151,13 +180,14 @@ function CreateCommunitySheet({ busy, isVerified, onClose, onCreate }) {
 }
 
 export default function CommunitiesSection({
-  supabase, currentUser, isVerified = false, typingIndicator = true, chatInbox, roomRequest = null, onRoomChange, onToast,
-  onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember
+  supabase, currentUser, isVerified = false, typingIndicator = true, chatInbox, roomRequest = null, createRequest = null,
+  onCreateRequestDone, onRoomChange, onToast, onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember, onVerify
 }) {
   const userId = currentUser?.id || '';
   const [directory, setDirectory] = useState({ status: 'loading', communities: [], missing: false });
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [createDraft, setCreateDraft] = useState(null);
   const [creating, setCreating] = useState(false);
   // Back from a group inside a community returns to that community's chat (roomRequest from App).
   const [roomId, setRoomId] = useState(() => roomRequest?.id || '');
@@ -166,6 +196,17 @@ export default function CommunitiesSection({
     setSeenRequest(roomRequest.key);
     setRoomId(roomRequest.id || '');
   }
+  // Create a travel community (or a starter idea) from Home: the sheet opens over the list.
+  const [seenCreate, setSeenCreate] = useState(0);
+  if (createRequest?.key && createRequest.key !== seenCreate) {
+    setSeenCreate(createRequest.key);
+    setCreateDraft(createRequest.starter || null);
+    setCreateOpen(true);
+    setRoomId('');
+  }
+  // Once seen, App forgets the request so coming back to the tab never reopens the sheet.
+  useEffect(() => { if (createRequest) onCreateRequestDone?.(); }, [createRequest, onCreateRequestDone]);
+  const openCreate = () => { setCreateDraft(null); setCreateOpen(true); };
   const toastRef = useRef(onToast);
   useEffect(() => { toastRef.current = onToast; });
   const toast = useCallback((text, type) => toastRef.current?.(text, type), []);
@@ -213,6 +254,8 @@ export default function CommunitiesSection({
   const handleCreate = async (fields) => {
     setCreating(true);
     const { community, missing, error } = await createCommunity(supabase, fields);
+    // "Show in suggestions" is a second step (admins switch it through a database function).
+    const listed = community && fields.discoverable ? await setCommunityDiscoverable(supabase, community.id, true) : null;
     setCreating(false);
     if (error) {
       console.error('Create community error:', error);
@@ -224,15 +267,26 @@ export default function CommunitiesSection({
       }
       return communityError('Community not created.', error, 'Sign in again, then try once more.');
     }
-    setDirectory((previous) => ({ ...previous, communities: [community, ...previous.communities.filter((item) => item.id !== community.id)] }));
+    if (listed?.error) console.warn('Show in suggestions error:', listed.error);
+    const created = listed && !listed.error ? { ...community, is_discoverable: true } : community;
+    setDirectory((previous) => ({ ...previous, communities: [created, ...previous.communities.filter((item) => item.id !== created.id)] }));
     setCreateOpen(false);
+    setCreateDraft(null);
     setQuery('');
-    setRoomId(community.id);
-    toast(`${community.name} is live. Add travellers from Community info.`);
+    setRoomId(created.id);
+    if (!listed) toast(`${created.name} is live. Add travellers from Community info.`);
+    else if (listed.error) toast(`${created.name} is live, but it isn’t in suggestions yet. Switch it on in Community info.`, 'err');
+    else toast(`${created.name} is live and shown in suggestions.`);
     return '';
   };
 
-  // Left: the community is private, so it is gone from the list.
+  // Joined from the suggestions under your communities: it joins the list and its chat opens.
+  const afterJoin = (community) => {
+    setDirectory((previous) => ({ ...previous, communities: [community, ...previous.communities.filter((item) => item.id !== community.id)] }));
+    setRoomId(community.id);
+  };
+
+  // Left: it is gone from the list (a listed one can show up in the suggestions again).
   const afterLeave = (communityId) => {
     setRoomId('');
     setDirectory((previous) => ({ ...previous, communities: previous.communities.filter((item) => item.id !== communityId) }));
@@ -280,7 +334,7 @@ export default function CommunitiesSection({
             {community.verified_only && <ShieldCheck size={14} aria-label="Verified travellers only" className="shrink-0 text-cp-link" />}
           </span>
           <span className="block truncate text-xs text-cp-sub">{[community.tag, membersLabel(community.member_count)].filter(Boolean).join(' · ')}</span>
-          {community.description && <span className="line-clamp-1 block text-xs text-cp-faint">{community.description}</span>}
+          {community.description && <span className="line-clamp-1 text-xs text-cp-faint">{community.description}</span>}
         </span>
       </button>
     </li>
@@ -291,13 +345,13 @@ export default function CommunitiesSection({
       <div className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-1">
         <div className="min-w-0 flex-1">
           <h4 className="text-[15px] font-bold">Travel communities</h4>
-          <p className="truncate text-xs text-cp-sub">Private, members only</p>
+          <p className="truncate text-xs text-cp-sub">Chats are for members only</p>
         </div>
         <button
           type="button"
           data-create-community-button=""
           disabled={directory.missing}
-          onClick={() => setCreateOpen(true)}
+          onClick={openCreate}
           className="flex shrink-0 items-center gap-1 rounded-full bg-[#2563EB] py-2 pl-2.5 pr-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-40 cp-hit"
         >
           <Plus size={16} strokeWidth={2.6} /> Create community
@@ -330,15 +384,18 @@ export default function CommunitiesSection({
             )}
             {directory.status === 'ready' && !filtered.length && (
               <div className="px-6 py-8 text-center" data-communities-empty="">
-                <p className="text-sm text-cp-sub">{term ? `None of your communities match “${query.trim()}”.` : 'You are not in a community yet. Communities are private: start one for your favourite region, or ask a member to add you.'}</p>
-                {!term && <button type="button" onClick={() => setCreateOpen(true)} className="mt-3 rounded-full bg-white/[0.07] px-4 py-2 text-xs font-bold text-cp-ink cp-hit">Create community</button>}
+                <p className="text-sm text-cp-sub">{term ? `None of your communities match “${query.trim()}”.` : 'You are not in a community yet. Join a suggested one, start one for your favourite region, or ask a member to add you.'}</p>
+                {!term && <button type="button" onClick={openCreate} className="mt-3 rounded-full bg-white/[0.07] px-4 py-2 text-xs font-bold text-cp-ink cp-hit">Create community</button>}
               </div>
+            )}
+            {directory.status !== 'loading' && !term && (
+              <SuggestedCommunities supabase={supabase} variant="list" reloadKey={resumeKey} onJoined={afterJoin} onVerify={onVerify} onToast={toast} />
             )}
           </>
         )}
       </div>
 
-      {createOpen && <CreateCommunitySheet busy={creating} isVerified={isVerified} onClose={() => setCreateOpen(false)} onCreate={handleCreate} />}
+      {createOpen && <CreateCommunitySheet key={seenCreate} busy={creating} isVerified={isVerified} initial={createDraft} onClose={() => { setCreateOpen(false); setCreateDraft(null); }} onCreate={handleCreate} />}
     </div>
   );
 }

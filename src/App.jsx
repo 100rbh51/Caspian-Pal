@@ -28,6 +28,7 @@ import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
 } from './home/homeApi';
 import { CaughtUpCard, CommunityFeed, FeedModeBar, FeedNotice, ModeEmpty, NewPostsPill, PullIndicator, RepostChoiceSheet, TripFeedCard } from './home/HomeFeedParts';
+import SuggestedCommunities from './SuggestedCommunities';
 import { PollEditor, PostPoll, QuoteEmbed } from './home/PostExtras';
 import { useSeenOnce } from './home/usePostExtras';
 import {
@@ -650,11 +651,6 @@ const FeedCard = React.memo(function FeedCard({
           <RepostIcon size={22} active={isReposted} />
           <span>{(isReel ? Number(item.reposts_count) : item.repost_count) || 0}</span>
         </button>
-        {isReel && (
-          <button type="button" aria-label="Open in Reels" onClick={() => actions.openFeedReel(item.id)} className="cp-hit text-white">
-            <ReelsIcon size={23} />
-          </button>
-        )}
         <button type="button" data-save-button aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="cp-hit ml-auto text-white">
           <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
         </button>
@@ -922,6 +918,8 @@ export default function App() {
   const [dmThreadOpen, setDmThreadOpen] = useState(false);
   // A group opened from a community's info: back from its chat returns to that community's chat.
   const [communityRoomRequest, setCommunityRoomRequest] = useState(null);
+  // Create a travel community from Home ({ key, starter }): the Community tab opens its Create sheet.
+  const [communityCreateRequest, setCommunityCreateRequest] = useState(null);
   const communityReturnRef = useRef(null);
   // The chat open in Messages ('user:<id>' / 'group:<id>'), even while another tab is showing.
   const [activeChatKey, setActiveChatKey] = useState('');
@@ -1633,12 +1631,18 @@ export default function App() {
     void hardRefreshFeed();
   }, [feedMode, hardRefreshFeed]);
 
-  // The Communities list in Messages, for "Open Communities".
-  const openCommunitiesList = useCallback(() => {
+  // Home's "Create a travel community" and its starter ideas: Create community in the Community
+  // tab, filled in from the starter. Cancelling leaves you on your communities.
+  const startCommunity = useCallback((starter = null) => {
+    setJourneyTripId('');
     setSelectedProfileId('');
     setMessageMode('community');
+    setCommunityCreateRequest({ key: Date.now(), starter: starter || null });
     setTab('message');
   }, []);
+  const clearCommunityCreateRequest = useCallback(() => setCommunityCreateRequest(null), []);
+  // Joined from Home's suggestions: the community and its posts come into the Communities feed.
+  const afterSuggestedJoin = useCallback(() => { void hardRefreshFeed(); }, [hardRefreshFeed]);
 
   // The "New posts" pill: glide back to the top first, then load, so nothing moves under you.
   const showNewPosts = useCallback(async () => {
@@ -5038,7 +5042,7 @@ export default function App() {
     };
   }, []);
   return (
-    <div className="min-h-[100dvh] bg-cp-bg flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
+    <div data-app-canvas="" className="min-h-[100dvh] bg-cp-bg flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
       {/* Layout containment makes the phone frame the containing block for `fixed` overlays, so every
           sheet, dialog and viewer stays inside the frame on a wide screen instead of spanning the window. */}
       <div data-app-frame="" className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[min(860px,calc(100dvh-2rem))] bg-cp-bg sm:rounded-[32px] relative flex flex-col overflow-hidden [contain:layout] sm:border border-white/[0.08] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
@@ -5217,7 +5221,21 @@ export default function App() {
                     <FeedNotice offline={isOffline} error={isOffline ? '' : feedError} busy={feedRefreshing} onRetry={() => void hardRefreshFeed()} />
                   )}
                   {feedMode === 'Communities' && (
-                    <CommunityFeed state={communityHome} hidden={hiddenAuthors.hidden} onOpenCommunity={openCommunityChat} onBrowse={openCommunitiesList} />
+                    <CommunityFeed
+                      state={communityHome}
+                      hidden={hiddenAuthors.hidden}
+                      onOpenCommunity={openCommunityChat}
+                      onCreate={() => startCommunity(null)}
+                      discover={(
+                        <SuggestedCommunities
+                          supabase={supabase}
+                          onJoined={afterSuggestedJoin}
+                          onStart={startCommunity}
+                          onVerify={() => setVerificationIntent('settings')}
+                          onToast={showToast}
+                        />
+                      )}
+                    />
                   )}
 
                   {feed.map((item) => {
@@ -5405,6 +5423,9 @@ export default function App() {
                         typingIndicator={privacyProfile?.privacy_settings?.typing_indicator !== false}
                         chatInbox={chatInbox}
                         roomRequest={communityRoomRequest}
+                        createRequest={communityCreateRequest}
+                        onCreateRequestDone={clearCommunityCreateRequest}
+                        onVerify={() => setVerificationIntent('settings')}
                         onRoomChange={handleCommunityRoomChange}
                         onToast={showToast}
                         onOpenTrip={openTrip}

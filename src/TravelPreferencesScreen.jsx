@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bike, Bus, Car, Check, Compass, Gauge, MapPin, Phone, Plane, ShieldCheck, Sparkles, TrainFront, Wallet } from 'lucide-react';
-import { TRAVEL_INTERESTS, isMissingSchemaError } from './tripUtils';
-import { ChipToggleGroup, PlacesInput, Skeleton, SkeletonGroup } from './travelUi';
+import { isMissingSchemaError } from './tripUtils';
+import { PlacesInput, Skeleton, SkeletonGroup, TripTypePicker } from './travelUi';
 import { ui } from './travelTheme';
 import { userError } from './userMessages';
 import { useBackLayer } from './backStack';
@@ -205,8 +205,8 @@ export default function TravelPreferencesScreen({ supabase, currentUser, onClose
               <ChoiceCards label="Budget per person" options={BUDGET_TIERS} value={form.budget} onChange={set('budget')} columns="grid-cols-2" />
             </Section>
 
-            <Section icon={Compass} title="Trip types" note="Up to 10. Shown on your profile so hosts know your style.">
-              <ChipToggleGroup label="Trip types" options={TRAVEL_INTERESTS} value={form.interests} onChange={set('interests')} max={10} />
+            <Section icon={Compass} title="Trip types" note="Shown on your profile so hosts know your style. Search, or add a style of your own.">
+              <TripTypePicker label="Trip types" value={form.interests} onChange={set('interests')} />
             </Section>
 
             <Section icon={Car} title="Getting around" note="Pick every way you are happy to travel.">

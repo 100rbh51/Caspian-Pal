@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import MessagesIcon from '../MessagesIcon';
 import ReelsIcon from '../ReelsIcon';
-import { isMissingSchemaError, GENDER_PREFERENCES, TRAVEL_INTERESTS, hostGenderAllows } from '../tripUtils';
+import { isMissingSchemaError, GENDER_PREFERENCES, TRIP_TYPE_CATALOG, hostGenderAllows } from '../tripUtils';
 import { userError } from '../userMessages';
 import { setDevicePref, setTheme, useDevicePrefs, useTheme } from '../devicePrefs';
 import { WEBSITE_URL } from '../privacyDefaults';
@@ -97,11 +97,13 @@ export function TripsExplorePage() {
 export function FeedTopicsPage() {
   const { settings, savePrivacy } = useSettings();
   const selected = settings.feed_topics || [];
+  // Every trip type, and any of your own from Travel preferences.
+  const topics = [...new Set([...TRIP_TYPE_CATALOG, ...selected])];
   return (
     <>
       <Lead>Pick topics to see more of in Home recommendations.</Lead>
       <div className="flex flex-wrap gap-2 px-4 py-2" data-setting="feed-topic-chips">
-        {TRAVEL_INTERESTS.map((topic) => {
+        {topics.map((topic) => {
           const on = selected.includes(topic);
           return (
             <button key={topic} type="button" aria-pressed={on} onClick={() => void savePrivacy('feed_topics', on ? selected.filter((item) => item !== topic) : [...selected, topic])} className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition active:scale-95 ${on ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.12] text-cp-ink'} cp-hit`}>

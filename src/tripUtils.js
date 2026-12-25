@@ -22,6 +22,26 @@ export const TRAVEL_INTERESTS = [
   'Backpacking', 'Road Trip', 'Camping', 'Spiritual', 'Food', 'Heritage', 'Wildlife', 'Adventure'
 ];
 
+// Trip types to search in Travel preferences and Edit profile (TripTypePicker): the interests
+// above and more travel styles. Travellers can add their own too, up to TRIP_TYPE_MAX in all
+// (profiles.travel_interests allows 20). Each has keywords in travelTopics.js for Home and Search.
+export const TRIP_TYPE_CATALOG = [
+  ...TRAVEL_INTERESTS,
+  'Darshan & Pilgrimage', 'Temples & Jyotirlinga', 'Char Dham & Yatras', 'Snow & Winter', 'Hill Stations',
+  'Waterfalls', 'Desert & Dunes', 'Islands', 'Lakes & Rivers', 'Photography', 'Culture & Festivals',
+  'Wellness & Yoga', 'Weekend Getaway', 'Luxury'
+];
+export const TRIP_TYPE_MAX = 10;
+export const TRIP_TYPE_LENGTH = 30;
+
+/** A traveller's own trip style, tidied: letters, numbers, spaces, & ' and - only, 30 characters at most. */
+export const cleanTripType = (value) => String(value || '')
+  .replace(/[^\p{L}\p{M}\p{N}&'’ -]/gu, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .slice(0, TRIP_TYPE_LENGTH)
+  .trim();
+
 // Quick region filters. A trip matches when its destination contains one of the places.
 export const DESTINATION_REGIONS = {
   Himachal: ['Himachal', 'Manali', 'Kasol', 'Shimla', 'Spiti', 'Dharamshala', 'McLeod', 'Kasauli', 'Bir', 'Tosh', 'Kullu', 'Dalhousie', 'Jibhi', 'Chitkul', 'Kinnaur'],

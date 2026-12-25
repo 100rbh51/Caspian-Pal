@@ -3,9 +3,15 @@
 // Community tab can say they are on their way instead of showing an error.
 //
 // Communities are private: you see one only once you are in it (you created it, or a member added
-// you from Community info through caspian_add_community_members). There is no directory and no
-// joining on your own; 20261231040000_realtime_typing_and_private_communities.sql makes the database
-// refuse both, and until it runs the app still lists only your own communities.
+// you from Community info through caspian_add_community_members). There is no directory of every
+// community; 20261231040000_realtime_typing_and_private_communities.sql makes the database refuse
+// one, and until it runs the app still lists only your own communities.
+//
+// One opt-in on top (20261231200000_discoverable_communities.sql): admins can switch on "Show in
+// suggestions". Such a community appears in caspian_suggested_communities (name, region or interest,
+// description, photo and member count only) and travellers join it with one tap through
+// caspian_join_community. Its chat stays members only. Before that migration runs, suggestions are
+// empty and the switch says a database update is needed.
 //
 // Community info, admins, groups inside a community and rich messages (photos, videos, locations,
 // polls, trips) come from 20261231020000_community_info_and_rich_messages.sql. Before it runs, the chat
@@ -21,7 +27,11 @@ import { removeUploadedPhoto, uploadGroupPhoto } from './groupApi';
 import { isMissingColumnError, isMissingFunctionError } from './richMessages';
 
 const BASE_COMMUNITY_COLUMNS = 'id,name,tag,description,verified_only,created_by,member_count,created_at';
-const COMMUNITY_COLUMN_SETS = [`${BASE_COMMUNITY_COLUMNS},avatar_url,admins_only_edit,admins_only_add`, BASE_COMMUNITY_COLUMNS];
+const COMMUNITY_COLUMN_SETS = [
+  `${BASE_COMMUNITY_COLUMNS},avatar_url,admins_only_edit,admins_only_add,is_discoverable`,
+  `${BASE_COMMUNITY_COLUMNS},avatar_url,admins_only_edit,admins_only_add`,
+  BASE_COMMUNITY_COLUMNS
+];
 const BASE_MESSAGE_COLUMNS = 'id,community_id,user_id,sender_name,body,created_at';
 const RICH_MESSAGE_COLUMNS = `${BASE_MESSAGE_COLUMNS},message_type,metadata,media_url,media_type,poll_options,poll_votes,is_vanish`;
 const MEDIA_BUCKET = 'social-media';
@@ -34,6 +44,18 @@ export const COMMUNITY_ABOUT_MAX = 280;
 export const COMMUNITY_GROUP_NAME_MAX = 80;
 export const COMMUNITY_TAGS = ['Himalayas', 'Beaches', 'Solo travel', 'Backpacking', 'Road trips', 'Treks', 'Food trails', 'Spiritual', 'Women travellers', 'Budget'];
 export const COMMUNITY_GROUP_SUGGESTIONS = ['General', 'Weekend batch', 'Ride share', 'Stays and hostels', 'Photography'];
+
+// Ideas for a first community, shown on Home while no community is listed in suggestions. Each one
+// opens Create community filled in; the traveller can change everything before creating it.
+export const COMMUNITY_STARTERS = [
+  { name: 'Himalayan Trekkers', tag: 'Himalayas', description: 'Treks, passes and base camps across the Himalayas. Plan routes, share gear tips and find trek partners.' },
+  { name: 'Char Dham Yatris', tag: 'Spiritual', description: 'Darshan, yatra routes, stays and weather updates for Yamunotri, Gangotri, Kedarnath and Badrinath.' },
+  { name: 'Goa and Konkan Beaches', tag: 'Beaches', description: 'Beach hopping, shacks, monsoon drives and quiet coves along the Konkan coast.' },
+  { name: 'Solo Travellers India', tag: 'Solo travel', description: 'Tips, safe stays and meetups for travellers exploring India on their own.' },
+  { name: 'Weekend Road Trips', tag: 'Road trips', description: 'Short drives and rides from your city: routes, food stops and places to stay.' },
+  { name: 'Women Travellers Circle', tag: 'Women travellers', description: 'A space for women to plan trips, share safe stays and find travel buddies.' }
+];
+export const SUGGESTIONS_PENDING = 'Suggested communities need a database update.';
 
 export const COMMUNITIES_PENDING = 'Travel communities are almost ready. Check back soon.';
 const UPDATE_NEEDED = 'Community chats need a database update';
@@ -109,7 +131,7 @@ export async function createCommunity(supabase, { name, tag, description, verifi
   if (error) return { community: null, missing: isMissingCommunities(error), error };
   // The creator joins as owner in the same insert (a database trigger).
   return {
-    community: { admins_only_edit: true, admins_only_add: false, avatar_url: null, ...data, member_count: Math.max(1, data.member_count || 0), role: 'owner' },
+    community: { admins_only_edit: true, admins_only_add: false, avatar_url: null, is_discoverable: false, ...data, member_count: Math.max(1, data.member_count || 0), role: 'owner' },
     missing: false,
     error: null
   };
@@ -121,6 +143,45 @@ export async function leaveCommunity(supabase, communityId, userId) {
   if (error) return { error };
   // Row-level security skips the row instead of refusing (an admin before 20261231020000).
   return data?.length ? { error: null } : { error: new Error('Admins can leave once communities are updated. Ask the creator to dismiss you as admin first.') };
+}
+
+// ----- Suggestions (20261231200000) -----
+
+const SUGGESTION_KEYS = ['id', 'name', 'tag', 'description', 'avatar_url', 'verified_only', 'member_count', 'created_at', 'can_join'];
+
+/**
+ * Communities listed in suggestions that you are not in, matched to your trip types first.
+ * `missing` is true before 20261231200000 runs (the list is then empty, not an error).
+ */
+export async function listSuggestedCommunities(supabase, limit = 8) {
+  const { data, error, migrationPending } = await callCommunityFunction(supabase, 'caspian_suggested_communities', { p_limit: limit });
+  if (error) return { communities: [], missing: migrationPending || isMissingCommunities(error), error: migrationPending ? null : error };
+  const communities = (Array.isArray(data) ? data : [])
+    .filter((row) => row && row.id && row.name)
+    .map((row) => Object.fromEntries(SUGGESTION_KEYS.map((key) => [key, row[key] ?? null])))
+    .map((row) => ({ ...row, tag: row.tag || '', description: row.description || '', member_count: Number(row.member_count) || 0, verified_only: Boolean(row.verified_only), can_join: row.can_join !== false }));
+  return { communities, missing: false, error: null };
+}
+
+/** Joins a listed community as a member and returns it as listCommunities would (with your role). */
+export async function joinCommunity(supabase, communityId) {
+  const { data, error, migrationPending } = await callCommunityFunction(supabase, 'caspian_join_community', { p_community_id: communityId });
+  if (error) return { community: null, error, migrationPending };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.id) return { community: null, error: new Error('This community isn’t open to join. A member can add you.'), migrationPending: false };
+  return { community: { ...row, member_count: Math.max(1, Number(row.member_count) || 0), role: row.role || 'member' }, error: null, migrationPending: false };
+}
+
+/** Admins only: lists the community in suggestions (or takes it out). */
+export function setCommunityDiscoverable(supabase, communityId, discoverable) {
+  return callCommunityFunction(supabase, 'caspian_set_community_discoverable', { p_community_id: communityId, p_discoverable: Boolean(discoverable) });
+}
+
+/** Text for a failed join: the database's own sentence when it has one. */
+export function joinErrorText(error, migrationPending = false) {
+  if (migrationPending) return `Couldn’t join yet. ${SUGGESTIONS_PENDING}`;
+  if (error?.code === 'P0001' && error.message) return error.message;
+  return userError('Couldn’t join this community.', error);
 }
 
 // ----- Messages -----
@@ -352,12 +413,14 @@ export function joinCommunityGroup(supabase, groupId) {
 // ----- Community info -----
 
 /** Plain text about the community for the share sheet or the clipboard. */
-export function communityShareText({ title, description, tag, total }) {
+export function communityShareText({ title, description, tag, total, discoverable = false }) {
   return [
     `“${title}” on Caspian Pal`,
     description || '',
     [tag, `${total} ${total === 1 ? 'traveller' : 'travellers'}`].filter(Boolean).join(' · '),
-    `A private community: ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
+    discoverable
+      ? `Open to join from suggested communities on Home, or ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
+      : `A private community: ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
   ].filter(Boolean).join('\n');
 }
 
@@ -383,6 +446,7 @@ export function communityInfoApi(supabase, userId, community) {
       p_community_id: communityId, p_user_id: memberId, p_role: role
     }),
     removeMember: (memberId) => callCommunityFunction(supabase, 'caspian_remove_community_member', { p_community_id: communityId, p_user_id: memberId }),
+    setDiscoverable: (discoverable) => setCommunityDiscoverable(supabase, communityId, discoverable),
     leave: async () => {
       const { error } = await leaveCommunity(supabase, communityId, userId);
       return { data: null, error, migrationPending: false };
@@ -393,6 +457,6 @@ export function communityInfoApi(supabase, userId, community) {
       return data?.length ? { data, error: null, migrationPending: false } : { data: null, error: new Error('Only the community creator can delete it.'), migrationPending: false };
     },
     errorText: communityInfoErrorText,
-    shareText: ({ title, description, total }) => communityShareText({ title, description, tag: community.tag, total })
+    shareText: ({ title, description, total }) => communityShareText({ title, description, tag: community.tag, total, discoverable: community.is_discoverable === true })
   };
 }

@@ -1,4 +1,4 @@
-import { POPULAR_DESTINATIONS, TRAVEL_INTERESTS, isMissingSchemaError } from './tripUtils';
+import { POPULAR_DESTINATIONS, TRIP_TYPE_CATALOG, isMissingSchemaError } from './tripUtils';
 
 // Traveller discovery reads public.profiles under its existing RLS policy (any signed-in
 // member can read profiles). Visibility rules applied here:
@@ -34,10 +34,10 @@ const arrayTerm = (value) => String(value || '').replace(/[{}",\\()]/g, ' ').rep
 const titleCase = (value) => value.replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
 const likePattern = (value) => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
 
-/** Canonical interests that contain the typed text ("trek" → Trekking). */
+/** Canonical trip types that contain the typed text ("trek" → Trekking, "yatra" → Char Dham & Yatras). */
 export const matchingInterests = (term) => {
   const lower = arrayTerm(term).toLowerCase();
-  return lower.length < 2 ? [] : TRAVEL_INTERESTS.filter((interest) => interest.toLowerCase().includes(lower));
+  return lower.length < 2 ? [] : TRIP_TYPE_CATALOG.filter((interest) => interest.toLowerCase().includes(lower));
 };
 
 /** Place spellings to look for: as typed, Title Case, and popular destinations containing the text. */
