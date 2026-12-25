@@ -76,6 +76,7 @@
   --color-cp-link-soft: var(--cp-link-soft);
   --color-cp-danger: var(--cp-danger);
   --color-cp-good: var(--cp-good);
+  --color-cp-line: var(--cp-line);
 }
 
 /* Element defaults sit in the base layer, so utilities (tracking-*, truncate, text-*) override them. */
@@ -87,9 +88,10 @@
   button, [role="button"] { cursor: pointer; }
   :disabled { cursor: default; }
   /* Pressed state. The system tap highlight is off, so every button and link that doesn't draw its
-     own pressed look (an active: class) dims under the finger and comes back as it lifts. */
-  :where(button, a[href]) { transition: opacity 120ms ease; }
-  :where(button, a[href]):not([class*='active:']):not(:disabled):active { opacity: 0.7; }
+     own pressed look (an active: class) dims and settles slightly under the finger, and comes back as
+     it lifts. It uses the scale property, so translate, rotate and transform styles are kept. */
+  :where(button, a[href]) { transition: opacity 120ms ease, scale 150ms ease; }
+  :where(button, a[href]):not([class*='active:']):not(:disabled):active { opacity: 0.72; scale: 0.98; }
   [type="search"] { -webkit-appearance: textfield; outline-offset: -2px; }
 
   html, body, #root {
@@ -144,9 +146,9 @@
   }
 }
 
-/* Caspian dark theme tokens: a deep navy base, flat card surfaces with hairline borders (one device
-   pixel, 0.5px, on sharp phone screens; 1px elsewhere),
-   and royal blue only where an action needs it. No glows or gradients on surfaces.
+/* Caspian theme tokens: obsidian and charcoal surfaces in Dark mode, white in Light mode, hairline
+   dividers (one device pixel, 0.5px, on sharp phone screens; 1px elsewhere), and one cobalt accent
+   kept for primary actions, the open tab and verified marks. No glows or gradients on surfaces.
    Fills use --cp-accent (#2563EB) with white ink (5.2:1); accent text and icons on the base use
    --cp-accent-text (#3B82F6) so small type stays crisp. */
 :root {
@@ -169,28 +171,30 @@
 :root,
 :root[data-theme='light'] .cp-keep-dark {
   color-scheme: dark;
-  --cp-bg: #0A0E17;
-  --cp-card: #111622;
-  --cp-raised: #1C2333;
-  --cp-input: #171D2B;
+  --cp-bg: #09090B;
+  --cp-card: #121215;
+  --cp-raised: #1D1D21;
+  --cp-input: #18181B;
   --cp-border: rgb(255 255 255 / 0.08);
   --cp-border-strong: rgb(255 255 255 / 0.14);
+  /* The divider between edge-to-edge rows and posts. */
+  --cp-line: rgb(255 255 255 / 0.07);
   --cp-text: #F5F5F5;
   --cp-muted: #A3A3A3;
-  --cp-ink: #F3F4F6;
-  --cp-ink-2: #E5E7EB;
-  --cp-ink-3: #D1D5DB;
-  --cp-sub: #9CA3AF;
-  --cp-faint: #8A8A8A;
+  --cp-ink: #F4F4F5;
+  --cp-ink-2: #E4E4E7;
+  --cp-ink-3: #D4D4D8;
+  --cp-sub: #A1A1AA;
+  --cp-faint: #8B8B93;
   --cp-link: #3B82F6;
   --cp-link-soft: #60A5FA;
   --cp-accent-text: #3B82F6;
   --cp-danger: #FB7185;
   --cp-good: #6EE7B7;
-  --cp-skeleton: #151B27;
+  --cp-skeleton: #17171B;
   --cp-shimmer: rgba(255, 255, 255, 0.05);
-  --cp-glass-header: rgb(10 14 23 / 0.9);
-  --cp-glass-dock: rgb(10 14 23 / 0.94);
+  --cp-glass-header: rgb(9 9 11 / 0.78);
+  --cp-glass-dock: rgb(9 9 11 / 0.82);
 }
 :root[data-theme='light'] .cp-keep-dark {
   --color-white: #fff;
@@ -207,18 +211,19 @@
   color: var(--cp-text);
 }
 
-/* Light mode: the same layout and royal blue on a cool off-white canvas with white cards and slate
+/* Light mode: the same layout and cobalt on a crisp white canvas with near-white surfaces and slate
    ink. White and zinc utilities written for the dark theme flip with it (text-white becomes the
    ink, white/8% hairlines become slate/8%); the rules below keep white ink on blue and colour
    fills, scrims and photos. */
 :root[data-theme='light'] {
   color-scheme: light;
-  --cp-bg: #F3F5F9;
-  --cp-card: #FFFFFF;
-  --cp-raised: #E4E8EF;
-  --cp-input: #EDF0F5;
+  --cp-bg: #FFFFFF;
+  --cp-card: #F8F9FA;
+  --cp-raised: #EEF0F3;
+  --cp-input: #F1F3F5;
   --cp-border: rgb(15 23 42 / 0.1);
   --cp-border-strong: rgb(15 23 42 / 0.2);
+  --cp-line: rgb(0 0 0 / 0.07);
   --cp-text: #0F172A;
   --cp-muted: #5B6474;
   --cp-ink: #0F172A;
@@ -231,10 +236,10 @@
   --cp-accent-text: #2563EB;
   --cp-danger: #BE123C;
   --cp-good: #065F46;
-  --cp-skeleton: #E4E8EF;
-  --cp-shimmer: rgba(255, 255, 255, 0.7);
-  --cp-glass-header: rgb(243 245 249 / 0.92);
-  --cp-glass-dock: rgb(255 255 255 / 0.94);
+  --cp-skeleton: #EEF0F3;
+  --cp-shimmer: rgba(255, 255, 255, 0.75);
+  --cp-glass-header: rgb(255 255 255 / 0.82);
+  --cp-glass-dock: rgb(255 255 255 / 0.86);
   --color-white: #0F172A;
   --color-slate-100: #0f172a;
   --color-zinc-100: #18181b;
@@ -243,9 +248,9 @@
   --color-zinc-400: #5b6474;
   --color-zinc-600: #a1a1aa;
   --color-zinc-700: #d4d4d8;
-  --color-zinc-800: #e4e8ef;
-  --color-zinc-900: #ffffff;
-  --color-zinc-950: #f3f5f9;
+  --color-zinc-800: #eef0f3;
+  --color-zinc-900: #f8f9fa;
+  --color-zinc-950: #ffffff;
 }
 /* White ink on the accent, colour fills, white pills, scrims and photo gradients… */
 :root[data-theme='light'] :is(
@@ -300,7 +305,7 @@
   :root[data-theme='light'] body,
   :root[data-theme='light'] #root,
   :root[data-theme='light'] [data-app-canvas] {
-    background: #0C111C;
+    background: #0B0B0E;
   }
   :root[data-theme='light'] [data-app-frame] {
     border-color: rgb(255 255 255 / 0.06);
@@ -350,15 +355,23 @@
   .cp-glass-header {
     padding-top: max(calc(0.5rem + var(--cp-safe-top)), 12px);
     background-color: var(--cp-glass-header);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: 0 var(--cp-hair) 0 var(--cp-line);
   }
+  /* The tab bar: 56px of icons above the system gesture area. */
   .cp-glass-dock {
-    padding-bottom: max(var(--cp-safe-bottom), 10px);
+    padding-bottom: var(--cp-safe-bottom);
     background-color: var(--cp-glass-dock);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
-    box-shadow: 0 calc(-1 * var(--cp-hair)) 0 var(--cp-border);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: 0 calc(-1 * var(--cp-hair)) 0 var(--cp-line);
+  }
+  /* A sticky bar inside a screen (search, filters, profile header): the same frosted glass. */
+  .cp-glass-bar {
+    background-color: var(--cp-glass-header);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
   }
 
   /* Inputs: interactive surface with a crisp blue focus ring. */
@@ -660,7 +673,7 @@
  * Older components use Tailwind's sky accent and a mix of near-black surfaces.
  * These unlayered, :root-prefixed rules map them onto the Caspian Pal tokens and
  * win over Tailwind's utilities.
- * New code should use the tokens (or the #0A0E17 / #111622 / #1C2333 / #2563EB values) directly.
+ * New code should use the tokens (or the #09090B / #121215 / #1D1D21 / #2563EB values) directly.
  */
 
 /* Accent: sky → royal blue, with white ink on filled accent surfaces for contrast. */

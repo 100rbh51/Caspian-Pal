@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Ban, BadgeCheck, ChevronLeft, CircleAlert, IdCard, ImageOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { idTypeLabel, ageOn } from './idVerification';
-import { TravellerAvatar } from './travelUi';
+import { ListRowSkeleton, SkeletonGroup, TravellerAvatar } from './travelUi';
 import { ui } from './travelTheme';
 import { useBackLayer } from './backStack';
 import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
@@ -293,7 +293,7 @@ export default function AdminReviewScreen({ supabase, onClose, onOpenProfile }) 
       <div className="native-scrollbar-hidden min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }}>
         {notice && <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs font-semibold text-cp-good">{notice}</p>}
         {error && <p role="alert" className="flex items-start gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-cp-danger"><CircleAlert size={14} className="mt-px shrink-0" />{error}</p>}
-        {state === 'loading' && <p className="py-8 text-center text-sm text-cp-faint">Loading ID checks…</p>}
+        {state === 'loading' && <SkeletonGroup label="Loading ID checks" className="py-2"><ListRowSkeleton rows={3} /></SkeletonGroup>}
         {state === 'ready' && rows.length === 0 && (
           <p className="rounded-2xl border border-dashed border-white/[0.08] px-4 py-8 text-center text-sm text-cp-sub">
             {tab === 'pending' ? 'No ID checks waiting. New requests show up here.' : tab === 'auto' ? 'No automatic approvals to look at.' : `No ${tab} requests.`}

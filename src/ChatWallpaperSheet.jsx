@@ -7,6 +7,8 @@ import { createPortal } from 'react-dom';
 import { Check, ImagePlus, Loader2, X } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ui } from './travelTheme';
+import { SheetHandle } from './travelUi';
+import { useSheetDrag } from './useSheetDrag';
 import {
   BUBBLE_THEMES, WALLPAPER_DIM_DEFAULT, WALLPAPER_DIM_MAX, bubbleThemeLabel, followAllChatsTheme, followAllChatsWallpaper,
   hasAnyBubbleTheme, hasAnyWallpaper, prepareWallpaperPhoto, removeChatWallpaper, resetAllWallpapers, saveBubbleTheme, saveWallpaper,
@@ -25,6 +27,9 @@ export default function ChatWallpaperSheet({ userId, chatKey, onClose, onToast =
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const inputRef = useRef(null);
+  const panelRef = useRef(null);
+  const scrimRef = useRef(null);
+  const dragProps = useSheetDrag(panelRef, { onClose, disabled: Boolean(busy), scrimRef });
   const busyRef = useRef(busy);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -114,16 +119,17 @@ export default function ChatWallpaperSheet({ userId, chatKey, onClose, onToast =
 
   return createPortal(
     <div className={`${APP_FRAME} z-[160] flex items-end`} data-wallpaper-sheet="">
-      <div data-sheet-backdrop="true" className="cp-fade-in absolute inset-0 bg-black/60" onClick={() => { if (!busy) onClose(); }} />
+      <div ref={scrimRef} data-sheet-backdrop="true" className="cp-fade-in absolute inset-0 bg-black/60" onClick={() => { if (!busy) onClose(); }} />
       <section
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Theme and wallpaper"
         data-bubble-theme={theme}
-        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[20px] border border-white/[0.08] bg-cp-card px-5 text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border max-h-[min(82dvh,82%)] w-full overflow-y-auto overscroll-contain rounded-t-[22px] bg-cp-card px-5 text-cp-ink shadow-[0_-1px_0_var(--cp-line),0_-12px_32px_rgba(0,0,0,0.35)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
-        <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" />
+        <div data-sheet-grab="" {...dragProps} className="-mx-5 touch-none select-none pb-1 pt-2"><SheetHandle /></div>
         <div className="mt-2 flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <h2 className="m-0 text-lg font-bold tracking-[-0.02em]">Theme & wallpaper</h2>

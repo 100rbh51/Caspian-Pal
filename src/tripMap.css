@@ -19,7 +19,7 @@
 .cp-map .leaflet-control-attribution {
   margin: 0;
   border-top-left-radius: 8px;
-  background: rgb(10 14 23 / 0.62);
+  background: rgb(9 9 11 / 0.62);
   padding: 1px 6px;
   font-size: 9px;
   line-height: 15px;
@@ -108,7 +108,7 @@
   transform: translateX(-50%);
   white-space: nowrap;
   border-radius: 9999px;
-  background: rgb(10 14 23 / 0.8);
+  background: rgb(9 9 11 / 0.8);
   padding: 0 6px;
   color: #fff;
   font-size: 9px;

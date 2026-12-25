@@ -2,15 +2,16 @@
 // Dark or Light mode: canvas cp-bg, surface cp-card, inputs cp-input, ink cp-ink, royal blue accent.
 export const ui = {
   page: 'cp-ambient text-cp-ink',
-  card: 'cp-surface rounded-2xl',
-  cardFlat: 'cp-surface-flat rounded-2xl',
+  // A grouped panel: a faint fill, no outline (inside sheets and detail pages; lists run edge to edge).
+  card: 'rounded-2xl bg-white/[0.045]',
+  cardFlat: 'rounded-2xl bg-white/[0.045]',
   muted: 'text-cp-sub',
   label: 'block text-xs font-semibold text-cp-sub',
   input: 'cp-input h-11 w-full rounded-xl px-3 text-sm',
   textarea: 'cp-input w-full resize-none rounded-xl p-3 text-sm',
   primary: 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] font-bold text-white transition duration-150 hover:bg-[#1D4ED8] active:scale-[0.97] disabled:opacity-40',
-  secondary: 'inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-cp-input font-semibold text-cp-ink transition duration-150 hover:border-white/[0.16] hover:bg-cp-raised active:scale-[0.97] disabled:opacity-40',
-  danger: 'inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 font-semibold text-rose-300 transition duration-150 hover:bg-rose-500/15 active:scale-[0.97] disabled:opacity-40'
+  secondary: 'inline-flex items-center justify-center gap-2 rounded-xl bg-cp-raised font-semibold text-cp-ink transition duration-150 hover:bg-white/[0.12] active:scale-[0.97] disabled:opacity-40',
+  danger: 'inline-flex items-center justify-center gap-2 rounded-xl bg-rose-500/10 font-semibold text-rose-300 transition duration-150 hover:bg-rose-500/15 active:scale-[0.97] disabled:opacity-40'
 };
 
 // When two utilities set the same thing, Tailwind doesn't promise which one wins. Components that

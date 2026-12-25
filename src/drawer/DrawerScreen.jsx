@@ -34,7 +34,7 @@ export default function DrawerScreen({ title, subtitle = '', label = '', onClose
 
 /** A count in a small rounded pill, for tabs and headers. */
 export const CountPill = ({ value, active = false }) => (
-  <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-white/[0.07] text-cp-sub'}`}>{value}</span>
+  <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-cp-bg/15 text-cp-bg' : 'bg-white/[0.07] text-cp-sub'}`}>{value}</span>
 );
 
 /** A row of tabs under a screen header; each tab is [id, label, count]. */
@@ -51,7 +51,7 @@ export function ScreenTabs({ label, tabs, value, onChange }) {
             role="tab"
             aria-selected={on}
             onClick={() => onChange(id)}
-            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${on ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-2 hover:text-cp-ink'} cp-hit`}
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${on ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-2 hover:text-cp-ink'} cp-hit`}
           >
             {text}
             {count !== undefined && count !== null && <CountPill value={count} active={on} />}

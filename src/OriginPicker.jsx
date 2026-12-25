@@ -270,7 +270,7 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
 
                   <Section title="Open trips start from">
                     {options.live.map(row)}
-                    {origins.status === 'loading' && <p className="px-2.5 py-2 text-xs text-cp-sub">Loading where trips start…</p>}
+                    {origins.status === 'loading' && <div role="status" aria-label="Loading where trips start" className="space-y-2 px-2.5 py-2"><span className="cp-skeleton block h-9 rounded-xl" /><span className="cp-skeleton block h-9 w-4/5 rounded-xl" /></div>}
                     {origins.status === 'error' && !options.live.length && <p className="px-2.5 py-2 text-xs text-cp-sub">Could not load where trips start. Pick a place below.</p>}
                     {origins.status === 'done' && !options.live.length && <p className="px-2.5 py-2 text-xs text-cp-sub">No open trips yet. Pick a place below.</p>}
                   </Section>

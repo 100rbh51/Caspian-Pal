@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowUp, CalendarDays, Check, CheckCircle2, MapPin, MessagesSquare, Plus, Quote, RefreshCw, Route, Users, WifiOff } from 'lucide-react';
+import { AlertCircle, ArrowUp, Check, CheckCircle2, MessagesSquare, Plus, Quote, RefreshCw, Route, WifiOff } from 'lucide-react';
 import { EmptyState, Sheet, VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
 import { formatDateRange, formatINR, spotsLeft } from '../tripUtils';
 import { PULL_THRESHOLD } from './usePullToRefresh';
+import { tripCoverFor } from '../trips/tripCovers';
 
 // The pieces around the Home feed: the For you / Following / Favorites / Trips / Communities switch
 // with Refresh, the "New posts" pill, the pull-to-refresh spinner, the offline and
@@ -45,30 +46,27 @@ export function FeedModeBar({ mode, onChange, refreshing = false, onRefresh }) {
     else if (right + EDGE_FADE > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: right - bar.clientWidth + EDGE_FADE, behavior: 'smooth' });
   }, [mode]);
   return (
-    <div className="flex items-center gap-2 px-4 pb-2">
-      {/* The outline sits on its own layer, so it stays crisp while the modes fade under it. The scroller
-          reaches 6px past it above and below, which keeps each mode's full 44px tap area. */}
-      <div className="relative flex min-w-0 flex-1">
-        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border border-white/[0.08] bg-cp-card" />
-        <div
-          ref={barRef}
-          role="group"
-          aria-label="Feed"
-          onScroll={markEdges}
-          className="cp-edge-fade no-scrollbar relative -my-1.5 flex min-w-0 flex-1 snap-x snap-proximity scroll-px-[3px] gap-0.5 overflow-x-auto overscroll-x-contain px-[3px] py-[9px]"
-        >
-          {MODES.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => onChange(value)}
-              className={`h-8 shrink-0 snap-start whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${mode === value ? 'bg-[#2563EB] text-white shadow-sm' : 'text-cp-sub'} cp-hit`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+    <div className="flex items-center gap-1 border-b border-cp-line pb-2.5 pl-4 pr-2">
+      {/* Monochrome chips: the chosen mode is filled with the ink colour. The scroller reaches 6px past
+          the chips above and below, which keeps each chip's full 44px tap area. */}
+      <div
+        ref={barRef}
+        role="group"
+        aria-label="Feed"
+        onScroll={markEdges}
+        className="cp-edge-fade no-scrollbar -my-1.5 flex min-w-0 flex-1 snap-x snap-proximity gap-1.5 overflow-x-auto overscroll-x-contain py-1.5"
+      >
+        {MODES.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={mode === value}
+            onClick={() => onChange(value)}
+            className={`h-8 shrink-0 snap-start whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold transition active:scale-[0.96] ${mode === value ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-3'} cp-hit`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <button
         type="button"
@@ -76,9 +74,9 @@ export function FeedModeBar({ mode, onChange, refreshing = false, onRefresh }) {
         aria-busy={refreshing || undefined}
         disabled={refreshing}
         onClick={onRefresh}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-cp-card text-cp-ink transition active:scale-90 disabled:text-cp-link cp-hit"
+        className="-my-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-cp-sub transition active:scale-90 disabled:text-cp-link"
       >
-        <RefreshCw size={16} aria-hidden className={refreshing ? 'animate-spin' : ''} />
+        <RefreshCw size={17} strokeWidth={1.9} aria-hidden className={refreshing ? 'animate-spin' : ''} />
       </button>
     </div>
   );
@@ -109,7 +107,7 @@ export function PullIndicator({ distance = 0, refreshing = false }) {
       className="pointer-events-none flex justify-center overflow-hidden transition-[height] duration-150"
       style={{ height: `${offset}px` }}
     >
-      <span className={`mt-2 flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.08] bg-cp-card shadow-lg ${ready || refreshing ? 'text-cp-link' : 'text-cp-sub'}`}>
+      <span className={`mt-2 flex h-9 w-9 items-center justify-center rounded-full bg-cp-raised shadow-lg ${ready || refreshing ? 'text-cp-link' : 'text-cp-sub'}`}>
         <RefreshCw
           size={17}
           aria-hidden
@@ -126,17 +124,17 @@ export function FeedNotice({ offline = false, error = '', busy = false, onRetry 
   if (!offline && !error) return null;
   if (offline) {
     return (
-      <div role="status" className="mx-4 mb-3 flex items-center gap-2.5 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/10 px-3 py-2.5">
-        <WifiOff size={16} aria-hidden className="shrink-0 text-cp-link" />
-        <p className="min-w-0 flex-1 text-xs text-cp-ink">You're offline. Showing what was already loaded.</p>
+      <div role="status" className="flex items-center gap-2.5 border-b border-cp-line px-4 py-2.5">
+        <WifiOff size={16} aria-hidden className="shrink-0 text-cp-sub" />
+        <p className="m-0 min-w-0 flex-1 text-[13px] text-cp-ink-3">You're offline</p>
       </div>
     );
   }
   return (
-    <div role="alert" className="mx-4 mb-3 flex items-center gap-2.5 rounded-2xl border border-rose-400/25 bg-rose-500/10 px-3 py-2.5">
+    <div role="alert" className="flex items-center gap-2.5 border-b border-cp-line px-4 py-2">
       <AlertCircle size={16} aria-hidden className="shrink-0 text-rose-300" />
-      <p className="min-w-0 flex-1 text-xs text-cp-ink">{error}</p>
-      <button type="button" disabled={busy} onClick={onRetry} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-60 cp-hit">
+      <p className="m-0 min-w-0 flex-1 text-[13px] text-cp-ink-3">{error}</p>
+      <button type="button" disabled={busy} onClick={onRetry} className="h-8 shrink-0 px-1 text-[13px] font-semibold text-cp-link transition active:scale-95 disabled:opacity-60 cp-hit">
         {busy ? 'Trying again…' : 'Try again'}
       </button>
     </div>
@@ -145,13 +143,10 @@ export function FeedNotice({ offline = false, error = '', busy = false, onRetry 
 
 export function CaughtUpCard({ onBackToTop }) {
   return (
-    <div className="mx-4 my-6 flex flex-col items-center rounded-2xl border border-white/[0.08] bg-cp-card px-6 py-7 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link">
-        <CheckCircle2 size={26} aria-hidden />
-      </span>
-      <p className="mt-3 text-sm font-bold text-cp-ink">You're all caught up</p>
-      <p className="mt-1 text-xs text-cp-sub">That's everything for now. Pull down or tap refresh to see new posts.</p>
-      <button type="button" onClick={onBackToTop} className="mt-4 flex h-9 items-center gap-1.5 rounded-full border border-white/[0.12] px-4 text-xs font-semibold text-cp-ink transition active:scale-95 cp-hit">
+    <div className="flex flex-col items-center px-6 pb-6 pt-10 text-center">
+      <CheckCircle2 size={30} strokeWidth={1.5} aria-hidden className="text-cp-faint" />
+      <p className="m-0 mt-2.5 text-[15px] font-semibold text-cp-ink">You're all caught up</p>
+      <button type="button" onClick={onBackToTop} className="mt-1 flex h-9 items-center gap-1 px-2 text-[13px] font-semibold text-cp-link transition active:scale-95 cp-hit">
         <ArrowUp size={14} aria-hidden />Back to top
       </button>
     </div>
@@ -160,7 +155,8 @@ export function CaughtUpCard({ onBackToTop }) {
 
 const STATUS_LABELS = { Planning: 'Planning', 'Companions Locked': 'Companions locked' };
 
-// An open trip in the feed: who is going, where and when, spots and budget, and a way in.
+// An open trip in the feed, magazine style: the host's row, the destination's photo edge to edge with
+// the title, place, dates and spots over it, then the budget, a line from the host and a way in.
 export const TripFeedCard = React.memo(function TripFeedCard({
   trip,
   isFollowing = false,
@@ -185,83 +181,79 @@ export const TripFeedCard = React.memo(function TripFeedCard({
   };
   const left = spotsLeft(shape);
   const dates = trip.trip_start && trip.trip_end ? formatDateRange(shape) : '';
-  const route = [trip.trip_origin, trip.trip_destination].filter(Boolean).join(' to ');
   const initial = (trip.username || 'M').slice(0, 1).toUpperCase();
   // Your place on the trip: asked (pending), in (accepted or a member), or turned down.
   const status = trip.trip_request_status || '';
   const going = status === 'accepted' || status === 'member';
   const canAsk = Boolean(onJoin) && !status && left > 0;
+  const overlay = [trip.trip_destination, dates, left > 0 ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full'].filter(Boolean).join(' · ');
+  const tripLine = [trip.trip_origin ? `From ${trip.trip_origin}` : '', trip.trip_budget ? `${formatINR(trip.trip_budget)} per person` : ''].filter(Boolean).join(' · ');
   return (
-    <article aria-label={`Trip by ${trip.username}`} data-trip-card className="relative pb-4">
-      <div className="flex items-center gap-2.5 px-3 py-2">
+    <article aria-label={`Trip by ${trip.username}`} data-trip-card className="relative border-b border-cp-line pb-3.5">
+      <div className="flex items-center gap-2.5 py-2.5 pl-3 pr-1">
         <button type="button" onClick={onOpenProfile} aria-label={`Open ${trip.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95 cp-hit">
-          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white ring-1 ring-white/10">
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-cp-ink">
             {trip.avatar_url && !avatarFailed
               ? <img src={trip.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full rounded-full object-cover" onError={() => setAvatarFailed(true)} />
               : initial}
           </span>
-          {isOnline && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
+          {isOnline && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-cp-bg bg-emerald-400" />}
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1">
-            <button type="button" onClick={onOpenProfile} className="min-w-0 truncate text-[13px] font-bold text-cp-ink">{trip.username}</button>
-            <VerifiedBadge verified={trip.is_verified} size={13} />
+            <button type="button" onClick={onOpenProfile} className="min-w-0 truncate text-sm font-semibold tracking-[-0.01em] text-cp-ink">{trip.username}</button>
+            <VerifiedBadge verified={trip.is_verified} size={14} />
+            {timestamp && <span className="shrink-0 whitespace-nowrap text-[13px] text-cp-faint"><span aria-hidden>· </span>{timestamp}</span>}
             {showFollowPill && (
               <button
                 type="button"
                 disabled={followBusy}
                 aria-label={isFollowing ? `Unfollow ${trip.username}` : isPending ? `Cancel follow request to ${trip.username}` : `Follow ${trip.username}`}
                 onClick={onToggleFollow}
-                className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'} cp-hit`}
+                className={`ml-1 flex h-7 shrink-0 items-center text-[13px] font-semibold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'text-cp-sub' : 'text-cp-link'} cp-hit`}
               >
                 {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
               </button>
             )}
           </div>
-          <p className="truncate text-[11px] leading-tight text-cp-sub">is planning a trip{isFollowing ? '' : ' · Suggested for you'}</p>
+          <p className="m-0 truncate text-xs leading-tight text-cp-sub">Planning a trip{isFollowing ? '' : ' · Suggested for you'}</p>
         </div>
         {onQuote && (
-          <button type="button" aria-label="Quote this trip" onClick={onQuote} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-ink transition active:scale-90 cp-hit">
-            <Quote size={19} aria-hidden />
+          <button type="button" aria-label="Quote this trip" onClick={onQuote} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition active:scale-90">
+            <Quote size={19} strokeWidth={1.75} aria-hidden />
           </button>
         )}
       </div>
-      <div className="mx-2 rounded-2xl border border-white/[0.08] bg-cp-card p-4">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="flex h-6 items-center gap-1 rounded-full bg-[#2563EB] px-2.5 text-[11px] font-bold text-white"><Route size={12} aria-hidden />Trip</span>
-          {STATUS_LABELS[trip.trip_status] && <span className="flex h-6 items-center rounded-full border border-white/[0.12] px-2.5 text-[11px] font-semibold text-cp-sub">{STATUS_LABELS[trip.trip_status]}</span>}
-          {trip.trip_code && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-cp-faint">{trip.trip_code}</span>}
-        </div>
-        <h3 className="mt-2.5 text-base font-bold leading-snug text-cp-ink">{trip.trip_title || 'Trip'}</h3>
-        <ul className="mt-2 space-y-1.5 text-xs text-cp-sub">
-          {route && <li className="flex items-center gap-1.5"><MapPin size={13} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{route}</span></li>}
-          {dates && <li className="flex items-center gap-1.5"><CalendarDays size={13} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{dates}</span></li>}
-          <li className="flex items-center gap-1.5">
-            <Users size={13} aria-hidden className="shrink-0 text-cp-link" />
-            <span className="truncate">
-              {left > 0 ? `${left} of ${trip.trip_max_companions || 0} ${left === 1 ? 'spot' : 'spots'} left` : 'Group is full'}
-              {trip.trip_budget ? ` · ${formatINR(trip.trip_budget)} per person` : ''}
-            </span>
-          </li>
-        </ul>
-        {trip.caption && <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-cp-ink-3">{trip.caption}</p>}
-        <div className="mt-3.5 flex gap-2">
+      <button type="button" onClick={onOpenTrip} aria-label={`Open trip: ${trip.trip_title || 'Trip'}`} data-trip-cover="" className="relative block aspect-[4/3] w-full overflow-hidden bg-zinc-900 text-left">
+        <img src={tripCoverFor(trip.trip_destination)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+        <span className="absolute left-3 top-3 flex h-6 items-center gap-1 rounded-full bg-black/45 px-2.5 text-[11px] font-semibold text-white backdrop-blur-md">
+          <Route size={12} aria-hidden />Trip{STATUS_LABELS[trip.trip_status] ? ` · ${STATUS_LABELS[trip.trip_status]}` : ''}
+        </span>
+        {trip.trip_code && <span className="absolute right-3 top-3 rounded-md bg-black/45 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-white backdrop-blur-md">{trip.trip_code}</span>}
+        <span className="absolute inset-x-0 bottom-0 block bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.55)_45%,rgba(0,0,0,0.82)_100%)] px-4 pb-3.5 pt-14 text-white">
+          <span className="line-clamp-2 block text-[22px] font-bold leading-[1.15] tracking-[-0.02em]">{trip.trip_title || 'Trip'}</span>
+          <span className="mt-1 block truncate text-[13px] font-medium tabular-nums text-white/85">{overlay}</span>
+        </span>
+      </button>
+      <div className="px-3 pt-2.5">
+        {tripLine && <p className="m-0 text-xs tabular-nums text-cp-sub">{tripLine}</p>}
+        {trip.caption && <p className="m-0 mt-1 line-clamp-2 text-[15px] leading-snug text-cp-ink">{trip.caption}</p>}
+        <div className="mt-3 flex gap-2">
           {canAsk && (
-            <button type="button" disabled={joinBusy} onClick={onJoin} aria-label="Request to join this trip" className="flex h-10 min-w-0 flex-1 items-center justify-center rounded-xl bg-[#2563EB] px-2 text-sm font-bold text-white transition active:scale-[0.98] disabled:opacity-60">
+            <button type="button" disabled={joinBusy} onClick={onJoin} aria-label="Request to join this trip" className="flex h-10 min-w-0 flex-1 items-center justify-center rounded-full bg-[#2563EB] px-3 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-60">
               <span className="truncate">{joinBusy ? 'Sending…' : 'Request to join'}</span>
             </button>
           )}
           {(status === 'pending' || going) && (
-            <button type="button" onClick={onOpenTrip} className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#2563EB]/50 bg-[#2563EB]/10 px-2 text-sm font-bold text-cp-link transition active:scale-[0.98]">
-              <Check size={15} aria-hidden className="shrink-0" /><span className="truncate">{going ? "You're going" : 'Requested'}</span>
+            <button type="button" onClick={onOpenTrip} className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-cp-raised px-3 text-sm font-semibold text-cp-ink transition active:scale-[0.98]">
+              <Check size={15} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{going ? "You're going" : 'Requested'}</span>
             </button>
           )}
-          <button type="button" onClick={onOpenTrip} className={`flex h-10 min-w-0 flex-1 items-center justify-center rounded-xl px-2 text-sm font-bold transition active:scale-[0.98] ${canAsk || status === 'pending' || going ? 'border border-white/[0.12] text-cp-ink' : 'bg-[#2563EB] text-white'}`}>
+          <button type="button" onClick={onOpenTrip} className={`flex h-10 min-w-0 flex-1 items-center justify-center rounded-full px-3 text-sm font-semibold transition active:scale-[0.98] ${canAsk || status === 'pending' || going ? 'bg-cp-raised text-cp-ink' : 'bg-[#2563EB] text-white'}`}>
             <span className="truncate">View trip</span>
           </button>
         </div>
       </div>
-      {timestamp && <p className="mt-2 px-3 text-left text-[9px] uppercase tracking-wide text-cp-faint">{timestamp}</p>}
     </article>
   );
 });
@@ -283,9 +275,10 @@ const ago = (value) => {
 export function CommunityFeed({ state, hidden, discover = null, onOpenCommunity, onCreate }) {
   if (state.status === 'loading' && !state.communities.length) {
     return (
-      <div aria-hidden className="space-y-2 px-4 pb-3">
-        <span className="cp-skeleton block h-9 w-2/3 rounded-full" />
-        <span className="cp-skeleton block h-24 rounded-2xl" />
+      <div aria-hidden className="space-y-3 px-4 py-3">
+        <div className="flex gap-2"><span className="cp-skeleton block h-9 w-28 rounded-full" /><span className="cp-skeleton block h-9 w-24 rounded-full" /></div>
+        <span className="cp-skeleton block h-3.5 w-1/3 rounded" />
+        <span className="cp-skeleton block h-3 w-2/3 rounded" />
       </div>
     );
   }
@@ -294,19 +287,18 @@ export function CommunityFeed({ state, hidden, discover = null, onOpenCommunity,
     .map((thread) => ({ ...thread, messages: thread.messages.filter((message) => !hidden.has(message.user_id)) }))
     .filter((thread) => thread.messages.length);
   return (
-    <section aria-label="Your communities" className="pb-3">
-      <div className="no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-2.5">
+    <section aria-label="Your communities" className="pt-2.5">
+      <div className="no-scrollbar -my-1.5 flex gap-2 overflow-x-auto overscroll-x-contain px-4 py-1.5">
         {state.communities.map((community) => (
           <button
             key={community.id}
             type="button"
             onClick={() => onOpenCommunity(community.id)}
             aria-label={`Open ${community.name}`}
-            className="flex h-9 max-w-[70%] shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-cp-card px-3 text-xs font-semibold text-cp-ink transition active:scale-95 cp-hit"
+            className="flex h-9 max-w-[70%] shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 text-[13px] font-semibold text-cp-ink transition active:scale-95 cp-hit"
           >
-            <MessagesSquare size={13} aria-hidden className="shrink-0 text-cp-link" />
             <span className="min-w-0 truncate">{community.name}</span>
-            <span className="shrink-0 font-normal text-cp-faint">{Number(community.member_count) || 0}</span>
+            <span className="shrink-0 font-normal tabular-nums text-cp-faint">{Number(community.member_count) || 0}</span>
           </button>
         ))}
         {onCreate && (
@@ -315,31 +307,31 @@ export function CommunityFeed({ state, hidden, discover = null, onOpenCommunity,
             data-community-strip-create=""
             onClick={onCreate}
             aria-label="Create a travel community"
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-dashed border-white/[0.16] px-3 text-xs font-semibold text-cp-sub transition active:scale-95 cp-hit"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-cp-link transition active:scale-95 cp-hit"
           >
-            <Plus size={14} strokeWidth={2.4} aria-hidden /> New
+            <Plus size={15} strokeWidth={2.2} aria-hidden /> New
           </button>
         )}
       </div>
       {discussions.length > 0 && (
         <>
-          <h2 className="px-4 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-cp-faint">Latest discussions</h2>
-          <ul className="m-0 list-none space-y-2 px-4">
+          <h2 className="m-0 px-4 pb-1 pt-4 text-[15px] font-semibold tracking-[-0.01em] text-cp-ink">Latest discussions</h2>
+          <ul className="m-0 list-none p-0">
             {discussions.map(({ community, messages }) => (
-              <li key={community.id}>
+              <li key={community.id} className="border-b border-cp-line last:border-b-0">
                 <button
                   type="button"
                   onClick={() => onOpenCommunity(community.id)}
                   data-community-discussion
-                  className="block w-full rounded-2xl border border-white/[0.08] bg-cp-card px-3.5 py-3 text-left transition active:scale-[0.99]"
+                  className="block w-full px-4 py-3 text-left transition active:bg-white/[0.04]"
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="min-w-0 truncate text-sm font-bold text-cp-ink">{community.name}</span>
-                    {community.tag && <span className="shrink-0 rounded-full border border-white/[0.12] px-2 py-0.5 text-[10px] font-semibold text-cp-sub">{community.tag}</span>}
-                    <span className="ml-auto shrink-0 text-[11px] text-cp-faint">{ago(messages[0].created_at)}</span>
+                    <span className="min-w-0 truncate text-sm font-semibold text-cp-ink">{community.name}</span>
+                    {community.tag && <span className="shrink-0 text-xs text-cp-faint">· {community.tag}</span>}
+                    <span className="ml-auto shrink-0 text-xs tabular-nums text-cp-faint">{ago(messages[0].created_at)}</span>
                   </span>
                   {messages.map((message) => (
-                    <span key={message.id} className="mt-1.5 flex min-w-0 items-baseline gap-1.5 text-xs">
+                    <span key={message.id} className="mt-1 flex min-w-0 items-baseline gap-1.5 text-[13px]">
                       <span className="shrink-0 font-semibold text-cp-ink-3">{message.username ? message.username : message.sender_name || 'Member'}</span>
                       <span className="min-w-0 truncate text-cp-sub">{message.preview}</span>
                     </span>
@@ -350,7 +342,7 @@ export function CommunityFeed({ state, hidden, discover = null, onOpenCommunity,
           </ul>
         </>
       )}
-      <h2 className="px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wide text-cp-faint">From your communities</h2>
+      <h2 className="m-0 border-b border-cp-line px-4 pb-2 pt-5 text-[15px] font-semibold tracking-[-0.01em] text-cp-ink">From your communities</h2>
     </section>
   );
 }
@@ -362,40 +354,33 @@ export function ModeEmpty({ mode, onCreateTrip }) {
       <EmptyState
         icon={Route}
         title="No open trips right now"
-        description="Trips that are still looking for companions show up here, with stories from the road."
+        description="Post your dates and find companions."
         actionLabel="Post a trip"
         onAction={onCreateTrip}
         className="py-12"
       />
     );
   }
-  return (
-    <EmptyState
-      icon={MessagesSquare}
-      title="Nothing shared in your communities yet"
-      description="Posts and Reels from fellow members will show up here."
-      className="py-10"
-    />
-  );
+  return <EmptyState icon={MessagesSquare} title="Nothing shared yet" className="py-10" />;
 }
 
 // Tapping Repost on a post: repost it as it is, or quote it with your own words.
 export function RepostChoiceSheet({ item, reposted = false, onRepost, onQuote, onClose }) {
   return (
     <Sheet title="Repost" onClose={onClose}>
-      <div className="space-y-2 pb-1">
-        <button type="button" onClick={onRepost} className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.08] bg-cp-card p-3.5 text-left transition active:scale-[0.99]">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cp-raised text-cp-ink"><RepostIcon size={21} active={reposted} /></span>
+      <div className="-mx-5 pb-1">
+        <button type="button" onClick={onRepost} className="flex w-full items-center gap-3.5 px-5 py-3 text-left transition active:bg-white/[0.04]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><RepostIcon size={20} strokeWidth={1.75} active={reposted} /></span>
           <span className="min-w-0">
-            <span className="block text-sm font-bold text-cp-ink">{reposted ? 'Undo repost' : 'Repost'}</span>
-            <span className="block text-xs text-cp-sub">{reposted ? 'Take it off your profile' : `Share ${item.username}'s post on your profile now`}</span>
+            <span className="block text-[15px] font-semibold text-cp-ink">{reposted ? 'Undo repost' : 'Repost'}</span>
+            <span className="block truncate text-[13px] text-cp-sub">{reposted ? 'Take it off your profile' : `Share ${item.username}'s post on your profile`}</span>
           </span>
         </button>
-        <button type="button" onClick={onQuote} className="flex w-full items-center gap-3 rounded-2xl border border-[#2563EB]/50 bg-[#2563EB]/10 p-3.5 text-left transition active:scale-[0.99]">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white"><Quote size={20} aria-hidden /></span>
+        <button type="button" onClick={onQuote} className="flex w-full items-center gap-3.5 px-5 py-3 text-left transition active:bg-white/[0.04]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><Quote size={19} strokeWidth={1.75} aria-hidden /></span>
           <span className="min-w-0">
-            <span className="block text-sm font-bold text-cp-ink">Quote</span>
-            <span className="block text-xs text-cp-sub">Add your own words, with the post inside yours</span>
+            <span className="block text-[15px] font-semibold text-cp-ink">Quote</span>
+            <span className="block truncate text-[13px] text-cp-sub">Add your own words</span>
           </span>
         </button>
       </div>

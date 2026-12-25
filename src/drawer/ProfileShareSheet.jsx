@@ -19,7 +19,7 @@ export default function ProfileShareSheet({ profile, onClose, onToast }) {
   useEffect(() => {
     if (!link) return undefined;
     let active = true;
-    QRCode.toDataURL(link, { errorCorrectionLevel: 'M', margin: 1, width: 440, color: { dark: '#0A0E17', light: '#ffffff' } })
+    QRCode.toDataURL(link, { errorCorrectionLevel: 'M', margin: 1, width: 440, color: { dark: '#09090B', light: '#ffffff' } })
       .then((url) => { if (active) setQr({ link, url, failed: false }); })
       .catch(() => { if (active) setQr({ link, url: '', failed: true }); });
     return () => { active = false; };

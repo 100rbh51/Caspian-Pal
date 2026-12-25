@@ -140,7 +140,7 @@ export default function PostInsightsSheet({ supabase, postId, onOpenProfile = nu
               onClick={() => void loadLikers(likers.rows.at(-1)?.liked_at || null)}
               className="mt-1 flex h-11 w-full items-center justify-center text-[13px] font-semibold text-cp-link disabled:text-cp-faint"
             >
-              {likers.status === 'more' ? 'Loading…' : 'Show more'}
+              {likers.status === 'more' ? <span role="status" aria-label="Loading more" className="cp-skeleton inline-block h-3 w-16 rounded-full align-middle" /> : 'Show more'}
             </button>
           )}
         </div>

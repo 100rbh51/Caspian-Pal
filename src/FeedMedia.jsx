@@ -28,6 +28,8 @@ const serverVisibleSnapshot = () => true;
  */
 export function FeedMedia({
   kind = 'post',
+  // Edge to edge: the photo or video runs the full width of the screen with square corners.
+  bleed = true,
   urls = [],
   isVideo = false,
   poster = '',
@@ -222,7 +224,7 @@ export function FeedMedia({
       aria-label={`${label}${multiple ? `, photo ${slide + 1} of ${urls.length}` : ''}. Double-tap to like${tapHint}.`}
       onClick={handleTap}
       onKeyDown={handleKeyDown}
-      className={`relative w-full select-none overflow-hidden rounded-2xl bg-zinc-900 ${sizeClass}`}
+      className={`relative w-full select-none overflow-hidden bg-zinc-900 ${bleed ? '' : 'rounded-2xl'} ${sizeClass}`}
     >
       {isVideo ? (
         urls[0] ? (
@@ -327,13 +329,13 @@ export function ExpandableCaption({ username, text, onOpenProfile = null, onOpen
   if (!body) return null;
   const long = lead ? body.length > 320 || body.split('\n').length > 6 : body.length > 110 || body.split('\n').length > 2;
   const clamped = long && !expanded;
-  const size = lead ? 'text-[15px] leading-relaxed text-cp-ink' : 'text-[13px] leading-[1.4] text-zinc-100';
+  const size = lead ? 'text-[16px] leading-relaxed text-cp-ink' : 'text-[15px] leading-[1.4] text-cp-ink';
   return (
     <div className="mt-1">
       <p className={`whitespace-pre-line break-words text-left ${size} ${clamped ? (lead ? 'line-clamp-6' : 'line-clamp-2') : ''}`}>
         {lead ? null : onOpenProfile
-          ? <button type="button" onClick={onOpenProfile} className="mr-1 font-bold text-white">{username}</button>
-          : <span className="mr-1 font-bold text-white">{username}</span>}
+          ? <button type="button" onClick={onOpenProfile} className="mr-1 font-semibold text-white">{username}</button>
+          : <span className="mr-1 font-semibold text-white">{username}</span>}
         {onOpenTag || onOpenMention ? captionParts(body).map((part, index) => {
           if (part.tag && onOpenTag) {
             return <button key={index} type="button" onClick={() => onOpenTag(part.tag)} className="font-semibold text-cp-link">{part.text}</button>;
@@ -345,7 +347,7 @@ export function ExpandableCaption({ username, text, onOpenProfile = null, onOpen
         }) : body}
       </p>
       {clamped && (
-        <button type="button" onClick={() => setExpanded(true)} className="text-[13px] font-medium text-cp-faint">more</button>
+        <button type="button" onClick={() => setExpanded(true)} className="text-[15px] font-medium text-cp-faint">more</button>
       )}
     </div>
   );

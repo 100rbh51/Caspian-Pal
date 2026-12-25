@@ -25,6 +25,7 @@ import OriginPicker from './OriginPicker';
 import { originPattern } from './originFilter';
 import { rankTripsForStyle, tripStyleScore } from './travelStyle';
 import useEdgeFade from './drawer/useEdgeFade';
+import { tripCoverFor } from './trips/tripCovers';
 
 // Edit trip reuses the Post a trip sheet.
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
@@ -58,10 +59,10 @@ function MineTabs({ value, counts, onChange }) {
             role="tab"
             aria-selected={on}
             onClick={() => onChange(key)}
-            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${on ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-2 hover:text-cp-ink'} cp-hit`}
+            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 ${on ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-3 hover:text-cp-ink'} cp-hit`}
           >
             {label}
-            <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${on ? 'bg-white/20 text-white' : 'bg-white/[0.07] text-cp-sub'}`}>{counts[key]}</span>
+            <span className={`text-xs font-semibold tabular-nums ${on ? 'opacity-70' : 'text-cp-faint'}`}>{counts[key]}</span>
           </button>
         );
       })}
@@ -88,7 +89,7 @@ function TripRoute({ trip, className = '' }) {
   const region = tripRegion(trip.destination);
   return (
     <p className={`flex min-w-0 items-center gap-1 text-[13px] text-cp-sub ${className}`}>
-      <MapPin size={13} aria-hidden className="shrink-0 text-cp-link" />
+      <MapPin size={13} aria-hidden className="shrink-0 text-cp-faint" />
       <span className="truncate"><span className="text-cp-ink-3">{routeLabel(trip)}</span>{region ? ` · ${region}` : ''}</span>
     </p>
   );
@@ -126,8 +127,8 @@ function CostMetric({ trip }) {
 
 function TripMetric({ icon: Icon, label, value, children = null }) {
   return (
-    <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
-      <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-cp-faint"><Icon size={11} className="shrink-0" />{label}</p>
+    <div className="min-w-0 rounded-xl bg-white/[0.04] px-2.5 py-2">
+      <p className="flex items-center gap-1 text-[11px] font-medium text-cp-faint"><Icon size={11} className="shrink-0" />{label}</p>
       {/* Two lines, so a New Year trip still shows both years. */}
       <p className="mt-0.5 line-clamp-2 break-words text-[13px] font-semibold leading-snug tabular-nums text-cp-ink">{value}</p>
       {children}
@@ -135,6 +136,8 @@ function TripMetric({ icon: Icon, label, value, children = null }) {
   );
 }
 
+// An Explore trip, magazine style: the destination's photo edge to edge with the title, place, dates
+// and spots over it; under it the budget and length, what's shared, the host and one action.
 function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount = 0, onOpen, onRequest, onVerify, match = false, onEdit = null }) {
   const left = spotsLeft(trip);
   const timing = tripTiming(trip);
@@ -152,53 +155,54 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
   const onCta = action === 'request' ? () => onRequest(trip.id)
     : action === 'verify' ? onVerify
       : () => onOpen(trip.id);
+  const total = estimateTotalOf(trip);
+  const spots = trip.status === 'Planning' ? (left === 0 ? 'Full' : `${left} of ${capacity} spots left`) : `${filled + 1} going`;
+  const region = tripRegion(trip.destination);
   return (
-    <article className={`${ui.card} cp-lift relative overflow-hidden rounded-2xl active:scale-[0.99]`}>
-      {/* Whole card opens the trip; the CTA sits above this layer. */}
-      <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${trip.title}`} className="absolute inset-0 z-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#2563EB]" />
+    <article className="relative border-b border-cp-line pb-4" data-explore-trip="">
+      {/* Whole card opens the trip; the action and edit buttons sit above this layer. */}
+      <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${trip.title}`} className="absolute inset-0 z-0 transition-[scale] duration-150 focus-visible:outline-2 focus-visible:outline-[#2563EB] active:scale-[0.99]" />
       <div className="pointer-events-none relative z-[1]">
-        <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-3.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {hasTripTags(trip, pendingCount) && <TripTags trip={trip} pendingCount={pendingCount} />}
-            {match && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#2563EB]/12 px-2 py-0.5 text-[10px] font-bold text-cp-link-soft" data-style-match="">
-                <Sparkles size={10} aria-hidden />Fits your style
-              </span>
-            )}
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-900">
+          <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+          <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap gap-1.5">
+              {timing.phase !== 'ended' && (
+                <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-black/50 px-2.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
+                  {timing.phase === 'live' && <span className="cp-live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+                  {timing.label}
+                </span>
+              )}
+              {match && (
+                <span className="inline-flex h-6 items-center gap-1 rounded-full bg-black/50 px-2.5 text-[11px] font-semibold text-white backdrop-blur-md" data-style-match="">
+                  <Sparkles size={11} aria-hidden />Fits your style
+                </span>
+              )}
+            </div>
+            <span className="shrink-0 rounded-md bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-white backdrop-blur-md">{trip.trip_code}</span>
           </div>
-          {timing.phase !== 'ended' && (
-            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${timing.phase === 'live' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.06] text-cp-ink-3'}`}>
-              {timing.phase === 'live' && <span className="cp-live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-              {timing.label}
-            </span>
-          )}
+          <div className="absolute inset-x-0 bottom-0 bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.5)_45%,rgba(0,0,0,0.82)_100%)] px-4 pb-3.5 pt-12 text-white">
+            <h3 className="m-0 line-clamp-2 break-words text-[21px] font-bold leading-[1.15] tracking-[-0.02em] text-white">{trip.title}</h3>
+            <p className="m-0 mt-1 truncate text-[13px] font-medium tabular-nums text-white/85">
+              {[trip.destination, datesLabel(trip).replace(/\u00a0/g, ' '), spots].filter(Boolean).join(' · ')}
+            </p>
+          </div>
         </div>
-        <div className="px-4 pb-4">
-          <h3 className="line-clamp-2 break-words text-[19px] font-extrabold leading-tight tracking-[-0.02em] text-cp-ink">{trip.title}</h3>
-          <TripRoute trip={trip} className="mt-1" />
-
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <TripMetric icon={CalendarDays} label="Dates" value={datesLabel(trip)} />
-            <TripMetric icon={Clock3} label="Duration" value={durationLabel(trip)} />
-            <CostMetric trip={trip} />
-            <TripMetric
-              icon={Users}
-              label={trip.status === 'Planning' ? 'Spots left' : 'Travellers'}
-              value={trip.status === 'Planning' ? (left === 0 ? 'Full' : `${left} of ${capacity}`) : `${filled + 1} going`}
-            >
-              <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden>
-                <span className={`cp-bar cp-bar-grow block h-full rounded-full ${left === 0 ? 'bg-slate-400' : 'bg-[#2563EB]'}`} style={{ width: `${Math.round((filled / capacity) * 100)}%` }} />
-              </span>
-            </TripMetric>
-          </div>
-
-          <div className="mt-3.5 flex items-center gap-2.5">
-            <TravellerAvatar profile={host} size="h-9 w-9" className="ring-1 ring-white/10" />
+        <div className="px-4 pt-3">
+          <p className="m-0 truncate text-xs tabular-nums text-cp-sub">
+            {[trip.origin_city ? `From ${trip.origin_city}` : region, durationLabel(trip)].filter(Boolean).join(' · ')}
+          </p>
+          <p className="m-0 mt-0.5 truncate text-[13px] tabular-nums text-cp-sub">
+            {total
+              ? <><span className="font-semibold text-cp-ink">{formatMoney(equalShare(total, groupSizeOf(trip)))}</span> per person <span data-card-total="">of {formatMoney(total)} total</span></>
+              : <><span className="font-semibold text-cp-ink">{formatINR(trip.budget_per_person)}</span> per person</>}
+          </p>
+          {hasTripTags(trip, pendingCount) && <div className="mt-2 flex flex-wrap items-center gap-1.5"><TripTags trip={trip} pendingCount={pendingCount} /></div>}
+          <div className="mt-3 flex items-center gap-2.5">
+            <TravellerAvatar profile={host} size="h-8 w-8" />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1 text-[13px] font-semibold text-cp-ink"><span className="truncate">{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} size={13} /></span>
-              {hostStats
-                ? <span className="mt-0.5 inline-flex rounded-full bg-white/[0.05] px-1.5 py-px"><RatingSummary stats={hostStats} /></span>
-                : <span className="block text-[11px] text-cp-faint">Host</span>}
+              {hostStats ? <RatingSummary stats={hostStats} /> : <span className="block text-xs text-cp-faint">Host</span>}
             </span>
             {onEdit && role === 'creator' && trip.status === 'Planning' && (
               <button
@@ -207,7 +211,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
                 aria-label={`Edit trip: ${trip.title}`}
                 title="Edit trip"
                 data-trip-card-edit=""
-                className={`pointer-events-auto h-9 w-9 shrink-0 ${ui.secondary} cp-hit`}
+                className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink transition active:scale-90 cp-hit"
               >
                 <Pencil size={15} />
               </button>
@@ -215,12 +219,12 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
             <button
               type="button"
               onClick={onCta}
-              className={`pointer-events-auto h-9 shrink-0 px-3.5 text-[13px] ${action === 'request' ? ui.primary : ui.secondary} ${action === 'sent' ? 'text-emerald-300' : ''} cp-hit`}
+              className={`pointer-events-auto inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition active:scale-[0.97] ${action === 'request' ? 'bg-[#2563EB] text-white' : 'bg-cp-raised text-cp-ink'} ${action === 'sent' ? 'text-emerald-300' : ''} cp-hit`}
             >
               {action === 'sent' && <Check size={14} />}
               {action === 'verify' && <IdCard size={14} className="text-cp-link" />}
               {cta}
-              {['manage', 'open', 'view'].includes(action) && <ChevronRight size={14} />}
+              {['manage', 'open', 'view'].includes(action) && <ChevronRight size={14} className="-mr-1" />}
             </button>
           </div>
         </div>
@@ -231,9 +235,9 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
 
 function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenProfile }) {
   return (
-    <article className={`${ui.card} p-3.5`}>
+    <article className="border-b border-cp-line px-4 py-3.5">
       {trip && (
-        <p className="mb-2 truncate text-[11px] text-cp-sub">
+        <p className="mb-2 truncate text-xs text-cp-sub">
           <span className="font-semibold text-cp-ink-3">{trip.title}</span> · {routeLabel(trip)} · {formatDateRange(trip)}
         </p>
       )}
@@ -253,8 +257,8 @@ function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenPr
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" disabled={busy} onClick={() => onRespond(request, false)} className={`${ui.secondary} h-9 text-xs cp-hit`}>Decline</button>
-        <button type="button" disabled={busy} onClick={() => onRespond(request, true)} className={`${ui.primary} h-9 text-xs cp-hit`}>{busy ? 'Saving…' : 'Accept'}</button>
+        <button type="button" disabled={busy} onClick={() => onRespond(request, false)} className={`${ui.secondary} h-9 rounded-full text-[13px] cp-hit`}>Decline</button>
+        <button type="button" disabled={busy} onClick={() => onRespond(request, true)} className={`${ui.primary} h-9 rounded-full text-[13px] cp-hit`}>{busy ? 'Saving…' : 'Accept'}</button>
       </div>
     </article>
   );
@@ -914,14 +918,14 @@ export default function TripsSection({
     const rows = ids.map((id) => tripsById[id]).filter(Boolean);
     if (!rows.length) {
       return (
-        <div className="rounded-2xl border border-dashed border-white/[0.08] px-4 py-6 text-center">
-          <p className="m-0 text-sm text-cp-sub">{emptyText}</p>
+        <div className="flex flex-col items-center px-8 py-12 text-center">
+          <p className="m-0 text-[15px] text-cp-sub">{emptyText}</p>
           {emptyAction}
         </div>
       );
     }
     return (
-      <div className="space-y-4">
+      <div>
         {rows.map((trip) => (
           <TripCard
             key={trip.id}
@@ -999,21 +1003,21 @@ export default function TripsSection({
   const showTrending = view === 'explore' && !debouncedQuery && region === 'All' && !activeFilterCount && trendingDestinations.length > 1;
 
   return (
-    <section className="flex h-full min-h-0 flex-col bg-transparent text-cp-ink">
-      <div className="shrink-0 px-4 pb-3 pt-2">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="m-0 text-[22px] font-extrabold tracking-[-0.02em]">Explore</h1>
-            <p className="truncate text-xs text-cp-sub">Open trips from travellers across India</p>
-          </div>
+    <section className="relative flex h-full min-h-0 flex-col bg-transparent text-cp-ink">
+      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8" data-explore-scroller="">
+      {/* The title, the views and the search and filters stay at the top on frosted glass while the
+          trips scroll under them. */}
+      <div className="cp-glass-bar sticky top-0 z-20 shadow-[0_var(--cp-hair)_0_var(--cp-line)]">
+        <div className="flex items-center justify-between gap-3 px-4 pt-2">
+          <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Explore</h1>
           <div className="flex shrink-0 items-center gap-2">
             {isAdmin && onOpenAdminReview && (
-              <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className={`${ui.secondary} h-10 w-10 shrink-0 cp-hit`} data-admin-review-open><ShieldCheck size={18} /></button>
+              <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink transition active:scale-90 cp-hit" data-admin-review-open><ShieldCheck size={17} /></button>
             )}
-            <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-10 shrink-0 px-3.5 text-sm cp-hit`}><Plus size={17} />Post a trip</button>
+            <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-9 shrink-0 rounded-full px-3.5 text-[13px] cp-hit`}><Plus size={16} />Post a trip</button>
           </div>
         </div>
-        <div role="tablist" aria-label="Trips views" className="mt-3 grid grid-cols-3 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
+        <div role="tablist" aria-label="Trips views" className="mt-1 grid grid-cols-3 px-2">
           {VIEWS.map(([key, label]) => (
             <button
               key={key}
@@ -1021,27 +1025,28 @@ export default function TripsSection({
               role="tab"
               aria-selected={view === key}
               onClick={() => setView(key)}
-              className={`min-w-0 rounded-xl py-2 text-xs font-semibold tabular-nums transition duration-200 active:scale-95 ${view === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'} cp-hit`}
+              className={`relative h-11 min-w-0 text-[13px] font-semibold tabular-nums transition-colors duration-150 ${view === key ? 'text-cp-ink' : 'text-cp-sub hover:text-cp-ink'}`}
             >
               <span className="block truncate">{label}{key === 'requests' && (incomingLoaded ? incoming.length : pendingCount) > 0 ? ` · ${incomingLoaded ? incoming.length : pendingCount}` : ''}</span>
+              <span aria-hidden className={`absolute inset-x-6 bottom-0 h-0.5 rounded-full bg-cp-ink transition-opacity ${view === key ? 'opacity-100' : 'opacity-0'}`} />
             </button>
           ))}
         </div>
         {view === 'explore' && (
-          <>
-            <div className="mt-3 flex gap-2">
+          <div className="border-t border-cp-line px-4 pb-2.5 pt-2.5">
+            <div className="flex gap-2">
               <label className="relative min-w-0 flex-1">
-                <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-cp-faint" />
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Destination or CP-TRIP-001" aria-label="Search trips by destination or trip ID" className={`${ui.input} pl-9 pr-9`} />
-                {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-2.5 top-3 text-cp-sub"><X size={17} /></button>}
+                <Search size={16} className="pointer-events-none absolute left-3.5 top-3 text-cp-faint" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Destination or CP-TRIP-001" aria-label="Search trips by destination or trip ID" className="cp-input h-10 w-full rounded-full pl-10 pr-10 text-[15px]" />
+                {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub"><X size={16} /></button>}
               </label>
-              <button type="button" aria-label="Filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className={`${ui.secondary} relative h-11 w-11 shrink-0`}>
-                <SlidersHorizontal size={18} />
-                {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[9px] font-bold text-white">{activeFilterCount}</span>}
+              <button type="button" aria-label="Filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className={`cp-hit relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-90 ${filtersOpen || activeFilterCount ? 'bg-cp-ink text-cp-bg' : 'bg-cp-raised text-cp-ink'}`}>
+                <SlidersHorizontal size={17} />
+                {activeFilterCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold text-white ring-2 ring-cp-bg">{activeFilterCount}</span>}
               </button>
             </div>
             {filtersOpen && (
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
                 <div className="col-span-2 min-w-0">
                   <span className={ui.label}>From</span>
                   <OriginPicker supabase={supabase} userId={userId} value={origin} onChange={setOrigin} blockedUsers={blockedUsers} />
@@ -1057,45 +1062,47 @@ export default function TripsSection({
                 )}
               </div>
             )}
-            <div className="native-scrollbar-hidden -mx-4 -mb-2 mt-1 flex gap-2 overflow-x-auto px-4 py-2">
+            <div className="native-scrollbar-hidden -mx-4 mt-1 flex gap-1.5 overflow-x-auto px-4 py-1.5">
               {REGIONS.map((name) => (
                 <button
                   key={name}
                   type="button"
                   aria-pressed={region === name}
                   onClick={() => setRegion(name)}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${region === name ? 'border-[#2563EB]/60 bg-[#2563EB]/15 text-cp-link-soft' : 'border-white/[0.08] bg-white/[0.02] text-cp-sub hover:text-cp-ink'} cp-hit`}
+                  className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${region === name ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-3 hover:text-cp-ink'} cp-hit`}
                 >
                   {name}
                 </button>
               ))}
             </div>
-          </>
+          </div>
         )}
       </div>
 
-      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4">
         {error && (
-          <div role="alert" className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">
-            {error}
-            <button type="button" onClick={() => void load()} className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-rose-100"><RefreshCw size={13} />Try again</button>
+          <div role="alert" className="flex items-center gap-2.5 border-b border-cp-line px-4 py-3 text-[13px] text-rose-200">
+            <span className="min-w-0 flex-1">{error}</span>
+            <button type="button" onClick={() => void load()} className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-cp-link"><RefreshCw size={13} />Try again</button>
           </div>
         )}
-        {showSkeleton && <SkeletonGroup label="Loading trips" className="space-y-4"><TripCardSkeleton /><TripCardSkeleton /></SkeletonGroup>}
+        {showSkeleton && <SkeletonGroup label="Loading trips"><TripCardSkeleton /><TripCardSkeleton /></SkeletonGroup>}
 
         {showList && showTrending && (
-          <section aria-label="Trending destinations" className="mb-4">
-            <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cp-sub"><Flame size={13} className="text-cp-link" />Trending destinations</h2>
-            <div className="native-scrollbar-hidden -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1">
+          <section aria-label="Trending destinations" className="border-b border-cp-line pb-4 pt-3.5">
+            <h2 className="m-0 mb-2.5 flex items-center gap-1.5 px-4 text-[15px] font-semibold tracking-[-0.01em]"><Flame size={15} aria-hidden className="text-cp-sub" />Trending destinations</h2>
+            <div className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4">
               {trendingDestinations.map((place) => (
                 <button
                   key={place.name}
                   type="button"
                   onClick={() => setQuery(place.name)}
-                  className={`${ui.card} min-w-[132px] shrink-0 snap-start overflow-hidden px-3.5 py-3 text-left transition-transform duration-150 active:scale-95`}
+                  className="relative aspect-[4/5] w-[118px] shrink-0 snap-start overflow-hidden rounded-xl bg-zinc-900 text-left transition-transform duration-150 active:scale-95"
                 >
-                  <span className="flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em]"><MapPin size={13} className="shrink-0 text-cp-link" /><span className="truncate">{place.name}</span></span>
-                  <span className="mt-0.5 block text-[11px] tabular-nums text-cp-sub">{place.count} open trip{place.count === 1 ? '' : 's'}</span>
+                  <img src={tripCoverFor(place.name)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+                  <span className="absolute inset-x-0 bottom-0 block bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.78)_100%)] px-2.5 pb-2 pt-8 text-white">
+                    <span className="block truncate text-sm font-semibold tracking-[-0.01em]">{place.name}</span>
+                    <span className="block text-[11px] tabular-nums text-white/80">{place.count} open trip{place.count === 1 ? '' : 's'}</span>
+                  </span>
                 </button>
               ))}
             </div>
@@ -1106,8 +1113,8 @@ export default function TripsSection({
           visibleExploreIds.length ? (
             <>
               {exploreOrder.matches && (
-                <p className="mb-2.5 flex items-center gap-1.5 text-xs text-cp-sub" data-style-note="">
-                  <Sparkles size={13} aria-hidden className="shrink-0 text-cp-link" />Trips that fit your travel style come first.
+                <p className="m-0 flex items-center gap-1.5 px-4 pb-1 pt-3 text-xs text-cp-sub" data-style-note="">
+                  <Sparkles size={13} aria-hidden className="shrink-0" />Picked for your travel style
                 </p>
               )}
               {renderTrips(exploreOrder.ids, '', { matches: exploreOrder.matches })}
@@ -1115,8 +1122,8 @@ export default function TripsSection({
           ) : (
             <EmptyState
               icon={Compass}
-              title={debouncedQuery || region !== 'All' || activeFilterCount ? 'No trips posted for this route yet' : 'No trips posted yet'}
-              description="Heading to Manali, Rishikesh or Goa soon? Post your dates and see who wants to join."
+              title={debouncedQuery || region !== 'All' || activeFilterCount ? 'No trips on this route yet' : 'No trips posted yet'}
+              description="Post your dates and find companions."
               actionLabel="Post a trip"
               onAction={onCreateTrip}
             />
@@ -1124,23 +1131,22 @@ export default function TripsSection({
         )}
 
         {showList && view === 'mine' && (
-          <div data-mine-tab={mineSelected}>
-            <MineTabs value={mineSelected} counts={mineCounts} onChange={setMineTab} />
+          <div data-mine-tab={mineSelected} className="pt-2">
+            <div className="px-4"><MineTabs value={mineSelected} counts={mineCounts} onChange={setMineTab} /></div>
             {mineSelected === 'hosted' && renderTrips(mineGroups.hosted, 'You are not hosting any upcoming trips.', {
               editable: true,
-              emptyAction: <button type="button" onClick={onCreateTrip} className={`${ui.primary} mt-3 h-10 px-4 text-sm cp-hit`}><Plus size={16} />Post a trip</button>
+              emptyAction: <button type="button" onClick={onCreateTrip} className={`${ui.primary} mt-3 h-10 rounded-full px-5 text-sm cp-hit`}><Plus size={16} />Post a trip</button>
             })}
             {mineSelected === 'joined' && renderTrips(mineGroups.joined, 'Upcoming trips you join show up here.', {
-              emptyAction: <button type="button" onClick={() => setView('explore')} className={`${ui.secondary} mt-3 h-10 px-4 text-sm cp-hit`}><Compass size={16} />Explore trips</button>
+              emptyAction: <button type="button" onClick={() => setView('explore')} className={`${ui.secondary} mt-3 h-10 rounded-full px-5 text-sm cp-hit`}><Compass size={16} />Explore trips</button>
             })}
             {mineSelected === 'requests' && (
-              <div className="space-y-3">
+              <div>
                 {incomingCount > 0 && (
-                  <button type="button" onClick={() => setView('requests')} className={`${ui.card} flex w-full items-center gap-3 p-3.5 text-left transition active:scale-[0.99]`} data-mine-incoming="">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/12 text-cp-link"><Inbox size={18} aria-hidden /></span>
+                  <button type="button" onClick={() => setView('requests')} className="flex w-full items-center gap-3 border-b border-cp-line px-4 py-3 text-left transition active:bg-white/[0.04]" data-mine-incoming="">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><Inbox size={18} aria-hidden /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">{incomingCount} request{incomingCount === 1 ? '' : 's'} on your trips</span>
-                      <span className="block text-xs text-cp-sub">Review who wants to join</span>
+                      <span className="block text-[15px] font-semibold">{incomingCount} request{incomingCount === 1 ? '' : 's'} on your trips</span>
                     </span>
                     <ChevronRight size={17} aria-hidden className="shrink-0 text-cp-faint" />
                   </button>
@@ -1154,8 +1160,8 @@ export default function TripsSection({
 
         {showList && view === 'requests' && (
           incoming.length ? (
-            <div className="space-y-3">
-              {actionError && <p role="alert" className="text-xs text-rose-300">{actionError}</p>}
+            <div>
+              {actionError && <p role="alert" className="m-0 px-4 pt-3 text-xs text-rose-300">{actionError}</p>}
               {incoming.map((request) => (
                 <RequestRow
                   key={request.id}

@@ -1,8 +1,9 @@
 // Small shared UI pieces for trips, the journey tracker and travel profiles.
 // Colours follow the Caspian dark theme tokens defined in index.css.
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { BadgeCheck, Ban, BedDouble, Car, Mountain, Plus, Search, Star, Utensils, X } from 'lucide-react';
 import { mergeClasses, ui } from './travelTheme';
+import { useSheetDrag } from './useSheetDrag';
 import { TRIP_TYPE_CATALOG, TRIP_TYPE_LENGTH, TRIP_TYPE_MAX, cleanTripType, costSplitOf } from './tripUtils';
 
 export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verified ? (
@@ -10,7 +11,7 @@ export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verif
 ) : null);
 
 export const TripCodeBadge = ({ code, className = '' }) => (
-  <span className={mergeClasses('inline-flex shrink-0 items-center rounded-md border border-[#2563EB]/30 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums tracking-wide text-cp-link-soft', className)}>
+  <span className={mergeClasses('inline-flex shrink-0 items-center rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums tracking-wide text-cp-sub', className)}>
     {code}
   </span>
 );
@@ -29,14 +30,15 @@ export const TravellerAvatar = ({ profile, size = 'h-10 w-10', className = '' })
 };
 
 export const StatusPill = ({ children, tone = 'neutral' }) => {
+  // Monochrome by default: colour only for a state that needs it (verified, live, a problem).
   const tones = {
-    neutral: 'border-white/[0.08] bg-white/[0.04] text-cp-sub',
-    soft: 'border-white/[0.1] bg-white/[0.05] text-cp-ink-2',
-    accent: 'border-[#2563EB]/40 bg-[#2563EB]/10 text-cp-link-soft',
-    good: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-    bad: 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+    neutral: 'bg-white/[0.06] text-cp-sub',
+    soft: 'bg-white/[0.06] text-cp-ink-2',
+    accent: 'bg-white/[0.08] text-cp-ink',
+    good: 'bg-emerald-500/10 text-emerald-300',
+    bad: 'bg-rose-500/10 text-rose-300'
   };
-  return <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tones[tone] || tones.neutral}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${tones[tone] || tones.neutral}`}>{children}</span>;
 };
 
 const COST_SPLIT_ICONS = { cab: Car, stay: BedDouble, trek: Mountain, food: Utensils };
@@ -229,9 +231,9 @@ export const TagList = ({ items = [], tone = 'neutral', icon: Icon = null, label
   if (!items.length) return null;
   const shown = items.slice(0, limit);
   const hidden = items.length - shown.length;
-  const pill = `inline-flex max-w-full items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold ${tone === 'accent'
-    ? 'border-[#2563EB]/30 bg-[#2563EB]/10 text-cp-link-soft'
-    : 'border-white/[0.08] bg-white/[0.04] text-cp-ink-2'}`;
+  const pill = `inline-flex max-w-full items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${tone === 'accent'
+    ? 'bg-white/[0.08] text-cp-ink'
+    : 'bg-white/[0.05] text-cp-ink-2'}`;
   return (
     <ul aria-label={label || undefined} className="flex flex-wrap gap-1.5">
       {shown.map((item) => (
@@ -240,7 +242,7 @@ export const TagList = ({ items = [], tone = 'neutral', icon: Icon = null, label
           <span className="truncate">{item}</span>
         </li>
       ))}
-      {hidden > 0 && <li className="inline-flex items-center rounded-full border border-dashed border-white/[0.12] px-3 py-1 text-[11px] font-semibold tabular-nums text-cp-sub">+{hidden} more</li>}
+      {hidden > 0 && <li className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium tabular-nums text-cp-sub">+{hidden} more</li>}
     </ul>
   );
 };
@@ -288,30 +290,41 @@ export const BlockConfirm = ({ busy = false, onCancel, onConfirm, unblockFrom = 
   </div>
 );
 
-// Bottom sheet used across the app. Closes on backdrop tap unless busy.
-// It always stays inside the phone frame: the backdrop is never wider than the frame (430px at most),
-// the panel is at most 82% of the screen tall, and only the body scrolls, so the header and footer stay put.
-export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy }) => (
-  <div data-cp-sheet="" className="cp-fade-in fixed inset-0 z-[85] mx-auto box-border flex w-full max-w-[min(100vw,430px)] items-end justify-center overflow-hidden bg-black/60" onClick={() => !busy && onClose()}>
-    <section
-      role="dialog"
-      aria-modal="true"
-      aria-label={labelledBy ? undefined : title}
-      aria-labelledby={labelledBy}
-      onClick={(event) => event.stopPropagation()}
-      className="cp-sheet-up box-border flex max-h-[min(82dvh,82%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
-      style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
-    >
-      <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
-      <header className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-3">
-        <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 break-words text-lg font-bold leading-snug tracking-[-0.02em]">{title}</h2>
-        <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40 cp-hit"><X size={18} /></button>
-      </header>
-      <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
-      {footer && <div className="shrink-0 border-t border-white/[0.08] px-5 pt-3">{footer}</div>}
-    </section>
-  </div>
-);
+/** The grab bar at the top of every sheet. */
+export const SheetHandle = ({ className = '' }) => <div aria-hidden className={mergeClasses('mx-auto h-[5px] w-9 shrink-0 rounded-full bg-white/25', className)} />;
+
+// Bottom sheet used across the app. Closes on backdrop tap unless busy, or when dragged down by its
+// handle or header. It always stays inside the phone frame: the backdrop is never wider than the
+// frame (430px at most), the panel is at most 82% of the screen tall, and only the body scrolls, so
+// the header and footer stay put.
+export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy }) => {
+  const panelRef = useRef(null);
+  const handleProps = useSheetDrag(panelRef, { onClose, disabled: busy });
+  return (
+    <div data-cp-sheet="" className="cp-fade-in fixed inset-0 z-[85] mx-auto box-border flex w-full max-w-[min(100vw,430px)] items-end justify-center overflow-hidden bg-black/60" onClick={() => !busy && onClose()}>
+      <section
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={labelledBy ? undefined : title}
+        aria-labelledby={labelledBy}
+        onClick={(event) => event.stopPropagation()}
+        className="cp-sheet-up box-border flex max-h-[min(82dvh,82%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[22px] bg-cp-card text-cp-ink shadow-[0_-1px_0_var(--cp-line),0_-12px_32px_rgba(0,0,0,0.35)]"
+        style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
+      >
+        <div data-sheet-grab="" {...handleProps} className="shrink-0 touch-none select-none">
+          <div className="pb-1 pt-2"><SheetHandle /></div>
+          <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-1.5">
+            <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 break-words text-[17px] font-bold leading-snug tracking-[-0.02em]">{title}</h2>
+            <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40 cp-hit"><X size={17} /></button>
+          </header>
+        </div>
+        <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
+        {footer && <div className="shrink-0 border-t border-cp-line px-5 pt-3">{footer}</div>}
+      </section>
+    </div>
+  );
+};
 
 // ---------- Loading skeletons (replace "Loading…" text) ----------
 
@@ -325,104 +338,101 @@ export const SkeletonGroup = ({ label = 'Loading', className = '', children }) =
   </div>
 );
 
+/** An Explore trip: the full-bleed cover with its title over it, then the host row. */
 export const TripCardSkeleton = () => (
-  <div className="cp-surface overflow-hidden rounded-2xl">
-    <Skeleton className="h-16 rounded-none" />
-    <div className="space-y-3 p-4">
-      <Skeleton className="h-5 w-2/3" />
-      <div className="grid grid-cols-2 gap-2">
-        <Skeleton className="h-11 rounded-xl" />
-        <Skeleton className="h-11 rounded-xl" />
-        <Skeleton className="h-11 rounded-xl" />
-        <Skeleton className="h-11 rounded-xl" />
+  <div className="border-b border-cp-line pb-4">
+    <Skeleton className="aspect-[16/10] w-full rounded-none" />
+    <div className="flex items-center gap-3 px-4 pt-3">
+      <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <Skeleton className="h-3 w-1/3" />
+        <Skeleton className="h-2.5 w-1/2" />
       </div>
-      <div className="flex items-center gap-3 pt-1">
-        <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
-        <Skeleton className="h-3.5 flex-1" />
-        <Skeleton className="h-9 w-28 rounded-xl" />
-      </div>
+      <Skeleton className="h-9 w-28 rounded-full" />
     </div>
   </div>
 );
 
-export const ListRowSkeleton = ({ rows = 4, avatar = true }) => (
-  <div className="space-y-1">
+export const ListRowSkeleton = ({ rows = 4, avatar = true, size = 'h-11 w-11' }) => (
+  <div>
     {Array.from({ length: rows }, (_, index) => (
-      <div key={index} className="flex items-center gap-3 px-4 py-3">
-        {avatar && <Skeleton className="h-11 w-11 shrink-0 rounded-full" />}
+      <div key={index} className="flex items-center gap-3 px-4 py-2.5">
+        {avatar && <Skeleton className={`${size} shrink-0 rounded-full`} />}
         <div className="min-w-0 flex-1 space-y-2">
-          <Skeleton className="h-3.5 w-1/2" />
+          <Skeleton className="h-3.5 w-2/5" />
           <Skeleton className="h-3 w-3/4" />
         </div>
+        <Skeleton className="h-2.5 w-8 shrink-0" />
       </div>
     ))}
   </div>
 );
 
+/** A Home post: author row, the full-bleed 4:5 photo, the action bar and two caption lines. */
 export const PostSkeleton = () => (
-  <div className="pb-4">
-    <div className="flex items-center gap-3 px-4 py-3">
+  <div className="border-b border-cp-line pb-4">
+    <div className="flex items-center gap-2.5 px-3 py-2.5">
       <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
       <div className="flex-1 space-y-2">
         <Skeleton className="h-3 w-28" />
-        <Skeleton className="h-2.5 w-20" />
+        <Skeleton className="h-2.5 w-16" />
       </div>
     </div>
-    <Skeleton className="aspect-square w-full rounded-none" />
-    <div className="space-y-2 px-4 pt-3">
-      <Skeleton className="h-3 w-24" />
+    <Skeleton className="aspect-[4/5] w-full rounded-none" />
+    <div className="flex items-center gap-4 px-3 pt-3">
+      {[0, 1, 2, 3].map((index) => <Skeleton key={index} className="h-6 w-6 rounded-full" />)}
+      <Skeleton className="ml-auto h-6 w-6 rounded-full" />
+    </div>
+    <div className="space-y-2 px-3 pt-3">
       <Skeleton className="h-3 w-3/4" />
+      <Skeleton className="h-3 w-1/2" />
     </div>
   </div>
 );
 
 export const GridSkeleton = ({ tiles = 9 }) => (
-  <div className="grid grid-cols-3 gap-[2px]">
+  <div className="grid grid-cols-3 gap-px">
     {Array.from({ length: tiles }, (_, index) => <Skeleton key={index} className="aspect-square rounded-none" />)}
   </div>
 );
 
 export const ProfileSkeleton = () => (
-  <div className="px-4 pt-5">
-    <div className="flex items-center gap-5">
-      <Skeleton className="h-[90px] w-[90px] shrink-0 rounded-full" />
-      <div className="grid flex-1 grid-cols-3 gap-3">
-        {[0, 1, 2].map((index) => (
+  <div className="pt-4">
+    <div className="flex items-center gap-4 px-4">
+      <Skeleton className="h-[84px] w-[84px] shrink-0 rounded-full" />
+      <div className="grid flex-1 grid-cols-4 gap-2">
+        {[0, 1, 2, 3].map((index) => (
           <div key={index} className="flex flex-col items-center gap-1.5">
-            <Skeleton className="h-5 w-8" />
-            <Skeleton className="h-2.5 w-12" />
+            <Skeleton className="h-4 w-7" />
+            <Skeleton className="h-2.5 w-11" />
           </div>
         ))}
       </div>
     </div>
-    <div className="mt-4 space-y-2">
+    <div className="mt-4 space-y-2 px-4">
       <Skeleton className="h-4 w-40" />
       <Skeleton className="h-3 w-full" />
       <Skeleton className="h-3 w-2/3" />
     </div>
-    <div className="mt-4 flex gap-2">
-      <Skeleton className="h-6 w-20 rounded-full" />
-      <Skeleton className="h-6 w-16 rounded-full" />
-      <Skeleton className="h-6 w-24 rounded-full" />
+    <div className="mt-4 flex gap-2 px-4">
+      <Skeleton className="h-9 flex-1 rounded-full" />
+      <Skeleton className="h-9 flex-1 rounded-full" />
+      <Skeleton className="h-9 flex-1 rounded-full" />
     </div>
-    <div className="mt-6"><GridSkeleton tiles={6} /></div>
+    <div className="mt-5 border-t border-cp-line"><GridSkeleton tiles={6} /></div>
   </div>
 );
 
 // ---------- Empty states ----------
 
-/** Circular blue icon badge, one sentence, and at most one primary action. */
+/** A quiet icon, a short title, at most one line under it and at most one primary action. */
 export const EmptyState = ({ icon: Icon, title, description = '', actionLabel = '', onAction = null, className = '' }) => (
-  <div className={mergeClasses('flex flex-col items-center px-6 py-12 text-center', className)}>
-    {Icon && (
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-cp-sub">
-        <Icon size={24} strokeWidth={1.75} />
-      </span>
-    )}
-    <p className="mt-4 text-base font-semibold text-cp-ink">{title}</p>
-    {description && <p className="mt-1.5 max-w-[290px] text-sm leading-relaxed text-cp-sub">{description}</p>}
+  <div className={mergeClasses('flex flex-col items-center px-8 py-12 text-center', className)}>
+    {Icon && <Icon size={30} strokeWidth={1.5} aria-hidden className="text-cp-faint" />}
+    <p className="mt-3 text-[17px] font-semibold tracking-[-0.01em] text-cp-ink">{title}</p>
+    {description && <p className="mt-1 max-w-[270px] text-sm leading-snug text-cp-sub">{description}</p>}
     {actionLabel && typeof onAction === 'function' && (
-      <button type="button" onClick={onAction} className={`${ui.primary} mt-5 h-11 px-6 text-sm`}>{actionLabel}</button>
+      <button type="button" onClick={onAction} className={mergeClasses(ui.primary, 'mt-5 h-10 rounded-full px-5 text-sm')}>{actionLabel}</button>
     )}
   </div>
 );

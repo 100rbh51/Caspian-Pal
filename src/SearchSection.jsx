@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, CalendarDays, Check, ChevronDown, ChevronRight, Compass, Eye, Hash, Heart, MapPin, Music2, RefreshCw, Search, TrendingUp, Wallet, X
+  Bookmark, CalendarDays, Check, ChevronDown, Compass, Eye, Hash, Heart, MapPin, Music2, Search, X
 } from 'lucide-react';
 import {
   EmptyState, GridSkeleton, ListRowSkeleton, Sheet, SkeletonGroup, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge
@@ -15,6 +15,7 @@ import {
   EMPTY_RESULTS, EXPLORE_PAGE, SEARCH_TABS, destinationFor, fetchExploreGrid, mixTiles, searchCaspian
 } from './searchApi';
 import { categoryLabel, compactCount } from './reels/reelsApi';
+import { tripCoverFor } from './trips/tripCovers';
 import { CATEGORIES, FOR_YOU_CHIP, searchChipFor } from './reels/reelCategories';
 import { CategoryIcon } from './reels/ReelCategoryPicker';
 
@@ -55,7 +56,7 @@ const countLine = (parts) => parts.filter(([count]) => Number(count) > 0).map(([
 // Tiles stay uniform: the picture and a small view or like count, nothing in the corners.
 function MediaGrid({ items, onOpen }) {
   return (
-    <div className="grid grid-cols-3 gap-0.5">
+    <div className="grid grid-cols-3 gap-px">
       {items.map((item) => {
         const isAlbum = !item.isReel && item.media_urls.length > 1;
         return (
@@ -153,17 +154,14 @@ function TripRow({ trip, onOpen }) {
   return (
     <li>
       <button type="button" onClick={() => onOpen(trip)} className="flex w-full min-w-0 items-start gap-3 px-4 py-3 text-left transition-colors active:bg-white/[0.04]">
-        <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/10 text-cp-link"><MapPin size={19} aria-hidden /></span>
+        <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" className="mt-0.5 h-12 w-12 shrink-0 rounded-xl object-cover" />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-semibold text-white">{trip.destination}</span>
+            <span className="truncate text-[15px] font-semibold text-white">{trip.destination}</span>
             <TripCodeBadge code={trip.trip_code} />
           </span>
           <span className="block truncate text-xs text-cp-sub">{trip.origin_city ? `${trip.title} · from ${trip.origin_city}` : trip.title}</span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
-            <span className="flex items-center gap-1"><CalendarDays size={11} aria-hidden />{formatDateRange(trip)}</span>
-            <span className="flex items-center gap-1"><Wallet size={11} aria-hidden />{formatINR(trip.budget_per_person)} per person</span>
-          </span>
+          <span className="mt-0.5 block truncate text-xs tabular-nums text-cp-faint">{formatDateRange(trip)} · {formatINR(trip.budget_per_person)} per person</span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <StatusPill tone={open ? 'accent' : 'soft'}>{trip.status}</StatusPill>
             {open && <StatusPill tone={left ? 'good' : 'neutral'}>{left ? `${left} of ${trip.max_companions} seats left` : 'Full'}</StatusPill>}
@@ -174,7 +172,6 @@ function TripRow({ trip, onOpen }) {
             <VerifiedBadge verified={trip.host_is_verified} size={11} />
           </span>
         </span>
-        <ChevronRight size={16} aria-hidden className="mt-3 shrink-0 text-zinc-600" />
       </button>
     </li>
   );
@@ -184,12 +181,11 @@ function ListRow({ icon, title, detail, onClick, round = true }) {
   return (
     <li>
       <button type="button" onClick={onClick} className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors active:bg-white/[0.04]">
-        <span className={`flex h-11 w-11 shrink-0 items-center justify-center bg-zinc-900 text-zinc-300 ${round ? 'rounded-full' : 'rounded-lg'}`}>{icon}</span>
+        <span className={`flex h-11 w-11 shrink-0 items-center justify-center bg-cp-raised text-cp-ink-3 ${round ? 'rounded-full' : 'rounded-lg'}`}>{icon}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-white">{title}</span>
+          <span className="block truncate text-[15px] font-semibold text-white">{title}</span>
           {detail && <span className="mt-0.5 block truncate text-xs text-cp-faint">{detail}</span>}
         </span>
-        <ChevronRight size={16} aria-hidden className="shrink-0 text-zinc-600" />
       </button>
     </li>
   );
@@ -198,52 +194,50 @@ function ListRow({ icon, title, detail, onClick, round = true }) {
 function SectionHead({ id, title, action = '', onAction }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
-      <h2 id={id} className="m-0 text-sm font-semibold text-white">{title}</h2>
+      <h2 id={id} className="m-0 text-[15px] font-semibold tracking-[-0.01em] text-white">{title}</h2>
       {action && <button type="button" onClick={onAction} className="shrink-0 text-xs font-semibold text-cp-link">{action}</button>}
     </div>
   );
 }
 
-const chipClass = 'flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-xs font-semibold text-cp-ink-2 transition active:scale-95';
+const chipClass = 'flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-[13px] font-medium text-cp-ink-2 transition active:scale-95';
 
 function HubCard({ name, trips, counts, onOpenTrip, onTab }) {
   const upcoming = trips.slice(0, 2);
   const summary = countLine([[trips.length, 'upcoming trip'], [counts.reels, 'Reel'], [counts.posts, 'post']]);
   return (
-    <section aria-labelledby="destination-hub" className="cp-surface mx-4 mt-3 rounded-2xl p-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#2563EB]/15 text-cp-link"><MapPin size={22} aria-hidden /></span>
-        <div className="min-w-0">
-          <p className="m-0 text-[11px] font-semibold uppercase tracking-wide text-cp-faint">Destination</p>
-          <h2 id="destination-hub" className="m-0 truncate text-lg font-bold tracking-[-0.01em] text-white">{name}</h2>
-          <p className="m-0 truncate text-xs text-cp-sub">{summary || 'No trips or posts here yet'}</p>
+    <section aria-labelledby="destination-hub" className="border-b border-cp-line pb-4">
+      <div className="relative aspect-[16/9] w-full overflow-hidden bg-cp-card">
+        <img src={tripCoverFor(name)} alt="" decoding="async" className="h-full w-full object-cover" />
+        <div className="absolute inset-x-0 bottom-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.78),rgba(0,0,0,0.3)_60%,transparent)] px-4 pb-3.5 pt-12 text-white">
+          <h2 id="destination-hub" className="m-0 truncate text-[26px] font-bold leading-tight tracking-[-0.02em] text-white">{name}</h2>
+          <p className="m-0 mt-0.5 truncate text-[13px] tabular-nums text-white/80">{summary || 'No trips or posts here yet'}</p>
         </div>
       </div>
       {upcoming.length > 0 && (
-        <ul className="m-0 mt-3 list-none space-y-2 p-0">
+        <ul className="m-0 list-none p-0">
           {upcoming.map((trip) => {
             const left = spotsLeft(trip);
             return (
               <li key={trip.id}>
-                <button type="button" onClick={() => onOpenTrip(trip)} className="flex w-full min-w-0 items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5 text-left active:bg-white/[0.07]">
-                  <CalendarDays size={15} aria-hidden className="shrink-0 text-cp-link" />
+                <button type="button" onClick={() => onOpenTrip(trip)} className="flex w-full min-w-0 items-center gap-3 border-b border-cp-line px-4 py-3 text-left active:bg-white/[0.04]">
+                  <CalendarDays size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-cp-faint" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold text-white">{trip.title}</span>
-                    <span className="block truncate text-[11px] text-cp-sub">
+                    <span className="block truncate text-[15px] font-semibold text-white">{trip.title}</span>
+                    <span className="block truncate text-xs tabular-nums text-cp-sub">
                       {formatDateRange(trip)} · {trip.status === 'Planning' ? (left ? `${left} seats left` : 'Full') : trip.status}
                     </span>
                   </span>
-                  <ChevronRight size={15} aria-hidden className="shrink-0 text-zinc-600" />
                 </button>
               </li>
             );
           })}
         </ul>
       )}
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-2 px-4">
         {[['Trips', trips.length], ['Reels', counts.reels], ['Posts', counts.posts]].map(([label, count]) => (
-          <button key={label} type="button" onClick={() => onTab(label)} className="h-9 min-w-0 rounded-xl bg-white/[0.06] px-2 text-xs font-semibold text-white active:scale-95 cp-hit">
-            {label} <span className="text-cp-faint">{compactCount(count || 0)}</span>
+          <button key={label} type="button" onClick={() => onTab(label)} className="h-9 min-w-0 rounded-full bg-cp-raised px-2 text-[13px] font-semibold text-white active:scale-95 cp-hit">
+            {label} <span className="tabular-nums text-cp-faint">{compactCount(count || 0)}</span>
           </button>
         ))}
       </div>
@@ -659,15 +653,15 @@ export default function SearchSection({
     if (activeTab === 'Posts') return view.posts.length ? <MediaGrid items={view.posts} onOpen={openTile(view.reels, searchTitle)} /> : emptyTab(`No posts match ${trimmed}.`);
     if (activeTab === 'Places') return view.places.length ? renderPlaces(view.places) : emptyTab(`No places match ${trimmed}.`);
     if (activeTab === 'Tags') return view.tags.length ? renderTags(view.tags) : emptyTab(`No tags match ${trimmed}.`);
-    return view.audio.length ? renderAudio(view.audio) : emptyTab(`No named audio matches ${trimmed}. A Reel's original audio has no page of its own.`);
+    return view.audio.length ? renderAudio(view.audio) : emptyTab(`No named audio matches ${trimmed}.`);
   };
 
   return (
     <section ref={scrollRef} className="native-scrollbar-hidden relative flex h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden bg-black pb-20 text-white">
-      <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/95 px-3 py-3 will-change-transform">
+      <header className="cp-glass-bar sticky top-0 z-30 px-4 py-3 shadow-[0_var(--cp-hair)_0_var(--cp-line)] will-change-transform">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-cp-faint"><Search size={18} /></span>
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-cp-faint"><Search size={18} strokeWidth={1.75} /></span>
             <input
               ref={inputRef}
               type="search"
@@ -687,19 +681,19 @@ export default function SearchSection({
               }}
               placeholder="Search places, trips, people, #tags"
               aria-label="Search places, trips, people, tags, Reels and audio"
-              className="cp-input h-11 w-full rounded-full pl-10 pr-4 text-sm"
+              className="cp-input h-11 w-full rounded-full pl-10 pr-4 text-[15px]"
             />
           </label>
           {focused || searching ? (
-            <button type="button" onClick={cancelSearch} className="shrink-0 px-1 text-sm font-medium text-zinc-300">Cancel</button>
+            <button type="button" onClick={cancelSearch} className="shrink-0 px-1 text-[15px] font-medium text-cp-ink-2">Cancel</button>
           ) : (
             <button
               type="button"
               aria-label="Saved posts and Reels"
               onClick={onOpenSaved}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-cp-ink-2 transition hover:bg-white/[0.06] active:scale-95"
+              className="-mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-95"
             >
-              <Bookmark size={19} />
+              <Bookmark size={23} strokeWidth={1.75} />
             </button>
           )}
         </div>
@@ -709,7 +703,7 @@ export default function SearchSection({
               type="button"
               aria-pressed={!activeCategory}
               onClick={() => pickChip(FOR_YOU_CHIP)}
-              className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-3 hover:text-white' : 'bg-[#2563EB] text-white'} cp-hit`}
+              className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-white/[0.06] text-cp-ink-3 hover:text-white' : 'bg-cp-ink text-cp-bg'} cp-hit`}
             >
               For You
             </button>
@@ -719,7 +713,7 @@ export default function SearchSection({
               aria-expanded={categoryMenu}
               aria-label={activeCategory ? `Category, ${activeCategory.label}. Change category` : 'Choose a category'}
               onClick={() => setCategoryMenu(true)}
-              className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-[#2563EB] text-white' : 'border border-white/[0.08] bg-white/[0.03] text-cp-ink-2 hover:text-white'} cp-hit`}
+              className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-2 hover:text-white'} cp-hit`}
             >
               {activeCategory && <CategoryIcon id={activeCategory.id} size={15} strokeWidth={2} aria-hidden className="shrink-0" />}
               <span className="min-w-0 truncate">{activeCategory ? activeCategory.label : 'Category'}</span>
@@ -734,7 +728,7 @@ export default function SearchSection({
       {focused && !searching ? (
         <div className="min-w-0 pb-6">
           <div className="flex items-center justify-between px-4 pb-1 pt-4">
-            <h2 className="m-0 text-base font-semibold">Recent searches</h2>
+            <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em]">Recent</h2>
             {recent.length > 0 && <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => saveRecent([])} className="text-xs font-semibold text-cp-link">Clear all</button>}
           </div>
           {recent.length ? (
@@ -742,8 +736,8 @@ export default function SearchSection({
               {recent.map((item) => (
                 <li key={item} className="flex min-w-0 items-center gap-2 pl-4 pr-2">
                   <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runSearch(item)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-zinc-400"><RefreshCw size={15} aria-hidden /></span>
-                    <span className="truncate text-sm text-zinc-200">{item}</span>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-sub"><Search size={15} strokeWidth={1.75} aria-hidden /></span>
+                    <span className="truncate text-[15px] text-cp-ink-2">{item}</span>
                   </button>
                   <button type="button" aria-label={`Remove ${item} from recent searches`} onMouseDown={(event) => event.preventDefault()} onClick={() => saveRecent(recent.filter((entry) => entry !== item))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cp-faint active:bg-white/[0.06] cp-hit">
                     <X size={17} aria-hidden />
@@ -753,22 +747,22 @@ export default function SearchSection({
             </ul>
           ) : <p className="m-0 px-4 py-3 text-sm text-cp-faint">No recent searches.</p>}
 
-          <h2 className="m-0 flex items-center gap-1.5 px-4 pb-2 pt-5 text-base font-semibold"><TrendingUp size={17} aria-hidden className="text-cp-link" />Trending destinations</h2>
+          <h2 className="m-0 px-4 pb-2.5 pt-6 text-[15px] font-semibold tracking-[-0.01em]">Trending destinations</h2>
           <div className="flex flex-wrap gap-2 px-4">
             {trendingDestinations.map((place) => (
               <button key={place.name} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runSearch(place.name, { place: place.name })} className={chipClass}>
-                <MapPin size={13} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{place.name}</span>
+                <MapPin size={13} aria-hidden className="shrink-0 text-cp-faint" /><span className="truncate">{place.name}</span>
               </button>
             ))}
           </div>
 
           {trending.tags.length > 0 && (
             <>
-              <h2 className="m-0 flex items-center gap-1.5 px-4 pb-2 pt-5 text-base font-semibold"><Hash size={17} aria-hidden className="text-cp-link" />Trending hashtags</h2>
+              <h2 className="m-0 px-4 pb-2.5 pt-6 text-[15px] font-semibold tracking-[-0.01em]">Trending hashtags</h2>
               <div className="flex flex-wrap gap-2 px-4">
                 {trending.tags.map((tag) => (
                   <button key={tag.tag} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runSearch(`#${tag.tag}`)} className={chipClass}>
-                    <span className="truncate">#{tag.tag}</span><span className="text-cp-faint">{compactCount(tag.count)}</span>
+                    <span className="truncate">#{tag.tag}</span><span className="tabular-nums text-cp-faint">{compactCount(tag.count)}</span>
                   </button>
                 ))}
               </div>
@@ -777,7 +771,7 @@ export default function SearchSection({
         </div>
       ) : searching ? (
         <>
-          <nav aria-label="Search results" className="native-scrollbar-hidden sticky top-[68px] z-20 flex shrink-0 overflow-x-auto border-b border-zinc-900 bg-black">
+          <nav aria-label="Search results" className="native-scrollbar-hidden cp-glass-bar sticky top-[68px] z-20 flex shrink-0 overflow-x-auto px-2 shadow-[0_var(--cp-hair)_0_var(--cp-line)]">
             {tabs.map((name) => {
               const count = view.status === 'ready' && TAB_COUNT_KEY[name] ? Number(view.counts[TAB_COUNT_KEY[name]]) || 0 : 0;
               return (
@@ -786,9 +780,10 @@ export default function SearchSection({
                   type="button"
                   aria-pressed={activeTab === name}
                   onClick={() => { setTab(name); scrollRef.current?.scrollTo({ top: 0 }); }}
-                  className={`shrink-0 border-b-2 px-3.5 py-3 text-sm font-semibold ${activeTab === name ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}
+                  className={`relative shrink-0 px-3 py-3 text-sm font-semibold transition-colors ${activeTab === name ? 'text-white' : 'text-cp-faint'}`}
                 >
-                  {name}{count > 0 && <span className="ml-1 text-[11px] font-medium text-cp-faint">{compactCount(count)}</span>}
+                  {name}{count > 0 && <span className="ml-1 text-[11px] font-medium tabular-nums text-cp-faint">{compactCount(count)}</span>}
+                  <span aria-hidden className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-cp-ink transition-opacity ${activeTab === name ? 'opacity-100' : 'opacity-0'}`} />
                 </button>
               );
             })}
@@ -798,16 +793,16 @@ export default function SearchSection({
             <SkeletonGroup label="Searching" className="px-4 pt-3"><ListRowSkeleton rows={4} /></SkeletonGroup>
           )}
           {view.status === 'error' && (
-            <div role="alert" className="mx-4 mt-4 rounded-xl border border-rose-900/70 bg-rose-950/30 p-3 text-sm text-rose-200">
+            <div role="alert" className="border-b border-cp-line px-4 py-3.5 text-sm text-rose-300">
               {view.error}
               <button type="button" onClick={() => setSearchRetry((value) => value + 1)} className="ml-2 font-semibold underline">Try again</button>
             </div>
           )}
           {view.status === 'ready' && (nothingFound ? (
             <div className="flex flex-col items-center px-6 py-16 text-center [overflow-wrap:anywhere]">
-              <Search size={28} aria-hidden className="text-cp-faint" />
-              <p className="m-0 mt-3 text-base font-semibold">No results for {trimmed}</p>
-              <p className="m-0 mt-1 text-sm text-cp-faint">Try a destination like Manali, a username, a #tag or a trip ID like CP-TRIP-001.</p>
+              <Search size={30} strokeWidth={1.5} aria-hidden className="text-cp-faint" />
+              <p className="m-0 mt-3 text-[17px] font-semibold tracking-[-0.01em]">No results for {trimmed}</p>
+              <p className="m-0 mt-1 text-sm text-cp-faint">Try a place, a username, a #tag or a trip ID.</p>
             </div>
           ) : renderTab())}
         </>
@@ -820,9 +815,9 @@ export default function SearchSection({
         </div>
       ) : exploreView.items.length === 0 ? (
         chip === FOR_YOU_CHIP ? (
-          <EmptyState icon={Compass} title="Nothing to explore yet" description="Photos and Reels that travellers share publicly will show up here." className="flex-1 py-16" />
+          <EmptyState icon={Compass} title="Nothing to explore yet" description="Public photos and Reels appear here." className="flex-1 py-16" />
         ) : (
-          <EmptyState icon={Compass} title={`No ${chip} posts or Reels yet`} description="Try another category, or post something from your last trip." actionLabel="Show For You" onAction={() => pickChip(FOR_YOU_CHIP)} className="flex-1 py-16" />
+          <EmptyState icon={Compass} title={`No ${chip} posts or Reels yet`} description="Try another category." actionLabel="Show For You" onAction={() => pickChip(FOR_YOU_CHIP)} className="flex-1 py-16" />
         )
       ) : (
         <div className="mt-0.5">

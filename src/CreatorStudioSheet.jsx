@@ -38,9 +38,9 @@ const compact = (value) => (Number(value) || 0).toLocaleString('en-IN');
 
 function Stat({ icon: Icon, label, value, note, id }) {
   return (
-    <div data-earnings-stat={id} className="min-w-0 rounded-xl bg-white/[0.04] p-3">
-      <p className="m-0 flex items-center gap-1.5 text-xs font-semibold text-cp-sub"><Icon size={13.5} aria-hidden className="shrink-0" />{label}</p>
-      <p className="m-0 mt-1 text-[22px] font-bold leading-tight tracking-[-0.02em] tabular-nums text-cp-ink">{value}</p>
+    <div data-earnings-stat={id} className="min-w-0 border-l border-cp-line pl-3 first:border-l-0 first:pl-0">
+      <p className="m-0 flex items-center gap-1.5 text-xs font-medium text-cp-sub"><Icon size={13.5} strokeWidth={1.75} aria-hidden className="shrink-0" />{label}</p>
+      <p className="m-0 mt-1 text-[24px] font-bold leading-tight tracking-[-0.02em] tabular-nums text-cp-ink">{value}</p>
       <p className="m-0 mt-0.5 text-[11.5px] leading-snug text-cp-faint">{note}</p>
     </div>
   );
@@ -49,13 +49,13 @@ function Stat({ icon: Icon, label, value, note, id }) {
 function Rule({ icon: Icon, children, id }) {
   return (
     <li data-earnings-rule={id} className="flex gap-3">
-      <span aria-hidden className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/[0.12] text-cp-link-soft"><Icon size={14.5} /></span>
+      <span aria-hidden className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-ink-3"><Icon size={14.5} strokeWidth={1.75} /></span>
       <span className="min-w-0 text-[13px] leading-relaxed text-cp-ink-2">{children}</span>
     </li>
   );
 }
 
-const SectionTitle = ({ children, id }) => <h2 id={id} className="m-0 text-[15px] font-bold tracking-[-0.01em] text-cp-ink">{children}</h2>;
+const SectionTitle = ({ children, id }) => <h2 id={id} className="m-0 text-[17px] font-semibold tracking-[-0.02em] text-cp-ink">{children}</h2>;
 
 /**
  * isVerified: the app's own idea of your ID check, so verifying from here shows at once.
@@ -190,12 +190,14 @@ export default function CreatorStudioSheet({
 
   return (
     <DrawerScreen title="Creator studio & earnings" subtitle="Caspian Coins and withdrawals" onClose={onClose}>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3" style={{ paddingBottom: 'calc(2rem + var(--cp-safe-bottom))' }} data-creator-studio={state.status}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: 'calc(2rem + var(--cp-safe-bottom))' }} data-creator-studio={state.status}>
         {state.status === 'loading' && (
-          <SkeletonGroup label="Loading your earnings" className="space-y-3">
-            <Skeleton className="h-48 rounded-2xl" />
-            <Skeleton className="h-56 rounded-2xl" />
-            <Skeleton className="h-32 rounded-2xl" />
+          <SkeletonGroup label="Loading your earnings" className="space-y-3 px-4 pt-5">
+            <Skeleton className="h-3 w-32 rounded-full" />
+            <Skeleton className="h-9 w-40 rounded-lg" />
+            <Skeleton className="h-3 w-56 rounded-full" />
+            <div className="grid grid-cols-2 gap-3 pt-3"><Skeleton className="h-16 rounded-xl" /><Skeleton className="h-16 rounded-xl" /></div>
+            <Skeleton className="mt-4 h-40 rounded-2xl" />
           </SkeletonGroup>
         )}
 
@@ -207,32 +209,32 @@ export default function CreatorStudioSheet({
         )}
 
         {state.status === 'ready' && studio && (
-          <div className="space-y-3">
-            <section aria-labelledby="cp-earn-balance" data-earnings-balance="" className={`${ui.card} p-4`}>
+          <div className="divide-y divide-cp-line">
+            <section aria-labelledby="cp-earn-balance" data-earnings-balance="" className="px-4 py-5">
               <div className="flex items-center justify-between gap-3">
                 <p id="cp-earn-balance" className="m-0 text-xs font-semibold text-cp-sub">Caspian Coins balance</p>
-                <span className="shrink-0 rounded-full bg-[#2563EB]/[0.14] px-2 py-0.5 text-[11px] font-semibold text-cp-link-soft">1 Coin = ₹1</span>
+                <span className="shrink-0 rounded-full bg-white/[0.07] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-cp-sub">1 Coin = ₹1</span>
               </div>
-              <p className="m-0 mt-2 flex items-center gap-2 text-[34px] font-bold leading-none tracking-[-0.03em] tabular-nums text-cp-ink" data-coins-balance={studio.coinsBalance}>
-                <Coins size={26} strokeWidth={2} aria-hidden className="shrink-0 text-cp-link-soft" />
+              <p className="m-0 mt-2 flex items-center gap-2 text-[40px] font-bold leading-none tracking-[-0.03em] tabular-nums text-cp-ink" data-coins-balance={studio.coinsBalance}>
+                <Coins size={28} strokeWidth={1.75} aria-hidden className="shrink-0 text-cp-ink-3" />
                 {formatCoins(studio.coinsBalance)}
               </p>
               <p className="m-0 mt-2 text-[13px] leading-snug text-cp-sub">
                 About {formatRupees(studio.coinsBalance)}, estimated. {formatCoins(studio.lifetimeCoins)} Coins earned in all.
               </p>
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <div className="mt-5 grid grid-cols-2 gap-3">
                 <Stat id="views" icon={Eye} label="Qualified views" value={compact(studio.qualifiedViews)} note="10 s or more, 1 per account" />
                 <Stat id="reels" icon={Film} label="Eligible Reels" value={compact(studio.eligibleReels)} note={`15 s to 3 min, of ${compact(studio.totalReels)} posted`} />
               </div>
               {studio.lifetimeCoins === 0 && studio.ledger.length === 0 && (
-                <p data-earnings-note="" className="m-0 mt-3 flex gap-2 rounded-xl bg-white/[0.03] px-3 py-2.5 text-[12.5px] leading-relaxed text-cp-sub">
+                <p data-earnings-note="" className="m-0 mt-4 flex gap-2 text-[12.5px] leading-relaxed text-cp-sub">
                   <Info size={15} aria-hidden className="mt-0.5 shrink-0 text-cp-faint" />
                   <span>No Reel earns revenue yet: Caspian Pal has no ads or paid features today, so balances stay at 0 Coins for now. Your qualified views still add up.</span>
                 </p>
               )}
             </section>
 
-            <section aria-labelledby="cp-earn-withdraw" data-earnings-unlock={progress.started ? Math.round(progress.ratio * 100) : 'not-started'} className={`${ui.card} p-4`}>
+            <section aria-labelledby="cp-earn-withdraw" data-earnings-unlock={progress.started ? Math.round(progress.ratio * 100) : 'not-started'} className="px-4 py-5">
               <div className="flex items-center justify-between gap-3">
                 <SectionTitle id="cp-earn-withdraw">Withdrawals</SectionTitle>
                 <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${progress.ratio >= 1 ? 'bg-emerald-500/[0.14] text-cp-good' : 'bg-white/[0.07] text-cp-sub'}`}>
@@ -312,7 +314,7 @@ export default function CreatorStudioSheet({
               )}
             </section>
 
-            <section ref={payoutRef} aria-labelledby="cp-earn-payout" data-earnings-payout={editing || (studio.upiId || studio.bankLast4 ? 'saved' : 'none')} className={`${ui.card} p-4`}>
+            <section ref={payoutRef} aria-labelledby="cp-earn-payout" data-earnings-payout={editing || (studio.upiId || studio.bankLast4 ? 'saved' : 'none')} className="px-4 py-5">
               <SectionTitle id="cp-earn-payout">Payout method</SectionTitle>
               <p className="m-0 mt-1 text-[12.5px] leading-snug text-cp-sub">Withdrawals go to your UPI ID when you have one, otherwise to your bank account.</p>
 
@@ -444,7 +446,7 @@ export default function CreatorStudioSheet({
               )}
             </section>
 
-            <section aria-labelledby="cp-earn-rules" data-earnings-rules="" className={`${ui.card} p-4`}>
+            <section aria-labelledby="cp-earn-rules" data-earnings-rules="" className="px-4 py-5">
               <SectionTitle id="cp-earn-rules">How earnings work</SectionTitle>
               <ul className="m-0 mt-3 list-none space-y-3 p-0">
                 <Rule id="length" icon={Clock3}>{LENGTH_RULE}</Rule>
@@ -454,19 +456,19 @@ export default function CreatorStudioSheet({
               </ul>
               {onOpenLegal && (
                 <button type="button" onClick={() => onOpenLegal('creator-terms')} data-earnings-terms="" className="-mx-1 mt-3 flex min-h-11 w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-xl px-1 text-left transition active:bg-white/[0.05]">
-                  <FileText size={17} aria-hidden className="shrink-0 text-cp-link-soft" />
+                  <FileText size={17} strokeWidth={1.75} aria-hidden className="shrink-0 text-cp-ink-3" />
                   <span className="min-w-0 flex-1 text-[13px] font-semibold text-cp-ink">Creator monetization & Caspian Coins terms</span>
                   <ChevronRight size={16} aria-hidden className="shrink-0 text-cp-faint" />
                 </button>
               )}
             </section>
 
-            <section aria-labelledby="cp-earn-history" data-earnings-history={studio.ledger.length} className={`${ui.card} p-4`}>
+            <section aria-labelledby="cp-earn-history" data-earnings-history={studio.ledger.length} className="px-4 py-5">
               <SectionTitle id="cp-earn-history">Coin history</SectionTitle>
               {studio.ledger.length === 0 ? (
                 <p className="m-0 mt-2 text-[13px] leading-relaxed text-cp-sub">No Coins yet. When a Reel earns net revenue, your 35% share shows here, even when it comes to 0.</p>
               ) : (
-                <ul className="m-0 mt-2 list-none divide-y divide-white/[0.06] p-0">
+                <ul className="m-0 mt-2 list-none divide-y divide-cp-line p-0">
                   {studio.ledger.map((row) => (
                     <li key={row.id} className="flex items-center gap-3 py-2.5">
                       <span className="min-w-0 flex-1">
@@ -485,7 +487,7 @@ export default function CreatorStudioSheet({
               {studio.payouts.length > 0 && (
                 <>
                   <h3 className="m-0 mt-4 text-[13px] font-bold text-cp-ink">Withdrawals</h3>
-                  <ul className="m-0 mt-1 list-none divide-y divide-white/[0.06] p-0">
+                  <ul className="m-0 mt-1 list-none divide-y divide-cp-line p-0">
                     {studio.payouts.map((row) => {
                       const [label, tone] = PAYOUT_STATUS[row.status] || PAYOUT_STATUS.requested;
                       return (
@@ -504,11 +506,11 @@ export default function CreatorStudioSheet({
             </section>
 
             {onOpenReelStats && (
-              <button type="button" onClick={onOpenReelStats} data-earnings-reel-stats="" className={`${ui.card} flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition active:scale-[0.99]`}>
-                <BarChart3 size={19} aria-hidden className="shrink-0 text-cp-link-soft" />
+              <button type="button" onClick={onOpenReelStats} data-earnings-reel-stats="" className="flex min-h-14 w-full items-center gap-3 px-4 py-4 text-left transition active:bg-white/[0.04]">
+                <BarChart3 size={21} strokeWidth={1.75} aria-hidden className="shrink-0 text-cp-ink" />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold text-cp-ink">Reel stats</span>
-                  <span className="block text-[12px] text-cp-sub">Views, watch time and engagement for each Reel</span>
+                  <span className="block text-[15px] font-semibold text-cp-ink">Reel stats</span>
+                  <span className="block text-xs text-cp-sub">Views and watch time per Reel</span>
                 </span>
                 <ChevronRight size={16} aria-hidden className="shrink-0 text-cp-faint" />
               </button>

@@ -6,7 +6,7 @@ import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 const THEME_KEY = 'caspian.theme';
 const PREFS_KEY = 'caspian.device.prefs';
 export const THEMES = ['dark', 'light'];
-const THEME_COLORS = { dark: '#0A0E17', light: '#F3F5F9' };
+const THEME_COLORS = { dark: '#09090B', light: '#FFFFFF' };
 const DEFAULT_PREFS = Object.freeze({ messageSound: true, messageBanners: true, dataSaver: false });
 
 const readJson = (key) => {

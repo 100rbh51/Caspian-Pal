@@ -5,6 +5,8 @@ import {
 import RepostIcon from './RepostIcon';
 import QRCode from 'qrcode';
 import ReelsIcon from './ReelsIcon';
+import { compactCount } from './reels/reelsApi';
+import { tripCoverFor } from './trips/tripCovers';
 import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
@@ -1143,7 +1145,7 @@ const ProfileSection = ({
         : pinnedIds.indexOf(b.id) >= 0 ? 1 : new Date(b.created_at) - new Date(a.created_at))
       : items;
     return (
-      <div className={`grid grid-cols-3 gap-[2px] ${kind === 'reel' || kind === 'repost' ? 'items-start' : ''}`}>
+      <div className={`grid grid-cols-3 gap-px ${kind === 'reel' || kind === 'repost' ? 'items-start' : ''}`}>
         {sortedItems.map((item) => {
           const itemKind = kind === 'repost' ? item.repost_kind : kind;
           const src = itemKind === 'reel' ? item.video_url || item.media_urls?.[0] : item.media_urls?.[0];
@@ -1365,7 +1367,7 @@ const ProfileSection = ({
         errorCorrectionLevel: 'M',
         margin: 2,
         width: 240,
-        color: { dark: '#111622', light: '#ffffff' }
+        color: { dark: '#09090B', light: '#ffffff' }
       }).then((dataUrl) => {
         if (active) setQrDataUrl(dataUrl);
       }).catch((qrError) => {
@@ -1491,10 +1493,10 @@ const ProfileSection = ({
 
   return (
     <div className="relative min-h-full bg-black pb-20 text-white">
-      <header className="safe-top-header sticky top-0 z-30 flex items-center justify-between border-b border-zinc-900 bg-black px-4 pb-3 will-change-transform">
+      <header className="safe-top-header cp-glass-bar sticky top-0 z-30 flex items-center justify-between px-4 pb-2.5 shadow-[0_var(--cp-hair)_0_var(--cp-line)] will-change-transform">
         <div ref={accountMenuRef} className="relative">
           <button type="button" onClick={() => setAccountMenuOpen((open) => !open)} className="cp-hit flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
-            <span className="max-w-[200px] truncate text-lg font-bold">{username ? username : 'Set username'}</span>
+            <span className="max-w-[200px] truncate text-xl font-bold tracking-[-0.02em]">{username ? username : 'Set username'}</span>
             {profile?.is_private && <Lock size={15} className="text-zinc-300" />}
             <ChevronDown size={17} className={`transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
           </button>
@@ -1507,9 +1509,9 @@ const ProfileSection = ({
             </div>
           )}
         </div>
-        <div className="flex items-center gap-5">
-          <button aria-label="Create" onClick={() => setCreateMenuOpen(true)} className="cp-hit text-white"><Plus size={24} /></button>
-          <button aria-label="Profile control center" onClick={() => openControl('control')} className="cp-hit text-white"><Menu size={25} /></button>
+        <div className="flex items-center gap-1">
+          <button aria-label="Create" onClick={() => setCreateMenuOpen(true)} className="flex h-10 w-10 items-center justify-center text-white cp-hit"><Plus size={25} strokeWidth={1.75} /></button>
+          <button aria-label="Profile control center" onClick={() => openControl('control')} className="-mr-2 flex h-10 w-10 items-center justify-center text-white cp-hit"><Menu size={25} strokeWidth={1.75} /></button>
         </div>
       </header>
 
@@ -1519,57 +1521,63 @@ const ProfileSection = ({
       ) : (
         <>
           <section className="px-4 pb-4 pt-5">
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-4">
               <div className="relative shrink-0">
                 <button onClick={() => {
                   if (!activeOwnStory) return;
                   if (typeof onOpenOwnStory === 'function') onOpenOwnStory();
                   else setHighlightDetail({ title: 'Your story', stories: activeStories });
-                }} aria-label="Open your active story" className={`block h-[90px] w-[90px] rounded-full ${storyRing}`}>
+                }} aria-label="Open your active story" className={`block h-[86px] w-[86px] rounded-full ${storyRing}`}>
                   <Avatar profile={displayProfile} size="h-full w-full" className="h-full w-full" />
                 </button>
-                <button onClick={() => { setNoteDraft(noteIsActive ? displayProfile.profile_note : ''); setNoteOpen(true); }} className="absolute -top-5 left-1/2 max-w-[130px] -translate-x-1/2 truncate rounded-xl border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[10px] text-zinc-200 shadow-lg">
+                <button onClick={() => { setNoteDraft(noteIsActive ? displayProfile.profile_note : ''); setNoteOpen(true); }} className="absolute -top-5 left-1/2 max-w-[130px] -translate-x-1/2 truncate rounded-xl bg-cp-raised px-2.5 py-1 text-[11px] text-cp-ink-3 shadow-lg">
                   {noteIsActive ? displayProfile.profile_note : 'Note…'}
                 </button>
-                <button onClick={() => openCreate('story')} aria-label="Add story" className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-black bg-sky-500 text-white"><Plus size={16} strokeWidth={3} /></button>
+                <button onClick={() => openCreate('story')} aria-label="Add story" className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-cp-bg bg-[#2563EB] text-white"><Plus size={15} strokeWidth={3} /></button>
               </div>
-              <div className="grid flex-1 grid-cols-3 text-center">
-                <button onClick={() => setActiveTab('trips')} className="text-center"><p className="text-lg font-semibold">{tripCount ?? '–'}</p><p className="text-xs text-zinc-400">Trips</p></button>
-                <button onClick={() => openMembers('followers')} className="text-center"><p className="text-lg font-semibold">{followersCount}</p><p className="text-xs text-zinc-400">Followers</p></button>
-                <button onClick={() => openMembers('following')} className="text-center"><p className="text-lg font-semibold">{followingCount}</p><p className="text-xs text-zinc-400">Following</p></button>
+              {/* Posts · Trips · Followers · Following, as tabular numbers over quiet labels. */}
+              <div className="grid min-w-0 flex-1 grid-cols-4 text-center" data-profile-stats="">
+                {[
+                  ['Posts', postsCount, () => setActiveTab('posts')],
+                  ['Trips', tripCount ?? '–', () => setActiveTab('trips')],
+                  ['Followers', followersCount, () => openMembers('followers')],
+                  ['Following', followingCount, () => openMembers('following')]
+                ].map(([label, value, onTap]) => (
+                  <button key={label} type="button" onClick={onTap} className="min-w-0 py-1 text-center">
+                    <span className="block text-[17px] font-semibold leading-tight tabular-nums tracking-[-0.01em]">{typeof value === 'number' ? compactCount(value) : value}</span>
+                    <span className="block truncate text-xs text-cp-sub">{label}</span>
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="mt-4 text-left">
               {(displayProfile?.full_name || profile?.is_verified) && (
-                <h1 className="flex items-center gap-1 text-sm font-bold">
+                <h1 className="m-0 flex items-center gap-1 text-[15px] font-semibold tracking-[-0.01em]">
                   {displayProfile?.full_name || (username ? username : '')}
                   <VerifiedBadge verified={Boolean(profile?.is_verified)} size={15} />
                 </h1>
               )}
-              {profile && Object.prototype.hasOwnProperty.call(profile, 'is_verified') && !profile.is_verified && (
-                <p className="mt-0.5 text-[11px] text-cp-faint">Not verified yet · verified members can join verified-only trips</p>
-              )}
-              {displayProfile?.category && <span className="mt-1 inline-block text-xs font-semibold text-zinc-400">{displayProfile.category}</span>}
-              {displayProfile?.bio && <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-zinc-100">{renderBio(displayProfile.bio)}</p>}
+              {displayProfile?.category && <span className="mt-0.5 inline-block text-[13px] text-cp-sub">{displayProfile.category}</span>}
+              {displayProfile?.bio && <p className="m-0 mt-1 whitespace-pre-wrap text-[15px] leading-snug text-cp-ink">{renderBio(displayProfile.bio)}</p>}
               {(profile?.travel_interests?.length > 0 || profile?.visited_places?.length > 0) && (
                 <div className="mt-3 space-y-2">
                   <TagList items={profile.travel_interests || []} tone="accent" label="Travel interests" />
                   {profile.visited_places?.length > 0 && (
                     <div>
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cp-faint">Been to</p>
+                      <p className="m-0 mb-1.5 text-xs font-medium text-cp-faint">Been to</p>
                       <TagList items={profile.visited_places} icon={MapPin} label="Places visited" limit={12} />
                     </div>
                   )}
                 </div>
               )}
               {displayProfile?.website && toHttpUrl(displayProfile.website) && (
-                <a className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-sky-400" href={toHttpUrl(displayProfile.website)} target="_blank" rel="noreferrer">
+                <a className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-cp-link" href={toHttpUrl(displayProfile.website)} target="_blank" rel="noreferrer">
                   {displayProfile.website.replace(/^https?:\/\//i, '')}<ExternalLink size={13} />
                 </a>
               )}
               {displayProfile?.profile_song && (
-                <div className="mt-2 flex items-center gap-2 rounded-lg border border-zinc-800 px-3 py-2 text-xs text-zinc-300">
+                <div className="mt-2 flex items-center gap-2 rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-cp-ink-3">
                   <Music2 size={15} />
                   {toHttpUrl(displayProfile.profile_song)
                     ? <audio controls preload="none" src={toHttpUrl(displayProfile.profile_song)} className="h-7 min-w-0 flex-1" />
@@ -1577,47 +1585,48 @@ const ProfileSection = ({
                 </div>
               )}
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={openEditor} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">Edit profile</button>
-              <button onClick={() => void shareProfile()} className="h-9 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit">Share profile</button>
-              {typeof onOpenCreatorStudio === 'function' && (
-                <button onClick={onOpenCreatorStudio} className={`${typeof onOpenEarnings === 'function' ? '' : 'col-span-2 '}flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit`}>
-                  <BarChart3 size={15} aria-hidden /> Creator studio
+            {/* Edit profile · Share · Earnings, with the Reels creator studio as a round button. */}
+            <div className="mt-4 flex gap-2" data-profile-actions="">
+              <button onClick={openEditor} className="h-9 min-w-0 flex-1 rounded-full bg-cp-raised px-3 text-[13px] font-semibold active:scale-[0.97] transition-[scale] cp-hit">Edit profile</button>
+              <button onClick={() => void shareProfile()} aria-label="Share profile" className="h-9 min-w-0 flex-1 rounded-full bg-cp-raised px-3 text-[13px] font-semibold active:scale-[0.97] transition-[scale] cp-hit">Share</button>
+              {typeof onOpenEarnings === 'function' && (
+                <button onClick={onOpenEarnings} data-profile-earnings="" className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-cp-raised px-3 text-[13px] font-semibold active:scale-[0.97] transition-[scale] cp-hit">
+                  <Coins size={14} aria-hidden className="shrink-0" /> Earnings
                 </button>
               )}
-              {typeof onOpenEarnings === 'function' && (
-                <button onClick={onOpenEarnings} data-profile-earnings="" className={`${typeof onOpenCreatorStudio === 'function' ? '' : 'col-span-2 '}flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-800 text-sm font-semibold cp-hit`}>
-                  <Coins size={15} aria-hidden /> Earnings
+              {typeof onOpenCreatorStudio === 'function' && (
+                <button onClick={onOpenCreatorStudio} aria-label="Creator studio" title="Creator studio" data-profile-studio="" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised active:scale-[0.94] transition-[scale] cp-hit">
+                  <BarChart3 size={16} aria-hidden />
                 </button>
               )}
             </div>
           </section>
 
-          <section aria-label="Story highlights" className="border-b border-zinc-900 px-4 pb-4">
+          <section aria-label="Story highlights" className="px-4 pb-4">
             <div className="flex gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button onClick={() => { setHighlightTitle(''); setHighlightStoryIds([]); setHighlightOpen(true); }} className="w-[66px] shrink-0 text-center">
-                <span className="mx-auto flex h-[62px] w-[62px] items-center justify-center rounded-full border border-zinc-700 bg-zinc-950 text-white"><CirclePlus size={28} strokeWidth={1.5} /></span>
-                <span className="mt-1 block truncate text-[11px]">New</span>
+                <span className="mx-auto flex h-[62px] w-[62px] items-center justify-center rounded-full bg-white/[0.06] text-cp-ink"><Plus size={24} strokeWidth={1.5} /></span>
+                <span className="mt-1 block truncate text-xs text-cp-ink-3">New</span>
               </button>
               {highlights.map((highlight) => {
                 const firstStory = [...activeStories, ...expiredStories].find((story) => highlight.story_ids?.includes(story.id));
                 const cover = highlight.cover_url || firstStory?.image_url;
                 return (
                   <button key={highlight.id} onClick={() => setHighlightDetail({ ...highlight, stories: [...activeStories, ...expiredStories].filter((story) => highlight.story_ids?.includes(story.id)) })} className="w-[66px] shrink-0 text-center">
-                    <span className="mx-auto block h-[62px] w-[62px] rounded-full border border-zinc-700 p-1">
+                    <span className="mx-auto block h-[62px] w-[62px] rounded-full border border-cp-line p-1">
                       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-lg text-cp-faint">
                         {cover ? <img src={cover} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <ImagePlus size={20} />}
                       </span>
                     </span>
-                    <span className="mt-1 block truncate text-[11px]">{highlight.title}</span>
+                    <span className="mt-1 block truncate text-xs text-cp-ink-3">{highlight.title}</span>
                   </button>
                 );
               })}
             </div>
           </section>
 
-          <section ref={tabsRef} aria-label="Profile sections" className="scroll-mt-14 px-4 pb-1 pt-3">
-            <div className="grid grid-cols-5 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
+          <section ref={tabsRef} aria-label="Profile sections" className="scroll-mt-14 border-y border-cp-line">
+            <div className="grid grid-cols-5">
               {[
                 ['reels', ReelsIcon, 'Reels', reelsCount],
                 ['trips', Luggage, 'Trips', 0],
@@ -1633,32 +1642,29 @@ const ProfileSection = ({
                     onClick={() => setActiveTab(tab)}
                     aria-pressed={selected}
                     aria-label={count ? `${label}, ${count}` : label}
-                    className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold transition duration-200 active:scale-95 ${selected ? 'bg-[#2563EB]/[0.14] text-cp-link-soft ring-1 ring-[#2563EB]/30' : 'text-cp-sub hover:bg-white/[0.04] hover:text-cp-ink'} cp-hit`}
+                    className={`relative flex h-12 min-w-0 items-center justify-center transition-colors duration-150 ${selected ? 'text-cp-ink' : 'text-cp-faint hover:text-cp-ink'}`}
                   >
-                    <span className="flex items-center gap-1">
-                      <Icon size={17} strokeWidth={selected ? 2 : 1.75} absoluteStrokeWidth {...(Icon === ReelsIcon ? { filled: selected } : null)} />
-                      {count > 0 && <span className="text-[10px] font-bold tabular-nums">{count > 999 ? `${(count / 1000).toFixed(1)}k` : count}</span>}
-                    </span>
-                    <span className="max-w-full truncate">{label}</span>
+                    <Icon size={23} strokeWidth={selected ? 2 : 1.75} {...(Icon === ReelsIcon ? { filled: selected } : null)} />
+                    <span aria-hidden className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-cp-ink transition-opacity ${selected ? 'opacity-100' : 'opacity-0'}`} />
                   </button>
                 );
               })}
             </div>
           </section>
           {activeTab === 'trips' && (
-            <section aria-label="Trips" className="space-y-3 px-4 py-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold">Upcoming &amp; active trips</h2>
+            <section aria-label="Trips" className="pb-2 pt-3">
+              <div className="flex items-center justify-between gap-2 px-4 pb-1">
+                <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em]">Upcoming trips</h2>
                 <div className="flex items-center gap-3">
                   {typeof onOpenTrips === 'function' && (
-                    <button type="button" onClick={onOpenTrips} className="text-xs font-semibold text-zinc-300">Manage</button>
+                    <button type="button" onClick={onOpenTrips} className="text-[13px] font-semibold text-cp-sub">Manage</button>
                   )}
                   {typeof onCreateTrip === 'function' && (
                     <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-cp-link"><Plus size={14} />Create a trip</button>
                   )}
                 </div>
               </div>
-              {journeysState === 'loading' && <SkeletonGroup label="Loading your trips" className="space-y-3"><Skeleton className="h-28 rounded-2xl" /><Skeleton className="h-28 rounded-2xl" /></SkeletonGroup>}
+              {journeysState === 'loading' && <SkeletonGroup label="Loading your trips"><ListRowSkeleton rows={2} size="h-12 w-12" /></SkeletonGroup>}
               {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-cp-faint">Trips are not set up on the server yet.</p>}
               {journeysState === 'error' && (
                 <div className="py-10 text-center text-sm text-cp-faint">
@@ -1670,7 +1676,7 @@ const ProfileSection = ({
                 <EmptyState
                   icon={Luggage}
                   title="No upcoming trips yet"
-                  description="Host a trip or find companions going your way in Explore."
+                  description="Host one, or join one in Explore."
                   actionLabel={typeof onCreateTrip === 'function' ? 'Create a trip' : ''}
                   onAction={onCreateTrip}
                   className="py-8"
@@ -1686,15 +1692,15 @@ const ProfileSection = ({
                       if (typeof onOpenTrip === 'function') onOpenTrip(trip.id);
                       else if (typeof onOpenJourney === 'function') onOpenJourney(trip.id);
                     }}
-                    className="cp-surface cp-lift w-full rounded-2xl p-4 text-left active:scale-[0.99]"
+                    className="flex w-full items-center gap-3 border-b border-cp-line px-4 py-3 text-left transition active:bg-white/[0.04]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <TripCodeBadge code={trip.trip_code} />
-                      <StatusPill tone={trip.myRole === 'creator' ? 'accent' : 'neutral'}>{trip.myRole === 'creator' ? 'Hosting' : 'Joined'}</StatusPill>
-                    </div>
-                    <p className="mt-2 truncate text-sm font-bold text-white">{trip.title}</p>
-                    <p className="mt-0.5 truncate text-xs text-zinc-400">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
-                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-faint"><span className="truncate">{timing.label}</span><span className="shrink-0">{trip.status}</span></p>
+                    <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold text-white">{trip.title}</span>
+                      <span className="block truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</span>
+                      <span className="block truncate text-xs tabular-nums text-cp-faint">{timing.label} · {trip.trip_code}</span>
+                    </span>
+                    <StatusPill tone={trip.myRole === 'creator' ? 'accent' : 'neutral'}>{trip.myRole === 'creator' ? 'Hosting' : 'Joined'}</StatusPill>
                   </button>
                 );
               })}
@@ -1733,14 +1739,14 @@ const ProfileSection = ({
             </>
           )}
           {activeTab === 'journeys' && (
-            <section aria-label="Journeys" className="space-y-3 px-4 py-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold">Journeys</h2>
+            <section aria-label="Journeys" className="pb-2 pt-3">
+              <div className="flex items-center justify-between px-4 pb-1">
+                <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em]">Journeys</h2>
                 {typeof onCreateTrip === 'function' && (
                   <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-cp-link"><Plus size={14} />Create a trip</button>
                 )}
               </div>
-              {journeysState === 'loading' && <SkeletonGroup label="Loading your journeys" className="space-y-3"><Skeleton className="h-32 rounded-2xl" /><Skeleton className="h-32 rounded-2xl" /></SkeletonGroup>}
+              {journeysState === 'loading' && <SkeletonGroup label="Loading your journeys"><ListRowSkeleton rows={2} size="h-12 w-12" /></SkeletonGroup>}
               {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-cp-faint">Trips are not set up on the server yet.</p>}
               {journeysState === 'error' && (
                 <div className="py-10 text-center text-sm text-cp-faint">
@@ -1752,7 +1758,7 @@ const ProfileSection = ({
                 <EmptyState
                   icon={Route}
                   title="No journeys yet"
-                  description="Host a trip or join one, and track every stage here with its CP-TRIP ID."
+                  description="Trips you host or join show up here."
                   actionLabel={typeof onOpenTrips === 'function' ? 'Explore trips' : ''}
                   onAction={onOpenTrips}
                   className="py-8"
@@ -1766,17 +1772,16 @@ const ProfileSection = ({
                     key={trip.id}
                     type="button"
                     onClick={() => typeof onOpenJourney === 'function' && onOpenJourney(trip.id)}
-                    className="cp-surface cp-lift w-full rounded-2xl p-4 text-left active:scale-[0.99]"
+                    className="block w-full border-b border-cp-line px-4 py-3.5 text-left transition active:bg-white/[0.04]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <TripCodeBadge code={trip.trip_code} />
+                      <span className="min-w-0 truncate text-[15px] font-semibold text-white">{trip.title}</span>
                       <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : step >= 3 ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
                     </div>
-                    <p className="mt-2 truncate text-sm font-bold text-white">{trip.title}</p>
-                    <p className="mt-0.5 truncate text-xs text-zinc-400">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
-                    <div className="mt-3 flex gap-1" aria-hidden>
+                    <p className="m-0 mt-0.5 truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)} · {trip.trip_code}</p>
+                    <div className="mt-2.5 flex gap-1" aria-hidden>
                       {TRIP_STAGES.map((stage, index) => (
-                        <span key={stage} className={`h-1 flex-1 rounded-full ${trip.status === 'Trip Completed' ? 'bg-emerald-400/70' : index < step ? 'bg-[#2563EB]' : 'bg-white/[0.08]'}`} />
+                        <span key={stage} className={`h-[3px] flex-1 rounded-full ${trip.status === 'Trip Completed' ? 'bg-emerald-400/70' : index < step ? 'bg-[#2563EB]' : 'bg-white/[0.08]'}`} />
                       ))}
                     </div>
                     <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-faint">
@@ -1790,10 +1795,10 @@ const ProfileSection = ({
           )}
           {activeTab === 'reels' && renderGrid(reels, 'reel', { title: 'No Reels yet', description: 'Post a short clip from your last trip.', actionLabel: 'Create a Reel', onAction: () => openCreate('reel') })}
 
-          <section className="border-t border-zinc-900 px-4 py-5">
+          <section className="border-t border-cp-line px-4 py-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">Suggested travellers</h2>
-              <button onClick={() => setDiscoverOpen((open) => !open)} className="text-xs font-semibold text-sky-400">{discoverOpen ? 'Hide' : 'See all'}</button>
+              <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em]">Suggested travellers</h2>
+              <button onClick={() => setDiscoverOpen((open) => !open)} className="text-[13px] font-semibold text-cp-link">{discoverOpen ? 'Hide' : 'See all'}</button>
             </div>
             {discoverOpen && (
               discoverPeople.length

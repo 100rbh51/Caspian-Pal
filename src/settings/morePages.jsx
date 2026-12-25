@@ -261,11 +261,11 @@ export function ChatPage() {
 /* ---------------- Appearance ---------------- */
 
 const ThemePreview = ({ light }) => (
-  <span aria-hidden className={`flex h-24 w-full flex-col gap-1.5 overflow-hidden rounded-xl border p-2 ${light ? 'border-black/10 bg-[#F3F5F9]' : 'border-white/10 bg-[#0A0E17]'}`}>
+  <span aria-hidden className={`flex h-24 w-full flex-col gap-1.5 overflow-hidden rounded-xl border p-2 ${light ? 'border-black/10 bg-[#FFFFFF]' : 'border-white/10 bg-[#09090B]'}`}>
     <span className={`h-2 w-10 rounded-full ${light ? 'bg-[#0F172A]' : 'bg-[#F3F4F6]'}`} />
-    <span className={`flex flex-1 flex-col gap-1 rounded-lg p-1.5 ${light ? 'bg-[#FFFFFF]' : 'bg-[#111622]'}`}>
-      <span className={`h-1.5 w-3/4 rounded-full ${light ? 'bg-[#CBD5E1]' : 'bg-[#334155]'}`} />
-      <span className={`h-1.5 w-1/2 rounded-full ${light ? 'bg-[#CBD5E1]' : 'bg-[#334155]'}`} />
+    <span className={`flex flex-1 flex-col gap-1 rounded-lg p-1.5 ${light ? 'bg-[#F1F3F5]' : 'bg-[#18181B]'}`}>
+      <span className={`h-1.5 w-3/4 rounded-full ${light ? 'bg-[#D4D4D8]' : 'bg-[#3F3F46]'}`} />
+      <span className={`h-1.5 w-1/2 rounded-full ${light ? 'bg-[#D4D4D8]' : 'bg-[#3F3F46]'}`} />
     </span>
     <span className="h-2.5 w-full rounded-full bg-[#2563EB]" />
   </span>

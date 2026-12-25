@@ -87,7 +87,7 @@ export default function ReelAudioSheet({ reel, onOpenReel, onUseAudio, onClose }
       )}
       {state.reels.length > 0 && state.reels.length < state.total && (
         <button type="button" disabled={state.more} onClick={() => void loadMore()} className={`${ui.secondary} mt-3 h-10 w-full text-sm`}>
-          {state.more ? 'Loading…' : 'Show more'}
+          {state.more ? <span role="status" aria-label="Loading more" className="cp-skeleton inline-block h-3 w-16 rounded-full align-middle" /> : 'Show more'}
         </button>
       )}
       <div className="h-2" />

@@ -263,7 +263,7 @@ export function TripPickerSheet({ supabase, userId, busy = false, onPick, onClos
         <p className="m-0 mt-0.5 px-1 text-sm text-cp-sub">Pick one of your trips to post a preview card.</p>
         <div className="mt-3 pb-1">
           {state.status === 'loading' && (
-            <div role="status" className="flex items-center gap-3 px-1 py-6 text-sm text-cp-sub"><Loader2 size={18} className="animate-spin text-cp-link" aria-hidden />Loading your trips…</div>
+            <div role="status" aria-label="Loading your trips" className="space-y-2.5 px-1 py-3"><span className="cp-skeleton block h-14 rounded-xl" /><span className="cp-skeleton block h-14 rounded-xl" /><span className="cp-skeleton block h-14 w-4/5 rounded-xl" /></div>
           )}
           {state.status === 'error' && (
             <div role="alert" className="px-1 py-6 text-center text-sm text-cp-sub">

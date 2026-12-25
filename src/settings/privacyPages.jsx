@@ -337,7 +337,7 @@ function useMutedChatRows(keys) {
       return { key, person: { id, full_name: groups[id] || 'Trip chat', username: '' }, subtitle: 'Trip chat' };
     }
     const id = key.slice(5);
-    const person = people.rows.find((row) => row.id === id) || { id, full_name: people.status === 'loading' ? 'Loading…' : 'Account unavailable' };
+    const person = people.rows.find((row) => row.id === id) || { id, loading: people.status === 'loading', full_name: people.status === 'loading' ? '' : 'Account unavailable' };
     return { key, person, subtitle: '' };
   });
 }

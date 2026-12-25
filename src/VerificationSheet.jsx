@@ -67,9 +67,9 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
   return (
     <div>
       <ul className="space-y-2 text-xs leading-relaxed text-cp-sub">
-        <li className="flex gap-2"><Lock size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Your full ID number stays on this phone. We keep the last 4 characters.</span></li>
-        <li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Photos are checked on this phone. Only the Caspian Pal review team can open them.</span></li>
-        <li className="flex gap-2"><IdCard size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>One ID per account. You must be 18 or older.</span></li>
+        <li className="flex gap-2"><Lock size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Your full ID number stays on this phone. We keep the last 4 characters.</span></li>
+        <li className="flex gap-2"><ShieldCheck size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Photos are checked on this phone. Only the Caspian Pal review team can open them.</span></li>
+        <li className="flex gap-2"><IdCard size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>One ID per account. You must be 18 or older.</span></li>
       </ul>
       {onOpenPrivacy && (
         <button type="button" onClick={onOpenPrivacy} data-verify-privacy="" className="mt-1 inline-flex h-11 items-center gap-1 text-xs font-semibold text-cp-link-soft">
@@ -83,7 +83,7 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
 function OptionRow({ id, icon: Icon, title, detail, onClick, disabled = false }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} data-verify-option={id} {...(id === 'id-photos' ? { 'data-verify-start': '' } : {})} className="flex min-h-[64px] w-full items-center gap-3 py-3 text-left transition active:opacity-70 disabled:opacity-50">
-      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/[0.12] text-cp-link"><Icon size={19} /></span>
+      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><Icon size={19} strokeWidth={1.75} /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold text-cp-ink">{title}</span>
         <span className="mt-0.5 block text-[12.5px] leading-snug text-cp-sub">{detail}</span>

@@ -268,7 +268,7 @@ function MemberFeedback({ supabase }) {
   const fresh = (rows || []).filter((row) => row.status === 'new').length;
   return (
     <Card id="admin" title="Member feedback">
-      <p className="mt-1 text-xs text-cp-sub">Only admins see this. {rows ? `${fresh} new of the latest ${rows.length}.` : 'Loading…'}</p>
+      <p className="mt-1 text-xs text-cp-sub">Only admins see this. {rows ? `${fresh} new of the latest ${rows.length}.` : <span role="status" aria-label="Loading" className="cp-skeleton inline-block h-3 w-28 rounded-full align-middle" />}</p>
       {problem && <p role="alert" className="mt-2 text-xs text-cp-danger">{problem}</p>}
       {rows && rows.length === 0 && !problem && <p className="mt-3 text-xs text-cp-faint">No feedback yet.</p>}
       <ul data-admin-feedback="" className="mt-3 space-y-3">

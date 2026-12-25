@@ -29,35 +29,35 @@ export const Note = ({ children, className = '' }) => <p className={`px-4 py-2 t
 export function SettingsSection({ id = '', title, footer, children }) {
   return (
     <section className="pt-3" data-setting={id || undefined}>
-      {title && <h2 className="px-4 pb-1 text-[13px] font-bold tracking-[-0.01em] text-cp-ink">{title}</h2>}
+      {title && <h2 className="m-0 px-4 pb-1 pt-1 text-[13px] font-semibold text-cp-sub">{title}</h2>}
       {children}
       {footer && <Note>{footer}</Note>}
     </section>
   );
 }
 
-export const Divider = () => <div role="separator" className="my-2 h-px bg-white/[0.08]" />;
+export const Divider = () => <div role="separator" className="my-2 h-[var(--cp-hair)] bg-cp-line" />;
 
 /**
  * A row that opens a page, an app screen or a web page. `chevron` marks a row that opens a screen
  * inside the app; a web page (href) shows the external-link mark instead.
  */
 const STATUS_TONES = {
-  good: 'border-emerald-500/30 bg-emerald-500/10 text-cp-good',
-  accent: 'border-[#2563EB]/35 bg-[#2563EB]/10 text-cp-link',
-  neutral: 'border-white/[0.1] bg-white/[0.04] text-cp-sub'
+  good: 'bg-emerald-500/[0.12] text-cp-good',
+  accent: 'bg-[#2563EB]/[0.12] text-cp-link',
+  neutral: 'bg-white/[0.06] text-cp-sub'
 };
 
 /** A small status pill at the end of a row: "ID verified", "Private", "Paused". */
 export const StatusPill = ({ text, tone = 'neutral' }) => (
-  <span data-status-pill={tone} className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-4 ${STATUS_TONES[tone] || STATUS_TONES.neutral}`}>{text}</span>
+  <span data-status-pill={tone} className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4 ${STATUS_TONES[tone] || STATUS_TONES.neutral}`}>{text}</span>
 );
 
 export function LinkRow({ id = '', icon: Icon = null, label, description = '', value = '', status = null, onClick, href = '', tone = '', disabled = false, chevron = false }) {
   const lit = useHighlight(id);
   const content = (
     <>
-      {Icon && <Icon size={21} strokeWidth={1.8} className={`shrink-0 ${tone === 'danger' ? 'text-cp-danger' : 'text-cp-ink'}`} />}
+      {Icon && <Icon size={22} strokeWidth={1.75} className={`shrink-0 ${tone === 'danger' ? 'text-cp-danger' : 'text-cp-ink'}`} />}
       <RowText label={label} description={description} tone={tone} />
       {status && <StatusPill text={status.text} tone={status.tone} />}
       {value && <span className="max-w-[45%] shrink-0 truncate text-sm text-cp-sub">{value}</span>}
@@ -92,7 +92,7 @@ export function ToggleRow({ id = '', icon: Icon = null, label, description = '',
       onClick={onChange}
       className={`${rowBase} py-3 disabled:opacity-50 ${highlightClass(lit)}`}
     >
-      {Icon && <Icon size={21} strokeWidth={1.8} className="shrink-0 text-cp-ink" />}
+      {Icon && <Icon size={22} strokeWidth={1.75} className="shrink-0 text-cp-ink" />}
       <RowText label={label} description={description} />
       <Switch checked={Boolean(checked)} />
     </button>
@@ -133,11 +133,11 @@ export function PersonRow({ person, subtitle = '', actionLabel = '', onAction = 
     <div className="flex items-center gap-3 px-4 py-2.5" data-person={person?.username || person?.id || ''}>
       <TravellerAvatar profile={person} size="h-10 w-10" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1 text-sm font-semibold text-cp-ink"><span className="truncate">{personName(person)}</span><VerifiedBadge verified={person?.is_verified} size={13} /></span>
+        <span className="flex items-center gap-1 text-[15px] font-semibold text-cp-ink">{person?.loading ? <span role="status" aria-label="Loading" className="cp-skeleton block h-3.5 w-28 rounded-full" /> : <span className="truncate">{personName(person)}</span>}<VerifiedBadge verified={person?.is_verified} size={13} /></span>
         <span className="block truncate text-xs text-cp-sub">{subtitle || (person?.username ? person.username : '')}</span>
       </span>
       {onAction && (
-        <button type="button" disabled={busy} onClick={onAction} className="h-8 shrink-0 rounded-full border border-white/[0.16] px-3.5 text-xs font-bold text-cp-ink transition active:scale-95 disabled:opacity-50 cp-hit">
+        <button type="button" disabled={busy} onClick={onAction} className="h-8 shrink-0 rounded-full bg-cp-raised px-3.5 text-[13px] font-semibold text-cp-ink transition active:scale-95 disabled:opacity-50 cp-hit">
           {busy ? '…' : actionLabel}
         </button>
       )}
@@ -163,8 +163,8 @@ export function PersonCheckRow({ person, checked, disabled = false, onToggle }) 
 
 export function SearchField({ value, onChange, placeholder, label = placeholder, inputRef = null, autoFocus = false }) {
   return (
-    <label className="flex h-10 items-center gap-2 rounded-full border border-white/[0.08] bg-cp-input px-3.5 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#2563EB]/30">
-      <Search size={17} className="shrink-0 text-cp-sub" aria-hidden />
+    <label className="flex h-10 items-center gap-2 rounded-full bg-cp-input px-3.5 focus-within:ring-2 focus-within:ring-[#2563EB]/40">
+      <Search size={17} strokeWidth={1.75} className="shrink-0 text-cp-faint" aria-hidden />
       <input
         ref={inputRef}
         type="search"
@@ -186,7 +186,7 @@ export function SearchField({ value, onChange, placeholder, label = placeholder,
 /** Loading, missing-table and error states for a page that reads from the server. */
 export function LoadState({ state, what, onRetry }) {
   if (state === 'loading') {
-    return <div className="space-y-2 px-4 py-3" aria-label={`Loading ${what}`} role="status"><span className="cp-skeleton block h-11 rounded-xl" /><span className="cp-skeleton block h-11 rounded-xl" /></div>;
+    return <div className="space-y-3 px-4 py-3" aria-label={`Loading ${what}`} role="status"><span className="cp-skeleton block h-10 rounded-xl" /><span className="cp-skeleton block h-10 w-4/5 rounded-xl" /></div>;
   }
   if (state === 'missing') return <Note className="py-6 text-center">{`${what[0].toUpperCase()}${what.slice(1)} need the latest database update.`}</Note>;
   if (state === 'error') {
@@ -214,13 +214,13 @@ export function Field({ label, hint = '', children }) {
 
 const buttonTones = {
   primary: 'bg-[#2563EB] text-white hover:bg-[#3B82F6]',
-  secondary: 'border border-white/[0.14] text-cp-ink hover:bg-white/[0.04]',
+  secondary: 'bg-cp-raised text-cp-ink hover:bg-white/[0.12]',
   danger: 'bg-rose-600 text-white hover:bg-rose-500',
-  dangerOutline: 'border border-rose-500/40 text-cp-danger hover:bg-rose-500/[0.06]'
+  dangerOutline: 'bg-rose-500/[0.1] text-cp-danger hover:bg-rose-500/[0.16]'
 };
 export function ActionButton({ tone = 'primary', className = '', children, ...props }) {
   return (
-    <button type="button" {...props} className={`flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-bold transition duration-150 active:scale-[0.98] disabled:opacity-50 ${buttonTones[tone]} ${className}`}>
+    <button type="button" {...props} className={`flex h-11 w-full items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 ${buttonTones[tone]} ${className}`}>
       {children}
     </button>
   );
@@ -229,14 +229,14 @@ export const Actions = ({ children }) => <div className="space-y-2 px-4 py-3">{c
 
 /** A status card: icon, title and a line of detail. */
 export function StatusCard({ icon: Icon, tone = 'neutral', title, children }) {
-  const toneClass = tone === 'good' ? 'border-emerald-500/30 bg-emerald-500/10 [&>svg]:text-cp-good'
-    : tone === 'warn' ? 'border-amber-500/30 bg-amber-500/10 [&>svg]:text-amber-500'
-      : 'border-white/[0.08] bg-cp-card [&>svg]:text-cp-link';
+  const toneClass = tone === 'good' ? '[&>svg]:text-cp-good'
+    : tone === 'warn' ? '[&>svg]:text-amber-500'
+      : '[&>svg]:text-cp-ink-3';
   return (
-    <div className={`mx-4 my-2 flex items-start gap-3 rounded-2xl border p-4 ${toneClass}`}>
-      <Icon size={22} className="mt-0.5 shrink-0" />
+    <div className={`flex items-start gap-3 border-b border-cp-line px-4 py-4 ${toneClass}`}>
+      <Icon size={22} strokeWidth={1.75} className="mt-0.5 shrink-0" />
       <div className="min-w-0">
-        <p className="text-sm font-bold text-cp-ink">{title}</p>
+        <p className="m-0 text-[15px] font-semibold text-cp-ink">{title}</p>
         {children && <div className="mt-1 text-[13px] leading-relaxed text-cp-sub">{children}</div>}
       </div>
     </div>
@@ -258,8 +258,8 @@ export function ConfirmDialog({ title, children, confirmLabel, tone = 'danger', 
   }, []);
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 px-6 cp-fade-in" onClick={busy ? undefined : onCancel}>
-      <section role="alertdialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-white/[0.08] bg-cp-card p-5 text-center shadow-[0_12px_32px_rgba(0,0,0,0.35)] cp-pop-in">
-        <h2 className="text-base font-bold text-cp-ink">{title}</h2>
+      <section role="alertdialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-[22px] bg-cp-card p-5 text-center shadow-[0_16px_40px_rgba(0,0,0,0.4)] cp-pop-in">
+        <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-cp-ink">{title}</h2>
         {children && <div className="mt-1.5 text-sm leading-relaxed text-cp-sub">{children}</div>}
         <div className="mt-5 space-y-2">
           <ActionButton tone={tone} disabled={busy} onClick={onConfirm}>{busy ? 'One moment…' : confirmLabel}</ActionButton>

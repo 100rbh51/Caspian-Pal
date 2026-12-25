@@ -424,6 +424,18 @@ const NO_INBOX = Object.freeze({
   setPinned: () => {}, setMuted: () => {}, setUnread: () => {}, clearChat: () => {}
 });
 
+// The inbox time: "now", minutes, hours, days, then a short date.
+const inboxTime = (value) => {
+  const at = toMs(value);
+  if (!at) return '';
+  const elapsed = Math.max(0, Date.now() - at);
+  if (elapsed < 60_000) return 'now';
+  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m`;
+  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h`;
+  if (elapsed < 604_800_000) return `${Math.floor(elapsed / 86_400_000)}d`;
+  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
 // One conversation in the inbox. A tap opens it at once; holding it (or a right-click, or the •••
 // that shows on hover with a mouse) opens its actions instead.
 const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unread, pinned, muted, typing, onOpen, onActions }) {
@@ -484,17 +496,22 @@ const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unre
           // A hold on Android fires this too, after the actions are already open.
           if (!longPressedRef.current) openActions();
         }}
-        className="flex min-w-0 flex-1 select-none items-center gap-3 py-3 pl-4 pr-3 text-left [-webkit-touch-callout:none]"
+        className="flex min-w-0 flex-1 select-none items-center gap-3 py-2.5 pl-4 pr-3 text-left transition-colors active:bg-white/[0.04] [-webkit-touch-callout:none]"
       >
-        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800 font-semibold">
-          {profile?.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" /> : profile?.username?.slice(0, 1).toUpperCase()}
-          {online && <i className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-black bg-emerald-500" />}
+        <span className="relative h-[52px] w-[52px] shrink-0">
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-base font-semibold">
+            {profile?.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" /> : profile?.username?.slice(0, 1).toUpperCase()}
+          </span>
+          {online && <i className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-[2.5px] border-cp-bg bg-emerald-500" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{handle}</span>
-          {typing
-            ? <span data-row-typing="true" className="cp-typing-text block truncate text-xs font-medium text-cp-link-soft">typing…</span>
-            : <span className="block truncate text-xs text-cp-faint">{thread.shared_post_id && !thread.media_url ? 'Shared a post' : storyPreview(thread, thread.sender_id !== thread.partnerId) || richSnippet(thread)}</span>}
+          <span className={`block truncate text-[15px] ${unread ? 'font-bold text-cp-ink' : 'font-semibold text-cp-ink-2'}`}>{handle}</span>
+          <span className="flex min-w-0 items-center gap-1 text-[13px]">
+            {typing
+              ? <span data-row-typing="true" className="cp-typing-text min-w-0 truncate font-medium text-cp-link-soft">typing…</span>
+              : <span className={`min-w-0 truncate ${unread ? 'font-semibold text-cp-ink' : 'text-cp-sub'}`}>{thread.shared_post_id && !thread.media_url ? 'Shared a post' : storyPreview(thread, thread.sender_id !== thread.partnerId) || richSnippet(thread)}</span>}
+            {!typing && inboxTime(thread.created_at) && <span data-row-time="" className="shrink-0 tabular-nums text-cp-faint">· {inboxTime(thread.created_at)}</span>}
+          </span>
         </span>
         {(muted || pinned) && (
           <span className="flex shrink-0 items-center gap-1.5 text-zinc-500">
@@ -502,7 +519,7 @@ const InboxThreadRow = React.memo(function InboxThreadRow({ thread, online, unre
             {pinned && <Pin size={14} strokeWidth={2} role="img" aria-label="Pinned" data-row-badge="pinned" className="rotate-45" />}
           </span>
         )}
-        {unread && <span aria-label="Unread" data-row-badge="unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
+        {unread && <span aria-label="Unread" data-row-badge="unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#2563EB]" />}
       </button>
       <button
         type="button"
@@ -2814,34 +2831,34 @@ export default function MessagesSection({
       )}
 
       {!conversationOpen && (
-        <header className="flex shrink-0 items-center justify-between border-b border-zinc-900 px-4 py-3">
-          <div className="min-w-0"><h1 className="truncate text-lg font-bold">{currentUsername || 'Messages'}</h1><p className="text-[11px] text-cp-faint">{showActivityStatus ? 'Activity status on' : 'Activity status hidden'}</p></div>
+        <header className="flex h-14 shrink-0 items-center justify-between px-4">
+          <h1 className="m-0 min-w-0 truncate text-xl font-bold tracking-[-0.02em]">{currentUsername || 'Messages'}</h1>
         </header>
       )}
 
       {!activeUserId && !activeGroupId && (
         <>
           {quickChats.length > 0 && (
-            <div data-quick-chats="" role="group" aria-label="Your chats" className="no-scrollbar flex shrink-0 items-start gap-4 overflow-x-auto overscroll-x-contain border-b border-zinc-900 px-4 py-3">
+            <div data-quick-chats="" role="group" aria-label="Your chats" className="no-scrollbar flex shrink-0 items-start gap-4 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
               {quickChats.map(({ id, profile, note, online }) => (
                 <button key={id} type="button" data-quick-chat={id} onClick={() => openDirectChat(id)} className="w-16 shrink-0 text-center">
-                  <span className={`relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold ${note ? 'border border-sky-400' : online ? 'border-2 border-emerald-500' : 'border border-zinc-800'}`}>
+                  <span className={`relative mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-cp-raised text-sm font-semibold ${note ? 'ring-2 ring-[#2563EB]/70 ring-offset-2 ring-offset-cp-bg' : online ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-cp-bg' : ''}`}>
                     {profile?.avatar_url
                       ? <img src={profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       : (profile?.username || profile?.full_name || '?').slice(0, 1).toUpperCase()}
                   </span>
-                  {note && <span className="mt-1 block truncate text-[10px]">{note}</span>}
-                  <span className={`block truncate text-[10px] ${note ? 'text-cp-faint' : 'mt-1 text-zinc-400'}`}>{profileLabel(profile)}</span>
+                  {note && <span className="mt-1.5 block truncate text-[11px]">{note}</span>}
+                  <span className={`block truncate text-[11px] ${note ? 'text-cp-faint' : 'mt-1.5 text-cp-sub'}`}>{profileLabel(profile)}</span>
                 </button>
               ))}
             </div>
           )}
-          <label className="relative mx-3 my-3 block shrink-0">
-            <Search size={16} className="absolute left-3 top-3 text-cp-faint" />
-            <input id="cp-inbox-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people and chats" aria-label="Search people and chats" className="cp-input h-10 w-full rounded-xl pl-9 pr-3 text-sm" />
+          <label className="relative mx-4 mb-2 mt-1 block shrink-0">
+            <Search size={16} strokeWidth={1.75} className="absolute left-3.5 top-3 text-cp-faint" />
+            <input id="cp-inbox-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Search people and chats" className="cp-input h-10 w-full rounded-full pl-10 pr-4 text-[15px]" />
           </label>
           {search && profileResults.length > 0 && (
-            <div className="max-h-44 shrink-0 overflow-y-auto border-b border-zinc-900">
+            <div className="max-h-44 shrink-0 overflow-y-auto border-b border-cp-line">
               {profileResults.map((profile) => (
                 <div key={profile.id} className="flex items-center gap-2 px-4 py-2">
                   <button onClick={() => openDirectChat(profile.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
@@ -2852,13 +2869,14 @@ export default function MessagesSection({
               ))}
             </div>
           )}
-          {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-cp-faint">Search for a registered account to start a chat.</p>}
-          <div className="flex shrink-0 border-b border-zinc-900">
+          {search && profileResults.length === 0 && <p className="px-4 pb-2 text-xs text-cp-faint">No accounts match.</p>}
+          <div className="flex shrink-0 border-b border-cp-line">
             {['Primary', 'Groups', 'Requests'].map((filter) => (
-              <button key={filter} onClick={() => setTab(filter)} className={`min-h-11 flex-1 border-b-2 py-3 text-xs font-semibold ${tab === filter ? 'border-white text-white' : 'border-transparent text-cp-faint'}`}>
+              <button key={filter} onClick={() => setTab(filter)} className={`relative min-h-11 flex-1 py-3 text-[13px] font-semibold transition-colors ${tab === filter ? 'text-cp-ink' : 'text-cp-faint'}`}>
                 {filter}
+                <span aria-hidden className={`absolute inset-x-6 bottom-0 h-0.5 rounded-full bg-cp-ink transition-opacity ${tab === filter ? 'opacity-100' : 'opacity-0'}`} />
                 {filter === 'Requests' && pendingRequests.length > 0 && (
-                  <span data-requests-badge="" aria-label={`${pendingRequests.length} new`} className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{pendingRequests.length}</span>
+                  <span data-requests-badge="" aria-label={`${pendingRequests.length} new`} className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums text-white">{pendingRequests.length}</span>
                 )}
               </button>
             ))}
@@ -2870,13 +2888,13 @@ export default function MessagesSection({
         {(!activeUserId && !activeGroupId) && (
           <aside className="min-h-0 w-full overflow-y-auto">
             {tab === 'Primary' && pendingRequests.length > 0 && (
-              <button type="button" onClick={() => setTab('Requests')} className="flex w-full items-center gap-3 border-b border-zinc-900 bg-rose-500/10 px-4 py-3 text-left">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-300"><MessagesIcon size={20} /></span>
+              <button type="button" onClick={() => setTab('Requests')} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-white/[0.04]">
+                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><MessagesIcon size={22} strokeWidth={1.75} /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-white">Message requests</span>
-                  <span className="block truncate text-xs text-zinc-400">{pendingRequests.length === 1 ? '1 person wants to message you' : `${pendingRequests.length} people want to message you`}</span>
+                  <span className="block text-[15px] font-semibold text-white">Message requests</span>
+                  <span className="block truncate text-[13px] text-cp-sub">{pendingRequests.length === 1 ? '1 new request' : `${pendingRequests.length} new requests`}</span>
                 </span>
-                <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">{pendingRequests.length}</span>
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#2563EB]" aria-hidden />
               </button>
             )}
             {tab === 'Primary' && primaryThreads.map((thread) => {
@@ -2896,29 +2914,29 @@ export default function MessagesSection({
               );
             })}
             {tab === 'Groups' && (
-              <button type="button" data-new-group="" onClick={() => setGroupComposerOpen(true)} className="flex w-full items-center gap-3 border-b border-zinc-900 px-4 py-3 text-left transition hover:bg-white/5 active:bg-white/[0.07]">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Plus size={22} strokeWidth={2.2} /></span>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">New group</span><span className="block truncate text-xs text-cp-faint">Plan a trip together in one chat</span></span>
+              <button type="button" data-new-group="" onClick={() => setGroupComposerOpen(true)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/5 active:bg-white/[0.07]">
+                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><Plus size={22} strokeWidth={1.75} /></span>
+                <span className="min-w-0 flex-1 text-[15px] font-semibold text-white">New group</span>
               </button>
             )}
             {tab === 'Groups' && visibleGroups.map((group) => (
-              <button key={group.id} data-group-row={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/5">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={20} />}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-xs text-cp-faint">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && toMs(group.lastMessage.created_at) > (inbox.cleared[`group:${group.id}`] || 0) && richSnippet(group.lastMessage)) || `${group.members.length} members`}</span></span>
+              <button key={group.id} data-group-row={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/5 active:bg-white/[0.04]">
+                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised">{group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={21} strokeWidth={1.75} />}</span>
+                <span className="min-w-0 flex-1"><span className={`block truncate text-[15px] ${unreadByChat?.[`group:${group.id}`] > 0 ? 'font-bold' : 'font-semibold'}`}>{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-[13px] text-cp-sub">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && toMs(group.lastMessage.created_at) > (inbox.cleared[`group:${group.id}`] || 0) && richSnippet(group.lastMessage)) || `${group.members.length} members`}</span></span>
                 {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
-                {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />}
+                {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#2563EB]" />}
               </button>
             ))}
             {tab === 'Requests' && visibleRequests.map((request) => (
-              <article key={request.id} data-request-row={request.profile?.username || request.partnerId} className="border-b border-zinc-900 px-4 py-3">
+              <article key={request.id} data-request-row={request.profile?.username || request.partnerId} className="border-b border-cp-line px-4 py-3">
                 <button type="button" onClick={() => openDirectChat(request.partnerId)} aria-label={`Open request from ${profileLabel(request.profile)}`} className="flex w-full items-center gap-3 text-left">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{profileLabel(request.profile)}</span><span className="block truncate text-xs text-cp-faint">{request.body || 'Sent you a message'}</span></span>
+                  <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{profileLabel(request.profile)}</span><span className="block truncate text-[13px] text-cp-sub">{request.body || 'Sent you a message'}</span></span>
                 </button>
                 <div className="mt-3 flex gap-2">
-                  <button onClick={() => void acceptRequest(request)} className="flex-1 rounded-lg bg-sky-600 py-2 text-xs font-semibold">Accept</button>
-                  <button onClick={() => deleteRequest(request)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold">Delete</button>
-                  <button onClick={() => void blockChatPartner(request.partnerId, request.profile)} className="flex-1 rounded-lg bg-zinc-800 py-2 text-xs font-semibold text-rose-300">Block</button>
+                  <button onClick={() => void acceptRequest(request)} className="h-9 flex-1 rounded-full bg-[#2563EB] text-[13px] font-semibold text-white">Accept</button>
+                  <button onClick={() => deleteRequest(request)} className="h-9 flex-1 rounded-full bg-cp-raised text-[13px] font-semibold">Delete</button>
+                  <button onClick={() => void blockChatPartner(request.partnerId, request.profile)} className="h-9 flex-1 rounded-full bg-cp-raised text-[13px] font-semibold text-rose-400">Block</button>
                 </div>
               </article>
             ))}
@@ -2936,7 +2954,7 @@ export default function MessagesSection({
               <EmptyState
                 icon={WifiOff}
                 title="Still connecting…"
-                description="Your messages will show up here as soon as the connection settles."
+                description="Your chats appear once you're back online."
                 actionLabel="Try again"
                 onAction={() => void loadInbox({ mode: 'explicit' })}
               />
@@ -2952,7 +2970,7 @@ export default function MessagesSection({
             )}
             {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && (
               <div className="px-6 py-10 text-center">
-                <p className="text-sm text-cp-faint">{search ? 'No groups match your search.' : 'No group chats yet. Start one for your next trip.'}</p>
+                <p className="text-sm text-cp-faint">{search ? 'No groups match.' : 'No group chats yet.'}</p>
                 <button type="button" onClick={() => setGroupComposerOpen(true)} className="mt-4 rounded-full bg-[#2563EB] px-5 py-2.5 text-xs font-bold text-white transition active:scale-95">Create group</button>
               </div>
             )}

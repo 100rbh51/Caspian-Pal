@@ -290,7 +290,7 @@ export function CustomizeFeedSheet({ userId, filters, onFilters, prefs, onPrefs,
       </Section>
 
       <Section title="Muted creators">
-        {muted.status === 'loading' && <p className="m-0 text-xs text-cp-sub">Loading…</p>}
+        {muted.status === 'loading' && <div role="status" aria-label="Loading muted creators" className="space-y-2"><span className="cp-skeleton block h-10 rounded-xl" /><span className="cp-skeleton block h-10 w-4/5 rounded-xl" /></div>}
         {muted.status === 'error' && <p className="m-0 text-xs text-rose-300">Muted creators could not load.</p>}
         {muted.status === 'ready' && muted.creators.length === 0 && <p className="m-0 text-xs text-cp-sub">No one. Mute a creator from a reel's ⋮ menu.</p>}
         {muted.creators.length > 0 && (

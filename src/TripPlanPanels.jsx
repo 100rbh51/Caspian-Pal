@@ -372,7 +372,7 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
       >
         Group expenses
       </SectionTitle>
-      {state === 'loading' && <p className="text-xs text-cp-faint">Loading expenses…</p>}
+      {state === 'loading' && <div role="status" aria-label="Loading expenses" className="space-y-2"><span className="cp-skeleton block h-10 rounded-xl" /><span className="cp-skeleton block h-10 w-3/4 rounded-xl" /></div>}
       {state === 'error' && <p className="text-xs text-cp-faint">Could not load expenses. <button type="button" onClick={() => { setState('loading'); void load(); }} className="font-semibold text-cp-link">Try again</button></p>}
       {state === 'ready' && (
         <>

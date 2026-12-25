@@ -2,11 +2,12 @@
 // chats (or anyone found by username). Opens as a bottom sheet inside the app frame.
 // With mode="add" it is Group info's "Add members": no name, and people already in the group
 // (existingIds, you included) are left out. Communities pass maxPeople={Infinity}.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Search, Users, X } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
-import { TravellerAvatar, VerifiedBadge } from './travelUi';
+import { SheetHandle, TravellerAvatar, VerifiedBadge } from './travelUi';
+import { useSheetDrag } from './useSheetDrag';
 
 const PERSON_COLUMNS = 'id,username,full_name,avatar_url,blocked_users';
 // A group holds up to 50 people, you included (the database enforces the same limit).
@@ -22,6 +23,9 @@ export default function CreateGroupSheet({
   const title = adding ? 'Add members' : 'New group';
   // Room left for others: the group's current members (you among them) or just you.
   const room = Math.max(0, maxPeople - (adding ? existingIds.length : 1));
+  const panelRef = useRef(null);
+  const scrimRef = useRef(null);
+  const dragProps = useSheetDrag(panelRef, { onClose, disabled: busy, scrimRef });
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState([]);
@@ -84,19 +88,19 @@ export default function CreateGroupSheet({
 
   return createPortal(
     <div className={`${APP_FRAME} z-[150] flex items-end`} data-create-group={mode}>
-      <div className="cp-fade-in absolute inset-0 bg-black/60" onClick={() => { if (!busy) onClose(); }} />
+      <div ref={scrimRef} className="cp-fade-in absolute inset-0 bg-black/60" onClick={() => { if (!busy) onClose(); }} />
       <form
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onSubmit={submit}
-        className="cp-sheet-up relative box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[20px] border border-white/[0.08] bg-cp-card text-cp-ink shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="cp-sheet-up relative box-border flex max-h-[min(82dvh,82%)] w-full flex-col overflow-hidden rounded-t-[22px] bg-cp-card text-cp-ink shadow-[0_-1px_0_var(--cp-line),0_-12px_32px_rgba(0,0,0,0.35)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
-        <div aria-hidden className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-white/20" />
-        <header className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-2">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link"><Users size={18} /></span>
-          <h2 className="m-0 min-w-0 flex-1 text-lg font-bold tracking-[-0.02em]">{title}</h2>
+        <div data-sheet-grab="" {...dragProps} className="shrink-0 touch-none select-none pb-1 pt-2"><SheetHandle /></div>
+        <header className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-1">
+          <h2 className="m-0 min-w-0 flex-1 text-[17px] font-semibold tracking-[-0.02em]">{title}</h2>
           <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] active:scale-90 cp-hit"><X size={19} /></button>
         </header>
 

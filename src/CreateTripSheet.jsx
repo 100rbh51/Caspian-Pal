@@ -283,7 +283,7 @@ export default function CreateTripSheet({
           <Section number={1} id="trip-route" icon={Route} title="Route and stops" hint="Your start, each stop and how you travel.">
             <div data-invalid={Boolean(errors.stops)}>
               {stopsState === 'loading'
-                ? <p className="text-xs text-cp-faint">Loading the route…</p>
+                ? <div role="status" aria-label="Loading the route" className="space-y-2.5"><span className="cp-skeleton block h-11 rounded-xl" /><span className="cp-skeleton block h-11 rounded-xl" /></div>
                 : <RouteBuilder stops={stops} onChange={updateStops} startDate={form.start_date} endDate={form.end_date} error={errors.stops} disabled={locked || busy} />}
             </div>
             {destination && (

@@ -256,7 +256,7 @@ export default function PostViewer({
         {showPost && (
           <>
             {hasMedia ? (
-              <div className="pt-2">
+              <div>
                 <FeedMedia kind="post" urls={post.media_urls || post.media || []} label={`Post by ${username}`} onDoubleTap={() => void toggleLike(true)} />
               </div>
             ) : (

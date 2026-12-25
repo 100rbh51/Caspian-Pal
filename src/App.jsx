@@ -3,7 +3,7 @@ import ErrorBoundary from './ErrorBoundary';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
+  ChevronLeft, MessageCircle, Search, Plus, Send, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
   Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus,
   CircleFadingPlus, ListChecks, Play, ShieldAlert
@@ -24,7 +24,7 @@ import { listCommunities, sendCommunityMessage } from './communitiesApi';
 import { backLayerCount, subscribeBackLayers, useBackLayer } from './backStack';
 import { installAudioPlaybackManager, pauseAllMedia } from './audio/AudioPlaybackManager';
 import MentionInput from './reels/MentionInput';
-import { profileIdByUsername, recordQualifiedReelView, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
+import { compactCount, profileIdByUsername, recordQualifiedReelView, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
 import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
 } from './home/homeApi';
@@ -55,6 +55,7 @@ import { APP_FRAME } from './appFrame';
 import MessagesIcon from './MessagesIcon';
 import RepostIcon from './RepostIcon';
 import ReelsIcon from './ReelsIcon';
+import { ExploreIcon, HomeIcon, SearchIcon } from './NavIcons';
 import { shareWithDevice } from './deviceShare';
 import {
   CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications, showSystemNotification
@@ -536,46 +537,59 @@ const FeedCard = React.memo(function FeedCard({
   const saveItem = () => (isReel ? actions.toggleReelSave(item.id) : actions.toggleSaved(item.id));
   const openAuthor = () => actions.setSelectedProfileId(item.user_id);
   const subtitle = item.location || (isSuggested ? 'Suggested for you' : '');
+  const viewsCount = Number(item.views_count) || 0;
+  const showViews = isReel || item.views_count != null;
+  const likesHidden = Boolean(item.hide_like_counts) && !isOwn;
+  const repostsCount = (isReel ? Number(item.reposts_count) : Number(item.repost_count)) || 0;
+  const posted = timeAgo(item.created_at);
+  // One row of icons with their counts beside them, like a native app: a count of 0 stays out.
+  const actionClass = 'cp-hit flex h-10 items-center gap-1.5 px-1.5 text-[13px] font-semibold tabular-nums transition-[scale] duration-150 active:scale-90';
   return (
-    <article aria-label={`${isReel ? 'Reel' : 'Post'} by ${item.username}`} className="relative pb-4">
-      <div className="flex items-center gap-2.5 px-3 py-2">
+    <article aria-label={`${isReel ? 'Reel' : 'Post'} by ${item.username}`} className="relative border-b border-cp-line pb-3.5">
+      <div className="flex items-center gap-2.5 py-2.5 pl-3 pr-1">
         <button type="button" onClick={openAuthor} aria-label={`Open ${item.username}'s profile`} className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95 cp-hit">
-          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white ring-1 ring-white/10">
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-xs font-bold text-white">
             <AvatarImage src={item.avatar_url} initial={(item.username || 'M').slice(0, 1).toUpperCase()} className="h-full w-full rounded-full object-cover" />
           </span>
-          {isOnline && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-black bg-emerald-400" />}
+          {isOnline && <span aria-label="Active now" className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-cp-bg bg-emerald-400" />}
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1">
-            <button type="button" onClick={openAuthor} className="min-w-0 truncate text-[13px] font-bold text-white">{item.username}</button>
-            <VerifiedBadge verified={item.is_verified} size={13} />
-            {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-cp-link-soft" />}
+            <button type="button" onClick={openAuthor} className="-my-3 min-w-0 truncate py-3 text-sm font-semibold tracking-[-0.01em] text-white">{item.username}</button>
+            <VerifiedBadge verified={item.is_verified} size={14} />
+            {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-cp-ink-3" />}
+            {posted && (
+              <span data-post-time="" className="shrink-0 whitespace-nowrap text-[13px] text-cp-faint">
+                <span aria-hidden>· </span>{posted}{item.edited_at ? ' · Edited' : ''}
+              </span>
+            )}
             {showFollowPill && (
               <button
                 type="button"
                 disabled={followBusy}
                 aria-label={isFollowing ? `Unfollow ${item.username}` : isPending ? `Cancel follow request to ${item.username}` : `Follow ${item.username}`}
                 onClick={() => void actions.toggleFeedFollow(item.user_id)}
-                className={`ml-1 flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'border border-white/[0.14] text-cp-ink-3' : 'bg-[#2563EB] text-white'} cp-hit`}
+                className={`ml-1 flex h-7 shrink-0 items-center text-[13px] font-semibold transition active:scale-95 disabled:opacity-60 ${isFollowing || isPending ? 'text-cp-sub' : 'text-cp-link'} cp-hit`}
               >
                 {isFollowing ? 'Following' : isPending ? 'Requested' : 'Follow'}
               </button>
             )}
           </div>
-          {subtitle && <p className="truncate text-[11px] leading-tight text-zinc-400">{subtitle}</p>}
+          {subtitle && <p className="m-0 truncate text-xs leading-tight text-cp-sub">{subtitle}</p>}
           {!isReel && item.music_title && (
-            <div className="flex min-w-0 max-w-full items-center gap-1 text-[10px] text-zinc-300">
+            <div className="flex min-w-0 max-w-full items-center gap-1 text-xs text-cp-sub">
               <Music2 size={11} aria-hidden className="shrink-0" />
               <span className="min-w-0 overflow-hidden"><span className="reel-marquee inline-block whitespace-nowrap">{item.music_title}{item.music_artist ? ` · ${item.music_artist}` : ''}</span></span>
             </div>
           )}
-          {/* Reel cards: the badge keeps its size and the audio name shortens, so they never overlap. */}
+          {/* Reel cards: the label keeps its size and the audio name shortens, so they never overlap. */}
           {isReel && (
-            <div data-reel-subheader className="mt-0.5 flex min-w-0 items-center gap-1.5">
-              <span data-reel-badge className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-[#2563EB]/15 px-1.5 text-[10px] font-bold text-cp-link-soft">
+            <div data-reel-subheader className="flex min-w-0 items-center gap-1 text-xs leading-tight text-cp-sub">
+              <span data-reel-badge className="flex shrink-0 items-center gap-1 font-semibold text-cp-ink-3">
                 <Play size={9} fill="currentColor" aria-hidden />Reel
               </span>
-              <span className="flex min-w-0 items-center gap-1 text-[10px] text-zinc-300">
+              <span aria-hidden className="shrink-0">·</span>
+              <span className="flex min-w-0 items-center gap-1">
                 <Music2 size={11} aria-hidden className="shrink-0" />
                 <span data-reel-audio className="min-w-0 truncate">{item.audio_track || 'Original audio'}</span>
               </span>
@@ -583,29 +597,29 @@ const FeedCard = React.memo(function FeedCard({
           )}
         </div>
         <div className="relative" data-post-menu-open={menuOpen ? 'true' : undefined}>
-          <button type="button" aria-label={`More options for ${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="cp-hit p-2 text-white">
-            <MoreHorizontal size={22} />
+          <button type="button" aria-label={`More options for ${item.username}'s ${isReel ? 'Reel' : 'post'}`} onClick={() => actions.setOpenPostMenuId((id) => id === itemKey ? null : itemKey)} className="flex h-10 w-10 items-center justify-center text-white cp-hit">
+            <MoreHorizontal size={21} />
           </button>
           {menuOpen && (
-            <div ref={menuRef} className={`absolute right-0 z-20 w-52 overflow-hidden rounded-xl border border-zinc-800 bg-cp-input py-1 shadow-2xl ${menuUp ? 'bottom-full' : 'top-full'}`}>
-              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full truncate px-3.5 py-3 text-left text-[13px] leading-5 font-semibold text-zinc-100 hover:bg-white/5">{isFollowing ? `Unfollow ${item.username}` : isPending ? 'Cancel follow request' : `Follow ${item.username}`}</button>}
-              <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
-              <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-              {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
-              {isOwn && !isReel && <button onClick={() => { actions.openInsights(item.id); actions.setOpenPostMenuId(null); }} data-menu-insights="" className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">View insights</button>}
-              {isOwn && !isReel && <button onClick={() => actions.editPost(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Edit post</button>}
-              <button onClick={() => void actions.copyItemLink(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Copy link</button>
-              {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
-              {!isOwn && <button onClick={() => { void actions.markNotInterested(item); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Not interested in this {isReel ? 'Reel' : 'post'}</button>}
-              {!isOwn && <button onClick={() => actions.reportItem(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-rose-300 hover:bg-white/5">Report {isReel ? 'Reel' : 'post'}</button>}
-              {!isOwn && <button onClick={() => { void actions.hidePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-rose-300 hover:bg-white/5">Hide</button>}
+            <div ref={menuRef} className={`absolute right-1 z-20 w-56 overflow-hidden rounded-2xl bg-cp-raised py-1 shadow-[0_16px_40px_rgba(0,0,0,0.45)] ${menuUp ? 'bottom-full' : 'top-full'}`}>
+              {!isOwn && <button onClick={() => { void actions.toggleFeedFollow(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full truncate px-4 py-3 text-left text-sm leading-5 font-semibold text-zinc-100 hover:bg-white/5">{isFollowing ? `Unfollow ${item.username}` : isPending ? 'Cancel follow request' : `Follow ${item.username}`}</button>}
+              <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-4 py-3 text-left text-sm leading-5 text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
+              <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-4 py-3 text-left text-sm leading-5 text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+              {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-4 py-3 text-left text-sm leading-5 text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
+              {isOwn && !isReel && <button onClick={() => { actions.openInsights(item.id); actions.setOpenPostMenuId(null); }} data-menu-insights="" className="w-full px-4 py-3 text-left text-sm leading-5 text-zinc-100 hover:bg-white/5">View insights</button>}
+              {isOwn && !isReel && <button onClick={() => actions.editPost(item)} className="w-full px-4 py-3 text-left text-sm leading-5 text-zinc-100 hover:bg-white/5">Edit post</button>}
+              <button onClick={() => void actions.copyItemLink(item)} className="w-full px-4 py-3 text-left text-sm leading-5 text-zinc-100 hover:bg-white/5">Copy link</button>
+              {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-4 py-3 text-left text-sm leading-5 font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
+              {!isOwn && <button onClick={() => { void actions.markNotInterested(item); actions.setOpenPostMenuId(null); }} className="w-full px-4 py-3 text-left text-sm leading-5 text-zinc-100 hover:bg-white/5">Not interested in this {isReel ? 'Reel' : 'post'}</button>}
+              {!isOwn && <button onClick={() => actions.reportItem(item)} className="w-full px-4 py-3 text-left text-sm leading-5 text-rose-300 hover:bg-white/5">Report {isReel ? 'Reel' : 'post'}</button>}
+              {!isOwn && <button onClick={() => { void actions.hidePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-4 py-3 text-left text-sm leading-5 text-rose-300 hover:bg-white/5">Hide</button>}
             </div>
           )}
         </div>
       </div>
       {!isReel && item.repost_count > 0 && item.reposted_by_username && (
-        <p className="flex items-center gap-1.5 px-4 pb-2 text-[11px] text-zinc-400">
-          <RepostIcon size={13} className="text-cp-link" />
+        <p className="m-0 flex items-center gap-1.5 px-3 pb-2 text-xs text-cp-sub">
+          <RepostIcon size={13} />
           Reposted by {item.reposted_by_username.replace(/^@/, '')}
         </p>
       )}
@@ -617,9 +631,10 @@ const FeedCard = React.memo(function FeedCard({
           {item.quote_kind && <QuoteEmbed kind={item.quote_kind} original={quoted} onOpen={quoted ? () => actions.openQuoted(item.quote_kind, quoted) : null} />}
         </div>
       )}
-      {hasMedia && <div className="px-2">
+      {hasMedia && (
         <FeedMedia
           kind={item.kind}
+          bleed
           urls={isReel ? item.media_urls : item.media}
           isVideo={isVideo}
           poster={isReel ? item.cover_url : ''}
@@ -644,56 +659,65 @@ const FeedCard = React.memo(function FeedCard({
             className="absolute bottom-3 right-3 z-10"
           />}
         </FeedMedia>
-      </div>}
+      )}
 
-      <div className="flex items-center gap-5 px-3 pt-2.5">
-        <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`cp-hit transition-transform active:scale-90 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
-          <Heart size={25} fill={isLiked ? 'currentColor' : 'none'} />
+      <div data-post-actions="" className="flex items-center gap-1 px-1.5 pt-1.5 text-white">
+        <button type="button" aria-label={isLiked ? 'Unlike' : 'Like'} aria-pressed={isLiked} onClick={() => void likeItem()} className={`${actionClass} ${isLiked ? 'text-rose-500' : ''}`}>
+          <Heart size={24} strokeWidth={1.75} fill={isLiked ? 'currentColor' : 'none'} />
+          {!likesHidden && likesCount > 0 && <span aria-hidden data-like-count="" className="text-white">{compactCount(likesCount)}</span>}
         </button>
-        <button type="button" aria-label="Comments" onClick={() => void actions.openComments(item.id, item.kind)} className="cp-hit text-white"><MessageCircle size={24} /></button>
-        <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className="cp-hit text-white"><Share2 size={23} /></button>
+        <button type="button" aria-label="Comments" onClick={() => void actions.openComments(item.id, item.kind)} className={actionClass}>
+          <MessageCircle size={23} strokeWidth={1.75} />
+          {commentsCount > 0 && <span aria-hidden data-comment-count="">{compactCount(commentsCount)}</span>}
+        </button>
+        <button type="button" aria-label={`Share ${isReel ? 'Reel' : 'post'}`} onClick={() => (isReel ? actions.openReelShare(item) : actions.openShare(item.id))} className={actionClass}>
+          <Share2 size={22} strokeWidth={1.75} />
+        </button>
         <button
           type="button"
           aria-label={isReposted ? 'Undo repost' : 'Repost'}
           aria-pressed={isReposted}
           onClick={() => (isReel ? actions.toggleReelRepost(item.id) : actions.openRepostChoice(item))}
-          className={`cp-hit flex items-center gap-1 text-[10px] ${isReposted ? 'text-cp-link' : 'text-white'}`}
+          className={`${actionClass} ${isReposted ? 'text-cp-link' : ''}`}
         >
-          <RepostIcon size={22} active={isReposted} />
-          <span>{(isReel ? Number(item.reposts_count) : item.repost_count) || 0}</span>
+          <RepostIcon size={22} strokeWidth={1.75} active={isReposted} />
+          {repostsCount > 0 && <span aria-hidden data-repost-count="">{compactCount(repostsCount)}</span>}
         </button>
-        <button type="button" data-save-button aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className="cp-hit ml-auto text-white">
-          <Bookmark size={24} fill={isSaved ? 'currentColor' : 'none'} />
+        <button type="button" data-save-button aria-label={isSaved ? 'Remove from Saved' : 'Save'} aria-pressed={isSaved} onClick={() => void saveItem()} className={`${actionClass} ml-auto`}>
+          <Bookmark size={23} strokeWidth={1.75} fill={isSaved ? 'currentColor' : 'none'} />
         </button>
       </div>
-      <div className="px-3 pt-2">
-        <p className="text-left text-[13px] font-bold text-white">
-          {item.hide_like_counts && !isOwn ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}
-          {(isReel || item.views_count != null) && <span data-views className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} {Number(item.views_count) === 1 ? 'view' : 'views'}</span>}
-          {isOwn && !isReel && <button type="button" data-insights-link="" onClick={() => actions.openInsights(item.id)} className="ml-1.5 font-semibold text-cp-link cp-hit">Insights</button>}
+      <div className="px-3">
+        <p className="sr-only">
+          {likesHidden ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}, {commentsCount.toLocaleString()} {commentsCount === 1 ? 'comment' : 'comments'}
         </p>
+        {(showViews || (isOwn && !isReel)) && (
+          <p className="m-0 flex items-center gap-1.5 text-xs tabular-nums text-cp-sub">
+            {showViews && <span data-views="">{viewsCount.toLocaleString()} {viewsCount === 1 ? 'view' : 'views'}</span>}
+            {likesHidden && <span>{showViews ? '· ' : ''}Likes hidden</span>}
+            {isOwn && !isReel && <button type="button" data-insights-link="" onClick={() => actions.openInsights(item.id)} className="font-semibold text-cp-link cp-hit">{showViews ? '· ' : ''}Insights</button>}
+          </p>
+        )}
         {hasMedia && <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} onOpenTag={actions.openTag} onOpenMention={(name) => void actions.openMention(name)} />}
         {hasMedia && !isReel && item.has_poll && <PostPoll poll={poll} busy={pollBusy} isOwn={isOwn} onVote={(optionId) => void actions.votePoll(item.id, optionId)} />}
         {hasMedia && !isReel && item.quote_kind && <QuoteEmbed kind={item.quote_kind} original={quoted} onOpen={quoted ? () => actions.openQuoted(item.quote_kind, quoted) : null} />}
         {!isReel && item.tagged?.length > 0 && (
-          <p className="mt-1 text-left text-[12px] text-zinc-400">
+          <p className="mt-1 text-left text-xs text-cp-sub">
             With{' '}
             {item.tagged.map((person, index) => (
               <React.Fragment key={person.id}>
                 {index > 0 && ', '}
-                <button type="button" onClick={() => actions.setSelectedProfileId(person.id)} className="font-semibold text-cp-link">{person.username}</button>
+                <button type="button" onClick={() => actions.setSelectedProfileId(person.id)} className="font-semibold text-cp-ink">{person.username}</button>
               </React.Fragment>
             ))}
           </p>
         )}
         {!isReel && item.trip && (
-          <button type="button" onClick={() => actions.openTrip(item.trip.id)} className="mt-1.5 flex max-w-full items-center gap-1.5 rounded-full border border-white/[0.12] px-2.5 py-1 text-[11px] font-semibold text-cp-link cp-hit">
-            <Route size={12} aria-hidden className="shrink-0" />
+          <button type="button" onClick={() => actions.openTrip(item.trip.id)} className="mt-2 flex max-w-full items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-cp-ink cp-hit">
+            <Route size={13} aria-hidden className="shrink-0 text-cp-sub" />
             <span className="truncate">{[item.trip.title, item.trip.destination].filter(Boolean).join(' · ') || 'Trip'}</span>
           </button>
         )}
-        {commentsCount > 0 && <button type="button" onClick={() => void actions.openComments(item.id, item.kind)} className="mt-1 block text-left text-[13px] text-cp-faint">{commentsCount === 1 ? 'View 1 comment' : `View all ${commentsCount} comments`}</button>}
-        <p className="mt-1.5 text-left text-[9px] uppercase tracking-wide text-cp-faint">{formatRelativeTimestamp(item.created_at)}{item.edited_at ? ' · Edited' : ''}</p>
       </div>
     </article>
   );
@@ -5046,19 +5070,19 @@ export default function App() {
   const openPreferences = useCallback(() => setPreferencesOpen(true), []);
   // Bottom navigation tabs.
   const navItems = [
-    { key: 'home', label: 'Home', Icon: Home },
-    { key: 'search', label: 'Search', Icon: Search },
-    { key: 'trips', label: 'Explore', Icon: Compass, badge: visibleTripPendingCount, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
-    { key: 'reels', label: 'Reels', Icon: ReelsIcon, fillWhenActive: true },
+    { key: 'home', label: 'Home', Icon: HomeIcon },
+    { key: 'search', label: 'Search', Icon: SearchIcon },
+    // Trip requests waiting for an answer show as a dot; the label carries the count.
+    { key: 'trips', label: 'Explore', Icon: ExploreIcon, badge: visibleTripPendingCount, dot: true, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
+    { key: 'reels', label: 'Reels', Icon: ReelsIcon },
     // Chats with unread messages, not single messages: a chatty friend counts once.
-    { key: 'message', label: 'Messages', Icon: MessagesIcon, fillWhenActive: true, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
+    { key: 'message', label: 'Messages', Icon: MessagesIcon, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
   ];
   const selectNavTab = (key) => {
     if (key === 'home') openFeedHome();
     else if (key === 'search' && tab === 'search') setSearchRefreshToken((token) => token + 1);
     else setTab(key);
   };
-  const activeNavIndex = navItems.findIndex((item) => item.key === tab);
   // An open chat (a DM, a group or a travel community) hides the app header, the Messages
   // mode switch and the tab bar, so the conversation has the whole screen.
   const chatFullScreen = tab === 'message' && (
@@ -5158,7 +5182,7 @@ export default function App() {
           <div className="cp-ambient relative flex h-full flex-col">
             {tab !== 'profile' && tab !== 'reels' && !chatFullScreen && (
               // On Home the frosted header floats over the feed so posts scroll beneath the glass.
-              <header className={`cp-glass-header z-30 shrink-0 px-4 pb-1.5 ${tab === 'home' ? 'absolute inset-x-0 top-0' : 'relative'}`}>
+              <header className={`cp-glass-header z-30 shrink-0 px-4 pb-1 ${tab === 'home' ? 'absolute inset-x-0 top-0' : 'relative'}`}>
                 {/* Equal side columns keep the title centred; the right one holds two 40px icon buttons. */}
                 <div className="grid h-11 grid-cols-[84px_1fr_84px] items-center">
                   <button
@@ -5187,10 +5211,10 @@ export default function App() {
                       onClick={openNotifications}
                       className="relative flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition-transform duration-150 hover:bg-white/[0.06] active:scale-90 cp-hit"
                     >
-                      <Heart size={22} strokeWidth={1.9} />
+                      <Heart size={24} strokeWidth={1.75} />
                       {/* Unread notifications, follow requests and trip requests waiting for an answer. */}
                       {menuBadgeCount > 0 && (
-                        <span aria-hidden="true" data-badge="notifications" className="absolute -right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none tabular-nums text-white ring-2 ring-cp-bg">
+                        <span aria-hidden="true" data-badge="notifications" className="absolute right-0 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold leading-none tabular-nums text-white ring-2 ring-cp-bg">
                           {menuBadgeCount > 9 ? '9+' : menuBadgeCount}
                         </span>
                       )}
@@ -5203,7 +5227,7 @@ export default function App() {
                       onClick={() => setConnectOpen(true)}
                       className="relative flex h-10 w-10 items-center justify-center justify-self-end rounded-full text-cp-ink transition-transform duration-150 hover:bg-white/[0.06] active:scale-90 cp-hit"
                     >
-                      <Users size={22} strokeWidth={1.9} />
+                      <Users size={24} strokeWidth={1.75} />
                     </button>
                   </div>
                 </div>
@@ -5214,7 +5238,7 @@ export default function App() {
             <main className="relative flex-1 min-h-0 overflow-hidden">
               <div ref={feedScrollRef} className={tab === 'home' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
                 <ErrorBoundary>
-                <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.125rem)' }}>
+                <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3rem)' }}>
                   <PullIndicator distance={pullDistance} refreshing={pullRefreshing && pullDistance === 0} />
                   <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5">
                     {storyGroups.map((story) => {
@@ -5255,25 +5279,25 @@ export default function App() {
                   </section>
 
                   {showSafetyCheckin && (
-                    <section aria-label="Safety check-in" className="mx-4 mb-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                      <div className="flex items-start gap-3">
-                        <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-300" />
+                    <section aria-label="Safety check-in" className="border-b border-cp-line px-4 pb-3.5 pt-1">
+                      <div className="flex items-center gap-2.5">
+                        <ShieldCheck size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-emerald-300" />
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-cp-ink">Daily safety check-in</p>
-                          <p className="mt-0.5 text-xs text-cp-sub">{activeSafetyTrip.trip_code} · {activeSafetyTrip.destination}. Tap once to let us know you’re okay today.</p>
+                          <p className="m-0 text-[15px] font-semibold text-cp-ink">Daily check-in</p>
+                          <p className="m-0 truncate text-xs tabular-nums text-cp-sub">{activeSafetyTrip.trip_code} · {activeSafetyTrip.destination}</p>
                         </div>
+                        <a href="tel:112" className="shrink-0 text-xs font-semibold text-rose-300 cp-hit">Call 112</a>
                       </div>
                       <div className="mt-3 flex gap-2">
-                        <button type="button" disabled={checkinBusy} onClick={() => void confirmSafeCheckin()} className="h-9 flex-1 rounded-lg bg-emerald-400 text-xs font-bold text-cp-bg disabled:opacity-60">{checkinBusy ? 'Saving…' : 'I’m safe'}</button>
+                        <button type="button" disabled={checkinBusy} onClick={() => void confirmSafeCheckin()} className="h-10 flex-1 rounded-full bg-[#2563EB] text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-60">{checkinBusy ? 'Saving…' : 'I’m safe'}</button>
                         {safetySettings?.emergency_contact_phone ? (
-                          <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-cp-card px-2 text-xs font-semibold text-cp-ink">
-                            <Phone size={13} /><span className="truncate">Call {safetySettings.emergency_contact_name || 'contact'}</span>
+                          <a href={`tel:${safetySettings.emergency_contact_phone}`} className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-cp-raised px-3 text-sm font-semibold text-cp-ink transition active:scale-[0.98]">
+                            <Phone size={14} aria-hidden /><span className="truncate">Call {safetySettings.emergency_contact_name || 'contact'}</span>
                           </a>
                         ) : (
-                          <button type="button" onClick={() => openProfileTarget('settings')} className="h-9 flex-1 rounded-lg border border-white/[0.08] bg-cp-card text-xs font-semibold text-cp-ink">Add emergency contact</button>
+                          <button type="button" onClick={() => openProfileTarget('settings')} className="h-10 flex-1 rounded-full bg-cp-raised text-sm font-semibold text-cp-ink transition active:scale-[0.98]">Add emergency contact</button>
                         )}
                       </div>
-                      <a href="tel:112" className="mt-2 block text-center text-[11px] font-semibold text-rose-300">Emergency? Call 112</a>
                     </section>
                   )}
 
@@ -5311,7 +5335,7 @@ export default function App() {
                           showFollowPill={item.rank_followed === false}
                           followBusy={feedFollowBusyIds.has(item.user_id)}
                           isOnline={visibleOnlineUserIds.includes(item.user_id)}
-                          timestamp={formatRelativeTimestamp(item.created_at)}
+                          timestamp={timeAgo(item.created_at)}
                           onOpenProfile={() => setSelectedProfileId(item.user_id)}
                           onOpenTrip={() => openTrip(item.id)}
                           onToggleFollow={() => void toggleFeedFollow(item.user_id)}
@@ -5372,25 +5396,25 @@ export default function App() {
                     <div className="flex flex-col items-center pb-10">
                       <EmptyState
                         icon={Route}
-                        title="Nothing in your feed yet"
-                        description="Follow a few travellers, or post your own trip. Heading to Manali, Rishikesh or Goa soon? Put your dates up."
+                        title="Your feed is empty"
+                        description="Follow travellers or post a trip."
                         actionLabel="Post a trip"
                         onAction={openCreateTrip}
                         className="pb-3"
                       />
-                      <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:bg-white/[0.04] hover:text-cp-ink active:scale-95 cp-hit"><ReelsIcon size={16} />or post a Reel</button>
+                      <button type="button" onClick={openReelStudio} className="flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-cp-sub transition hover:text-cp-ink active:scale-95 cp-hit"><ReelsIcon size={16} />Post a Reel</button>
                     </div>
                   )}
                   {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (feedMode === 'Trips' || (feedMode === 'Communities' && communityHome.communities.length > 0)) && (
                     <ModeEmpty mode={feedMode} onCreateTrip={openCreateTrip} />
                   )}
                   {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (hasFeedItems || feedMode !== 'Home') && feedMode !== 'Trips' && feedMode !== 'Communities' && (
-                    <p className="mx-4 my-6 rounded-2xl border border-dashed border-white/[0.08] px-6 py-10 text-center text-sm text-cp-sub">{feedMode === 'Home' ? 'Nothing to show right now.' : feedMode === 'Following' ? 'No posts or Reels from people you follow yet.' : 'No posts or Reels from your favorites yet.'}</p>
+                    <p className="m-0 px-6 py-14 text-center text-[15px] text-cp-sub">{feedMode === 'Home' ? 'Nothing new right now' : feedMode === 'Following' ? 'Nothing from people you follow yet' : 'Nothing from your favorites yet'}</p>
                   )}
                   {(feedLoading || (feedRefreshing && feed.length === 0)) && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
                   {feedLoadingMore && <SkeletonGroup label="Loading more posts"><PostSkeleton /></SkeletonGroup>}
                   {!feedLoadingMore && feedHasMore && !feedError && feed.length > 0 && (
-                    <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block rounded-full border border-zinc-700 px-5 py-2 text-xs font-semibold text-zinc-300 cp-hit">
+                    <button onClick={() => void loadMoreFeed()} className="mx-auto my-4 block h-9 rounded-full bg-cp-raised px-5 text-[13px] font-semibold text-cp-ink cp-hit">
                       Load more
                     </button>
                   )}
@@ -5411,7 +5435,7 @@ export default function App() {
               {tab === 'home' && newPostsCount > 0 && (
                 <div
                   className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
-                  style={{ top: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.625rem)' }}
+                  style={{ top: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3.5rem)' }}
                 >
                   <span className="pointer-events-auto"><NewPostsPill count={newPostsCount} onShow={() => void showNewPosts()} /></span>
                 </div>
@@ -5426,15 +5450,15 @@ export default function App() {
                   data-fab-lift={fabLift || undefined}
                   onClick={() => setCreateChooserOpen(true)}
                   className="cp-fab absolute right-4 z-20 flex h-10 w-10 items-center justify-center rounded-xl transition-[translate,scale] duration-150 active:scale-90"
-                  // 1rem above the nav (its content is 3.4375rem tall), matching the 1rem right inset.
-                  style={{ bottom: 'calc(3.4375rem + 1rem + max(var(--cp-safe-bottom), 10px))', translate: fabLift ? `0 -${fabLift}px` : undefined }}
+                  // 1rem above the 56px nav, matching the 1rem right inset.
+                  style={{ bottom: 'calc(3.5rem + 1rem + var(--cp-safe-bottom))', translate: fabLift ? `0 -${fabLift}px` : undefined }}
                 >
                   <Plus size={20} strokeWidth={2.5} color="#FFFFFF" aria-hidden />
                 </button>
               )}
 
               {mountedTabs.reels && (
-                <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.4375rem+max(var(--cp-safe-bottom),10px)))]' : 'hidden'}>
+                <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
@@ -5444,12 +5468,12 @@ export default function App() {
               )}
 
               {mountedTabs.message && (
-                <div className={tab === 'message' ? `flex h-full flex-col ${chatFullScreen ? '' : 'pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]'}` : 'hidden'}>
+                <div className={tab === 'message' ? `flex h-full flex-col ${chatFullScreen ? '' : 'pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]'}` : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
-                  <div className={chatFullScreen || (messageMode === 'community' && openCommunityId) ? 'hidden' : 'grid grid-cols-2 gap-1 px-3 pb-2 pt-1'}>
-                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'direct' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'} cp-hit`}>Trip chats &amp; DMs</button>
-                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`rounded-lg py-2 text-sm font-semibold ${messageMode === 'community' ? 'bg-cp-card text-cp-ink ring-1 ring-white/[0.07]' : 'text-cp-faint'} cp-hit`}>Community</button>
+                  <div className={chatFullScreen || (messageMode === 'community' && openCommunityId) ? 'hidden' : 'mx-4 mb-1 mt-1.5 grid grid-cols-2 rounded-full bg-white/[0.06] p-[3px]'}>
+                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`h-8 rounded-full text-[13px] font-semibold transition-colors duration-150 ${messageMode === 'direct' ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub'} cp-hit`}>Trip chats &amp; DMs</button>
+                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`h-8 rounded-full text-[13px] font-semibold transition-colors duration-150 ${messageMode === 'community' ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub'} cp-hit`}>Community</button>
                   </div>
                   {messageMode === 'direct' ? (
                         <div className="min-h-0 flex-1">
@@ -5503,7 +5527,7 @@ export default function App() {
               )}
 
               {mountedTabs.trips && (
-                <div className={tab === 'trips' ? 'h-full pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
+                <div className={tab === 'trips' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <TripsSection
@@ -5533,7 +5557,7 @@ export default function App() {
               )}
 
               {mountedTabs.search && (
-                <div className={tab === 'search' ? 'h-full pb-[calc(3.25rem+max(var(--cp-safe-bottom),10px))]' : 'hidden'}>
+                <div className={tab === 'search' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <SearchSection
@@ -5595,21 +5619,10 @@ export default function App() {
             </main>
 
             {!chatFullScreen && (
-            <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 overflow-hidden px-1 pt-1.5 will-change-transform sm:absolute">
-              {/* Sliding blue pill behind the active icon. The track spans the nav, so a translate of
-                  n% moves the pill to the centre of slot n; transform keeps the slide off the layout path.
-                  The nav clips the moved track, so it never widens the frame sideways. */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-1 top-1.5 h-[30px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-                style={{
-                  transform: `translateX(${((Math.max(activeNavIndex, 0) * 2) + 1) * 10}%)`,
-                  opacity: activeNavIndex < 0 ? 0 : 1
-                }}
-              >
-                <span className="absolute -left-[27px] top-0 h-[30px] w-[54px] rounded-full bg-[#2563EB]/[0.16]" />
-              </span>
-              {navItems.map(({ key, label, Icon, fillWhenActive = false, badge = 0, badgeLabel }) => {
+            <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 overflow-hidden will-change-transform sm:absolute">
+              {/* Icons only, 56px tall: the open tab is filled in the accent colour, the others are
+                  outlines. Each button keeps its name for screen readers. */}
+              {navItems.map(({ key, label, Icon, badge = 0, dot = false, badgeLabel }) => {
                 const active = tab === key;
                 return (
                   <button
@@ -5619,20 +5632,18 @@ export default function App() {
                     aria-label={badge && badgeLabel ? `${label}, ${badgeLabel(badge)}` : label}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => selectNavTab(key)}
-                    className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold transition-transform duration-150 active:scale-90 ${active ? 'text-cp-link' : 'text-cp-faint hover:text-cp-sub'}`}
+                    className={`relative flex h-14 min-w-0 items-center justify-center transition-[color,scale] duration-150 active:scale-[0.88] ${active ? 'text-cp-link' : 'text-cp-ink-3 hover:text-cp-ink'}`}
                   >
-                    <Icon
-                      size={22}
-                      strokeWidth={active ? 2 : 1.9}
-                      className={`transition-transform duration-200 ${active ? 'scale-[1.21]' : ''}`}
-                      {...(fillWhenActive ? { filled: active } : null)}
-                    />
-                    <span aria-hidden="true" className="max-w-full truncate">{label}</span>
-                    {badge > 0 && (
-                      <span aria-hidden="true" data-badge={key} className={`absolute left-1/2 top-0 ml-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full ${key === 'message' ? 'bg-rose-600' : 'bg-[#2563EB]'} px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-cp-bg`}>
-                        {badge > 9 ? '9+' : badge}
-                      </span>
-                    )}
+                    <span className="relative">
+                      <Icon size={25} strokeWidth={1.75} filled={active} />
+                      {badge > 0 && (dot
+                        ? <span aria-hidden="true" data-badge={key} className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-cp-bg" />
+                        : (
+                          <span aria-hidden="true" data-badge={key} className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold leading-none tabular-nums text-white ring-2 ring-cp-bg">
+                            {badge > 9 ? '9+' : badge}
+                          </span>
+                        ))}
+                    </span>
                   </button>
                 );
               })}
@@ -5642,7 +5653,7 @@ export default function App() {
         )}
 
         {mediaEditorMode && (
-          <Suspense fallback={<div className={`cp-keep-dark ${APP_FRAME} z-[80] flex items-center justify-center bg-black text-sm text-zinc-400`}>Loading editor…</div>}>
+          <Suspense fallback={<div role="status" aria-label="Opening the editor" className={`cp-keep-dark ${APP_FRAME} z-[80] flex flex-col items-center justify-center gap-4 bg-black px-6`}><span className="cp-skeleton block aspect-[4/5] w-full max-w-[340px] rounded-2xl" /><span className="cp-skeleton block h-3 w-40 rounded-full" /></div>}>
             <MediaEditorStudio
               mode={mediaEditorMode}
               files={mediaEditorMode === 'story' ? storyFiles : postFiles}

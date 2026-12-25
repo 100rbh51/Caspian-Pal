@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Caspian's dark navy, matching the top of the web app's backgrounds. -->
-    <color name="caspianBackground">#0A0E17</color>
-    <color name="caspianStatusBar">#0A0E17</color>
+    <!-- Caspian's obsidian, matching the web app's Dark mode background. -->
+    <color name="caspianBackground">#09090B</color>
+    <color name="caspianStatusBar">#09090B</color>
     <!-- Caspian blue: the tint of notification icons. -->
     <color name="caspianAccent">#2563EB</color>
 </resources>

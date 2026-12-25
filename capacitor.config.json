@@ -2,7 +2,7 @@
   "appId": "me.caspianpal.app",
   "appName": "Caspian Pal",
   "webDir": "dist",
-  "backgroundColor": "#0A0E17",
+  "backgroundColor": "#09090B",
   "plugins": {
     "SystemBars": {
       "style": "DARK",

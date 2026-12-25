@@ -251,7 +251,7 @@ export function EditPostSheet({ post, userId, onSaved, onClose, isActive = true 
           <div className="space-y-2">
             <button type="button" onClick={() => setPicker('tags')} disabled={tags.status !== 'ready'} className={`${ui.secondary} h-11 w-full justify-between px-3 text-sm disabled:opacity-60`}>
               <span className="flex min-w-0 items-center gap-2"><UserPlus size={16} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">Tag people</span></span>
-              <span className="min-w-0 truncate text-xs font-normal text-cp-sub">{tags.status === 'loading' ? 'Loading…' : tags.people.length ? `${tags.people.length} tagged` : 'None'}</span>
+              <span className="min-w-0 truncate text-xs font-normal text-cp-sub">{tags.status === 'loading' ? <span role="status" aria-label="Loading" className="cp-skeleton inline-block h-3 w-14 rounded-full align-middle" /> : tags.people.length ? `${tags.people.length} tagged` : 'None'}</span>
             </button>
             <button type="button" onClick={() => setPicker('trip')} className={`${ui.secondary} h-11 w-full justify-between px-3 text-sm`}>
               <span className="flex min-w-0 items-center gap-2"><Route size={16} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">Link a trip</span></span>
