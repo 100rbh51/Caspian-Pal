@@ -1,5 +1,4 @@
-// The numbers on the side drawer: followers, following, trips, Reels, companions, saved items and
-// the ID check. They load every time the drawer opens (and when `refreshKey` changes while it is
+// The numbers on the side drawer: followers, following, companions, saved items and the ID check. They load every time the drawer opens (and when `refreshKey` changes while it is
 // open), each on its own, so one failing count never blanks the others. The last numbers are kept
 // on this phone per account, so the drawer shows them at once; a count that fails is retried.
 import { useEffect, useRef, useState } from 'react';
@@ -7,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 const STORE = 'caspian.drawerStats.';
 const RETRY_MS = 1500;
 const MAX_TRIES = 3;
-export const STAT_KEYS = ['followers', 'following', 'trips', 'reels', 'companions', 'saved', 'verification'];
+export const STAT_KEYS = ['followers', 'following', 'companions', 'saved', 'verification'];
 const EMPTY = Object.freeze(Object.fromEntries(STAT_KEYS.map((key) => [key, null])));
 
 const readStored = (userId) => {
@@ -33,8 +32,6 @@ const counted = (result) => {
 const LOADERS = {
   followers: async (db, userId) => counted(await db.from('follows').select('follower_id', head).eq('following_id', userId).eq('status', 'accepted')),
   following: async (db, userId) => counted(await db.from('follows').select('following_id', head).eq('follower_id', userId).eq('status', 'accepted')),
-  trips: async (db, userId) => counted(await db.from('trip_members').select('trip_id', head).eq('user_id', userId)),
-  reels: async (db, userId) => counted(await db.from('reels').select('id', head).eq('user_id', userId)),
   // Everyone sharing one of your trips, once each.
   companions: async (db, userId) => {
     const mine = await db.from('trip_members').select('trip_id').eq('user_id', userId).limit(300);

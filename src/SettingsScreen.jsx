@@ -161,6 +161,7 @@ const SEARCH_ENTRIES = [
   ['Terms of Service', 'resources', 'terms', 'terms rules'],
   ['Community & travel safety guidelines', 'guidelines', '', 'rules community guidelines'],
   ['Help centre', 'resources', 'help-centre', 'faq help'],
+  ['Support and feedback', 'resources', 'support-feedback', 'support feedback report a bug problem crash broken suggestion idea'],
   ['Contact support', 'resources', 'contact-support', 'support chat call'],
   ['About Caspian Pal', 'resources', 'about', 'about version']
 ];
@@ -210,6 +211,8 @@ export default function SettingsScreen({
   onOpenInfoPage, onOpenPreferences, onOpenProfilePanel, onLogout,
   // Terms of Service and Privacy Policy open in the app's reader, on top of Settings.
   onOpenLegal = null,
+  // Support and feedback opens on top of Settings.
+  onOpenSupport = null,
   // Government ID checks: admins review them; onVerified tells the app the member is verified.
   isAdmin = false, onOpenAdminReview = null, onVerified = null
 }) {
@@ -352,6 +355,7 @@ export default function SettingsScreen({
     onChatDataCleared: onChatDataCleared || (() => {}),
     onOpenInfoPage: onOpenInfoPage || (() => {}),
     onOpenLegal: onOpenLegal || (() => {}),
+    onOpenSupport: onOpenSupport || (() => {}),
     onOpenPreferences: onOpenPreferences || (() => {}),
     onOpenProfilePanel: onOpenProfilePanel || (() => {}),
     onLogout: onLogout || (() => {}),
@@ -359,7 +363,7 @@ export default function SettingsScreen({
     onOpenAdminReview: onOpenAdminReview || (() => {}),
     onVerified: onVerified || (() => {})
   }), [
-    authUser, back, chatInbox, currentUser, go, highlight, isAdmin, onChatDataCleared, onIdentityUpdated, onLogout, onOpenAdminReview, onOpenInfoPage, onOpenLegal,
+    authUser, back, chatInbox, currentUser, go, highlight, isAdmin, onChatDataCleared, onIdentityUpdated, onLogout, onOpenAdminReview, onOpenInfoPage, onOpenLegal, onOpenSupport,
     onOpenPreferences, onOpenProfilePanel, onSafetyChanged, onSocialChanged, profile, saveNotifications, savePrivacy,
     onVerified, saveProfile, setProfileRow, settings, supabase, toast, userId
   ]);

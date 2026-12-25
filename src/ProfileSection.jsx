@@ -15,6 +15,7 @@ import { ChipToggleGroup, EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput
 import { errorReason, isNetworkError, userError } from './userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, USERNAME_TAKEN, cleanUsername, usernameSaveError, usernameTaken } from './usernames';
 import useNow from './useNow';
+import { identityLimitError, nameChangeCounts, nameStatus, saveIdentity, usernameStatus } from './identityLimits';
 import { noteBlocked } from './hiddenAuthors';
 import { TextPostTile } from './home/PostExtras';
 
@@ -151,6 +152,7 @@ const ProfileSection = ({
   const [detailLiked, setDetailLiked] = useState(false);
   const [detailSaved, setDetailSaved] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const editNow = useNow(60_000, editOpen);
   const [editSaving, setEditSaving] = useState(false);
   const [editForm, setEditForm] = useState({
     username: '', full_name: '', bio: '', website: '', category: '',
@@ -585,9 +587,23 @@ const ProfileSection = ({
     event?.preventDefault();
     if (!userId || editSaving) return;
     const nextUsername = editForm.username.trim().replace(/^@/, '').toLowerCase();
+    const nextName = editForm.full_name.trim().slice(0, 100);
     const website = editForm.website.trim();
     if (!USERNAME_RE.test(nextUsername)) {
       setMessage(USERNAME_RULE, true);
+      return;
+    }
+    // The username and name limits (20261231190000): say so before anything is uploaded.
+    const usernameChanged = Boolean(profile) && nextUsername !== (profile.username || '');
+    const nameChanged = Boolean(profile) && nextName !== String(profile.full_name || '').trim();
+    const usernameLimit = usernameStatus(profile);
+    const nameLimit = nameStatus(profile);
+    if (usernameChanged && usernameLimit.locked) {
+      setMessage(usernameLimit.hint, true);
+      return;
+    }
+    if (nameChanged && nameLimit.locked && nameChangeCounts(profile?.full_name, nextName)) {
+      setMessage(nameLimit.hint, true);
       return;
     }
     if (editForm.bio.length > 150) {
@@ -601,7 +617,7 @@ const ProfileSection = ({
     setEditSaving(true);
     let uploadedPath = '';
     try {
-      if (await usernameTaken(db, nextUsername, userId)) {
+      if ((usernameChanged || !profile) && await usernameTaken(db, nextUsername, userId)) {
         setMessage(USERNAME_TAKEN, true);
         return;
       }
@@ -617,10 +633,21 @@ const ProfileSection = ({
         if (uploadError) throw uploadError;
         avatarUrl = getMediaUrl(db, uploadedPath);
       }
+      // A new username or name goes through update_profile_identity first, so a limit stops the
+      // save before the other fields change.
+      let identity = null;
+      if (usernameChanged || nameChanged) {
+        const { data: savedIdentity, error: identityError } = await saveIdentity(db, userId, {
+          username: usernameChanged ? nextUsername : null,
+          fullName: nameChanged ? nextName : null
+        });
+        if (identityError) throw identityError;
+        identity = savedIdentity;
+      }
       const values = {
         id: userId,
-        username: nextUsername,
-        full_name: editForm.full_name.trim().slice(0, 100) || null,
+        username: identity?.username ?? nextUsername,
+        full_name: identity ? identity.full_name ?? null : nextName || null,
         bio: editForm.bio.trim().slice(0, 150) || null,
         website: website || null,
         category: editForm.category.trim().slice(0, 40) || null,
@@ -663,7 +690,7 @@ const ProfileSection = ({
         const { error: cleanupError } = await db.storage.from(MEDIA_BUCKET).remove([uploadedPath]);
         if (cleanupError) console.error('Could not remove an unused profile image:', cleanupError);
       }
-      setMessage(usernameSaveError(saveError) || formatError(saveError, 'Could not update profile.'), true);
+      setMessage(identityLimitError(saveError) || usernameSaveError(saveError) || formatError(saveError, 'Could not update profile.'), true);
     } finally {
       setEditSaving(false);
     }
@@ -1982,12 +2009,22 @@ const ProfileSection = ({
               ['category', 'Category', 40],
               ...(profile && Object.prototype.hasOwnProperty.call(profile, 'city') ? [['city', 'Home city', 60]] : []),
               ['profile_song', 'Profile music title or audio URL', 180]
-            ].map(([key, label, maxLength]) => (
-              <label key={key} className="block text-xs font-semibold text-zinc-400">{label}
-                <input value={editForm[key]} maxLength={maxLength} {...(key === 'username' ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } : {})} onChange={(event) => setEditForm((form) => ({ ...form, [key]: key === 'username' ? cleanUsername(event.target.value) : event.target.value }))} className="mt-1 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white outline-none focus:border-sky-500" />
-                {key === 'username' && <span className="mt-1 block text-[11px] font-normal text-zinc-500">{USERNAME_HINT}</span>}
-              </label>
-            ))}
+            ].map(([key, label, maxLength]) => {
+              const limit = key === 'username' ? usernameStatus(profile, editNow) : key === 'full_name' ? nameStatus(profile, editNow) : null;
+              const locked = Boolean(profile && limit?.locked);
+              return (
+                <label key={key} className="block text-xs font-semibold text-zinc-400" {...(limit ? { 'data-identity-field': key, 'data-identity-locked': locked ? 'true' : 'false' } : {})}>{label}
+                  <input value={editForm[key]} maxLength={maxLength} disabled={locked} aria-describedby={limit ? `identity-hint-${key}` : undefined} {...(key === 'username' ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } : {})} onChange={(event) => setEditForm((form) => ({ ...form, [key]: key === 'username' ? cleanUsername(event.target.value) : event.target.value }))} className="mt-1 h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-sm text-white outline-none focus:border-sky-500 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-500" />
+                  {key === 'username' && !locked && <span className="mt-1 block text-[11px] font-normal text-zinc-500">{USERNAME_HINT}</span>}
+                  {limit && profile && (
+                    <span id={`identity-hint-${key}`} data-identity-hint={key} className={`mt-1 flex items-start gap-1 text-[11px] font-normal ${locked ? 'text-amber-300' : 'text-zinc-500'}`}>
+                      {locked && <Lock size={12} aria-hidden className="mt-px shrink-0" />}
+                      <span>{limit.hint}</span>
+                    </span>
+                  )}
+                </label>
+              );
+            })}
             <label className="block text-xs font-semibold text-zinc-400">Bio
               <textarea value={editForm.bio} maxLength={150} rows={3} onChange={(event) => setEditForm((form) => ({ ...form, bio: event.target.value }))} className="mt-1 w-full resize-y rounded-lg border border-zinc-700 bg-black p-3 text-sm text-white outline-none focus:border-sky-500" />
               <span className="mt-1 block text-right text-[11px] text-cp-faint">{editForm.bio.length}/150</span>

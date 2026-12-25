@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import {
-  BadgeCheck, Bookmark, CircleHelp, Clock3, Lock, LogOut, Luggage, MapPin, Moon, QrCode, Settings, ShieldAlert,
+  BadgeCheck, Bookmark, CircleHelp, Clock3, Lock, LogOut, MapPin, MessageSquareHeart, Moon, QrCode, Settings, ShieldAlert,
   SlidersHorizontal, Sun, UserRound, Users, X
 } from 'lucide-react';
-import ReelsIcon from './ReelsIcon';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { setTheme, useTheme } from './devicePrefs';
 import { useBackLayer } from './backStack';
@@ -12,17 +11,17 @@ import ProfileShareSheet from './drawer/ProfileShareSheet';
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 
-// [key, label, icon, the count shown on the row]
+// [key, label, icon, the count shown on the row]. Your trips live in Explore and your Reels on
+// your profile, so the drawer keeps to the rest.
 const NAV_ITEMS = [
   ['profile', 'My profile', UserRound, ''],
-  ['trips', 'My trips', Luggage, 'trips'],
-  ['reels', 'My Reels', ReelsIcon, 'reels'],
   ['companions', 'Companions', Users, 'companions'],
   ['saved', 'Saved trips and Reels', Bookmark, 'saved'],
   ['preferences', 'Travel preferences', SlidersHorizontal, '']
 ];
 const SUPPORT_ITEMS = [
   ['settings', 'Settings and privacy', Settings, ''],
+  ['support', 'Support and feedback', MessageSquareHeart, ''],
   ['help', 'Help & safety', CircleHelp, '']
 ];
 

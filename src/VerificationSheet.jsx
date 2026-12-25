@@ -5,10 +5,13 @@
 //      the review team (submit_govt_id_verification).
 // The full ID number never leaves the phone: only its last 4 characters and a one-way hash.
 // VerificationFlow is the content (Settings shows it on its page); the default export is a sheet.
+// A DigiLocker option sits above the ID and selfie check: it works once its build settings are in
+// place (digilocker.js) and until then says plainly that it is coming.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BadgeCheck, Camera, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock3, IdCard, ImagePlus, Lock, RotateCcw, ScanFace, ShieldCheck
+  BadgeCheck, Camera, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock3, FileCheck, IdCard, ImagePlus, Lock, RotateCcw, ScanFace, ShieldCheck
 } from 'lucide-react';
+import { digilockerReady, startDigilocker } from './digilocker';
 import {
   ID_TYPES, ageOn, cleanNameOnId, formatIdInput, hashIdNumber, idLast4, idTypeLabel, idTypeOf, latestAdultDob, maskIdNumber,
   needsBackPhoto, prepareIdPhoto, validateDob, validateIdNumber, validateNameOnId
@@ -69,6 +72,51 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
         </button>
       )}
     </div>
+  );
+}
+
+// "Verify with DigiLocker": a button once API Setu access is set up, an honest "coming soon" until then.
+function DigilockerCard({ userId }) {
+  const ready = digilockerReady();
+  const [opening, setOpening] = useState(false);
+  const [problem, setProblem] = useState('');
+  const open = async () => {
+    if (opening) return;
+    setOpening(true);
+    setProblem('');
+    try {
+      await startDigilocker(userId);
+    } catch (openError) {
+      setProblem(isNetworkError(openError) ? OFFLINE_MESSAGE : 'DigiLocker could not open. Try again, or verify with your ID and a selfie below.');
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <section data-digilocker={ready ? 'ready' : 'setup'} aria-labelledby="digilocker-title" className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+      <div className="flex items-start gap-3">
+        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/15 text-cp-link"><FileCheck size={20} /></span>
+        <div className="min-w-0 flex-1">
+          <p id="digilocker-title" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-cp-ink">
+            Verify with DigiLocker
+            <span data-digilocker-badge="" className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${ready ? 'bg-emerald-500/15 text-cp-good' : 'bg-white/[0.06] text-cp-sub'}`}>
+              {ready ? 'Instant digital KYC' : 'Coming soon'}
+            </span>
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-cp-sub">
+            {ready
+              ? 'Share your ID straight from DigiLocker, the government’s document wallet. No photos to take.'
+              : 'DigiLocker KYC through API Setu is built in and switches on once our access is approved. For now, verify with your government ID and a selfie below. Our team reviews it, usually within a day.'}
+          </p>
+        </div>
+      </div>
+      {ready && (
+        <button type="button" data-digilocker-start="" disabled={opening} onClick={() => void open()} className={`${ui.secondary} mt-3 h-11 w-full text-sm`}>
+          <FileCheck size={16} />{opening ? 'Opening DigiLocker…' : 'Verify with DigiLocker'}
+        </button>
+      )}
+      {problem && <p role="alert" className="mt-2 text-xs text-cp-danger">{problem}</p>}
+    </section>
   );
 }
 
@@ -186,6 +234,12 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
     return () => window.clearTimeout(timer);
+  }, [load]);
+  // A DigiLocker check that finishes while this is open (App handles the return) shows at once.
+  useEffect(() => {
+    const reload = () => { void load(); };
+    window.addEventListener('caspian:verification-changed', reload);
+    return () => window.removeEventListener('caspian:verification-changed', reload);
   }, [load]);
 
   const latest = requests[0] || null;
@@ -315,6 +369,10 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
                 Hosting a trip or joining one needs a verified ID. It takes about 2 minutes.
               </StatusCard>
             )}
+            <DigilockerCard userId={userId} />
+            <p data-verify-manual="" className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-cp-faint">
+              <span aria-hidden className="h-px flex-1 bg-white/[0.08]" />Or with your ID and a selfie<span aria-hidden className="h-px flex-1 bg-white/[0.08]" />
+            </p>
             <PrivacyPoints onOpenPrivacy={onOpenPrivacy} />
           </>
         )}

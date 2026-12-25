@@ -2812,7 +2812,7 @@ export default function MessagesSection({
       {!activeUserId && !activeGroupId && (
         <>
           {quickChats.length > 0 && (
-            <div data-quick-chats="" role="group" aria-label="Your chats" className="flex shrink-0 items-start gap-4 overflow-x-auto border-b border-zinc-900 px-4 py-3">
+            <div data-quick-chats="" role="group" aria-label="Your chats" className="no-scrollbar flex shrink-0 items-start gap-4 overflow-x-auto overscroll-x-contain border-b border-zinc-900 px-4 py-3">
               {quickChats.map(({ id, profile, note, online }) => (
                 <button key={id} type="button" data-quick-chat={id} onClick={() => openDirectChat(id)} className="w-16 shrink-0 text-center">
                   <span className={`relative mx-auto flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-zinc-800 text-sm font-semibold ${note ? 'border border-sky-400' : online ? 'border-2 border-emerald-500' : 'border border-zinc-800'}`}>

@@ -11,6 +11,8 @@ import { TravellerAvatar, VerifiedBadge } from '../travelUi';
 import { isMissingSchemaError } from '../tripUtils';
 import { errorReason, userError } from '../userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, cleanUsername, usernameSaveError, usernameTaken } from '../usernames';
+import { identityLimitError, nameChangeCounts, nameStatus, saveIdentity, usernameStatus } from '../identityLimits';
+import useNow from '../useNow';
 import {
   ActionButton, Actions, ConfirmDialog, Field, Lead, LinkRow, Note, SettingsSection, StatusCard
 } from './settingsKit';
@@ -51,8 +53,26 @@ export function AccountPage() {
   );
 }
 
+// The username and name limits under each field; amber with a lock while a field is locked.
+function LimitHint({ field, limit, locked, before = '' }) {
+  return (
+    <>
+      {before && !locked && <span className="block">{before}</span>}
+      <span data-identity-hint={field} className={`flex items-start gap-1 ${locked ? 'text-amber-300' : ''}`}>
+        {locked && <Lock size={12} aria-hidden className="mt-px shrink-0" />}
+        <span>{limit.hint}</span>
+      </span>
+    </>
+  );
+}
+
 export function AccountInfoPage() {
-  const { supabase, userId, profile, authUser, saveProfile, toast, go, onIdentityUpdated } = useSettings();
+  const { supabase, userId, profile, authUser, saveProfile, setProfileRow, toast, go, onIdentityUpdated } = useSettings();
+  const now = useNow();
+  const usernameLimit = usernameStatus(profile, now);
+  const nameLimit = nameStatus(profile, now);
+  const usernameLocked = Boolean(profile) && usernameLimit.locked;
+  const nameLocked = Boolean(profile) && nameLimit.locked;
   const [seeded, setSeeded] = useState(Boolean(profile));
   const [name, setName] = useState(profile?.full_name || '');
   const [username, setUsername] = useState(profile?.username || '');
@@ -73,13 +93,25 @@ export function AccountInfoPage() {
     event.preventDefault();
     if (busy || !changed) return;
     const nextUsername = username.trim().replace(/^@/, '').toLowerCase();
+    const nextName = name.trim().slice(0, 100);
     if (!USERNAME_RE.test(nextUsername)) {
       setError(USERNAME_RULE);
       return;
     }
+    const usernameChanged = nextUsername !== (profile?.username || '');
+    const nameChanged = nextName !== String(profile?.full_name || '').trim();
+    const bioChanged = bio.trim() !== (profile?.bio || '');
+    if (usernameChanged && usernameLimit.locked) {
+      setError(usernameLimit.hint);
+      return;
+    }
+    if (nameChanged && nameLimit.locked && nameChangeCounts(profile?.full_name, nextName)) {
+      setError(nameLimit.hint);
+      return;
+    }
     setBusy(true);
     setError('');
-    if (nextUsername !== profile?.username) {
+    if (usernameChanged) {
       let taken = false;
       try {
         taken = await usernameTaken(supabase, nextUsername, userId);
@@ -94,12 +126,30 @@ export function AccountInfoPage() {
         return;
       }
     }
-    const saved = await saveProfile(
-      { username: nextUsername, full_name: name.trim().slice(0, 100) || null, bio: bio.trim().slice(0, 150) || null },
-      { ok: 'Account information saved.', fail: 'Could not save your account information.', explain: usernameSaveError }
-    );
+    // Username and name go through update_profile_identity, which applies the limits.
+    if (usernameChanged || nameChanged) {
+      const { data, error: identityError } = await saveIdentity(supabase, userId, {
+        username: usernameChanged ? nextUsername : null,
+        fullName: nameChanged ? nextName : null
+      });
+      if (identityError || !data) {
+        setBusy(false);
+        setError(identityLimitError(identityError) || usernameSaveError(identityError)
+          || userError('Could not save your account information.', identityError));
+        return;
+      }
+      setProfileRow(data);
+      onIdentityUpdated({ username: data.username, full_name: data.full_name || null });
+    }
+    if (bioChanged) {
+      await saveProfile(
+        { bio: bio.trim().slice(0, 150) || null },
+        { ok: 'Account information saved.', fail: 'Could not save your bio.' }
+      );
+    } else {
+      toast('Account information saved.');
+    }
     setBusy(false);
-    if (saved) onIdentityUpdated({ username: nextUsername, full_name: name.trim() || null });
   };
 
   const provider = providersOf(authUser).includes('google') ? 'Google' : 'Email';
@@ -113,10 +163,12 @@ export function AccountInfoPage() {
         </div>
       </div>
       <form onSubmit={submit} data-setting="edit-account">
-        <Field label="Name"><input maxLength={100} value={name} onChange={(event) => { setName(event.target.value); setError(''); }} className={ui.input} autoComplete="name" /></Field>
-        <Field label="Username" hint={USERNAME_HINT}>
+        <Field label="Name" hint={profile ? <LimitHint field="full_name" limit={nameLimit} locked={nameLocked} /> : ''}>
+          <input maxLength={100} value={name} disabled={nameLocked} onChange={(event) => { setName(event.target.value); setError(''); }} className={`${ui.input} disabled:cursor-not-allowed disabled:opacity-60`} autoComplete="name" aria-label="Name" />
+        </Field>
+        <Field label="Username" hint={profile ? <LimitHint field="username" limit={usernameLimit} locked={usernameLocked} before={USERNAME_HINT} /> : USERNAME_HINT}>
           <span className="relative block">
-            <input maxLength={USERNAME_MAX} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(event) => { setUsername(cleanUsername(event.target.value)); setError(''); }} className={ui.input} aria-label="Username" />
+            <input maxLength={USERNAME_MAX} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} disabled={usernameLocked} onChange={(event) => { setUsername(cleanUsername(event.target.value)); setError(''); }} className={`${ui.input} disabled:cursor-not-allowed disabled:opacity-60`} aria-label="Username" />
           </span>
         </Field>
         <Field label="Bio" hint={`${bio.length}/150`}><textarea maxLength={150} rows={3} value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Weekend trekker from Pune. Always up for a mountain trip." className={ui.textarea} /></Field>

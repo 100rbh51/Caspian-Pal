@@ -38,6 +38,7 @@ import { usePullToRefresh } from './home/usePullToRefresh';
 import { resetHiddenAuthors, setHiddenAuthors, useHiddenAuthors } from './hiddenAuthors';
 import SideDrawer from './SideDrawer';
 import { readTravelStyle } from './travelStyle';
+import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digilocker';
 import WelcomeFlow from './WelcomeFlow';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 import { userError } from './userMessages';
@@ -75,7 +76,7 @@ const CompanionsScreen = lazy(() => import('./CompanionsScreen'));
 const ConnectScreen = lazy(() => import('./ConnectScreen'));
 const InfoScreen = lazy(() => import('./InfoScreens'));
 const TravelPreferencesScreen = lazy(() => import('./TravelPreferencesScreen'));
-const MyReelsScreen = lazy(() => import('./drawer/MyReelsScreen'));
+const SupportFeedbackScreen = lazy(() => import('./drawer/SupportFeedbackScreen'));
 const SavedHub = lazy(() => import('./drawer/SavedHub'));
 const LegalReaderScreen = lazy(() => import('./legal/LegalReaderScreen'));
 const SettingsScreen = lazy(() => import('./SettingsScreen'));
@@ -878,9 +879,11 @@ export default function App() {
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [companionsOpen, setCompanionsOpen] = useState(false);
-  // Side drawer screens: your Reels with their stats, and everything you saved.
-  const [myReelsOpen, setMyReelsOpen] = useState(false);
+  // Side drawer screens: everything you saved, and Support and feedback (with the tab it was
+  // opened from, so a bug report starts on the right part of the app).
   const [savedOpen, setSavedOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportFrom, setSupportFrom] = useState('');
   // The Terms of Service or Privacy Policy reader: { doc: 'terms' | 'privacy', section } or null.
   const [legalView, setLegalView] = useState(null);
   const openLegal = useCallback((doc, section = '') => {
@@ -2267,8 +2270,8 @@ export default function App() {
     setReelStudioAudio(null);
     setDrawerOpen(false);
     setCompanionsOpen(false);
-    setMyReelsOpen(false);
     setSavedOpen(false);
+    setSupportOpen(false);
     setLegalView(null);
     setInfoPage('');
     setPreferencesOpen(false);
@@ -2536,6 +2539,44 @@ export default function App() {
     };
   }, [bootSplash, clearSessionState, ensureAuthProfile, showToast]);
 
+  // DigiLocker sends the member back here after they share their ID (digilocker.js). Wired up only
+  // once the DigiLocker build settings are in place; each return is handled once.
+  const handledDigilockerUrl = useRef('');
+  useEffect(() => {
+    const userId = currentUser?.id;
+    if (!userId || !digilockerReady()) return undefined;
+    let active = true;
+    const finish = async (url) => {
+      if (!url || !isDigilockerReturn(url) || handledDigilockerUrl.current === url) return;
+      handledDigilockerUrl.current = url;
+      const result = await finishDigilocker(supabase, url, userId);
+      if (!active) return;
+      showToast(result.message, result.ok ? 'ok' : 'err');
+      if (result.ok) {
+        setProfileRefreshBump((value) => value + 1);
+        window.dispatchEvent(new Event('caspian:verification-changed'));
+      }
+    };
+    if (!Capacitor.isNativePlatform()) {
+      const href = window.location.href;
+      if (isDigilockerReturn(href)) {
+        window.history.replaceState(window.history.state, '', `${window.location.origin}/`);
+        void finish(href);
+      }
+      return () => { active = false; };
+    }
+    const handle = CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (!isDigilockerReturn(url)) return;
+      void Browser.close().catch(() => {});
+      void finish(url);
+    });
+    void CapApp.getLaunchUrl().then((launch) => finish(launch?.url)).catch(() => {});
+    return () => {
+      active = false;
+      void handle.then((listener) => listener.remove());
+    };
+  }, [currentUser?.id, showToast]);
+
   const googleLogin = async () => {
     const native = Capacitor.isNativePlatform();
     setOauthSignIn(true);
@@ -2705,8 +2746,8 @@ export default function App() {
   // Screens opened from the side drawer close when another part of the app takes over.
   const closeDrawerScreens = useCallback(() => {
     setCompanionsOpen(false);
-    setMyReelsOpen(false);
     setSavedOpen(false);
+    setSupportOpen(false);
   }, []);
 
   const openCreatorStudio = () => {
@@ -2759,8 +2800,8 @@ export default function App() {
     setNotificationOpen(false);
     setDrawerOpen(false);
     setCompanionsOpen(false);
-    setMyReelsOpen(false);
     setSavedOpen(false);
+    setSupportOpen(false);
     setLegalView(null);
     setConnectOpen(false);
     setPreferencesOpen(false);
@@ -3036,13 +3077,12 @@ export default function App() {
     setDrawerOpen(false);
     switch (key) {
       case 'profile': setTab('profile'); break;
-      case 'trips': openTripsView('mine'); break;
-      case 'reels': setMyReelsOpen(true); break;
       case 'companions': setCompanionsOpen(true); break;
       case 'saved': setSavedOpen(true); break;
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
       case 'settings': setSettingsPage('root'); break;
+      case 'support': setSupportFrom(tab); setSupportOpen(true); break;
       case 'help':
       case 'about':
       case 'contact': setInfoTopic(''); setInfoPage(key); break;
@@ -3088,7 +3128,8 @@ export default function App() {
     }
     const returnTo = settingsReturnRef.current;
     settingsReturnRef.current = '';
-    if (returnTo) setInfoPage(returnTo);
+    if (returnTo === 'support') setSupportOpen(true);
+    else if (returnTo) setInfoPage(returnTo);
   }, []);
   // Help and safety links straight to a Settings page. From the drawer, Back on that page comes
   // back to Help; when Help was opened from Settings, Settings reopens on the page instead.
@@ -3096,11 +3137,27 @@ export default function App() {
     const fromSettings = Boolean(settingsPage);
     setInfoPage('');
     setInfoTopic('');
+    // Support and feedback sits above Settings, so it steps aside (Help can be open over it).
+    setSupportOpen(false);
     settingsReturnRef.current = fromSettings ? '' : 'help';
     setSettingsFlat(!fromSettings);
     setSettingsPage(page);
     setSettingsMount((value) => value + 1);
   }, [settingsPage]);
+  // The same from Support and feedback: Back on that page comes back to Support, unless it was
+  // opened from Settings, where Settings reopens on the page.
+  const openSettingsFromSupport = useCallback((page) => {
+    const fromSettings = Boolean(settingsPage);
+    setSupportOpen(false);
+    settingsReturnRef.current = fromSettings ? '' : 'support';
+    setSettingsFlat(!fromSettings);
+    setSettingsPage(page);
+    setSettingsMount((value) => value + 1);
+  }, [settingsPage]);
+  const openSupportFromSettings = useCallback(() => {
+    setSupportFrom('settings');
+    setSupportOpen(true);
+  }, []);
   const updateIdentityFromSettings = useCallback((updates) => {
     setCurrentUser((user) => (user ? {
       ...user,
@@ -6334,19 +6391,6 @@ export default function App() {
           </Suspense>
         )}
 
-        {myReelsOpen && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
-            <MyReelsScreen
-              currentUser={currentUser}
-              onClose={() => setMyReelsOpen(false)}
-              onOpenStudio={openCreatorStudio}
-              onCreateReel={() => { closeDrawerScreens(); openReelStudio(); }}
-              onOpenProfile={setSelectedProfileId}
-              onBrowseTag={openTag}
-            />
-          </Suspense>
-        )}
-
         {savedOpen && currentUser && (
           <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
             <SavedHub
@@ -6372,7 +6416,7 @@ export default function App() {
               initialPage={settingsPage}
               flat={settingsFlat}
               chatInbox={chatInbox}
-              covered={Boolean(infoPage) || preferencesOpen || Boolean(legalView)}
+              covered={Boolean(infoPage) || preferencesOpen || Boolean(legalView) || supportOpen}
               onClose={closeSettings}
               onToast={showToast}
               onProfileUpdated={applySettingsProfileRow}
@@ -6382,12 +6426,30 @@ export default function App() {
               onChatDataCleared={announceChatLocalReset}
               onOpenInfoPage={openInfoFromSettings}
               onOpenLegal={openLegal}
+              onOpenSupport={openSupportFromSettings}
               onOpenPreferences={openPreferences}
               onOpenProfilePanel={openProfilePanelFromSettings}
               onLogout={logoutFromSettings}
               isAdmin={Boolean(travellerProfile?.is_admin)}
               onOpenAdminReview={() => setAdminReviewOpen(true)}
               onVerified={() => markVerified(true)}
+            />
+          </Suspense>
+        )}
+
+        {supportOpen && currentUser && (
+          // After Settings (which opens it too) and before Help and Contact, which open from it.
+          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+            <SupportFeedbackScreen
+              supabase={supabase}
+              currentUser={currentUser}
+              isAdmin={Boolean(travellerProfile?.is_admin)}
+              screenContext={supportFrom}
+              onClose={() => setSupportOpen(false)}
+              onVerify={() => setVerificationIntent('settings')}
+              onOpenInfoPage={(page) => { setInfoTopic(''); setInfoPage(page); }}
+              onOpenSettingsPage={openSettingsFromSupport}
+              onOpenLegal={openLegal}
             />
           </Suspense>
         )}

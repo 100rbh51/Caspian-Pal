@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AtSign, Bell, BellOff, BookOpen, CheckCheck, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
-  Globe, Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, Moon, ShieldCheck,
+  Globe, Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageSquareHeart, Moon, ShieldCheck,
   SlidersHorizontal, Star, Sun, UserPlus, Users, Volume2, Wifi
 } from 'lucide-react';
 import MessagesIcon from '../MessagesIcon';
@@ -394,13 +394,14 @@ export function StoragePage() {
 
 // Everything here opens inside the app; only the website row leaves it, and says so.
 export function ResourcesPage() {
-  const { go, onOpenInfoPage, onOpenLegal } = useSettings();
+  const { go, onOpenInfoPage, onOpenLegal, onOpenSupport } = useSettings();
   return (
     <>
       <LinkRow id="terms" icon={FileText} label="Terms of Service" onClick={() => onOpenLegal('terms')} chevron />
       <LinkRow id="privacy-policy-resource" icon={Lock} label="Privacy Policy" onClick={() => onOpenLegal('privacy')} chevron />
       <LinkRow id="guidelines" icon={BookOpen} label="Community & travel safety guidelines" onClick={() => go('guidelines')} chevron />
       <LinkRow id="help-centre" icon={LifeBuoy} label="Help centre" onClick={() => onOpenInfoPage('help')} chevron />
+      <LinkRow id="support-feedback" icon={MessageSquareHeart} label="Support and feedback" description="Report a bug, suggest an idea or get trip help." onClick={onOpenSupport} chevron />
       <LinkRow id="contact-support" icon={Headset} label="Contact support" onClick={() => onOpenInfoPage('contact')} chevron />
       <LinkRow id="about" icon={Info} label="About Caspian Pal" onClick={() => onOpenInfoPage('about')} chevron />
       <LinkRow id="website" icon={Globe} label="caspianpal.me" description="Opens the website in your browser." href={WEBSITE_URL} />
