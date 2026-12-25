@@ -142,7 +142,8 @@ async function textReader() {
         workerPath: assetUrl('worker.min.js'),
         corePath: assetUrl(simd ? 'tesseract-core-simd-lstm.wasm.js' : 'tesseract-core-lstm.wasm.js'),
         langPath: assetUrl('').replace(/\/$/, ''),
-        gzip: true,
+        // The app ships the language file unpacked (eng.traineddata; see vite.config.js).
+        gzip: false,
         // The language file is part of the app, so there is nothing to keep a copy of.
         cacheMethod: 'none'
       });

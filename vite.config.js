@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -46,11 +47,17 @@ const KYC_FILES = {
   'worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
   'tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
   'tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
-  'eng.traineddata.gz': 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  // Unpacked from the .gz: Android's packager strips a .gz ending from app assets, so a packed
+  // file would not be found under its name on a phone.
+  'eng.traineddata': 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
   'vision_wasm_internal.js': 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js',
   'vision_wasm_internal.wasm': 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm'
 };
-const KYC_TYPES = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.gz': 'application/gzip' };
+const KYC_TYPES = { '.js': 'text/javascript', '.wasm': 'application/wasm' };
+const readKycFile = (name) => {
+  const data = readFileSync(new URL(`./${KYC_FILES[name]}`, import.meta.url));
+  return KYC_FILES[name].endsWith('.gz') && !name.endsWith('.gz') ? gunzipSync(data) : data;
+};
 
 const kycAssetsPlugin = () => ({
   name: 'caspian-kyc-assets',
@@ -60,13 +67,13 @@ const kycAssetsPlugin = () => ({
       const source = match && Object.hasOwn(KYC_FILES, match[1]) ? KYC_FILES[match[1]] : null;
       if (!source) return next();
       response.setHeader('Content-Type', KYC_TYPES[match[1].slice(match[1].lastIndexOf('.'))] || 'application/octet-stream');
-      createReadStream(new URL(`./${source}`, import.meta.url)).pipe(response);
+      response.end(readKycFile(match[1]));
       return undefined;
     });
   },
   generateBundle() {
-    for (const [name, source] of Object.entries(KYC_FILES)) {
-      this.emitFile({ type: 'asset', fileName: `kyc/${name}`, source: readFileSync(new URL(`./${source}`, import.meta.url)) });
+    for (const name of Object.keys(KYC_FILES)) {
+      this.emitFile({ type: 'asset', fileName: `kyc/${name}`, source: readKycFile(name) });
     }
   }
 });
