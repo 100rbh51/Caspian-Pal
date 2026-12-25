@@ -137,7 +137,7 @@ export function FeedNotice({ offline = false, error = '', busy = false, onRetry 
       <AlertCircle size={16} aria-hidden className="shrink-0 text-rose-300" />
       <p className="min-w-0 flex-1 text-xs text-cp-ink">{error}</p>
       <button type="button" disabled={busy} onClick={onRetry} className="h-8 shrink-0 rounded-full bg-[#2563EB] px-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-60 cp-hit">
-        {busy ? 'Retrying…' : 'Retry'}
+        {busy ? 'Trying again…' : 'Try again'}
       </button>
     </div>
   );

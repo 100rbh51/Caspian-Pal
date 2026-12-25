@@ -77,6 +77,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The camera, asked for only when someone opens it: the live selfie for an ID check, or a video
+         call. Optional, so devices without a camera still install the app. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <!-- A light buzz when a swiped chat message is ready to reply (navigator.vibrate). Granted at install, never asked. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Alerts are posted at once, never scheduled, so exact alarms are not needed. -->

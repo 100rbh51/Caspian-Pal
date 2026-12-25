@@ -34,8 +34,6 @@ const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ?
 
 // ----- Locations -----
 
-export const mapsUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}`;
-
 /** "32.2432° N, 77.1892° E" */
 export function formatCoordinates(lat, lng) {
   return `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(4)}° ${lng >= 0 ? 'E' : 'W'}`;

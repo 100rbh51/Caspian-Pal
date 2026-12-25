@@ -1,7 +1,7 @@
 // Live trip location: the rules that do not touch the device or the network, kept apart so they
 // can be tested on their own. When to send a GPS point, how fresh a companion's pin is, where the
-// group is on the route, "Open in Maps" links and the trip status message for family.
-import { routeSummary, stopHasPoint } from './tripRoute';
+// group is on the route, a link to your last point and the trip status message for family.
+import { routeSummary } from './tripRoute';
 import { formatTripDate } from './tripUtils';
 
 /** Send at most this often... */
@@ -85,18 +85,7 @@ export function routeProgress(trip, stops, today) {
   return count > 1 ? { index: 1, phase: 'heading' } : { index: 0, phase: 'at' };
 }
 
-const DIRECTION_MODES = { trek: 'walking', train: 'transit', road: 'driving' };
 const coordinate = (value) => String(Number(Number(value).toFixed(6)));
-
-/**
- * Turn-by-turn directions to a stop in the phone's maps app (a free link, no map key needed),
- * or '' when the stop has no place on the map.
- */
-export function directionsUrl(stop) {
-  if (!stopHasPoint(stop)) return '';
-  const mode = DIRECTION_MODES[stop.travel_mode];
-  return `https://www.google.com/maps/dir/?api=1&destination=${coordinate(stop.lat)},${coordinate(stop.lng)}${mode ? `&travelmode=${mode}` : ''}`;
-}
 
 /** A link that shows one point on a map. */
 export const pointUrl = (point) => `https://www.google.com/maps/search/?api=1&query=${coordinate(point.lat)},${coordinate(point.lng)}`;

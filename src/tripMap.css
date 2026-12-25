@@ -126,3 +126,30 @@
     opacity: 0.5;
   }
 }
+
+/* In-app directions: you, as a blue dot with a white ring and a soft pulse. */
+.cp-nav-me {
+  position: relative;
+}
+.cp-nav-me span {
+  position: absolute;
+  inset: 3px;
+  border-radius: 9999px;
+  background: #2563eb;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.cp-nav-me::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+  background: rgba(37, 99, 235, 0.28);
+  animation: cp-live-pulse 1.8s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-nav-me::before {
+    animation: none;
+    opacity: 0.5;
+  }
+}

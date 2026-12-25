@@ -3,6 +3,7 @@ import { Bookmark, Heart, MessageCircle, MoreVertical, Music2, Pause, Play, Rota
 import { VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
 import { captionParts, categoryLabel, compactCount, formatClock } from './reelsApi';
+import { useCentered } from '../audio/AudioPlaybackManager';
 
 const DOUBLE_TAP_MS = 280;
 const TAP_SLOP = 12;
@@ -53,6 +54,7 @@ function ReelCard({
   onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onRepost, onShare, onSave, onMore,
   onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onAudio, onMention, onOpenProfile, followBusy = false
 }) {
+  const articleRef = useRef(null);
   const videoRef = useRef(null);
   const audioRef = useRef(null);
   const surfaceRef = useRef(null);
@@ -77,7 +79,10 @@ function ReelCard({
   const start = reel.trimStart;
   const end = reel.trimEnd ?? (length > 0 ? start + length : null);
   const span = end != null ? Math.max(end - start, 0.1) : 0;
-  const running = playing && !paused && !scrub && !failed;
+  // At least 60% on screen (the app-wide observer): mid-swipe the Reel leaving stops at once and
+  // the one arriving starts once it is mostly in view, so two never play together.
+  const centered = useCentered(articleRef);
+  const running = playing && !paused && !scrub && !failed && centered;
 
   const later = useCallback((fn, ms) => {
     const id = window.setTimeout(() => {
@@ -306,6 +311,7 @@ function ReelCard({
 
   return (
     <article
+      ref={articleRef}
       className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-black"
       aria-label={`Reel by ${reel.username || 'a member'}`}
       data-reel-id={reel.id}

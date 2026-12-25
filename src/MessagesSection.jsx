@@ -407,7 +407,7 @@ const ChatMessage = React.memo(function ChatMessage({
           {mine && message.localStatus === 'failed' && (
             <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
               <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
-              <button type="button" onClick={() => void onRetry(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white">Retry</button>
+              <button type="button" onClick={() => void onRetry(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white cp-hit">Try again</button>
               <button type="button" onClick={() => onDiscard(message.id)} className="px-1 text-zinc-400">Delete</button>
             </div>
           )}

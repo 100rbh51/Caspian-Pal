@@ -1,8 +1,11 @@
 // Government ID verification for members: everyone verifies before hosting or joining a trip.
 //   1. Your ID: type, number (checked on the phone), name and date of birth as printed on it.
-//   2. Photos: front, back (two-sided IDs) and a live selfie holding the ID.
-//   3. Confirm: a summary and consent, then the photos go to a private folder and the request to
-//      the review team (submit_govt_id_verification).
+//   2. Photos: front, back (two-sided IDs) and a live selfie holding the ID. Each is checked on the
+//      phone as it is added (kyc/): the selfie must show one clear face, and the card must read as
+//      that ID with the number and the name typed in step 1. Screenshots are turned away.
+//   3. Confirm: a summary and consent, then the photos go to a private folder with the check
+//      results (submit_govt_id_verification). When every check passed the server verifies the
+//      member straight away (a person may still review it); otherwise the review team decides.
 // The full ID number never leaves the phone: only its last 4 characters and a one-way hash.
 // VerificationFlow is the content (Settings shows it on its page); the default export is a sheet.
 // Two ways in: "Verify with DigiLocker" (the DigiLocker sign-in once its build settings are in place,
@@ -18,13 +21,16 @@ import {
   latestAdultDob, maskIdNumber, needsBackPhoto, prepareIdPhoto, validateDob, validateIdNumber, validateNameOnId
 } from './idVerification';
 import { Sheet } from './travelUi';
+import LiveSelfieCamera from './kyc/LiveSelfieCamera';
+import { checkBackPhoto, checkIdPhoto, checkSelfie, liveCameraAvailable, releaseKycEngines } from './kyc/kycEngine';
+import { FALLBACK_CODES, combineChecks } from './kyc/kycChecks';
 import { ui } from './travelTheme';
 import { useBackLayer } from './backStack';
 import { isMissingSchemaError } from './tripUtils';
 import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
 
 const BUCKET = 'verification-docs';
-const REQUEST_COLUMNS = 'id,status,created_at,reviewed_at,rejection_reason,id_type,id_last4';
+const REQUEST_COLUMNS = 'id,status,created_at,reviewed_at,rejection_reason,id_type,id_last4,review_mode';
 const STEPS = ['details', 'photos', 'confirm'];
 const STEP_TITLES = { details: 'Your ID', photos: 'Photos', confirm: 'Check and send' };
 const DIGILOCKER_STEP_TITLES = { details: 'Your DigiLocker document', photos: 'Document and selfie', confirm: 'Check and send' };
@@ -62,7 +68,7 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
     <div>
       <ul className="space-y-2 text-xs leading-relaxed text-cp-sub">
         <li className="flex gap-2"><Lock size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Your full ID number stays on this phone. We keep the last 4 characters.</span></li>
-        <li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Only the Caspian Pal review team sees your photos.</span></li>
+        <li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Photos are checked on this phone. Only the Caspian Pal review team can open them.</span></li>
         <li className="flex gap-2"><IdCard size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>One ID per account. You must be 18 or older.</span></li>
       </ul>
       {onOpenPrivacy && (
@@ -145,11 +151,22 @@ function StatusCard({ tone, icon: Icon, title, children }) {
   );
 }
 
-function PhotoTile({ kind, label, hint, capture, photo, busy, onPick }) {
+const CHECK_TONES = { passed: 'text-cp-good', failed: 'text-cp-danger', checking: 'text-cp-sub' };
+
+// status: 'checking' | 'passed' | 'failed' | 'unchecked' (no check could run here) | 'fallback'
+// (a person will check it). live: the selfie, taken with the in-app camera where it can open.
+function PhotoTile({ kind, label, hint, capture, live = false, cameraHint, photo, busy, onPick, onFallback }) {
   const inputRef = useRef(null);
+  const [camera, setCamera] = useState(false);
   const Icon = kind === 'selfie' ? ScanFace : IdCard;
+  const status = photo?.error ? 'failed' : photo?.status || '';
+  const note = photo?.error || photo?.message || hint;
+  const open = () => {
+    if (live && liveCameraAvailable()) setCamera(true);
+    else inputRef.current?.click();
+  };
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-verify-tile={kind} data-check={status || 'empty'}>
       <input
         ref={inputRef}
         type="file"
@@ -166,15 +183,21 @@ function PhotoTile({ kind, label, hint, capture, photo, busy, onPick }) {
       <button
         type="button"
         disabled={busy}
-        onClick={() => inputRef.current?.click()}
+        onClick={open}
         aria-label={photo?.url ? `Retake: ${label}` : `Take a photo: ${label}`}
-        className={`relative flex aspect-[4/3] w-full flex-col items-center justify-center overflow-hidden rounded-xl border text-center transition active:scale-[0.98] ${photo?.error ? 'border-rose-500/50 bg-rose-500/[0.06]' : photo?.url ? 'border-emerald-500/40' : 'border-dashed border-white/[0.16] bg-cp-input'}`}
+        className={`relative flex aspect-[4/3] w-full flex-col items-center justify-center overflow-hidden rounded-xl border text-center transition active:scale-[0.98] ${status === 'failed' ? 'border-rose-500/50 bg-rose-500/[0.06]' : status === 'passed' ? 'border-emerald-500/40' : photo?.url ? 'border-white/[0.12]' : 'border-dashed border-white/[0.16] bg-cp-input'}`}
       >
         {photo?.url ? (
           <>
             <img decoding="async" src={photo.url} alt="" className="absolute inset-0 h-full w-full object-cover" />
             <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white"><RotateCcw size={10} />Retake</span>
-            <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white"><CheckCircle2 size={12} /></span>
+            {status === 'checking' && (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/45">
+                <span aria-hidden className="h-6 w-6 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              </span>
+            )}
+            {status === 'passed' && <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white"><CheckCircle2 size={12} /></span>}
+            {status === 'failed' && <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-white"><CircleAlert size={12} /></span>}
           </>
         ) : (
           <>
@@ -184,7 +207,20 @@ function PhotoTile({ kind, label, hint, capture, photo, busy, onPick }) {
         )}
       </button>
       <p className="mt-1 text-[12px] font-semibold text-cp-ink">{label}</p>
-      <p className={`text-[11px] leading-snug ${photo?.error ? 'text-cp-danger' : 'text-cp-faint'}`}>{photo?.error || hint}</p>
+      <p role={status === 'failed' ? 'alert' : undefined} data-check-note="" className={`text-[11px] leading-snug ${CHECK_TONES[status] || 'text-cp-faint'}`}>{note}</p>
+      {status === 'failed' && photo?.fallbackOk && (
+        <button type="button" data-verify-fallback={kind} onClick={() => onFallback(kind)} className="mt-0.5 min-h-11 text-left text-[11px] font-semibold text-cp-link-soft">
+          Ask a person to check it instead
+        </button>
+      )}
+      {camera && (
+        <LiveSelfieCamera
+          hint={cameraHint}
+          onCancel={() => setCamera(false)}
+          onCapture={(blob) => { setCamera(false); onPick(kind, blob); }}
+          onUseCameraApp={() => { setCamera(false); inputRef.current?.click(); }}
+        />
+      )}
     </div>
   );
 }
@@ -212,6 +248,10 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   const [form, setForm] = useState(emptyForm);
   const [touched, setTouched] = useState({});
   const [photos, setPhotos] = useState({});
+  const [profileName, setProfileName] = useState('');
+  // Failed checks per photo: after two, a reader mistake can go to a person instead.
+  const failsRef = useRef({});
+  const checkRunRef = useRef({});
   const [preparing, setPreparing] = useState('');
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState('');
@@ -219,6 +259,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   const photosRef = useRef(photos);
   useEffect(() => { photosRef.current = photos; }, [photos]);
   useEffect(() => () => Object.values(photosRef.current).forEach((photo) => photo?.url && URL.revokeObjectURL(photo.url)), []);
+  useEffect(() => () => { void releaseKycEngines(); }, []);
   useEffect(() => { onBusyChange?.(Boolean(busy)); }, [busy, onBusyChange]);
   // The parent may hand down a new callback on every render; that must not reload the status.
   const onVerifiedRef = useRef(onVerified);
@@ -226,7 +267,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
 
   const load = useCallback(async () => {
     const [profileResult, requestResult] = await Promise.all([
-      supabase.from('profiles').select('is_verified').eq('id', userId).maybeSingle(),
+      supabase.from('profiles').select('is_verified,full_name').eq('id', userId).maybeSingle(),
       supabase.from('verification_requests').select(REQUEST_COLUMNS).eq('user_id', userId).order('created_at', { ascending: false }).limit(5)
     ]);
     const loadError = profileResult.error || requestResult.error;
@@ -237,6 +278,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
     }
     const isVerified = Boolean(profileResult.data?.is_verified);
     setVerified(isVerified);
+    setProfileName(String(profileResult.data?.full_name || ''));
     setRequests(requestResult.data || []);
     setState('ready');
     if (isVerified) onVerifiedRef.current?.();
@@ -265,8 +307,17 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   const twoSided = !digilockerMode && needsBackPhoto(form.type);
   const photoKinds = digilockerMode ? ['document', 'selfie'] : twoSided ? ['front', 'back', 'selfie'] : ['front', 'selfie'];
   const stepTitles = digilockerMode ? DIGILOCKER_STEP_TITLES : STEP_TITLES;
-  const photosMissing = photoKinds.filter((kind) => !photos[kind]?.blob || photos[kind]?.error).length;
-  const photosReady = photosMissing === 0;
+  const ACCEPTED = ['passed', 'unchecked', 'fallback'];
+  const photosMissing = photoKinds.filter((kind) => !photos[kind]?.blob || photos[kind]?.error || photos[kind]?.status === 'failed').length;
+  const photosChecking = photoKinds.some((kind) => photos[kind]?.status === 'checking');
+  const photosReady = photosMissing === 0 && photoKinds.every((kind) => ACCEPTED.includes(photos[kind]?.status));
+  // What the card check compares against; a change sends the card through the check again.
+  const cardKind = digilockerMode ? 'document' : 'front';
+  const cardInput = `${form.type}|${number.normalized || ''}|${cleanNameOnId(form.name)}|${profileName}`;
+  const autoChecks = combineChecks(photoKinds.map((kind) => photos[kind]?.checks), { manualFallback: photoKinds.some((kind) => photos[kind]?.status === 'fallback') });
+  const allChecksPassed = !digilockerMode && photoKinds.every((kind) => photos[kind]?.status === 'passed')
+    && autoChecks.face_verified && autoChecks.ocr_doc_matched && autoChecks.id_number_matched && autoChecks.name_matched;
+  const autoVerify = allChecksPassed && autoChecks.profile_name_matched;
 
   const stepBack = () => {
     if (busy) return;
@@ -283,20 +334,72 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
     setError('');
   };
 
+  // Runs the photo's automatic check. Only the newest run for a photo may write its result.
+  const runCheck = async (kind, blob, input) => {
+    const run = (checkRunRef.current[kind] || 0) + 1;
+    checkRunRef.current[kind] = run;
+    setPhotos((current) => (current[kind]?.blob === blob
+      ? { ...current, [kind]: { ...current[kind], status: 'checking', message: kind === 'selfie' ? 'Looking for your face…' : kind === 'back' ? 'Checking the photo…' : 'Reading your ID…', fallbackOk: false } }
+      : current));
+    let verdict;
+    try {
+      if (kind === 'selfie') verdict = await checkSelfie(blob);
+      else if (kind === 'back') verdict = await checkBackPhoto(blob);
+      else verdict = await checkIdPhoto(blob, { type: form.type, number: number.normalized, name: cleanNameOnId(form.name), profileName, allowScreen: kind === 'document' });
+    } catch (checkError) {
+      console.warn('Photo check error:', checkError?.message || checkError);
+      verdict = { ok: true, unavailable: true, message: 'We could not check this photo on this phone, so a person will look at it.', checks: {} };
+    }
+    if (checkRunRef.current[kind] !== run) return;
+    const fails = verdict.ok ? 0 : (failsRef.current[kind] || 0) + 1;
+    failsRef.current[kind] = fails;
+    setPhotos((current) => (current[kind]?.blob === blob
+      ? {
+        ...current,
+        [kind]: {
+          ...current[kind],
+          status: verdict.ok ? (verdict.unavailable ? 'unchecked' : 'passed') : 'failed',
+          message: verdict.message,
+          code: verdict.code || '',
+          checks: verdict.checks || {},
+          input,
+          fallbackOk: !verdict.ok && FALLBACK_CODES.has(verdict.code) && fails >= 2
+        }
+      }
+      : current));
+  };
+
   const pickPhoto = async (kind, file) => {
     setPreparing(kind);
+    let blob = null;
     try {
       const prepared = await prepareIdPhoto(file);
+      blob = prepared.blob;
       setPhotos((current) => {
         if (current[kind]?.url) URL.revokeObjectURL(current[kind].url);
-        return { ...current, [kind]: { blob: prepared.blob, url: URL.createObjectURL(prepared.blob), error: '' } };
+        return { ...current, [kind]: { blob, url: URL.createObjectURL(blob), error: '', status: 'checking', message: '' } };
       });
     } catch (photoError) {
       setPhotos((current) => ({ ...current, [kind]: { ...current[kind], error: photoError.message || 'This photo could not be used. Take it again.' } }));
     } finally {
       setPreparing('');
     }
+    if (blob) await runCheck(kind, blob, kind === cardKind ? cardInput : '');
   };
+
+  // A person checks it instead: the photo goes with the request, which waits for the team.
+  const sendToPerson = (kind) => {
+    setPhotos((current) => ({ ...current, [kind]: { ...current[kind], status: 'fallback', message: 'A person will check this photo.', fallbackOk: false } }));
+  };
+
+  // Back on the photos step after changing the details: check the card again against them.
+  useEffect(() => {
+    if (step !== 'photos') return undefined;
+    const card = photos[cardKind];
+    if (!card?.blob || card.status === 'checking' || card.status === 'fallback' || card.input === cardInput) return undefined;
+    const timer = window.setTimeout(() => { void runCheck(cardKind, card.blob, cardInput); }, 0);
+    return () => window.clearTimeout(timer);
+  });
 
   const start = (nextMode) => {
     setError('');
@@ -326,7 +429,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         if (uploadError) throw Object.assign(uploadError, { photoUpload: true });
         paths[kind] = path;
       }
-      setBusy('Sending for review…');
+      setBusy(autoVerify ? 'Verifying…' : 'Sending for review…');
       const shared = {
         p_id_type: form.type,
         p_full_name: cleanNameOnId(form.name),
@@ -334,7 +437,8 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         p_id_last4: idLast4(number.normalized),
         p_id_hash: hash,
         p_selfie_path: paths.selfie,
-        p_consent: true
+        p_consent: true,
+        p_auto_checks: autoChecks
       };
       const { data, error: submitError } = digilockerMode
         ? await supabase.rpc('submit_digilocker_document', { ...shared, p_document_path: paths.document, p_document_ref: docRef.ref })
@@ -342,6 +446,12 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
       if (submitError) throw submitError;
       const sent = { status: 'pending', id_type: form.type, id_last4: idLast4(number.normalized), created_at: nowIso(), ...(data || {}) };
       setRequests((rows) => [sent, ...rows]);
+      if (sent.status === 'approved' || data?.is_verified) {
+        setVerified(true);
+        onVerifiedRef.current?.();
+        window.dispatchEvent(new Event('caspian:verification-changed'));
+      }
+      failsRef.current = {};
       setForm(emptyForm());
       setDocUri('');
       setMode('id');
@@ -375,10 +485,11 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         {verified ? (
           <StatusCard tone="good" icon={BadgeCheck} title="Your government ID is verified">
             You can host trips and ask to join trips. Travellers see the blue badge on your profile.
+            {requests.find((row) => row.status === 'approved')?.review_mode === 'auto' && <span data-verify-auto="" className="mt-1 block">Checked automatically. The team may still review it.</span>}
           </StatusCard>
         ) : pending ? (
           <StatusCard tone="wait" icon={Clock3} title="ID check in progress">
-            {idTypeLabel(pending.id_type)} ending {pending.id_last4}, sent {dateLabel(pending.created_at)}. Most checks finish within a day, and you will get a notification.
+            {idTypeLabel(pending.id_type)} ending {pending.id_last4}, sent {dateLabel(pending.created_at)}. A person checks it, usually within a day, and you will get a notification.
           </StatusCard>
         ) : (
           <>
@@ -524,14 +635,25 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             {digilockerMode ? (
-              <PhotoTile kind="document" label="DigiLocker document" hint="A screenshot of it in the DigiLocker app." photo={photos.document} busy={preparing === 'document'} onPick={pickPhoto} />
+              <PhotoTile kind="document" label="DigiLocker document" hint="A screenshot of it in the DigiLocker app." photo={photos.document} busy={preparing === 'document'} onPick={pickPhoto} onFallback={sendToPerson} />
             ) : (
               <>
-                <PhotoTile kind="front" label="Front of ID" hint="All four corners, no glare." capture="environment" photo={photos.front} busy={preparing === 'front'} onPick={pickPhoto} />
-                {twoSided && <PhotoTile kind="back" label="Back of ID" hint="The side with the address." capture="environment" photo={photos.back} busy={preparing === 'back'} onPick={pickPhoto} />}
+                <PhotoTile kind="front" label="Front of ID" hint="All four corners, no glare." capture="environment" photo={photos.front} busy={preparing === 'front'} onPick={pickPhoto} onFallback={sendToPerson} />
+                {twoSided && <PhotoTile kind="back" label="Back of ID" hint="The side with the address." capture="environment" photo={photos.back} busy={preparing === 'back'} onPick={pickPhoto} onFallback={sendToPerson} />}
               </>
             )}
-            <PhotoTile kind="selfie" label="Live selfie" hint={digilockerMode ? 'Your face, in good light.' : 'Hold the ID next to your face.'} capture="user" photo={photos.selfie} busy={preparing === 'selfie'} onPick={pickPhoto} />
+            <PhotoTile
+              kind="selfie"
+              label="Live selfie"
+              hint={digilockerMode ? 'Your face, in good light.' : 'Hold the ID next to your face.'}
+              capture="user"
+              live
+              cameraHint={digilockerMode ? 'Your face inside the oval, in good light.' : 'Your face inside the oval, with your ID beside it.'}
+              photo={photos.selfie}
+              busy={preparing === 'selfie'}
+              onPick={pickPhoto}
+              onFallback={sendToPerson}
+            />
           </div>
           <ul className="space-y-1 text-[12px] leading-relaxed text-cp-sub">
             {(digilockerMode
@@ -539,8 +661,8 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
               : ['Use the original card, not a photocopy or a screen.', 'Good light, with the text easy to read.', 'Your face in the selfie should match the photo on the ID.']
             ).map((tip) => <li key={tip}>{tip}</li>)}
           </ul>
-          <button type="button" disabled={!photosReady || Boolean(preparing)} onClick={() => setStep('confirm')} className={`${ui.primary} h-12 w-full text-[15px]`}>
-            <ImagePlus size={17} />{photosReady ? 'Continue' : `Add ${photosMissing} more photo${photosMissing === 1 ? '' : 's'}`}
+          <button type="button" data-verify-photos-next="" disabled={!photosReady || Boolean(preparing) || photosChecking} onClick={() => setStep('confirm')} className={`${ui.primary} h-12 w-full text-[15px]`}>
+            <ImagePlus size={17} />{photosChecking ? 'Checking photos…' : photosReady ? 'Continue' : photosMissing ? `${photoKinds.some((kind) => photos[kind]?.status === 'failed') ? 'Retake' : 'Add'} ${photosMissing} photo${photosMissing === 1 ? '' : 's'}` : 'Continue'}
           </button>
         </div>
       )}
@@ -566,17 +688,39 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
               <img decoding="async" key={kind} src={photos[kind]?.url} alt={kind === 'selfie' ? 'Selfie' : kind === 'document' ? 'DigiLocker document' : `${kind === 'front' ? 'Front' : 'Back'} of ID`} className="aspect-[4/3] w-full rounded-lg object-cover" />
             ))}
           </div>
+          <div data-verify-checks={autoVerify ? 'auto' : 'person'}>
+            <ul className="divide-y divide-white/[0.06] border-y border-white/[0.06] text-[13px]">
+              {[
+                ['Selfie', autoChecks.face_verified ? 'One clear face' : photos.selfie?.status === 'fallback' ? 'A person will check' : 'Not checked here', autoChecks.face_verified],
+                [digilockerMode ? 'Document' : 'ID', autoChecks.ocr_doc_matched ? `${idTypeLabel(form.type)} read` : photos[cardKind]?.status === 'fallback' ? 'A person will check' : 'Not checked here', autoChecks.ocr_doc_matched],
+                ['Number', autoChecks.id_number_matched ? 'Matches' : 'Not checked', autoChecks.id_number_matched],
+                ['Name', autoChecks.name_matched ? 'Matches' : 'Not checked', autoChecks.name_matched]
+              ].map(([term, value, ok]) => (
+                <li key={term} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-cp-sub">{term}</span>
+                  <span className={`flex items-center gap-1.5 font-semibold ${ok ? 'text-cp-good' : 'text-cp-faint'}`}>{ok && <CheckCircle2 size={14} aria-hidden />}{value}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[12px] leading-relaxed text-cp-sub">
+              {autoVerify
+                ? 'Every check passed, so you are verified as soon as you send this. The team may still review it.'
+                : allChecksPassed
+                  ? 'The name on your profile is different from the name on your ID, so a person will check it, usually within a day.'
+                  : 'A person will check it, usually within a day.'}
+            </p>
+          </div>
           <label className="flex cursor-pointer items-start gap-3 py-1">
             <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} data-verify-consent className="mt-0.5 h-4 w-4 shrink-0 accent-[#2563EB]" />
             <span className="text-xs leading-relaxed text-cp-ink-2">
               {digilockerMode
-                ? 'This is my own document from DigiLocker. I agree that the Caspian Pal team can check it and my selfie to confirm who I am.'
-                : 'This is my own government ID. I agree that the Caspian Pal team can check these photos to confirm who I am.'}
+                ? 'This is my own document from DigiLocker. I agree that Caspian Pal checks it and my selfie, and that the team may review them.'
+                : 'This is my own government ID. I agree that Caspian Pal checks these photos automatically, and that the team may review them.'}
             </span>
           </label>
           {error && <p role="alert" className="text-xs text-cp-danger">{error}</p>}
           <button type="button" data-verify-submit disabled={!consent || Boolean(busy)} onClick={() => void submit()} className={`${ui.primary} h-12 w-full text-[15px]`}>
-            <ShieldCheck size={17} />{busy || 'Send for review'}
+            <ShieldCheck size={17} />{busy || (autoVerify ? 'Verify now' : 'Send for review')}
           </button>
           <PrivacyPoints onOpenPrivacy={onOpenPrivacy} />
         </div>

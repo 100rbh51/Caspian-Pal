@@ -6,6 +6,14 @@ import { App as CapApp } from '@capacitor/app';
 
 const layers = [];
 let nativeListener = null;
+// Anything open over the screen (sheets, the drawer, viewers): the feed pauses its sound for them.
+const layerListeners = new Set();
+const notifyLayers = () => layerListeners.forEach((listener) => listener());
+export const subscribeBackLayers = (listener) => {
+  layerListeners.add(listener);
+  return () => layerListeners.delete(listener);
+};
+export const backLayerCount = () => layers.length;
 
 const runTop = () => layers.at(-1)?.current?.();
 const onKey = (event) => {
@@ -36,10 +44,12 @@ export function useBackLayer(active, onBack) {
     if (!active) return undefined;
     layers.push(backRef);
     listen();
+    notifyLayers();
     return () => {
       const index = layers.lastIndexOf(backRef);
       if (index >= 0) layers.splice(index, 1);
       stopListening();
+      notifyLayers();
     };
   }, [active]);
 }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -26,7 +26,7 @@ const serviceWorkerPlugin = () => ({
   generateBundle(_options, bundle) {
     const codeFiles = Object.values(bundle)
       .map((file) => file.fileName)
-      .filter((fileName) => /\.(?:js|css)$/.test(fileName))
+      .filter((fileName) => /\.(?:js|css)$/.test(fileName) && !fileName.startsWith('kyc/'))
       .sort();
     const precache = ['./', ...PUBLIC_SHELL_FILES, ...codeFiles];
     const hash = createHash('sha256').update(precache.join('\n'));
@@ -40,6 +40,37 @@ const serviceWorkerPlugin = () => ({
   }
 });
 
+// The on-device ID check engines (kyc/), copied from node_modules at build time so the large files
+// stay out of the repository. Only loaded when a member starts an ID check; never precached.
+const KYC_FILES = {
+  'worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
+  'tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  'tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
+  'eng.traineddata.gz': 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  'vision_wasm_internal.js': 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js',
+  'vision_wasm_internal.wasm': 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm'
+};
+const KYC_TYPES = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.gz': 'application/gzip' };
+
+const kycAssetsPlugin = () => ({
+  name: 'caspian-kyc-assets',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const match = /\/kyc\/([^/?#]+)/.exec(request.url || '');
+      const source = match && Object.hasOwn(KYC_FILES, match[1]) ? KYC_FILES[match[1]] : null;
+      if (!source) return next();
+      response.setHeader('Content-Type', KYC_TYPES[match[1].slice(match[1].lastIndexOf('.'))] || 'application/octet-stream');
+      createReadStream(new URL(`./${source}`, import.meta.url)).pipe(response);
+      return undefined;
+    });
+  },
+  generateBundle() {
+    for (const [name, source] of Object.entries(KYC_FILES)) {
+      this.emitFile({ type: 'asset', fileName: `kyc/${name}`, source: readFileSync(new URL(`./${source}`, import.meta.url)) });
+    }
+  }
+});
+
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 export default defineConfig(({ mode }) => {
@@ -50,7 +81,7 @@ export default defineConfig(({ mode }) => {
     && loadEnv(mode, process.cwd(), 'VITE_').VITE_FCM_ENABLED !== 'false';
 
   return {
-    plugins: [react(), tailwindcss(), serviceWorkerPlugin()],
+    plugins: [react(), tailwindcss(), kycAssetsPlugin(), serviceWorkerPlugin()],
     base: './',
     define: {
       // Shown at the foot of Settings and privacy.

@@ -3,16 +3,16 @@
 // sheets, a full-screen photo and video viewer, and the cards drawn inside chat bubbles (live poll,
 // location pin, trip preview, document, voice note). Sheets render into the body inside the app frame,
 // like every other sheet.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  CalendarDays, Camera, ChartColumn, Check, ChevronRight, Download, ExternalLink, FileText, Images, Loader2, MapPin, Maximize2, Plane, Plus, X
+  CalendarDays, Camera, ChartColumn, Check, ChevronRight, Download, ExternalLink, FileText, Images, Loader2, MapPin, Maximize2, Navigation, Plane, Plus, X
 } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ui } from './travelTheme';
 import {
   POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX, POLL_QUESTION_MAX, fileOf, formatBytes, formatCoordinates, getCurrentLocation,
-  loadMyTrips, locationOf, mapsUrl, pollOf, pollTally, reverseGeocode, richKind, safeWebUrl, tripDates, tripOf, waveformOf
+  loadMyTrips, locationOf, pollOf, pollTally, reverseGeocode, richKind, safeWebUrl, tripDates, tripOf, waveformOf
 } from './richMessages';
 
 const PLAIN_MEDIA_BODIES = new Set(['Shared media', 'Photo', 'Video', 'Voice note']);
@@ -344,27 +344,36 @@ function MapPreview({ lat, lng }) {
   );
 }
 
-/** A shared location: tap to open it in Maps. */
+const InAppNavigationSheet = lazy(() => import('./trips/InAppNavigationSheet'));
+
+/** A shared location: tap for directions to it, inside the app. */
 export function LocationCard({ message, mine = false }) {
   const place = locationOf(message);
+  const [directions, setDirections] = useState(false);
   if (!place) return null;
   const name = place.label || 'Shared location';
   return (
-    <a
-      href={mapsUrl(place.lat, place.lng)}
-      target="_blank"
-      rel="noopener noreferrer"
+    <>
+    <button
+      type="button"
+      onClick={() => setDirections(true)}
       data-location-card={name}
-      aria-label={`${name}. Open in Maps`}
-      className={`-mx-1 -mt-0.5 block w-60 max-w-[calc(100%+0.5rem)] overflow-hidden rounded-2xl ${mine ? 'bg-black/20' : 'bg-zinc-950/60'}`}
+      aria-label={`${name}. Directions`}
+      className={`-mx-1 -mt-0.5 block w-60 max-w-[calc(100%+0.5rem)] overflow-hidden rounded-2xl text-left ${mine ? 'bg-black/20' : 'bg-zinc-950/60'}`}
     >
       <MapPreview lat={place.lat} lng={place.lng} />
       <span className="block px-3 pb-2.5 pt-2">
         <span className="flex items-center gap-1.5 text-[14px] font-semibold leading-snug"><MapPin size={14} aria-hidden className="shrink-0" /><span className="min-w-0 truncate">{name}</span></span>
         <span className="block text-[11px] opacity-75">{formatCoordinates(place.lat, place.lng)}{place.accuracy ? ` · ±${place.accuracy} m` : ''}</span>
-        <span className="mt-1.5 flex items-center gap-1 text-xs font-bold">Open in Maps<ExternalLink size={12} aria-hidden /></span>
+        <span className="mt-1.5 flex items-center gap-1 text-xs font-bold"><Navigation size={12} aria-hidden />Directions</span>
       </span>
-    </a>
+    </button>
+    {directions && (
+      <Suspense fallback={null}>
+        <InAppNavigationSheet destination={{ lat: place.lat, lng: place.lng, name }} onClose={() => setDirections(false)} />
+      </Suspense>
+    )}
+    </>
   );
 }
 

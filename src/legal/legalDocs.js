@@ -54,7 +54,8 @@ const TERMS = {
       heading: 'Government ID checks',
       blocks: [
         'To host a trip or join one, you need a verified government ID. The ID must be your own, you must be 18 or older, and one ID can verify only one account.',
-        'Our review team may approve or reject a check, or remove a verification later, for example if the photos are unclear, the details don’t match, or the ID is already used on another account.',
+        'Your phone checks the photos first. When every check passes, your ID is verified straight away, and our review team may still look at it later. When a check can’t pass, a person reviews it instead.',
+        'Our review team may approve or reject a check, or remove a verification later, including one that was approved automatically, for example if the photos are unclear, the details don’t match, or the ID is already used on another account.',
         'A Verified badge means an ID was checked. It is not a promise about how anyone will behave, so keep using your own judgement and the safety tools.',
         'How we protect your ID is explained in the Privacy Policy.'
       ]
@@ -233,9 +234,11 @@ const PRIVACY = {
             'Your full ID number never leaves your phone. Before anything is sent, your phone turns it into a one-way fingerprint (a hash).',
             'Our server locks that fingerprint again with a secret key kept in a secure vault, making it a salted, keyed hash. It can’t be turned back into your number, and we use it only to make sure one ID verifies only one account.',
             'We keep only the last 4 characters of the number, so you and our review team can tell which ID you used. We never store your Aadhaar number, or any other ID number, in plain form.',
+            'Before anything is sent, your phone checks the photos itself: it looks for one clear face in a live selfie, reads the text on the ID and compares it with the type, number and name you typed. The text it reads stays on your phone. Only the results go with your request: which checks passed, how many faces it found and how sure it was.',
+            'When every check passes and the name matches your profile, your ID is verified straight away. Our review team can still see the photos and the results, and may confirm the verification or remove it.',
             'The ID photos and selfie go into a private, encrypted storage folder that belongs to your account. Only the Caspian Pal review team can open them, through links that expire after 5 minutes.',
             'Other members never see your ID. They only see the Verified badge.',
-            'Every review decision (approve, reject or remove) is logged.',
+            'Every decision, automatic or by a person (approve, reject or remove), is logged.',
             'Your ID details and photos are kept while your verification is in use and are deleted when you delete your account. To remove your verification sooner, contact us. Without it, you can’t host or join trips.'
           ]
         }
@@ -251,7 +254,8 @@ const PRIVACY = {
             'Only the host and members of that trip can see it. It never appears on your profile or to anyone else.',
             'Sharing works while Caspian Pal is open. It stops when you turn it off, leave the trip or the trip is completed, and your last location is then cleared. We don’t keep a history of where you have been.',
             'Caspian Pal doesn’t track your location in the background.',
-            'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map or search for a place. Open in Maps hands the destination to your maps app.',
+            'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map or search for a place.',
+            'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Open in phone maps app hands the destination to your maps app.',
             'Your home city is only what you type in your profile.'
           ]
         }
@@ -504,6 +508,8 @@ const OPEN_SOURCE = {
             'Capacitor, with its App, Browser, Geolocation, Local Notifications, Push Notifications and Share plugins: MIT License',
             'Supabase JavaScript client: MIT License',
             'Leaflet, for trip maps: BSD 2-Clause License',
+            'Tesseract.js and its English language data, which read the text on an ID photo on your phone: Apache License 2.0',
+            'MediaPipe Tasks Vision and its BlazeFace model, which find the face in a selfie on your phone: Apache License 2.0',
             'Lucide icons: ISC License',
             'qrcode, for profile QR codes: MIT License',
             'Tailwind CSS and Vite, used to build the app: MIT License',
@@ -519,7 +525,8 @@ const OPEN_SOURCE = {
         {
           list: [
             'Map tiles and map data © OpenStreetMap contributors, under the Open Database Licence (ODbL).',
-            'Place search uses Nominatim, with OpenStreetMap data.'
+            'Place search uses Nominatim, with OpenStreetMap data.',
+            'Directions use OSRM (BSD 2-Clause License), with OpenStreetMap data.'
           ]
         }
       ]

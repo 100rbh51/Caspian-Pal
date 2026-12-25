@@ -61,6 +61,8 @@
    follow Dark or Light mode and stay dark inside .cp-keep-dark. Inline, so each element resolves
    the token where it sits. */
 @theme inline {
+  /* Every default border and divider is a hairline: 0.5px on sharp screens, 1px elsewhere. */
+  --default-border-width: var(--cp-hair);
   --color-cp-bg: var(--cp-bg);
   --color-cp-card: var(--cp-card);
   --color-cp-input: var(--cp-input);
@@ -129,7 +131,8 @@
   }
 }
 
-/* Caspian dark theme tokens: a deep navy base, flat card surfaces with 1px hairline borders,
+/* Caspian dark theme tokens: a deep navy base, flat card surfaces with hairline borders (one device
+   pixel, 0.5px, on sharp phone screens; 1px elsewhere),
    and royal blue only where an action needs it. No glows or gradients on surfaces.
    Fills use --cp-accent (#2563EB) with white ink (5.2:1); accent text and icons on the base use
    --cp-accent-text (#3B82F6) so small type stays crisp. */
@@ -141,6 +144,11 @@
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), 28px);
   --cp-safe-top: var(--safe-top);
   --cp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --cp-hair: 1px;
+}
+/* Sharp screens draw hairlines one device pixel thin. */
+@media (min-resolution: 2dppx) {
+  :root { --cp-hair: 0.5px; }
 }
 
 /* Dark mode, the default. Also used in Light mode inside .cp-keep-dark: Reels, stories, the media
@@ -309,10 +317,10 @@
     background-color: var(--cp-bg);
   }
 
-  /* Card: flat surface with a 1px hairline border. */
+  /* Card: flat surface with a hairline border. */
   .cp-surface {
     background-color: var(--cp-card);
-    border: 1px solid var(--cp-border);
+    border: var(--cp-hair) solid var(--cp-border);
   }
   /* Tappable card: border brightens on hover. */
   .cp-lift { transition: border-color 200ms ease, transform 150ms ease; }
@@ -321,7 +329,7 @@
   /* Same flat surface, kept as a separate name for dense lists inside cards and sheets. */
   .cp-surface-flat {
     background-color: var(--cp-card);
-    border: 1px solid var(--cp-border);
+    border: var(--cp-hair) solid var(--cp-border);
   }
 
   /* Translucent header and tab bar, like the system bars on iOS and Android.
@@ -337,7 +345,7 @@
     background-color: var(--cp-glass-dock);
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
-    box-shadow: 0 -1px 0 var(--cp-border);
+    box-shadow: 0 calc(-1 * var(--cp-hair)) 0 var(--cp-border);
   }
 
   /* Inputs: interactive surface with a crisp blue focus ring. */

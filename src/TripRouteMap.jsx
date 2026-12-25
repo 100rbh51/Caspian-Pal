@@ -8,8 +8,8 @@
 //
 // live: companions sharing their location, drawn as initials badges with a pulsing ring while
 // fresh and how long ago they updated. They sit on their own layer and do not move the route's
-// framing; the people button frames them instead. directions: an "Open in Maps" link for
-// turn-by-turn directions in the phone's maps app.
+// framing; the people button frames them instead. directions: { onOpen, label }, a Directions
+// button that opens turn-by-turn directions inside the app.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -17,6 +17,7 @@ import './tripMap.css';
 import { LocateFixed, Maximize2, Minimize2, Minus, Navigation, Plus, Users } from 'lucide-react';
 import { useBackLayer } from './backStack';
 import { legPoints, stopHasPoint } from './tripRoute';
+import { removeMap } from './trips/leafletMap';
 
 const MODE_STYLES = {
   flight: { color: '#60A5FA', weight: 2.5, dashArray: '6 7' },
@@ -153,7 +154,7 @@ export default function TripRouteMap({
     const liveMarkers = liveMarkersRef.current;
     return () => {
       observer?.disconnect();
-      map.remove();
+      removeMap(map);
       mapRef.current = null;
       layerRef.current = null;
       liveLayerRef.current = null;
@@ -268,17 +269,16 @@ export default function TripRouteMap({
             <button type="button" aria-label="Show trip companions on the map" data-map-companions="" onClick={() => { showCompanions(true); setFraming('companions'); }} className={`${control} border-emerald-400/60`}><Users size={14} /></button>
           )}
         </div>
-        {directions?.href && (
-          <a
-            href={directions.href}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={directions.label || 'Open in Maps for directions'}
+        {directions?.onOpen && (
+          <button
+            type="button"
+            onClick={directions.onOpen}
+            aria-label={directions.label || 'Directions'}
             data-open-in-maps="map"
             className="absolute bottom-2 left-2 z-[500] flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-3 text-[11px] font-bold text-white shadow-md active:scale-95 cp-hit"
           >
-            <Navigation size={13} />Open in Maps
-          </a>
+            <Navigation size={13} />Directions
+          </button>
         )}
         {!points.length && !livePoints.length && (
           <p className="pointer-events-none absolute inset-x-3 bottom-6 z-[500] rounded-xl bg-black/60 px-3 py-2 text-center text-[11px] font-medium text-white">

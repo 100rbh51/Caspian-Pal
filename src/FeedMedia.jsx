@@ -2,9 +2,8 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronLeft, ChevronRight, Heart, Play, Volume2, VolumeX } from 'lucide-react';
 import { useDevicePrefs } from './devicePrefs';
 import { captionParts } from './reels/reelsApi';
+import { FeedPlaybackContext, observeCentered } from './audio/AudioPlaybackManager';
 
-// A video plays once this much of it is on screen; only one feed video can pass that at a time.
-const AUTOPLAY_RATIO = 0.6;
 const DOUBLE_TAP_MS = 280;
 // A Reel or a post counts as viewed after this long on screen (videos, slideshows and photos).
 const VIEW_AFTER_MS = 1200;
@@ -35,6 +34,7 @@ export function FeedMedia({
   onToggleMute = () => {},
   onMuteRequired = () => {},
   paused = false,
+  audioPaused = false,
   onDoubleTap = () => {},
   onView = null,
   onOpen = null,
@@ -64,21 +64,15 @@ export function FeedMedia({
     onMuteRequiredRef.current = onMuteRequired;
   });
 
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(([entry]) => {
-      const visible = entry.isIntersecting && entry.intersectionRatio >= AUTOPLAY_RATIO;
-      setInView(visible);
-      // Scrolling away resets a manual pause, so the next view autoplays again.
-      if (!entry.isIntersecting) {
-        setUserPaused(false);
-        setManualPlay(false);
-      }
-    }, { threshold: [0, AUTOPLAY_RATIO, 1] });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
+  // A video plays once 60% of it is on screen, from the app-wide observer (AudioPlaybackManager).
+  useEffect(() => observeCentered(containerRef.current, (centered, entry) => {
+    setInView(centered);
+    // Scrolling away resets a manual pause, so the next view autoplays again.
+    if (entry && !entry.isIntersecting) {
+      setUserPaused(false);
+      setManualPlay(false);
+    }
+  }), []);
 
   useEffect(() => {
     const node = containerRef.current;
@@ -286,7 +280,7 @@ export function FeedMedia({
         </button>
       )}
 
-      {children}
+      <FeedPlaybackContext.Provider value={inView && !paused && !audioPaused && pageVisible}>{children}</FeedPlaybackContext.Provider>
 
       {heartKey > 0 && (
         <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">

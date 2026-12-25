@@ -6,8 +6,12 @@
 // the purge itself, then clears each such account's files from every bucket (each bucket keeps a
 // member's files under a folder named with their user id) and marks the row done.
 //
-// Server to server only: the caller must send the project's service role key as the bearer token
-// (a scheduled job or an admin by hand). Nothing here is reachable with a member's session.
+// Server to server only. The nightly database job (caspian_run_media_purge, 03:27 UTC) sends the
+// x-purge-secret header, which must equal PURGE_WEBHOOK_SECRET (the same value as the Vault secret
+// purge_media_secret). An admin running it by hand can send the service role key as the bearer
+// token instead. Nothing here is reachable with a member's session.
+//
+// Deploy with --no-verify-jwt: the secret above is the check, not a session token.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const BATCH = 25;
@@ -36,11 +40,13 @@ Deno.serve(async (request: Request) => {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!supabaseUrl || !serviceRoleKey) return json(500, { error: 'Not configured.' });
 
+  const webhookSecret = Deno.env.get('PURGE_WEBHOOK_SECRET') || '';
+  const sentSecret = request.headers.get('x-purge-secret') || '';
   const authorization = request.headers.get('Authorization') || '';
   const token = authorization.replace(/^Bearer\s+/i, '');
-  if (!token || token === authorization || !sameSecret(token, serviceRoleKey)) {
-    return json(401, { error: 'Not allowed.' });
-  }
+  const byWebhook = Boolean(webhookSecret && sentSecret && sameSecret(sentSecret, webhookSecret));
+  const byServiceKey = Boolean(token && token !== authorization && sameSecret(token, serviceRoleKey));
+  if (!byWebhook && !byServiceKey) return json(401, { error: 'Not allowed.' });
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }

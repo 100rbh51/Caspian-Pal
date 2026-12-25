@@ -1,4 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+// A post's or story's song: a slice of the track (startSec, for duration seconds). On a Home card it
+// stops when the card leaves the centre of the screen or something opens over the feed
+// (FeedPlaybackContext), and the app-wide audio rules stop it when another sound starts.
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { FeedPlaybackContext } from './audio/AudioPlaybackManager';
 import { Play, Volume2 } from 'lucide-react';
 
 export function MusicSegmentPlayer({
@@ -14,12 +18,16 @@ export function MusicSegmentPlayer({
   const [playing, setPlaying] = useState(autoPlay);
   const [playbackSource, setPlaybackSource] = useState({ src, autoPlay });
   const audioRef = useRef(null);
+  // null outside a Home card (stories, editors); false when the card may not play sound now.
+  const feedActive = useContext(FeedPlaybackContext);
 
   // A new track (or a new autoPlay choice) resets the play state.
   if (playbackSource.src !== src || playbackSource.autoPlay !== autoPlay) {
     setPlaybackSource({ src, autoPlay });
     setPlaying(autoPlay);
   }
+  // The card scrolled away, or a sheet, the drawer or another tab took over: stop.
+  if (feedActive === false && playing) setPlaying(false);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -59,7 +67,7 @@ export function MusicSegmentPlayer({
   if (!src) return null;
   return (
     <span className={`inline-flex items-center gap-1.5 ${className}`}>
-      <audio ref={audioRef} src={src} preload="metadata" />
+      <audio ref={audioRef} src={src} preload="metadata" data-feed-song="" onPause={() => setPlaying(false)} />
       <button
         type="button"
         aria-label={`${playing ? 'Pause' : 'Play'} ${title || 'music'}${artist ? ` by ${artist}` : ''}`}

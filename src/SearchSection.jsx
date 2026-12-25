@@ -800,7 +800,7 @@ export default function SearchSection({
           {view.status === 'error' && (
             <div role="alert" className="mx-4 mt-4 rounded-xl border border-rose-900/70 bg-rose-950/30 p-3 text-sm text-rose-200">
               {view.error}
-              <button type="button" onClick={() => setSearchRetry((value) => value + 1)} className="ml-2 font-semibold underline">Retry</button>
+              <button type="button" onClick={() => setSearchRetry((value) => value + 1)} className="ml-2 font-semibold underline">Try again</button>
             </div>
           )}
           {view.status === 'ready' && (nothingFound ? (
@@ -816,7 +816,7 @@ export default function SearchSection({
       ) : exploreView.status === 'error' ? (
         <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 px-8 py-12 text-center text-sm text-rose-200">
           {exploreView.error}
-          <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="font-semibold text-white underline">Retry</button>
+          <button type="button" onClick={() => setReloadToken((value) => value + 1)} className="font-semibold text-white underline cp-hit">Try again</button>
         </div>
       ) : exploreView.items.length === 0 ? (
         chip === FOR_YOU_CHIP ? (

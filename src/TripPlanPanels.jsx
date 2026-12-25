@@ -1,6 +1,7 @@
-// The plan inside a trip: the route map and stop timeline (with live companion pins and "Open in
-// Maps" directions), the host's cost estimate, the group's expense splitter ("who owes whom") and
-// the safety card (live location sharing, emergency calls and the trip status for family).
+// The plan inside a trip: the route map and stop timeline (with live companion pins and in-app
+// directions to any stop, trips/InAppNavigationSheet), the host's cost estimate, the group's
+// expense splitter ("who owes whom") and the safety card (live location sharing, emergency calls
+// and the trip status for family).
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check, CircleAlert, HandCoins, Navigation, Phone, Plus, Radio, Route, Share2, ShieldCheck, Siren, Trash2, Undo2, UserPlus, Wallet
@@ -8,8 +9,8 @@ import {
 import { TRAVELLER_COLUMNS, formatTripDate, todayIST } from './tripUtils';
 import { TravellerAvatar } from './travelUi';
 import { ui } from './travelTheme';
-import { distanceKm, legsOf, routeForTrip, routeSummary, travelModeOf } from './tripRoute';
-import { directionsUrl, routeProgress, tripStatusText } from './tripLive';
+import { distanceKm, legsOf, routeForTrip, routeSummary, stopHasPoint, travelModeOf } from './tripRoute';
+import { routeProgress, tripStatusText } from './tripLive';
 import {
   EXPENSE_CATEGORIES, equalShare, estimateBreakdown, estimateTotalOf, expenseCategoryLabel, formatMoney, groupSizeOf, guessExpenseCategory,
   splitEqually, toPaise, tripBalances
@@ -20,6 +21,9 @@ import { WEBSITE_URL } from './privacyDefaults';
 import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
 
 const TripRouteMap = lazy(() => import('./TripRouteMap'));
+const InAppNavigationSheet = lazy(() => import('./trips/InAppNavigationSheet'));
+
+const placeLabel = (stop) => `${stop.place_name}${stop.country && stop.country !== 'India' ? `, ${stop.country}` : ''}`;
 
 const SectionTitle = ({ icon: Icon, children, aside = null }) => (
   <div className="mb-2 flex items-center justify-between gap-2">
@@ -43,8 +47,9 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
   const progress = routeProgress(trip, stops, todayIST());
   const inProgress = IN_PROGRESS.includes(trip.status);
   const target = stops[progress.index];
-  const targetHref = target ? directionsUrl(target) : '';
-  const directions = targetHref ? { href: targetHref, label: `Open in Maps: directions to ${target.place_name}` } : null;
+  const [navStop, setNavStop] = useState(null);
+  const directions = target && stopHasPoint(target) ? { onOpen: () => setNavStop(target), label: `Directions to ${target.place_name}` } : null;
+  const firstStop = stops[0] && stopHasPoint(stops[0]) ? stops[0] : null;
   return (
     <section aria-label="Route" data-trip-route="">
       <SectionTitle icon={Route}>Route{stops.length > 1 ? ` · ${stops.length} stops` : ''}</SectionTitle>
@@ -67,7 +72,7 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
           const Mode = leg ? travelModeOf(leg.mode).icon : null;
           const km = leg ? distanceKm(leg.from, leg.to) : 0;
           const dates = [stop.arrival_date && `Arrive ${formatTripDate(stop.arrival_date)}`, stop.departure_date && `Leave ${formatTripDate(stop.departure_date)}`].filter(Boolean).join(' · ');
-          const href = directionsUrl(stop);
+          const canNavigate = stopHasPoint(stop);
           const current = inProgress && index === progress.index ? (progress.phase === 'heading' ? 'Next' : 'Now') : '';
           return (
             <li key={stop.key || stop.id || index}>
@@ -85,18 +90,17 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
                   </span>
                   {dates && <span className="block truncate text-[11px] tabular-nums text-cp-faint">{dates}</span>}
                 </span>
-                {href && (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Open ${stop.place_name} in Maps for directions`}
-                    title="Open in Maps"
+                {canNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => setNavStop(stop)}
+                    aria-label={`Directions to ${stop.place_name}`}
+                    title="Directions"
                     data-open-in-maps="stop"
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-cp-link active:scale-90 cp-hit"
                   >
                     <Navigation size={14} />
-                  </a>
+                  </button>
                 )}
               </div>
             </li>
@@ -104,6 +108,15 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
         })}
       </ol>
       {approximate && stops.length > 0 && <p className="mt-2 text-[11px] text-cp-faint">The host has not added stops yet, so this shows the start and destination only.</p>}
+      {navStop && (
+        <Suspense fallback={null}>
+          <InAppNavigationSheet
+            destination={{ lat: navStop.lat, lng: navStop.lng, name: placeLabel(navStop), mode: navStop.travel_mode === 'trek' ? 'walking' : 'driving' }}
+            fallbackStart={firstStop && firstStop !== navStop ? { lat: firstStop.lat, lng: firstStop.lng, name: placeLabel(firstStop) } : null}
+            onClose={() => setNavStop(null)}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

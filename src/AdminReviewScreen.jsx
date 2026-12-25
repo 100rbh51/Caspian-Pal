@@ -2,6 +2,8 @@
 // the photos are in the private verification-docs bucket and open through signed links that last
 // 5 minutes. Approve, reject (with a reason the member sees) or revoke an approved ID. Every
 // decision is recorded in the audit log and the member is notified.
+// Auto: requests the app's automatic checks approved on their own (review_mode 'auto'). Mark each
+// as looked at ("Looks right"), or revoke it.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Ban, BadgeCheck, ChevronLeft, CircleAlert, IdCard, ImageOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { idTypeLabel, ageOn } from './idVerification';
@@ -12,7 +14,27 @@ import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
 
 const BUCKET = 'verification-docs';
 const LINK_SECONDS = 300;
-const TABS = [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['revoked', 'Revoked']];
+const TABS = [['pending', 'Pending'], ['auto', 'Auto'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['revoked', 'Revoked']];
+const CHECK_LABELS = [['face_verified', 'Face'], ['ocr_doc_matched', 'ID text'], ['id_number_matched', 'Number'], ['name_matched', 'Name'], ['profile_name_matched', 'Profile name']];
+
+// The automatic check results sent with a request, one word each.
+function CheckResults({ row }) {
+  const checks = row.auto_checks;
+  if (!checks || typeof checks !== 'object') return null;
+  return (
+    <div data-review-checks={row.review_mode || 'manual'} className="text-[11px]">
+      <p className="font-semibold text-cp-ink-3">
+        {row.review_mode === 'auto' ? 'Approved by the automatic checks' : checks.manual_fallback ? 'Sent to a person by the member' : 'Automatic checks'}
+      </p>
+      <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+        {CHECK_LABELS.map(([key, label]) => (
+          <li key={key} className={checks[key] ? 'text-cp-good' : 'text-cp-faint'}>{checks[key] ? '✓' : '✕'} {label}</li>
+        ))}
+        {Number.isFinite(Number(checks.ocr_confidence)) && <li className="text-cp-faint">Text read {Math.round(Number(checks.ocr_confidence))}%</li>}
+      </ul>
+    </div>
+  );
+}
 const REJECT_REASONS = [
   'The photos are blurry or cut off.',
   'The selfie does not match the photo on the ID.',
@@ -84,9 +106,10 @@ function RequestCard({ row, urls, busy, onDecide, onOpenPhoto, onOpenProfile }) 
   const hasId = Boolean(row.id_type);
   const age = row.dob_on_id ? ageOn(row.dob_on_id) : NaN;
   const decide = (decision) => {
-    if (decision !== 'approve' && reason.trim().length < 3) return;
+    if (!['approve', 'confirm'].includes(decision) && reason.trim().length < 3) return;
     onDecide(row, decision, reason.trim());
   };
+  const unaudited = row.status === 'approved' && row.review_mode === 'auto' && !row.audited_at;
   return (
     <article data-review-request={row.id} className={`${ui.card} space-y-3 p-3.5`}>
       <div className="flex items-start gap-3">
@@ -123,6 +146,7 @@ function RequestCard({ row, urls, busy, onDecide, onOpenPhoto, onOpenProfile }) 
             <DocPhoto label="Back" url={row.back_path ? urls[row.back_path] : ''} onOpen={onOpenPhoto} />
             <DocPhoto label="Selfie" url={urls[row.selfie_path]} onOpen={onOpenPhoto} />
           </div>
+          <CheckResults row={row} />
           <p className="text-[10px] text-cp-faint">Consent given {when(row.consent_accepted_at)}. Photo links expire after 5 minutes.</p>
         </>
       ) : (
@@ -135,7 +159,10 @@ function RequestCard({ row, urls, busy, onDecide, onOpenPhoto, onOpenProfile }) 
         <p className="text-[11px] text-cp-sub"><span className="font-semibold text-cp-ink-3">Reason:</span> {row.rejection_reason}</p>
       )}
       {row.reviewed_at && (
-        <p className="text-[10px] text-cp-faint">{row.status[0].toUpperCase()}{row.status.slice(1)} by {row.reviewer_username || 'an admin'} on {when(row.reviewed_at)}</p>
+        <p className="text-[10px] text-cp-faint">
+          {row.status[0].toUpperCase()}{row.status.slice(1)} by {row.reviewer_username || (row.review_mode === 'auto' ? 'the automatic checks' : 'an admin')} on {when(row.reviewed_at)}
+          {row.audited_at ? ` · looked at ${when(row.audited_at)}` : ''}
+        </p>
       )}
       {row.history?.length > 1 && (
         <details className="text-[11px] text-cp-sub">
@@ -154,7 +181,15 @@ function RequestCard({ row, urls, busy, onDecide, onOpenPhoto, onOpenProfile }) 
           </button>
         </div>
       )}
-      {row.status === 'approved' && !mode && (
+      {row.status === 'approved' && !mode && unaudited && (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy} onClick={() => { setMode('revoke'); setReason(''); }} className={`${ui.danger} h-10 text-xs cp-hit`}><ShieldAlert size={14} />Revoke</button>
+          <button type="button" disabled={busy} onClick={() => decide('confirm')} className={`${ui.primary} h-10 text-xs cp-hit`} data-review-confirm>
+            <ShieldCheck size={14} />{busy ? 'Saving…' : 'Looks right'}
+          </button>
+        </div>
+      )}
+      {row.status === 'approved' && !mode && !unaudited && (
         <button type="button" disabled={busy} onClick={() => { setMode('revoke'); setReason(''); }} className={`${ui.danger} h-10 w-full text-xs`}><ShieldAlert size={14} />Revoke verification</button>
       )}
       {mode && (
@@ -225,8 +260,14 @@ export default function AdminReviewScreen({ supabase, onClose, onOpenProfile }) 
       setError(failText(reviewError, 'Could not save the decision.'));
       return;
     }
-    setRows((current) => current.filter((item) => item.id !== row.id));
-    setNotice(decision === 'approve' ? `${row.username || 'The member'} is verified.` : decision === 'reject' ? `${row.username || 'The member'} was asked to try again.` : `${row.username || 'The member'} is no longer verified.`);
+    if (decision === 'confirm' && tab !== 'auto') {
+      setRows((current) => current.map((item) => (item.id === row.id ? { ...item, audited_at: new Date().toISOString() } : item)));
+    } else {
+      setRows((current) => current.filter((item) => item.id !== row.id));
+    }
+    setNotice(decision === 'approve' ? `${row.username || 'The member'} is verified.`
+      : decision === 'confirm' ? `Marked ${row.username || 'the member'}’s automatic approval as looked at.`
+        : decision === 'reject' ? `${row.username || 'The member'} was asked to try again.` : `${row.username || 'The member'} is no longer verified.`);
   };
 
   return (
@@ -240,10 +281,10 @@ export default function AdminReviewScreen({ supabase, onClose, onOpenProfile }) 
           </div>
           <button type="button" aria-label="Refresh" onClick={() => void load(tab)} className="flex h-9 w-9 items-center justify-center rounded-full text-cp-sub hover:bg-white/[0.06] cp-hit"><RefreshCw size={17} /></button>
         </div>
-        <div role="tablist" aria-label="Requests" className="mt-2 grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
+        <div role="tablist" aria-label="Requests" className="mt-2 grid grid-cols-5 gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-1">
           {TABS.map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`truncate rounded-xl py-1.5 text-[11px] font-semibold transition ${tab === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub'} cp-hit`}>
-              {label}{key === tab && state === 'ready' ? ` · ${rows.length}` : ''}
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`min-w-0 rounded-xl py-1.5 text-[11px] font-semibold transition ${tab === key ? 'bg-[#2563EB] text-white' : 'text-cp-sub'} cp-hit`}>
+              <span className="block truncate">{label}{key === tab && state === 'ready' ? ` · ${rows.length}` : ''}</span>
             </button>
           ))}
         </div>
@@ -255,7 +296,7 @@ export default function AdminReviewScreen({ supabase, onClose, onOpenProfile }) 
         {state === 'loading' && <p className="py-8 text-center text-sm text-cp-faint">Loading ID checks…</p>}
         {state === 'ready' && rows.length === 0 && (
           <p className="rounded-2xl border border-dashed border-white/[0.08] px-4 py-8 text-center text-sm text-cp-sub">
-            {tab === 'pending' ? 'No ID checks waiting. New requests show up here.' : `No ${tab} requests.`}
+            {tab === 'pending' ? 'No ID checks waiting. New requests show up here.' : tab === 'auto' ? 'No automatic approvals to look at.' : `No ${tab} requests.`}
           </p>
         )}
         {rows.map((row) => (

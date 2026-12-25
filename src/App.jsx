@@ -1,7 +1,7 @@
 ﻿import { MusicSegmentPlayer } from './MusicSegmentPlayer';
 import ErrorBoundary from './ErrorBoundary';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
-import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ChevronLeft, Home, MessageCircle, Search, Plus, Send, Compass, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
@@ -21,7 +21,8 @@ import { buildDirectMessageRow, dmError, dmUnavailableText, formatSupabaseError,
 import { STORY_REACTIONS, storyReactionBody, storyReplyBody } from './storyReplies';
 import { selectGroupChats } from './groupApi';
 import { listCommunities, sendCommunityMessage } from './communitiesApi';
-import { useBackLayer } from './backStack';
+import { backLayerCount, subscribeBackLayers, useBackLayer } from './backStack';
+import { installAudioPlaybackManager, pauseAllMedia } from './audio/AudioPlaybackManager';
 import MentionInput from './reels/MentionInput';
 import { profileIdByUsername, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
 import {
@@ -499,6 +500,7 @@ const FeedCard = React.memo(function FeedCard({
   menuOpen,
   feedMuted,
   feedVideoPaused,
+  feedAudioPaused = false,
   poll,
   pollBusy = false,
   quoted,
@@ -624,6 +626,7 @@ const FeedCard = React.memo(function FeedCard({
           onToggleMute={() => actions.setFeedMuted((value) => !value)}
           onMuteRequired={() => actions.setFeedMuted(true)}
           paused={feedVideoPaused}
+          audioPaused={feedAudioPaused}
           onDoubleTap={() => { if (!isLiked) void likeItem(); }}
           onView={isReel ? () => void actions.recordFeedReelView(item.id) : () => actions.recordFeedPostView(item.id)}
           onOpen={isReel ? () => actions.openFeedReel(item.id) : null}
@@ -796,6 +799,10 @@ export default function App() {
   const [savedReelIds, setSavedReelIds] = useState([]);
   // Feed videos start muted; one tap on the speaker applies to every video.
   const [feedMuted, setFeedMuted] = useState(true);
+  // One sound at a time (AudioPlaybackManager), and a tab switch stops whatever was playing. A
+  // layout effect runs before the new tab's own effects start its media, so only the old sound stops.
+  useEffect(() => { installAudioPlaybackManager(); }, []);
+  useLayoutEffect(() => { pauseAllMedia(); }, [tab]);
   const [commentKind, setCommentKind] = useState('post');
   const [likedPostIds, setLikedPostIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
@@ -3368,8 +3375,10 @@ export default function App() {
   const commentPost = (commentKind === 'reel' ? feedReels : feedPosts).find((item) => item.id === commentPostId);
   const sharePost = feedPosts.find((post) => post.id === sharePostId);
   const viewerPost = postViewer ? feedPosts.find((post) => post.id === postViewer.id) || null : null;
+  // Anything open over the screen (every sheet and viewer registers a back layer) pauses the feed.
+  const backLayers = useSyncExternalStore(subscribeBackLayers, backLayerCount, () => 0);
   const feedVideoPaused = tab !== 'home' || connectOpen || drawerOpen || notificationOpen || createChooserOpen
-    || Boolean(selectedProfileId) || storyViewerIndex !== null || Boolean(journeyTripId) || Boolean(postViewer);
+    || Boolean(selectedProfileId) || storyViewerIndex !== null || Boolean(journeyTripId) || Boolean(postViewer) || backLayers > 0;
   const notificationPrefs = privacyProfile?.privacy_settings?.notifications || {};
   // The panel's rows: allowed by the settings, repeats collapsed (see groupNotifications). The badge
   // counts rows, so four likes from one person count once, as they show.
@@ -5329,6 +5338,7 @@ export default function App() {
                         menuOpen={openPostMenuId === itemKey}
                         feedMuted={feedMuted}
                         feedVideoPaused={isReel ? feedVideoPaused : false}
+                        feedAudioPaused={feedVideoPaused}
                         poll={isReel ? null : feedPolls[item.id]}
                         pollBusy={pollBusyIds.includes(item.id)}
                         quoted={isReel ? null : quotedOriginal(item)}
@@ -5368,7 +5378,7 @@ export default function App() {
                   {feedError && !hasFeedItems && (
                     <div role="alert" className="px-5 py-8 text-center">
                       <p className="text-sm text-rose-300">{feedError}</p>
-                      <button onClick={() => fetchSocialData(currentUser?.id)} className="mt-3 text-sm font-semibold text-sky-400">Retry</button>
+                      <button onClick={() => fetchSocialData(currentUser?.id)} className="mt-3 text-sm font-semibold text-cp-link cp-hit">Try again</button>
                     </div>
                   )}
                 </div>
