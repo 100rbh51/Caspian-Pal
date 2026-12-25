@@ -1,8 +1,8 @@
-// The Terms of Service and Privacy Policy, shown inside the app by LegalReaderScreen.
+// The Terms of Service, Privacy Policy and Other legal (community guidelines, data retention,
+// open-source notices), shown inside the app by LegalReaderScreen.
 // Each section has blocks: a string is a paragraph, { list: [...] } is a bulleted list.
 // Keep these in step with how the app really works (ID checks, live location, deletion), and change
 // LEGAL_UPDATED whenever the wording changes.
-import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../privacyDefaults';
 
 export const LEGAL_UPDATED = '25 December 2026';
 
@@ -10,7 +10,6 @@ const TERMS = {
   id: 'terms',
   title: 'Terms of Service',
   noun: 'these terms',
-  webUrl: TERMS_OF_SERVICE_URL,
   intro: 'These terms are the agreement between you and Caspian Pal for using the app and caspianpal.me. Please read them together with our Privacy Policy, which explains how we look after your information.',
   summary: [
     'You must be 18 or older, and your profile must be the real you.',
@@ -140,7 +139,7 @@ const TERMS = {
       id: 'ending',
       heading: 'Leaving Caspian Pal',
       blocks: [
-        'You can delete your account at any time in Settings and privacy → Your account → Deactivate your account → Delete account. This permanently removes your profile, posts, Reels, messages, the trips you host and your uploaded files. You can download your data first.',
+        'You can deactivate or delete your account at any time in Settings and privacy → Your account → Deactivate or delete. A deactivated account is hidden until you sign in again. A deleted account is hidden at once and permanently removed 45 days later, with your profile, posts, Reels, messages, the trips you host and your uploaded files. Sign in before then to keep it. You can download your data first.',
         'We may suspend or close an account that breaks these terms, puts people at risk, or that the law requires us to close.'
       ]
     },
@@ -173,7 +172,6 @@ const PRIVACY = {
   id: 'privacy',
   title: 'Privacy Policy',
   noun: 'this policy',
-  webUrl: PRIVACY_POLICY_URL,
   intro: 'This policy explains what information Caspian Pal collects, why we need it, who can see it, and the choices you have. It covers the app and caspianpal.me.',
   summary: [
     'We don’t sell your data and we don’t show ads.',
@@ -319,7 +317,8 @@ const PRIVACY = {
           list: [
             'We keep your information while your account is open.',
             'When you delete something you posted, it is removed from Caspian Pal.',
-            'When you delete your account, we permanently remove your profile, posts, Reels, messages, the trips you host and all your uploaded files, including ID photos.',
+            'A deactivated account is hidden from everyone and kept until you sign in again.',
+            'When you delete your account, it is hidden at once and permanently removed 45 days later: your profile, posts, Reels, messages, the trips you host and all your uploaded files, including ID photos. Sign in before then to keep it.',
             'We may keep limited records for longer when the law requires it, or to deal with a safety report or a legal claim.'
           ]
         }
@@ -331,11 +330,11 @@ const PRIVACY = {
       blocks: [
         {
           list: [
-            'See and download your data in Settings and privacy → Your account → Download an archive of your data.',
+            'See and download your data in Settings and privacy → Your account → Download your data.',
             'Correct it by editing your profile and travel preferences at any time.',
             'Choose who sees you with a private account, story settings, Close Friends, mute, block and restrict.',
             'Choose your notifications and suggestions in Settings and privacy and in Travel preferences.',
-            'Delete your account in Settings and privacy → Your account → Deactivate your account → Delete account.'
+            'Deactivate or delete your account in Settings and privacy → Your account → Deactivate or delete.'
           ]
         },
         'Under India’s Digital Personal Data Protection Act, 2023, you can also ask us to access, correct or erase your data, and raise a grievance with us. Write to us and we will help.'
@@ -358,5 +357,182 @@ const PRIVACY = {
   ]
 };
 
-export const LEGAL_DOCS = { terms: TERMS, privacy: PRIVACY };
+const GUIDELINES = {
+  id: 'guidelines',
+  title: 'Community & travel safety guidelines',
+  noun: 'these guidelines',
+  intro: 'Caspian Pal works because travellers trust each other. These guidelines apply to profiles, posts, Reels, stories, chats, communities and trips.',
+  summary: [
+    'Be real, be kind, and keep plans clear.',
+    'Meet new companions in public first and keep plans in the trip chat.',
+    'Report anything that feels wrong. In danger, call 112.'
+  ],
+  sections: [
+    {
+      id: 'companion',
+      heading: 'Be a good travel companion',
+      blocks: ['Be honest in your profile and trip plans, show up when you say you will, and split costs the way you agreed.']
+    },
+    {
+      id: 'respect',
+      heading: 'Respect everyone',
+      blocks: ['No harassment, threats, hate or unwanted advances, in chats or on trips. Respect people’s boundaries, cultures and beliefs. Ask before you share someone’s photo.']
+    },
+    {
+      id: 'real',
+      heading: 'Be yourself',
+      blocks: ['Don’t pretend to be someone else, and only post photos and Reels you have the right to share.']
+    },
+    {
+      id: 'meet',
+      heading: 'Meet and travel safely',
+      blocks: [
+        {
+          list: [
+            'Meet new companions at a café, bus stand or hostel lobby before the trip. Never share your home address in chat.',
+            'Prefer verified travellers. Hosting or joining a trip needs a government ID check.',
+            'Keep payments, pickup points and changes in the trip chat so everyone sees them.',
+            'Add an emergency contact and turn on Safety check-in in Settings and privacy → Emergency & trip safety.',
+            'Share your live location only with your trip, and only when you choose.'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'children',
+      heading: 'Protect children',
+      blocks: ['Caspian Pal is for adults. We never allow content that sexualises or endangers minors, and we report it to the authorities.']
+    },
+    {
+      id: 'report',
+      heading: 'Report what feels wrong',
+      blocks: ['Open the profile, post, Reel or trip and tap Report. Our team reviews every report, and you can follow yours in Settings and privacy → Report history. If something feels wrong on a trip, leave, block the person and report them. In danger, call 112.']
+    },
+    {
+      id: 'enforcement',
+      heading: 'When someone breaks them',
+      blocks: ['We may remove content, limit features, or suspend or close an account. Serious threats to someone’s safety may be reported to the authorities.']
+    }
+  ]
+};
+
+const RETENTION = {
+  id: 'retention',
+  title: 'Data retention',
+  noun: 'data retention',
+  intro: 'How long Caspian Pal keeps your information, and what happens when you deactivate or delete your account.',
+  summary: [
+    'Your data is kept while your account is open.',
+    'Deactivating hides your account until you sign in again.',
+    'Deleting hides it at once and removes it for good 45 days later.'
+  ],
+  sections: [
+    {
+      id: 'open',
+      heading: 'While your account is open',
+      blocks: [
+        {
+          list: [
+            'Your profile, posts, Reels, comments and messages stay until you delete them.',
+            'Stories show for 24 hours, then stay in your archive, which only you can see.',
+            'Trips you host stay until you delete them or your account.'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'deactivate',
+      heading: 'If you deactivate',
+      blocks: ['Your profile, posts, Reels, stories and comments are hidden from everyone, and so are the trips you host, except from their members. People see “Deactivated account” in their lists and chats. Nothing is deleted: sign in again and everything comes back.']
+    },
+    {
+      id: 'delete',
+      heading: 'If you delete your account',
+      blocks: [
+        {
+          list: [
+            'It is hidden straight away and shows as “Deleted account”.',
+            'It is permanently deleted 45 days after you ask. Sign in before then and choose Cancel deletion to keep it.',
+            'Then we delete your profile, posts, Reels, stories, comments, likes, follows, messages, the trips you host, your trip memberships, saved items, ID check and settings. Messages you sent are removed for the people you chatted with too.',
+            'Photos, videos and ID photos you uploaded are removed from storage after the account itself.'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'id-check',
+      heading: 'Your ID check',
+      blocks: ['We keep the last 4 characters of your ID number, a locked one-way fingerprint of it so one ID can verify only one account, the name and date of birth on it, and the photos or DigiLocker document you sent. They are kept while your verification is in use and deleted with your account.']
+    },
+    {
+      id: 'location',
+      heading: 'Live location',
+      blocks: ['Only your latest point is kept, and only while you share it with a trip. It is cleared when you stop sharing, leave the trip or the trip is completed.']
+    },
+    {
+      id: 'device',
+      heading: 'On your phone only',
+      blocks: ['Your theme, chat wallpapers, Reel drafts and some sound and data saver settings never leave your phone. Clearing the app’s data or uninstalling it removes them.']
+    },
+    {
+      id: 'records',
+      heading: 'Records we keep',
+      blocks: ['After an account is deleted, we keep a note that it was deleted, with no name, content or contact details, so we can confirm its files were cleared. We may keep limited records for longer when the law requires it, or to deal with a safety report or a legal claim.']
+    },
+    {
+      id: 'copy',
+      heading: 'Get a copy first',
+      blocks: ['Settings and privacy → Your account → Download your data gives you a file with your profile, trips, posts and messages, made on your phone.']
+    }
+  ]
+};
+
+const OPEN_SOURCE = {
+  id: 'open-source',
+  title: 'Open-source notices',
+  noun: 'these notices',
+  intro: 'Caspian Pal is built with open-source software and open map data. Each is used under its own licence, listed here. The full licence texts, with their copyright notices, come with each project.',
+  summary: [],
+  sections: [
+    {
+      id: 'software',
+      heading: 'Software in the app',
+      blocks: [
+        {
+          list: [
+            'React and React DOM: MIT License',
+            'Capacitor, with its App, Browser, Geolocation, Local Notifications, Push Notifications and Share plugins: MIT License',
+            'Supabase JavaScript client: MIT License',
+            'Leaflet, for trip maps: BSD 2-Clause License',
+            'Lucide icons: ISC License',
+            'qrcode, for profile QR codes: MIT License',
+            'Tailwind CSS and Vite, used to build the app: MIT License',
+            'Firebase Cloud Messaging, for push notifications on Android: Apache License 2.0'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'maps',
+      heading: 'Maps and places',
+      blocks: [
+        {
+          list: [
+            'Map tiles and map data © OpenStreetMap contributors, under the Open Database Licence (ODbL).',
+            'Place search uses Nominatim, with OpenStreetMap data.'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'licences',
+      heading: 'About these licences',
+      blocks: ['The MIT, ISC and BSD licences let anyone use, change and share the software, as long as the copyright notice and licence text stay with it. The Apache License 2.0 also grants patent rights and asks that changes are noted. The ODbL asks that OpenStreetMap is credited and that improvements to its data are shared alike.']
+    }
+  ]
+};
+
+export const LEGAL_DOCS = { terms: TERMS, privacy: PRIVACY, guidelines: GUIDELINES, retention: RETENTION, 'open-source': OPEN_SOURCE };
+// Listed under Other legal.
+export const OTHER_LEGAL = ['guidelines', 'retention', 'open-source'];
 export const isLegalDoc = (id) => Object.prototype.hasOwnProperty.call(LEGAL_DOCS, id);

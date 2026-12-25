@@ -112,11 +112,14 @@ function RequestCard({ row, urls, busy, onDecide, onOpenPhoto, onOpenProfile }) 
         <>
           <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px]">
             <div><dt className="text-[10px] uppercase tracking-wider text-cp-faint">ID</dt><dd className="font-semibold text-cp-ink">{idTypeLabel(row.id_type)} ···{row.id_last4}</dd></div>
+            {row.source === 'digilocker_document' && (
+              <div data-review-source=""><dt className="text-[10px] uppercase tracking-wider text-cp-faint">From</dt><dd className="font-semibold text-cp-ink">DigiLocker app{row.document_ref ? ` · ${row.document_ref}` : ''}</dd></div>
+            )}
             <div><dt className="text-[10px] uppercase tracking-wider text-cp-faint">Date of birth</dt><dd className="font-semibold tabular-nums text-cp-ink">{dayOf(row.dob_on_id)}{Number.isFinite(age) ? ` · ${age}` : ''}</dd></div>
             <div className="col-span-2"><dt className="text-[10px] uppercase tracking-wider text-cp-faint">Name on ID</dt><dd className="font-semibold text-cp-ink">{row.full_name_on_id}</dd></div>
           </dl>
           <div className="grid grid-cols-3 gap-2">
-            <DocPhoto label="Front" url={urls[row.front_path]} onOpen={onOpenPhoto} />
+            <DocPhoto label={row.source === 'digilocker_document' ? 'Document' : 'Front'} url={urls[row.front_path]} onOpen={onOpenPhoto} />
             <DocPhoto label="Back" url={row.back_path ? urls[row.back_path] : ''} onOpen={onOpenPhoto} />
             <DocPhoto label="Selfie" url={urls[row.selfie_path]} onOpen={onOpenPhoto} />
           </div>

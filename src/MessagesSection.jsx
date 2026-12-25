@@ -50,6 +50,7 @@ import { PIN_LIMIT, useChatPins } from './chatPins';
 import PinnedBanner from './PinnedBanner';
 import DirectChatInfo from './DirectChatInfo';
 import SharedChatContent from './SharedChatContent';
+import { placeholderFor } from './accountLifecycle';
 
 const MEDIA_BUCKET = 'social-media';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -931,13 +932,22 @@ export default function MessagesSection({
         const partnerId = message.sender_id === userId ? message.recipient_id : message.sender_id;
         // Hidden only across a block; a profile that can't be read still shows its messages.
         if (!partnerId || hidden.has(partnerId) || blockedMe.has(partnerId)) continue;
-        if (!profileMap.has(partnerId)) profileMap.set(partnerId, { id: partnerId, username: '', full_name: 'Traveller', avatar_url: '' });
+        if (!profileMap.has(partnerId)) profileMap.set(partnerId, { id: partnerId, username: '', full_name: 'Traveller', avatar_url: '', unreadable: true });
         if (message.recipient_id === userId && isRequestFrom(message)) {
           if (containsHiddenWord(message.body)) continue;
           if (!incomingRequestsByUser.has(partnerId)) incomingRequestsByUser.set(partnerId, { ...message, partnerId });
           continue;
         }
         if (!latestByUser.has(partnerId)) latestByUser.set(partnerId, { ...message, partnerId });
+      }
+      // People whose profile can't be read are usually deactivated or deleting their account.
+      const unreadableIds = [...profileMap.values()].filter((profile) => profile.unreadable).map((profile) => profile.id);
+      if (unreadableIds.length) {
+        const { data: states, error: statesError } = await supabase.rpc('caspian_account_states', { p_ids: unreadableIds });
+        if (!statesError) (states || []).forEach((row) => {
+          const stub = profileMap.get(row.id);
+          if (stub) profileMap.set(row.id, { ...stub, full_name: placeholderFor(row.account_status), account_state: row.account_status });
+        });
       }
       setThreads([...latestByUser.values()].map((message) => ({
         ...message,
@@ -2241,7 +2251,7 @@ export default function MessagesSection({
       }
       if (!active) return;
       const other = thread.other;
-      if (other?.username) {
+      if (other?.username || other?.account_state) {
         setProfiles((previous) => (previous.some((profile) => profile.id === other.id) ? previous : [...previous, other]));
       }
       if (thread.profileError && !other && thread.reason !== 'blocked') {

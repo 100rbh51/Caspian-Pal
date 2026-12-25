@@ -5,16 +5,17 @@
 //      the review team (submit_govt_id_verification).
 // The full ID number never leaves the phone: only its last 4 characters and a one-way hash.
 // VerificationFlow is the content (Settings shows it on its page); the default export is a sheet.
-// A DigiLocker option sits above the ID and selfie check: it works once its build settings are in
-// place (digilocker.js) and until then says plainly that it is coming.
+// Two ways in: "Verify with DigiLocker" (the DigiLocker sign-in once its build settings are in place,
+// digilocker.js; until then a document shared from the DigiLocker app and a selfie, reviewed by the
+// team), and "Upload government ID + selfie".
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck, Camera, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock3, FileCheck, IdCard, ImagePlus, Lock, RotateCcw, ScanFace, ShieldCheck
 } from 'lucide-react';
 import { digilockerReady, startDigilocker } from './digilocker';
 import {
-  ID_TYPES, ageOn, cleanNameOnId, formatIdInput, hashIdNumber, idLast4, idTypeLabel, idTypeOf, latestAdultDob, maskIdNumber,
-  needsBackPhoto, prepareIdPhoto, validateDob, validateIdNumber, validateNameOnId
+  DIGILOCKER_ID_TYPES, ID_TYPES, ageOn, cleanNameOnId, digilockerDocRef, formatIdInput, hashIdNumber, idLast4, idTypeLabel, idTypeOf,
+  latestAdultDob, maskIdNumber, needsBackPhoto, prepareIdPhoto, validateDob, validateIdNumber, validateNameOnId
 } from './idVerification';
 import { Sheet } from './travelUi';
 import { ui } from './travelTheme';
@@ -26,6 +27,7 @@ const BUCKET = 'verification-docs';
 const REQUEST_COLUMNS = 'id,status,created_at,reviewed_at,rejection_reason,id_type,id_last4';
 const STEPS = ['details', 'photos', 'confirm'];
 const STEP_TITLES = { details: 'Your ID', photos: 'Photos', confirm: 'Check and send' };
+const DIGILOCKER_STEP_TITLES = { details: 'Your DigiLocker document', photos: 'Document and selfie', confirm: 'Check and send' };
 
 const dateLabel = (value) => {
   const time = Date.parse(value || '');
@@ -44,15 +46,12 @@ const messageFor = (error, fallback) => {
 /** "Verify government ID to host or join trips", shown when a member taps Post a trip or Request to join. */
 export function VerifyGateBanner({ intent = 'host' }) {
   return (
-    <div data-verify-gate={intent} className="rounded-2xl border border-[#2563EB]/35 bg-[#2563EB]/[0.09] p-4">
-      <p className="flex items-center gap-2 text-[15px] font-bold leading-snug text-cp-ink">
-        <ShieldCheck size={19} className="shrink-0 text-cp-link" />Verify government ID to host or join trips
-      </p>
-      <p className="mt-1.5 text-xs leading-relaxed text-cp-sub">
-        {intent === 'join'
-          ? 'Every traveller shows a government ID before joining a group. Hosts know who is coming, and fake profiles stay out.'
-          : 'Every host shows a government ID before posting a trip. Companions know who they are travelling with, and fake profiles stay out.'}
-      </p>
+    <div data-verify-gate={intent} className="flex items-start gap-3">
+      <ShieldCheck size={20} aria-hidden className="mt-0.5 shrink-0 text-cp-link" />
+      <div className="min-w-0">
+        <p className="text-[15px] font-bold leading-snug text-cp-ink">Verify government ID to {intent === 'join' ? 'join' : 'host'} trips</p>
+        <p className="mt-0.5 text-[13px] leading-relaxed text-cp-sub">{intent === 'join' ? 'Hosts know who is coming.' : 'Companions know who they’re travelling with.'}</p>
+      </div>
     </div>
   );
 }
@@ -62,9 +61,9 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
   return (
     <div>
       <ul className="space-y-2 text-xs leading-relaxed text-cp-sub">
-        <li className="flex gap-2"><Lock size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Your full ID number never leaves this phone. We keep only its last 4 characters.</span></li>
-        <li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Photos are stored privately and seen only by the Caspian Pal review team.</span></li>
-        <li className="flex gap-2"><IdCard size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>One ID can verify only one account, and you must be 18 or older.</span></li>
+        <li className="flex gap-2"><Lock size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Your full ID number stays on this phone. We keep the last 4 characters.</span></li>
+        <li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Only the Caspian Pal review team sees your photos.</span></li>
+        <li className="flex gap-2"><IdCard size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>One ID per account. You must be 18 or older.</span></li>
       </ul>
       {onOpenPrivacy && (
         <button type="button" onClick={onOpenPrivacy} data-verify-privacy="" className="mt-1 inline-flex h-11 items-center gap-1 text-xs font-semibold text-cp-link-soft">
@@ -75,64 +74,72 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
   );
 }
 
-// "Verify with DigiLocker": a button once API Setu access is set up, an honest "coming soon" until then.
-function DigilockerCard({ userId }) {
+function OptionRow({ id, icon: Icon, title, detail, onClick, disabled = false }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} data-verify-option={id} {...(id === 'id-photos' ? { 'data-verify-start': '' } : {})} className="flex min-h-[64px] w-full items-center gap-3 py-3 text-left transition active:opacity-70 disabled:opacity-50">
+      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/[0.12] text-cp-link"><Icon size={19} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-cp-ink">{title}</span>
+        <span className="mt-0.5 block text-[12.5px] leading-snug text-cp-sub">{detail}</span>
+      </span>
+      <ChevronRight size={18} aria-hidden className="shrink-0 text-cp-faint" />
+    </button>
+  );
+}
+
+// The two ways to verify. DigiLocker opens its sign-in once API Setu access is set up; until then it
+// takes a document shared from the DigiLocker app, reviewed by the team like the ID check.
+function VerifyOptions({ userId, retry = false, onDigilockerDocument, onIdPhotos }) {
   const ready = digilockerReady();
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState('');
-  const open = async () => {
+  const digilocker = async () => {
+    if (!ready) {
+      onDigilockerDocument();
+      return;
+    }
     if (opening) return;
     setOpening(true);
     setProblem('');
     try {
       await startDigilocker(userId);
     } catch (openError) {
-      setProblem(isNetworkError(openError) ? OFFLINE_MESSAGE : 'DigiLocker could not open. Try again, or verify with your ID and a selfie below.');
+      setProblem(isNetworkError(openError) ? OFFLINE_MESSAGE : 'DigiLocker could not open. Try again, or upload your ID and a selfie.');
     } finally {
       setOpening(false);
     }
   };
   return (
-    <section data-digilocker={ready ? 'ready' : 'setup'} aria-labelledby="digilocker-title" className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
-      <div className="flex items-start gap-3">
-        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/15 text-cp-link"><FileCheck size={20} /></span>
-        <div className="min-w-0 flex-1">
-          <p id="digilocker-title" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-cp-ink">
-            Verify with DigiLocker
-            <span data-digilocker-badge="" className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${ready ? 'bg-emerald-500/15 text-cp-good' : 'bg-white/[0.06] text-cp-sub'}`}>
-              {ready ? 'Instant digital KYC' : 'Coming soon'}
-            </span>
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-cp-sub">
-            {ready
-              ? 'Share your ID straight from DigiLocker, the government’s document wallet. No photos to take.'
-              : 'DigiLocker KYC through API Setu is built in and switches on once our access is approved. For now, verify with your government ID and a selfie below. Our team reviews it, usually within a day.'}
-          </p>
-        </div>
+    <div data-digilocker={ready ? 'ready' : 'document'}>
+      <div className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+        <OptionRow
+          id="digilocker"
+          icon={FileCheck}
+          title={opening ? 'Opening DigiLocker…' : 'Verify with DigiLocker'}
+          detail={ready ? 'Sign in to DigiLocker and share your ID.' : 'Share an Aadhaar, PAN or driving licence from the DigiLocker app.'}
+          disabled={opening}
+          onClick={() => void digilocker()}
+        />
+        <OptionRow id="id-photos" icon={IdCard} title={retry ? 'Try again with your ID + selfie' : 'Upload government ID + selfie'} detail="Photos of your ID and a live selfie." onClick={onIdPhotos} />
       </div>
-      {ready && (
-        <button type="button" data-digilocker-start="" disabled={opening} onClick={() => void open()} className={`${ui.secondary} mt-3 h-11 w-full text-sm`}>
-          <FileCheck size={16} />{opening ? 'Opening DigiLocker…' : 'Verify with DigiLocker'}
-        </button>
-      )}
       {problem && <p role="alert" className="mt-2 text-xs text-cp-danger">{problem}</p>}
-    </section>
+    </div>
   );
 }
 
 function StatusCard({ tone, icon: Icon, title, children }) {
   const tones = {
-    good: 'border-emerald-500/30 bg-emerald-500/10 text-cp-good',
-    wait: 'border-[#2563EB]/30 bg-[#2563EB]/[0.08] text-cp-link',
-    bad: 'border-rose-500/30 bg-rose-500/10 text-cp-danger',
-    neutral: 'border-white/[0.08] bg-white/[0.03] text-cp-link'
+    good: 'text-cp-good',
+    wait: 'text-cp-link',
+    bad: 'text-cp-danger',
+    neutral: 'text-cp-link'
   };
   return (
-    <div role="status" className={`flex items-start gap-3 rounded-2xl border p-4 ${tones[tone]}`}>
+    <div role="status" className={`flex items-start gap-3 ${tones[tone]}`}>
       <Icon size={22} className="shrink-0" />
       <div className="min-w-0">
-        <p className="text-sm font-semibold text-cp-ink">{title}</p>
-        <div className="mt-1 text-xs leading-relaxed text-cp-sub">{children}</div>
+        <p className="text-[15px] font-semibold text-cp-ink">{title}</p>
+        <div className="mt-0.5 text-[13px] leading-relaxed text-cp-sub">{children}</div>
       </div>
     </div>
   );
@@ -199,6 +206,9 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   const [verified, setVerified] = useState(false);
   const [requests, setRequests] = useState([]);
   const [step, setStep] = useState('');
+  // 'id': photos of the card and a selfie. 'digilocker': a document shared from the DigiLocker app.
+  const [mode, setMode] = useState('id');
+  const [docUri, setDocUri] = useState('');
   const [form, setForm] = useState(emptyForm);
   const [touched, setTouched] = useState({});
   const [photos, setPhotos] = useState({});
@@ -245,12 +255,16 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   const latest = requests[0] || null;
   const pending = requests.find((row) => row.status === 'pending' && row.id_type) || null;
   const lastDecision = !pending && latest && ['rejected', 'revoked'].includes(latest.status) && latest.rejection_reason !== 'Replaced by a government ID check.' ? latest : null;
+  const digilockerMode = mode === 'digilocker';
+  const typeOptions = digilockerMode ? ID_TYPES.filter((type) => DIGILOCKER_ID_TYPES.includes(type.key)) : ID_TYPES;
   const typeInfo = idTypeOf(form.type);
   const number = validateIdNumber(form.type, form.number);
   const nameError = validateNameOnId(form.name);
   const dobError = validateDob(form.dob);
-  const twoSided = needsBackPhoto(form.type);
-  const photoKinds = twoSided ? ['front', 'back', 'selfie'] : ['front', 'selfie'];
+  const docRef = digilockerDocRef(docUri, form.type);
+  const twoSided = !digilockerMode && needsBackPhoto(form.type);
+  const photoKinds = digilockerMode ? ['document', 'selfie'] : twoSided ? ['front', 'back', 'selfie'] : ['front', 'selfie'];
+  const stepTitles = digilockerMode ? DIGILOCKER_STEP_TITLES : STEP_TITLES;
   const photosMissing = photoKinds.filter((kind) => !photos[kind]?.blob || photos[kind]?.error).length;
   const photosReady = photosMissing === 0;
 
@@ -284,9 +298,16 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
     }
   };
 
+  const start = (nextMode) => {
+    setError('');
+    setMode(nextMode);
+    if (nextMode === 'digilocker' && !DIGILOCKER_ID_TYPES.includes(form.type)) setForm((current) => ({ ...current, type: 'aadhaar', number: '' }));
+    setStep('details');
+  };
+
   const goPhotos = () => {
-    setTouched({ number: true, name: true, dob: true });
-    if (!number.ok || nameError || dobError) return;
+    setTouched({ number: true, name: true, dob: true, uri: true });
+    if (!number.ok || nameError || dobError || (digilockerMode && !docRef.ok)) return;
     setStep('photos');
   };
 
@@ -306,21 +327,24 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         paths[kind] = path;
       }
       setBusy('Sending for review…');
-      const { data, error: submitError } = await supabase.rpc('submit_govt_id_verification', {
+      const shared = {
         p_id_type: form.type,
         p_full_name: cleanNameOnId(form.name),
         p_dob: form.dob,
         p_id_last4: idLast4(number.normalized),
         p_id_hash: hash,
-        p_front_path: paths.front,
-        p_back_path: paths.back || null,
         p_selfie_path: paths.selfie,
         p_consent: true
-      });
+      };
+      const { data, error: submitError } = digilockerMode
+        ? await supabase.rpc('submit_digilocker_document', { ...shared, p_document_path: paths.document, p_document_ref: docRef.ref })
+        : await supabase.rpc('submit_govt_id_verification', { ...shared, p_front_path: paths.front, p_back_path: paths.back || null });
       if (submitError) throw submitError;
       const sent = { status: 'pending', id_type: form.type, id_last4: idLast4(number.normalized), created_at: nowIso(), ...(data || {}) };
       setRequests((rows) => [sent, ...rows]);
       setForm(emptyForm());
+      setDocUri('');
+      setMode('id');
       setConsent(false);
       setStep('');
     } catch (submitError) {
@@ -366,25 +390,18 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
             )}
             {intent !== 'host' && intent !== 'join' && !lastDecision && (
               <StatusCard tone="neutral" icon={ShieldCheck} title="Verify your government ID">
-                Hosting a trip or joining one needs a verified ID. It takes about 2 minutes.
+                Needed to host or join trips. About 2 minutes.
               </StatusCard>
             )}
-            <DigilockerCard userId={userId} />
-            <p data-verify-manual="" className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-cp-faint">
-              <span aria-hidden className="h-px flex-1 bg-white/[0.08]" />Or with your ID and a selfie<span aria-hidden className="h-px flex-1 bg-white/[0.08]" />
-            </p>
+            <VerifyOptions userId={userId} retry={Boolean(lastDecision)} onDigilockerDocument={() => start('digilocker')} onIdPhotos={() => start('id')} />
             <PrivacyPoints onOpenPrivacy={onOpenPrivacy} />
           </>
         )}
-        {verified || pending ? (
+        {(verified || pending) && (
           <div className="grid gap-2">
             {verified && onContinue && <button type="button" onClick={onContinue} className={`${ui.primary} h-12 w-full text-[15px]`}>Continue</button>}
             {onClose && <button type="button" onClick={onClose} className={`${ui.secondary} h-11 w-full text-sm`}>Done</button>}
           </div>
-        ) : (
-          <button type="button" data-verify-start onClick={() => { setError(''); setStep('details'); }} className={`${ui.primary} h-12 w-full text-[15px]`}>
-            <IdCard size={17} />{lastDecision ? 'Try again with your ID' : 'Verify my ID'}
-          </button>
         )}
       </div>
     );
@@ -397,7 +414,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         <button type="button" aria-label="Back" disabled={Boolean(busy)} onClick={stepBack} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub disabled:opacity-40 cp-hit"><ChevronLeft size={17} /></button>
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-cp-faint">Step {stepNumber} of 3</p>
-          <p className="text-sm font-bold text-cp-ink">{STEP_TITLES[step]}</p>
+          <p className="text-sm font-bold text-cp-ink">{stepTitles[step]}</p>
         </div>
         <span aria-hidden className="flex gap-1">
           {STEPS.map((name, index) => <span key={name} className={`h-1.5 w-5 rounded-full ${index < stepNumber ? 'bg-[#2563EB]' : 'bg-white/[0.1]'}`} />)}
@@ -406,16 +423,19 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
 
       {step === 'details' && (
         <div className="space-y-4">
+          {digilockerMode && (
+            <p data-digilocker-intro="" className="text-[13px] leading-relaxed text-cp-sub">Open the DigiLocker app and find the document under Issued documents. Enter its details as shown there.</p>
+          )}
           <fieldset className="min-w-0">
-            <legend className={ui.label}>Type of ID</legend>
+            <legend className={ui.label}>{digilockerMode ? 'Document' : 'Type of ID'}</legend>
             <div className="mt-1 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3">
-              {ID_TYPES.map((type) => (
+              {typeOptions.map((type) => (
                 <button
                   key={type.key}
                   type="button"
                   aria-pressed={form.type === type.key}
                   onClick={() => setField('type', type.key)}
-                  className={`h-10 truncate rounded-xl border px-2 text-xs font-semibold transition active:scale-95 ${form.type === type.key ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
+                  className={`h-11 truncate rounded-xl border px-2 text-xs font-semibold transition active:scale-95 ${form.type === type.key ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white/[0.08] bg-cp-input text-cp-ink hover:border-white/[0.16]'} cp-hit`}
                 >
                   {type.label}
                 </button>
@@ -474,6 +494,28 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
               {touched.dob && dobError ? dobError : 'You must be 18 or older.'}
             </span>
           </label>
+          {digilockerMode && (
+            <label className={ui.label}>
+              DigiLocker URI <span className="font-normal text-cp-faint">(optional)</span>
+              <input
+                value={docUri}
+                maxLength={120}
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(event) => { setDocUri(event.target.value.trim()); setError(''); }}
+                onBlur={() => setTouched((current) => ({ ...current, uri: true }))}
+                placeholder="in.gov.uidai-ADHAR-…"
+                aria-invalid={Boolean(touched.uri && !docRef.ok)}
+                data-verify-field="uri"
+                className={`${ui.input} mt-1 font-mono text-[13px]`}
+              />
+              <span className={`mt-1 block text-[11px] font-normal ${touched.uri && !docRef.ok ? 'text-cp-danger' : 'text-cp-faint'}`}>
+                {touched.uri && !docRef.ok ? docRef.error : 'In the document’s details in DigiLocker. We keep only the issuer and type.'}
+              </span>
+            </label>
+          )}
           <button type="button" onClick={goPhotos} className={`${ui.primary} h-12 w-full text-[15px]`}>Continue to photos</button>
         </div>
       )}
@@ -481,14 +523,21 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
       {step === 'photos' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            <PhotoTile kind="front" label="Front of ID" hint="All four corners, no glare." capture="environment" photo={photos.front} busy={preparing === 'front'} onPick={pickPhoto} />
-            {twoSided && <PhotoTile kind="back" label="Back of ID" hint="The side with the address." capture="environment" photo={photos.back} busy={preparing === 'back'} onPick={pickPhoto} />}
-            <PhotoTile kind="selfie" label="Live selfie" hint="Hold the ID next to your face." capture="user" photo={photos.selfie} busy={preparing === 'selfie'} onPick={pickPhoto} />
+            {digilockerMode ? (
+              <PhotoTile kind="document" label="DigiLocker document" hint="A screenshot of it in the DigiLocker app." photo={photos.document} busy={preparing === 'document'} onPick={pickPhoto} />
+            ) : (
+              <>
+                <PhotoTile kind="front" label="Front of ID" hint="All four corners, no glare." capture="environment" photo={photos.front} busy={preparing === 'front'} onPick={pickPhoto} />
+                {twoSided && <PhotoTile kind="back" label="Back of ID" hint="The side with the address." capture="environment" photo={photos.back} busy={preparing === 'back'} onPick={pickPhoto} />}
+              </>
+            )}
+            <PhotoTile kind="selfie" label="Live selfie" hint={digilockerMode ? 'Your face, in good light.' : 'Hold the ID next to your face.'} capture="user" photo={photos.selfie} busy={preparing === 'selfie'} onPick={pickPhoto} />
           </div>
-          <ul className="space-y-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[11px] leading-relaxed text-cp-sub">
-            <li>Use the original card, not a photocopy, screenshot or another screen.</li>
-            <li>Take the photos in good light, with the text easy to read.</li>
-            <li>Your face in the selfie should match the photo on the ID.</li>
+          <ul className="space-y-1 text-[12px] leading-relaxed text-cp-sub">
+            {(digilockerMode
+              ? ['Show the whole document, with your photo and name easy to read.', 'Your face in the selfie should match the photo on the document.']
+              : ['Use the original card, not a photocopy or a screen.', 'Good light, with the text easy to read.', 'Your face in the selfie should match the photo on the ID.']
+            ).map((tip) => <li key={tip}>{tip}</li>)}
           </ul>
           <button type="button" disabled={!photosReady || Boolean(preparing)} onClick={() => setStep('confirm')} className={`${ui.primary} h-12 w-full text-[15px]`}>
             <ImagePlus size={17} />{photosReady ? 'Continue' : `Add ${photosMissing} more photo${photosMissing === 1 ? '' : 's'}`}
@@ -498,14 +547,15 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
 
       {step === 'confirm' && (
         <div className="space-y-4">
-          <dl className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02] text-[13px]">
+          <dl className="divide-y divide-white/[0.06] border-y border-white/[0.06] text-[13px]">
             {[
+              ...(digilockerMode ? [['From', 'DigiLocker app']] : []),
               ['ID', idTypeLabel(form.type)],
               ['Number', maskIdNumber(form.type, number.normalized)],
               ['Name', cleanNameOnId(form.name)],
               ['Date of birth', `${dateLabel(form.dob)} · ${ageOn(form.dob)} years`]
             ].map(([term, value]) => (
-              <div key={term} className="flex items-center justify-between gap-3 px-3 py-2.5">
+              <div key={term} className="flex items-center justify-between gap-3 py-2.5">
                 <dt className="text-cp-sub">{term}</dt>
                 <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-cp-ink">{value}</dd>
               </div>
@@ -513,16 +563,18 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
           </dl>
           <div className="grid grid-cols-3 gap-2">
             {photoKinds.map((kind) => (
-              <img decoding="async" key={kind} src={photos[kind]?.url} alt={kind === 'selfie' ? 'Selfie' : `${kind === 'front' ? 'Front' : 'Back'} of ID`} className="aspect-[4/3] w-full rounded-lg border border-white/[0.08] object-cover" />
+              <img decoding="async" key={kind} src={photos[kind]?.url} alt={kind === 'selfie' ? 'Selfie' : kind === 'document' ? 'DigiLocker document' : `${kind === 'front' ? 'Front' : 'Back'} of ID`} className="aspect-[4/3] w-full rounded-lg object-cover" />
             ))}
           </div>
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.08] bg-cp-input p-3">
+          <label className="flex cursor-pointer items-start gap-3 py-1">
             <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} data-verify-consent className="mt-0.5 h-4 w-4 shrink-0 accent-[#2563EB]" />
             <span className="text-xs leading-relaxed text-cp-ink-2">
-              This is my own government ID. I agree that the Caspian Pal team can check these photos to confirm who I am, for the safety of the people I travel with.
+              {digilockerMode
+                ? 'This is my own document from DigiLocker. I agree that the Caspian Pal team can check it and my selfie to confirm who I am.'
+                : 'This is my own government ID. I agree that the Caspian Pal team can check these photos to confirm who I am.'}
             </span>
           </label>
-          {error && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-cp-danger">{error}</p>}
+          {error && <p role="alert" className="text-xs text-cp-danger">{error}</p>}
           <button type="button" data-verify-submit disabled={!consent || Boolean(busy)} onClick={() => void submit()} className={`${ui.primary} h-12 w-full text-[15px]`}>
             <ShieldCheck size={17} />{busy || 'Send for review'}
           </button>

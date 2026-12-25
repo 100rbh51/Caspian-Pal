@@ -151,11 +151,15 @@ export async function fetchQuotedItems({ postIds = [], tripIds = [] }) {
 // Views and "Not interested"
 // ---------------------------------------------------------------------------
 
-/** One view per person and post; the author's own views don't count. */
+/** One view per person and post; the author's own views don't count (record_post_view). */
 export async function recordPostView(postId) {
-  const { error } = await supabase.from('post_views')
+  const { error } = await supabase.rpc('record_post_view', { p_post_id: postId });
+  if (!error) return { error: null };
+  if (!isMissingSchemaError(error)) return { error };
+  // An older database without the function: the table still counts it.
+  const { error: insertError } = await supabase.from('post_views')
     .upsert({ post_id: postId }, { onConflict: 'post_id,user_id', ignoreDuplicates: true });
-  return { error: error && !isMissingSchemaError(error) ? error : null };
+  return { error: insertError && !isMissingSchemaError(insertError) ? insertError : null };
 }
 
 export async function setPostNotInterested(userId, postId, notInterested) {

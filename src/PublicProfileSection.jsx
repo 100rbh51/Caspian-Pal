@@ -16,6 +16,8 @@ import { ui } from './travelTheme';
 import { messageAllowed } from './discoverApi';
 import ReportSheet from './ReportSheet';
 import { userError } from './userMessages';
+import HiddenAccountRow from './HiddenAccountRow';
+import { useAccountStates } from './accountLifecycle';
 import { TextPostTile } from './home/PostExtras';
 
 const MEDIA_BUCKET = 'social-media';
@@ -121,6 +123,7 @@ const PublicProfileSection = ({
   const [blockedOverride, setBlockedOverride] = useState(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [people, setPeople] = useState(null);
+  const hiddenStates = useAccountStates(supabase, (people?.rows || []).filter((row) => row.hidden_account).map((row) => row.id));
   const [viewer, setViewer] = useState(null);
   const tabsRef = useRef(null);
   const contentRequest = useRef(0);
@@ -329,8 +332,9 @@ const PublicProfileSection = ({
     }
     const viewerBlocked = new Set(viewerProfile?.blocked_users || []);
     const byId = new Map((result.data || []).map((row) => [row.id, row]));
-    const rows = ids.map((id) => byId.get(id)).filter((row) => row?.username
-      && !viewerBlocked.has(row.id) && !(row.blocked_users || []).includes(userId));
+    // A follow whose profile can't be read is a deactivated or deleting account: it stays, unnamed.
+    const rows = ids.filter((id) => !viewerBlocked.has(id)).map((id) => byId.get(id) || { id, hidden_account: true })
+      .filter((row) => row.hidden_account || (row.username && !(row.blocked_users || []).includes(userId)));
     setPeople({ kind, status: 'ready', rows });
   }, [canSeeContent, profileId, supabase, userId, viewerProfile?.blocked_users]);
 
@@ -663,7 +667,9 @@ const PublicProfileSection = ({
           )}
           {people.status === 'ready' && people.rows.length > 0 && (
             <ul className="-mx-2 pb-2">
-              {people.rows.map((person) => (
+              {people.rows.map((person) => (person.hidden_account ? (
+                <li key={person.id}><HiddenAccountRow state={hiddenStates[person.id]} className="px-2 py-2.5" /></li>
+              ) : (
                 <li key={person.id}>
                   <button
                     type="button"
@@ -679,7 +685,7 @@ const PublicProfileSection = ({
                     {typeof onOpenProfile === 'function' && person.id !== profileId && <ChevronRight size={16} className="shrink-0 text-[#4B5563]" aria-hidden />}
                   </button>
                 </li>
-              ))}
+              )))}
             </ul>
           )}
         </Sheet>

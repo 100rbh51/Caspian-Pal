@@ -363,9 +363,9 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
       {state === 'error' && <p className="text-xs text-cp-faint">Could not load expenses. <button type="button" onClick={() => { setState('loading'); void load(); }} className="font-semibold text-cp-link">Try again</button></p>}
       {state === 'ready' && (
         <>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-3 divide-x divide-white/[0.07] border-y border-white/[0.07] text-center">
             {[['Group spent', formatMoney(balances.total)], ['You paid', formatMoney(mine.paid)], ['Your share', formatMoney(mine.share)]].map(([label, value]) => (
-              <div key={label} className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-1.5 py-2">
+              <div key={label} className="px-1.5 py-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-cp-faint">{label}</p>
                 <p className="mt-0.5 text-[13px] font-bold tabular-nums text-cp-ink">{value}</p>
               </div>
@@ -390,12 +390,12 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
             {balances.debts.length === 0 ? (
               <p className="flex items-center gap-1.5 text-xs text-cp-good" data-expense-settled><Check size={14} />{expenses.length ? 'Everyone is settled up.' : 'Add the first bill and the app works out who owes whom.'}</p>
             ) : (
-              <ul className="space-y-1.5" data-expense-debts="">
+              <ul className="divide-y divide-white/[0.06]" data-expense-debts="">
                 {balances.debts.map((debt) => {
                   const canSettle = debt.to === userId || isHost;
                   const key = `settle-${debt.from}-${debt.to}`;
                   return (
-                    <li key={`${debt.from}-${debt.to}`} className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+                    <li key={`${debt.from}-${debt.to}`} className="flex items-center gap-2 py-2">
                       <TravellerAvatar profile={profiles[debt.from]} size="h-7 w-7" />
                       <p className="min-w-0 flex-1 text-[12px] leading-snug text-cp-ink">
                         <span className="font-semibold">{nameOf(profiles, debt.from, userId)}</span> {debt.from === userId ? 'owe' : 'owes'} <span className="font-semibold">{debt.to === userId ? 'you' : nameOf(profiles, debt.to, userId)}</span>
@@ -496,7 +496,7 @@ function LiveShareControl({ live }) {
     other: 'On from another phone signed in to your account. Turn off to stop.'
   }[status];
   return (
-    <div data-live-share={status} className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+    <div data-live-share={status} className="border-y border-white/[0.07] py-3">
       <button type="button" role="switch" aria-checked={on} disabled={busy} onClick={() => void toggle()} className="flex w-full items-center gap-3 text-left disabled:opacity-60">
         <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link">
           <Radio size={17} />

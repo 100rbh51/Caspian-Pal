@@ -202,3 +202,21 @@ export const prepareIdPhoto = async (file) => {
     image.close?.();
   }
 };
+
+// ---------- A document shared from DigiLocker ----------
+// DigiLocker issues Aadhaar, PAN and driving licences as documents with a URI such as
+// in.gov.uidai-ADHAR-…, in.gov.pan-PANCR-… or in.gov.transport-DRVLC-…. Only the issuer and the
+// document type (the part before the number) ever leave the phone.
+export const DIGILOCKER_ID_TYPES = ['aadhaar', 'pan', 'driving_licence'];
+const DIGILOCKER_DOC_TYPES = { ADHAR: 'aadhaar', PANCR: 'pan', DRVLC: 'driving_licence' };
+
+/** { ok, ref, error } for an optional DigiLocker URI; ref is "issuer-TYPE" or null when empty. */
+export function digilockerDocRef(uri, idType) {
+  const value = String(uri || '').trim();
+  if (!value) return { ok: true, ref: null, error: '' };
+  const match = value.match(/^([a-z0-9][a-z0-9.]{2,59})-([A-Z]{3,8})-([A-Za-z0-9]{4,40})$/);
+  if (!match) return { ok: false, ref: null, error: 'That doesn’t look like a DigiLocker URI. Leave it empty if you can’t find it.' };
+  const type = DIGILOCKER_DOC_TYPES[match[2]];
+  if (type && idType && type !== idType) return { ok: false, ref: null, error: 'This URI is for a different kind of document.' };
+  return { ok: true, ref: `${match[1]}-${match[2]}`, error: '' };
+}

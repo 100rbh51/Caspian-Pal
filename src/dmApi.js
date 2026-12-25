@@ -9,6 +9,7 @@
 // error is shown if it refuses.
 
 import { isNetworkError } from './userMessages';
+import { placeholderFor } from './accountLifecycle';
 
 /** The SQL file that sets up (or repairs) direct messages in Supabase. */
 export const DM_FIX_MIGRATION = 'supabase/migrations/20261224000000_dm_one_shot_fix.sql';
@@ -23,6 +24,8 @@ const settle = (query) => Promise.resolve(query).then((result) => result, (error
 
 export function dmUnavailableText(reason, profile) {
   const name = profile?.username ? profile.username : 'This traveller';
+  if (reason === 'deactivated') return 'This account is deactivated, so it can’t get messages right now.';
+  if (reason === 'deleted') return 'This account is being deleted, so it can’t get messages.';
   if (reason === 'blocked') return 'You can’t message this account.';
   if (reason === 'no_one') return `${name} isn’t accepting messages.`;
   if (reason === 'verified') return `${name} only accepts messages from verified travellers.`;
@@ -97,6 +100,20 @@ export async function openDmThread(supabase, { userId, targetId }) {
 
   let target = targetResult.data || null;
   let profileError = targetResult.error || null;
+  // No error and no row: the account is deactivated or waiting for deletion (hidden from everyone).
+  if (!target && !profileError) {
+    const states = await settle(supabase.rpc('caspian_account_states', { p_ids: [targetId] }));
+    const state = !states.error && Array.isArray(states.data) ? states.data[0]?.account_status : '';
+    if (state) {
+      return {
+        canMessage: false,
+        reason: state,
+        isRequest: false,
+        other: { id: targetId, username: '', full_name: placeholderFor(state), avatar_url: '', account_state: state },
+        profileError: null
+      };
+    }
+  }
   if (!target && profileError) {
     // An older profiles table without note columns: try the basics.
     const basic = await settle(supabase.from('profiles').select(DM_PROFILE_BASE_COLUMNS).eq('id', targetId).maybeSingle());

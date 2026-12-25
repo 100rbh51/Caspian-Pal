@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AtSign, Bell, BellOff, BookOpen, CheckCheck, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
-  Globe, Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageSquareHeart, Moon, ShieldCheck,
+  Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageSquareHeart, Moon, ShieldCheck,
   SlidersHorizontal, Star, Sun, UserPlus, Users, Volume2, Wifi
 } from 'lucide-react';
 import MessagesIcon from '../MessagesIcon';
@@ -11,7 +11,6 @@ import ReelsIcon from '../ReelsIcon';
 import { isMissingSchemaError, GENDER_PREFERENCES, TRIP_TYPE_CATALOG, hostGenderAllows } from '../tripUtils';
 import { userError } from '../userMessages';
 import { setDevicePref, setTheme, useDevicePrefs, useTheme } from '../devicePrefs';
-import { WEBSITE_URL } from '../privacyDefaults';
 import {
   ActionButton, Actions, AddPeople, ChoiceList, ConfirmDialog, Empty, Lead, LinkRow, LoadState, Note, PersonRow,
   SettingsSection, ToggleRow
@@ -394,19 +393,20 @@ export function StoragePage() {
 
 /* ---------------- Additional resources ---------------- */
 
-// Everything here opens inside the app; only the website row leaves it, and says so.
+// Everything here opens inside the app.
 export function ResourcesPage() {
-  const { go, onOpenInfoPage, onOpenLegal, onOpenSupport } = useSettings();
+  const { onOpenInfoPage, onOpenLegal, onOpenSupport } = useSettings();
   return (
     <>
       <LinkRow id="terms" icon={FileText} label="Terms of Service" onClick={() => onOpenLegal('terms')} chevron />
       <LinkRow id="privacy-policy-resource" icon={Lock} label="Privacy Policy" onClick={() => onOpenLegal('privacy')} chevron />
-      <LinkRow id="guidelines" icon={BookOpen} label="Community & travel safety guidelines" onClick={() => go('guidelines')} chevron />
-      <LinkRow id="help-centre" icon={LifeBuoy} label="Help centre" onClick={() => onOpenInfoPage('help')} chevron />
+      <LinkRow id="guidelines" icon={BookOpen} label="Community & travel safety guidelines" onClick={() => onOpenLegal('guidelines')} chevron />
+      <LinkRow id="other-legal" icon={FileText} label="Other legal" description="Data retention and open-source notices." onClick={() => onOpenLegal('other')} chevron />
+      <LinkRow id="help-centre" icon={LifeBuoy} label="Help Centre" onClick={() => onOpenInfoPage('help')} chevron />
+      <LinkRow id="safety-centre" icon={ShieldCheck} label="Safety Centre" onClick={() => onOpenInfoPage('safety')} chevron />
       <LinkRow id="support-feedback" icon={MessageSquareHeart} label="Support and feedback" description="Report a bug, suggest an idea or get trip help." onClick={onOpenSupport} chevron />
       <LinkRow id="contact-support" icon={Headset} label="Contact support" onClick={() => onOpenInfoPage('contact')} chevron />
       <LinkRow id="about" icon={Info} label="About Caspian Pal" onClick={() => onOpenInfoPage('about')} chevron />
-      <LinkRow id="website" icon={Globe} label="caspianpal.me" description="Opens the website in your browser." href={WEBSITE_URL} />
     </>
   );
 }
@@ -421,7 +421,7 @@ const GUIDELINES = [
 ];
 
 export function GuidelinesPage() {
-  const { onOpenInfoPage } = useSettings();
+  const { onOpenInfoPage, onOpenLegal } = useSettings();
   return (
     <>
       <Lead>Caspian Pal works because travellers trust each other. These guidelines apply to profiles, posts, Reels, chats and trips.</Lead>
@@ -432,7 +432,10 @@ export function GuidelinesPage() {
         </section>
       ))}
       <Note>Breaking these guidelines can get content removed or an account suspended.</Note>
-      <div className="pt-1"><LinkRow id="guidelines-safety" icon={ShieldCheck} label="Travel safety tips" onClick={() => onOpenInfoPage('help')} /></div>
+      <div className="pt-1">
+        <LinkRow id="guidelines-full" icon={BookOpen} label="Read the full guidelines" onClick={() => onOpenLegal('guidelines')} chevron />
+        <LinkRow id="guidelines-safety" icon={ShieldCheck} label="Safety Centre" onClick={() => onOpenInfoPage('safety')} chevron />
+      </div>
     </>
   );
 }

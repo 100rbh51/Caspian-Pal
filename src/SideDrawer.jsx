@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  BadgeCheck, Bookmark, CircleHelp, Clock3, Lock, LogOut, MapPin, MessageSquareHeart, Moon, QrCode, Settings, ShieldAlert,
-  SlidersHorizontal, Sun, UserRound, Users, X
+  BadgeCheck, BookOpen, Bookmark, ChevronRight, CircleHelp, Clock3, FileText, Lightbulb, LifeBuoy, Lock, LogOut, MapPin, Moon,
+  QrCode, Route, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sun, UserRound, Users, X
 } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { setTheme, useTheme } from './devicePrefs';
@@ -19,10 +19,20 @@ const NAV_ITEMS = [
   ['saved', 'Saved trips and Reels', Bookmark, 'saved'],
   ['preferences', 'Travel preferences', SlidersHorizontal, '']
 ];
-const SUPPORT_ITEMS = [
-  ['settings', 'Settings and privacy', Settings, ''],
-  ['support', 'Support and feedback', MessageSquareHeart, ''],
-  ['help', 'Help & safety', CircleHelp, '']
+// Two small sections under Settings and privacy. Every row opens a screen inside the app.
+const SECTIONS = [
+  ['support', 'Support and feedback', [
+    ['support-trips', 'Trip & verification help', Route],
+    ['support-feedback', 'Bugs and suggestions', Lightbulb],
+    ['support-safety', 'Safety and privacy', ShieldCheck],
+    ['help', 'Help Centre', CircleHelp]
+  ]],
+  ['info', 'More information', [
+    ['privacy', 'Privacy Policy', Lock],
+    ['terms', 'Terms of Service', FileText],
+    ['other-legal', 'Other legal', BookOpen],
+    ['safety', 'Safety Centre', LifeBuoy]
+  ]]
 ];
 
 const VERIFICATION = {
@@ -65,7 +75,23 @@ const DrawerRow = ({ open, label, Icon, count = null, status = null, onClick }) 
   );
 };
 
-// Slide-over menu opened from the profile photo in the top-left of the header.
+// A row in the two lower sections: lighter than the main rows, with a chevron.
+const SectionRow = ({ open, id, label, Icon, onClick }) => (
+  <button
+    type="button"
+    tabIndex={open ? 0 : -1}
+    onClick={onClick}
+    data-drawer-row={id}
+    className="flex min-h-11 w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
+  >
+    <Icon size={18} strokeWidth={1.9} aria-hidden className="shrink-0 text-cp-ink-2" />
+    <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-cp-ink">{label}</span>
+    <ChevronRight size={16} aria-hidden className="shrink-0 text-cp-faint" />
+  </button>
+);
+
+// Slide-over menu opened from the profile photo in the top-left of the header. The profile header
+// and the footer stay put; the rows between them scroll.
 function SideDrawer({
   open, supabase, currentUser, profile, refreshKey = '', onClose, onOpenProfileCounter, onSelect, onLogout, onToast
 }) {
@@ -83,6 +109,11 @@ function SideDrawer({
     }
   }
   const { stats } = useDrawerStats({ supabase, userId, open, refreshKey });
+  // Each opening starts at the top of the rows.
+  const navRef = useRef(null);
+  useEffect(() => {
+    if (open && navRef.current) navRef.current.scrollTo({ top: 0, behavior: 'instant' });
+  }, [open]);
 
   // Android back and Escape: the logout question first, then the menu (the share sheet has its own).
   useBackLayer(open && !sharing, onClose);
@@ -152,14 +183,19 @@ function SideDrawer({
           </div>
         </div>
 
-        {/* The rows spread over the full height between the profile header and the footer. */}
-        <nav aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden relative flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-1.5 py-1.5">
+        <nav ref={navRef} aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1.5 py-1.5">
           {NAV_ITEMS.map(([key, label, Icon, stat]) => (
             <DrawerRow key={key} open={open} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />
           ))}
-          <div role="separator" className="mx-3 h-px shrink-0 bg-white/[0.08]" />
-          {SUPPORT_ITEMS.map(([key, label, Icon]) => (
-            <DrawerRow key={key} open={open} label={label} Icon={Icon} status={key === 'settings' ? settingsStatus : null} onClick={() => onSelect(key)} />
+          <div role="separator" className="mx-3 my-1 h-px shrink-0 bg-white/[0.08]" />
+          <DrawerRow open={open} label="Settings and privacy" Icon={Settings} status={settingsStatus} onClick={() => onSelect('settings')} />
+          {SECTIONS.map(([id, heading, rows]) => (
+            <section key={id} aria-labelledby={`cp-drawer-${id}`} data-drawer-section={id} className="mt-1 shrink-0 border-t border-white/[0.06] pt-2">
+              <h2 id={`cp-drawer-${id}`} className="px-3 pb-0.5 pt-1 text-[12px] font-semibold text-cp-sub">{heading}</h2>
+              {rows.map(([key, label, Icon]) => (
+                <SectionRow key={key} open={open} id={key} label={label} Icon={Icon} onClick={() => onSelect(key)} />
+              ))}
+            </section>
           ))}
         </nav>
 

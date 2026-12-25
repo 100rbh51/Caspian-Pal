@@ -5,11 +5,11 @@
 //      Admins also see everyone's feedback here and set its status.
 //   3. Safety and privacy: the Privacy Policy and the safety tools in Settings.
 //   4. Help Centre: Help and safety, Terms of Service, guidelines and contact.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   BadgeCheck, BookOpen, Bug, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3, FileText, Flag, Headset,
-  Lightbulb, Lock, Luggage, ShieldAlert, ShieldCheck, UserX
+  LifeBuoy, Lightbulb, Lock, Luggage, ShieldAlert, ShieldCheck, UserX
 } from 'lucide-react';
 import DrawerScreen from './DrawerScreen';
 import { loadVerificationStatus } from './useDrawerStats';
@@ -50,7 +50,7 @@ const JOIN_FAQ = [
 const dayLabel = (value) => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 const Card = ({ title, id, children, className = '' }) => (
-  <section aria-labelledby={`support-${id}`} data-support-section={id} className={mergeClasses('rounded-2xl border border-white/[0.08] bg-cp-card p-4', className)}>
+  <section aria-labelledby={`support-${id}`} data-support-section={id} className={mergeClasses('scroll-mt-2 border-b border-white/[0.06] py-5 last:border-b-0', className)}>
     <h2 id={`support-${id}`} className="text-[15px] font-bold text-cp-ink">{title}</h2>
     {children}
   </section>
@@ -179,7 +179,7 @@ function FeedbackForm({ supabase, userId, initialScreen }) {
                   aria-checked={on}
                   data-feedback-category={key}
                   onClick={() => { setCategory(key); setError(''); }}
-                  className={`flex h-10 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors ${on ? 'bg-[#2563EB] text-white' : 'text-cp-sub hover:text-cp-ink'}`}
+                  className={`flex h-11 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors ${on ? 'bg-[#2563EB] text-white' : 'text-cp-sub hover:text-cp-ink'}`}
                 >
                   <Icon size={15} aria-hidden />{label}
                 </button>
@@ -299,11 +299,21 @@ function MemberFeedback({ supabase }) {
 }
 
 export default function SupportFeedbackScreen({
-  supabase, currentUser, isAdmin = false, screenContext = '', onClose,
+  supabase, currentUser, isAdmin = false, screenContext = '', focusSection = '', onClose,
   onVerify, onOpenInfoPage, onOpenSettingsPage, onOpenLegal
 }) {
   const userId = currentUser?.id || '';
   const [verification, setVerification] = useState('');
+  const scrollRef = useRef(null);
+
+  // Opened from one of the drawer's rows: start at that section.
+  useEffect(() => {
+    if (!focusSection) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      scrollRef.current?.querySelector(`[data-support-section="${focusSection}"]`)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusSection]);
 
   useEffect(() => {
     if (!userId) return undefined;
@@ -322,7 +332,7 @@ export default function SupportFeedbackScreen({
 
   return (
     <DrawerScreen title="Support and feedback" subtitle="Help with trips, ID checks and the app" onClose={onClose}>
-      <div className="native-scrollbar-hidden min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-10 pt-3" data-support-screen="">
+      <div ref={scrollRef} className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-0" data-support-screen="" data-support-focus={focusSection || undefined}>
         <Card id="trips" title="Trip and verification help">
           <ul className="mt-1 divide-y divide-white/[0.06]">
             <Row id="verify" icon={ShieldCheck} title="ID verification" detail={VERIFY_DETAIL[verification] || 'Check your status or verify your government ID.'} trailing={verifyChip} onClick={onVerify} />
@@ -346,9 +356,10 @@ export default function SupportFeedbackScreen({
 
         <Card id="help" title="Help Centre">
           <ul className="mt-1 divide-y divide-white/[0.06]">
-            <Row id="help-centre" icon={CircleHelp} title="Help and safety" detail="Guides, safety tools and support." onClick={() => onOpenInfoPage('help')} />
+            <Row id="help-centre" icon={CircleHelp} title="Help Centre" detail="Answers, reports and policies." onClick={() => onOpenInfoPage('help')} />
+            <Row id="safety-centre" icon={LifeBuoy} title="Safety Centre" detail="Your safety tools and travel tips." onClick={() => onOpenInfoPage('safety')} />
             <Row id="terms" icon={FileText} title="Terms of Service" detail="The rules for using Caspian Pal." onClick={() => onOpenLegal('terms')} />
-            <Row id="guidelines" icon={BookOpen} title="Community guidelines" detail="How travellers look out for each other." onClick={() => onOpenSettingsPage('guidelines')} />
+            <Row id="guidelines" icon={BookOpen} title="Community guidelines" detail="How travellers look out for each other." onClick={() => onOpenLegal('guidelines')} />
             <Row id="contact" icon={Headset} title="Contact support" detail="Call, chat or message the team." onClick={() => onOpenInfoPage('contact')} />
           </ul>
         </Card>

@@ -38,6 +38,7 @@ import {
 import { usePullToRefresh } from './home/usePullToRefresh';
 import { resetHiddenAuthors, setHiddenAuthors, useHiddenAuthors } from './hiddenAuthors';
 import SideDrawer from './SideDrawer';
+import AccountLifecycleGate from './AccountLifecycleGate';
 import { readTravelStyle } from './travelStyle';
 import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digilocker';
 import WelcomeFlow from './WelcomeFlow';
@@ -80,9 +81,12 @@ const TravelPreferencesScreen = lazy(() => import('./TravelPreferencesScreen'));
 const SupportFeedbackScreen = lazy(() => import('./drawer/SupportFeedbackScreen'));
 const SavedHub = lazy(() => import('./drawer/SavedHub'));
 const LegalReaderScreen = lazy(() => import('./legal/LegalReaderScreen'));
+// What the legal reader can open (kept here so the documents' text stays out of the main bundle).
+const LEGAL_READER_DOCS = new Set(['terms', 'privacy', 'other', 'guidelines', 'retention', 'open-source']);
 const SettingsScreen = lazy(() => import('./SettingsScreen'));
 const PostViewer = lazy(() => import('./PostViewer'));
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
+const PostInsightsSheet = lazy(() => import('./home/PostInsightsSheet'));
 const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
 const StoryViewersSheet = lazy(() => import('./home/StoryViewersSheet'));
 const StoryEmojiDrawer = lazy(() => import('./StoryEmojiDrawer'));
@@ -584,6 +588,7 @@ const FeedCard = React.memo(function FeedCard({
               <button onClick={() => { saveItem(); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isSaved ? 'Remove from Saved' : 'Save'}</button>
               <button onClick={() => { actions.toggleFavorite(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
               {!isOwn && <button onClick={() => { actions.toggleMute(item.user_id); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">{isMutedAuthor ? 'Unmute' : 'Mute'}</button>}
+              {isOwn && !isReel && <button onClick={() => { actions.openInsights(item.id); actions.setOpenPostMenuId(null); }} data-menu-insights="" className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">View insights</button>}
               {isOwn && !isReel && <button onClick={() => actions.editPost(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Edit post</button>}
               <button onClick={() => void actions.copyItemLink(item)} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 text-zinc-100 hover:bg-white/5">Copy link</button>
               {isOwn && !isReel && <button onClick={() => { void actions.deletePost(item); actions.setOpenPostMenuId(null); }} className="w-full px-3.5 py-3 text-left text-[13px] leading-5 font-semibold text-rose-400 hover:bg-white/5">Delete</button>}
@@ -659,6 +664,7 @@ const FeedCard = React.memo(function FeedCard({
         <p className="text-left text-[13px] font-bold text-white">
           {item.hide_like_counts && !isOwn ? 'Likes hidden' : `${likesCount.toLocaleString()} ${likesCount === 1 ? 'like' : 'likes'}`}
           {(isReel || item.views_count != null) && <span data-views className="font-normal text-zinc-400"> · {(Number(item.views_count) || 0).toLocaleString()} {Number(item.views_count) === 1 ? 'view' : 'views'}</span>}
+          {isOwn && !isReel && <button type="button" data-insights-link="" onClick={() => actions.openInsights(item.id)} className="ml-1.5 font-semibold text-cp-link cp-hit">Insights</button>}
         </p>
         {hasMedia && <ExpandableCaption username={item.username} text={item.caption} onOpenProfile={openAuthor} onOpenTag={actions.openTag} onOpenMention={(name) => void actions.openMention(name)} />}
         {hasMedia && !isReel && item.has_poll && <PostPoll poll={poll} busy={pollBusy} isOwn={isOwn} onVote={(optionId) => void actions.votePoll(item.id, optionId)} />}
@@ -799,6 +805,8 @@ export default function App() {
   const [commentPostId, setCommentPostId] = useState(null);
   const [commentFocusId, setCommentFocusId] = useState('');
   // A post opened full screen: from a notification, a link or a profile ({ id, commentId, key }).
+  // Post insights for one of your own posts (its id), over Home or the post viewer.
+  const [insightsPostId, setInsightsPostId] = useState('');
   const [postViewer, setPostViewer] = useState(() => {
     try {
       const id = new URL(window.location.href).searchParams.get('post') || '';
@@ -880,10 +888,20 @@ export default function App() {
   const [savedOpen, setSavedOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportFrom, setSupportFrom] = useState('');
-  // The Terms of Service or Privacy Policy reader: { doc: 'terms' | 'privacy', section } or null.
+  // The drawer's Support rows open Support and feedback at one section.
+  const [supportFocus, setSupportFocus] = useState('');
+  // The legal reader: { doc, section, from } or null. doc is 'terms', 'privacy', 'other' (the Other
+  // legal list) or one of its documents; from is 'other' when Back should return to that list.
   const [legalView, setLegalView] = useState(null);
   const openLegal = useCallback((doc, section = '') => {
-    if (doc === 'terms' || doc === 'privacy') setLegalView({ doc, section });
+    if (LEGAL_READER_DOCS.has(doc)) setLegalView({ doc, section, from: '' });
+  }, []);
+  const switchLegalDoc = useCallback((doc) => {
+    if (!LEGAL_READER_DOCS.has(doc)) return;
+    setLegalView((view) => ({ doc, section: '', from: view?.doc === 'other' ? 'other' : (view?.from || '') }));
+  }, []);
+  const closeLegal = useCallback(() => {
+    setLegalView((view) => (view?.from ? { doc: view.from, section: '', from: '' } : null));
   }, []);
   const [connectOpen, setConnectOpen] = useState(false);
   const [infoPage, setInfoPage] = useState('');
@@ -2258,6 +2276,7 @@ export default function App() {
     viewedFeedPostIds.current = new Set();
     setCommunityHome({ status: 'idle', communities: [], discussions: [] });
     setRepostChoice(null);
+    setInsightsPostId('');
     setPostQuote(null);
     setPostPollOn(false);
     setPostPollOptions(['', '']);
@@ -3086,8 +3105,15 @@ export default function App() {
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
       case 'settings': setSettingsPage('root'); break;
-      case 'support': setSupportFrom(tab); setSupportOpen(true); break;
+      case 'support': setSupportFrom(tab); setSupportFocus(''); setSupportOpen(true); break;
+      case 'support-trips':
+      case 'support-feedback':
+      case 'support-safety': setSupportFrom(tab); setSupportFocus(key.slice('support-'.length)); setSupportOpen(true); break;
+      case 'privacy':
+      case 'terms': openLegal(key); break;
+      case 'other-legal': openLegal('other'); break;
       case 'help':
+      case 'safety':
       case 'about':
       case 'contact': setInfoTopic(''); setInfoPage(key); break;
       default: break;
@@ -3135,19 +3161,20 @@ export default function App() {
     if (returnTo === 'support') setSupportOpen(true);
     else if (returnTo) setInfoPage(returnTo);
   }, []);
-  // Help and safety links straight to a Settings page. From the drawer, Back on that page comes
-  // back to Help; when Help was opened from Settings, Settings reopens on the page instead.
+  // The Help Centre and Safety Centre link straight to a Settings page. From the drawer, Back on that
+  // page comes back to the centre; when it was opened from Settings, Settings reopens on the page.
   const openSettingsFromHelp = useCallback((page) => {
     const fromSettings = Boolean(settingsPage);
+    const returnPage = infoPage || 'help';
     setInfoPage('');
     setInfoTopic('');
     // Support and feedback sits above Settings, so it steps aside (Help can be open over it).
     setSupportOpen(false);
-    settingsReturnRef.current = fromSettings ? '' : 'help';
+    settingsReturnRef.current = fromSettings ? '' : returnPage;
     setSettingsFlat(!fromSettings);
     setSettingsPage(page);
     setSettingsMount((value) => value + 1);
-  }, [settingsPage]);
+  }, [infoPage, settingsPage]);
   // The same from Support and feedback: Back on that page comes back to Support, unless it was
   // opened from Settings, where Settings reopens on the page.
   const openSettingsFromSupport = useCallback((page) => {
@@ -3650,6 +3677,8 @@ export default function App() {
     }
     showToast(`Got it. You'll see fewer ${isReel ? 'Reels' : 'posts'} like this.`);
   };
+
+  const openInsights = (postId) => { if (postId) setInsightsPostId(postId); };
 
   // A post seen on Home counts one view (yours don't count; the database knows).
   const recordFeedPostView = async (postId) => {
@@ -4918,7 +4947,7 @@ export default function App() {
       toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
       deletePost, hidePost, recordFeedReelView, openComments, openReelShare, openShare, togglePostRepost,
       handleDrawerSelect, logout, openTag, openMention, copyItemLink, reportItem, editPost, openTrip,
-      toggleReelRepost, openFeedReel, markNotInterested, recordFeedPostView, votePoll, openRepostChoice, openQuoted
+      toggleReelRepost, openFeedReel, markNotInterested, recordFeedPostView, votePoll, openRepostChoice, openQuoted, openInsights
     };
   });
   // Android back (and Escape) closes Home's sheets and viewers, the one opened last first.
@@ -5036,6 +5065,7 @@ export default function App() {
       votePoll: call('votePoll'),
       openRepostChoice: call('openRepostChoice'),
       openQuoted: call('openQuoted'),
+      openInsights: call('openInsights'),
       setSelectedProfileId,
       setOpenPostMenuId,
       setFeedMuted
@@ -6210,6 +6240,20 @@ export default function App() {
           </Suspense>
         )}
 
+        {insightsPostId && currentUser && (
+          // Above the post viewer (z-93), which opens it too.
+          <div className="relative z-[94]">
+            <Suspense fallback={null}>
+              <PostInsightsSheet
+                supabase={supabase}
+                postId={insightsPostId}
+                onOpenProfile={(personId) => { setInsightsPostId(''); setPostViewer(null); setSelectedProfileId(personId); }}
+                onClose={() => setInsightsPostId('')}
+              />
+            </Suspense>
+          </div>
+        )}
+
         {editingPost && (
           <Suspense fallback={null}>
             <EditPostSheet post={editingPost} userId={currentUser?.id || ''} onSaved={postEdited} onClose={() => setEditingPost(null)} />
@@ -6466,6 +6510,7 @@ export default function App() {
               currentUser={currentUser}
               isAdmin={Boolean(travellerProfile?.is_admin)}
               screenContext={supportFrom}
+              focusSection={supportFocus}
               onClose={() => setSupportOpen(false)}
               onVerify={() => setVerificationIntent('settings')}
               onOpenInfoPage={(page) => { setInfoTopic(''); setInfoPage(page); }}
@@ -6511,19 +6556,24 @@ export default function App() {
         )}
 
         {legalView && (
-          // Terms and Privacy open here from sign-in, Settings, Help, About and the ID check, above
-          // all of them, so nobody leaves the app to read them.
+          // Terms, Privacy and Other legal open here from sign-in, the drawer, Settings, Help, About and
+          // the ID check, above all of them, so nobody leaves the app to read them.
           <div className="absolute inset-0 z-[92]">
           <Suspense fallback={<div className="absolute inset-0 bg-cp-bg" />}>
             <LegalReaderScreen
               key={legalView.doc}
               doc={legalView.doc}
               section={legalView.section}
-              onClose={() => setLegalView(null)}
-              onSwitchDoc={(doc) => setLegalView({ doc, section: '' })}
+              onClose={closeLegal}
+              onSwitchDoc={switchLegalDoc}
             />
           </Suspense>
           </div>
+        )}
+
+        {screen === 'dashboard' && currentUser && (
+          // Once per sign-in: a deactivated account comes back; one waiting for deletion asks first.
+          <AccountLifecycleGate key={currentUser.id} supabase={supabase} userId={currentUser.id} onLogout={logout} onToast={showToast} />
         )}
 
         {screen === 'dashboard' && onboardingProfile && currentUser && (

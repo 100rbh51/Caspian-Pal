@@ -57,7 +57,7 @@ const stopsFromTrip = (trip) => [trip.origin_city, trip.destination].filter(Bool
 
 function Section({ number, icon: Icon, title, hint, children, id }) {
   return (
-    <section aria-labelledby={id} className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3.5">
+    <section aria-labelledby={id} className="border-t border-white/[0.07] pt-4 first:border-t-0 first:pt-1">
       <header className="mb-3 flex items-start gap-2.5">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-[12px] font-extrabold tabular-nums text-cp-link">{number}</span>
         <div className="min-w-0">
@@ -275,12 +275,12 @@ export default function CreateTripSheet({
     >
       <form id="cp-create-trip" data-trip-form="" onSubmit={submit} noValidate className="space-y-3 pt-1">
         {locked && (
-          <p className="flex items-start gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs text-cp-sub">
+          <p className="flex items-start gap-2 py-1 text-xs text-cp-sub">
             <Lock size={14} className="mt-px shrink-0" />Trip details are locked once companions are locked.
           </p>
         )}
-        <fieldset disabled={locked || busy} className="min-w-0 space-y-3">
-          <Section number={1} id="trip-route" icon={Route} title="Route and stops" hint="Where you start, every stop on the way and how you travel between them.">
+        <fieldset disabled={locked || busy} className="min-w-0 space-y-4">
+          <Section number={1} id="trip-route" icon={Route} title="Route and stops" hint="Your start, each stop and how you travel.">
             <div data-invalid={Boolean(errors.stops)}>
               {stopsState === 'loading'
                 ? <p className="text-xs text-cp-faint">Loading the route…</p>
@@ -318,7 +318,7 @@ export default function CreateTripSheet({
             </div>
           </Section>
 
-          <Section number={3} id="trip-costs" icon={Wallet} title="Cost estimate" hint="What the whole group will spend on each. Everyone's equal share is worked out for you.">
+          <Section number={3} id="trip-costs" icon={Wallet} title="Cost estimate" hint="The group total for each. We work out the equal share.">
             <div className="space-y-2">
               {ESTIMATE_FIELDS.map((field) => (
                 <label key={field.key} className="flex items-center gap-2.5" data-invalid={Boolean(errors[field.key])}>

@@ -8,7 +8,7 @@ export const ui = {
   label: 'block text-xs font-semibold text-cp-sub',
   input: 'cp-input h-11 w-full rounded-xl px-3 text-sm',
   textarea: 'cp-input w-full resize-none rounded-xl p-3 text-sm',
-  primary: 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] font-bold text-white transition duration-150 hover:bg-[#3B82F6] active:scale-[0.97] disabled:opacity-40',
+  primary: 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] font-bold text-white transition duration-150 hover:bg-[#1D4ED8] active:scale-[0.97] disabled:opacity-40',
   secondary: 'inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-cp-input font-semibold text-cp-ink transition duration-150 hover:border-white/[0.16] hover:bg-cp-raised active:scale-[0.97] disabled:opacity-40',
   danger: 'inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 font-semibold text-rose-300 transition duration-150 hover:bg-rose-500/15 active:scale-[0.97] disabled:opacity-40'
 };

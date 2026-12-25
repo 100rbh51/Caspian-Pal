@@ -1,10 +1,34 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 
 // Everything a Settings page needs: the account, the saved settings and how to change them, and
 // how to move between pages. Provided by SettingsScreen.
 // Sent (cancelable) on Escape or the phone's back button before Settings steps back a page; an open
 // confirmation cancels itself and calls preventDefault().
 export const SETTINGS_BACK_EVENT = 'caspian:settings-back';
+
+// Sheets open over a Settings page, the newest last. Back closes only the newest one.
+const sheetLayers = [];
+/** While active, Back inside Settings calls onBack (for the sheet opened last) instead of leaving the page. */
+export function useSettingsLayer(active, onBack) {
+  const backRef = useRef(onBack);
+  useLayoutEffect(() => { backRef.current = onBack; });
+  useEffect(() => {
+    if (!active) return undefined;
+    const entry = backRef;
+    sheetLayers.push(entry);
+    const onSettingsBack = (event) => {
+      if (sheetLayers.at(-1) !== entry || event.defaultPrevented) return;
+      event.preventDefault();
+      entry.current?.();
+    };
+    window.addEventListener(SETTINGS_BACK_EVENT, onSettingsBack);
+    return () => {
+      window.removeEventListener(SETTINGS_BACK_EVENT, onSettingsBack);
+      const index = sheetLayers.lastIndexOf(entry);
+      if (index >= 0) sheetLayers.splice(index, 1);
+    };
+  }, [active]);
+}
 
 export const SettingsContext = createContext(null);
 export const useSettings = () => useContext(SettingsContext);

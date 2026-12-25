@@ -16,11 +16,12 @@ import { SUPPORT_CHAT_URL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL } from './su
 
 const SUPPORT_CATEGORIES = ['Trip guidance', 'Safety concern', 'Bug or problem', 'Feedback', 'Other'];
 const PROBLEM_CATEGORIES = ['Bug or problem', 'Safety concern', 'Trip guidance', 'Other'];
-const TITLES = { help: 'Help and safety', about: 'About Us', contact: 'Contact Us' };
-const SUBTITLES = { help: 'Safety tools, guides and support', about: '', contact: 'Talk to the Caspian Pal team' };
+const TITLES = { help: 'Help Centre', safety: 'Safety Centre', about: 'About Us', contact: 'Contact Us' };
+const SUBTITLES = { help: 'Answers, reports and policies', safety: 'Your safety tools and travel tips', about: '', contact: 'Talk to the Caspian Pal team' };
 
+// Flat sections with a hairline between them.
 const Card = ({ children, className = '' }) => (
-  <section className={mergeClasses('rounded-2xl border border-white/[0.08] bg-cp-card p-4', className)}>{children}</section>
+  <section className={mergeClasses('border-b border-white/[0.06] py-5 last:border-b-0', className)}>{children}</section>
 );
 
 function SupportActions() {
@@ -86,7 +87,7 @@ function SupportForm({ supabase, currentUser, categories = SUPPORT_CATEGORIES, i
   return (
     <>
       {sent ? (
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+        <div className="mt-4 flex items-start gap-2 text-sm text-cp-good">
           <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
           <span>Message sent. Our team usually replies within 24 hours.
             <button type="button" onClick={() => setSent(false)} className="ml-1 font-semibold text-cp-ink underline">Send another</button>
@@ -128,25 +129,25 @@ function SupportForm({ supabase, currentUser, categories = SUPPORT_CATEGORIES, i
 
 function ContactPage({ supabase, currentUser, initialTopic = '' }) {
   return (
-    <div className="space-y-4">
-      <Card className="border-[#2563EB]/40">
+    <div>
+      <Card className="pt-1">
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white"><Headset size={21} /></span>
+          <Headset size={21} aria-hidden className="mt-0.5 shrink-0 text-cp-link" />
           <div className="min-w-0">
             <h2 className="text-base font-bold leading-snug text-cp-ink">Need help with a trip?</h2>
-            <p className="mt-0.5 text-sm text-cp-sub">Talk directly to the founder or the team.</p>
+            <p className="mt-0.5 text-sm text-cp-sub">Talk to the team.</p>
           </div>
         </div>
-        <a href={SUPPORT_PHONE_TEL} className="mt-4 block rounded-xl border border-white/[0.08] bg-cp-bg px-4 py-3 text-center text-lg font-extrabold tracking-wide text-cp-link">
+        <a href={SUPPORT_PHONE_TEL} className="mt-4 block py-2 text-center text-lg font-extrabold tracking-wide text-cp-link">
           {SUPPORT_PHONE_DISPLAY}
         </a>
-        <div className="mt-3"><SupportActions /></div>
-        <p className="mt-3 text-[11px] leading-relaxed text-cp-faint">Calls and chats open in your phone’s own apps. For emergencies, call 112.</p>
+        <div className="mt-2"><SupportActions /></div>
+        <p className="mt-3 text-[11px] leading-relaxed text-cp-faint">For emergencies, call 112.</p>
       </Card>
 
       <Card>
-        <h2 className="text-sm font-bold">Prefer to write to us here?</h2>
-        <p className="mt-0.5 text-xs text-cp-sub">Send a query or feedback from inside the app. We reply in a chat with you or in your Caspian messages.</p>
+        <h2 className="text-sm font-bold">Write to us here</h2>
+        <p className="mt-0.5 text-xs text-cp-sub">We usually reply within 24 hours.</p>
         <SupportForm supabase={supabase} currentUser={currentUser} initialTopic={initialTopic} />
       </Card>
     </div>
@@ -193,10 +194,9 @@ function ShortcutRow({ icon: Icon, title, detail, onClick }) {
   );
 }
 
-function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVerify, onOpenLegal }) {
-  const userId = currentUser?.id || '';
+// Your ID check and safety settings, loaded once for the Safety Centre.
+function useSafetyStatus(supabase, userId) {
   const [status, setStatus] = useState({ verification: '', safety: null, ready: false });
-
   useEffect(() => {
     if (!supabase || !userId) return undefined;
     let active = true;
@@ -210,7 +210,11 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
     });
     return () => { active = false; };
   }, [supabase, userId]);
+  return status;
+}
 
+function SafetyPage({ supabase, currentUser, onOpenSettingsPage, onVerify, onOpenLegal }) {
+  const status = useSafetyStatus(supabase, currentUser?.id || '');
   const verify = VERIFY_STATUS[status.verification];
   const contactName = status.safety?.emergency_contact_name?.trim() || '';
   const checkin = Boolean(status.safety?.safety_checkin);
@@ -218,31 +222,24 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
   const openSettings = (page) => onOpenSettingsPage?.(page);
 
   const tips = [
-    [Users, 'Meet in public first', 'Meet companions at a café, bus stand or hostel lobby before the trip. Never share your home address in chat.'],
-    [BadgeCheck, 'Prefer verified travellers', 'Look for the blue verified badge. Hosting or joining a trip needs a government ID check.'],
-    [MessagesIcon, 'Keep plans in the trip chat', 'Payments, pickup points and changes should stay in the trip group chat so everyone sees them.'],
-    [HeartHandshake, 'Respect every traveller', 'No harassment, hate or pressure. Ask before you share someone’s photo and keep group money clear.'],
-    [AlertTriangle, 'Trust your instincts', 'If something feels wrong, leave the trip, block the person and report them. In danger, call 112.']
+    [Users, 'Meet in public first', 'A café, bus stand or hostel lobby, before the trip.'],
+    [BadgeCheck, 'Prefer verified travellers', 'Look for the blue badge.'],
+    [MessagesIcon, 'Keep plans in the trip chat', 'Payments, pickup points and changes, where everyone sees them.'],
+    [HeartHandshake, 'Respect every traveller', 'Ask before you share someone’s photo.'],
+    [AlertTriangle, 'Trust your instincts', 'Leave, block and report. In danger, call 112.']
   ];
   const guide = [
-    ['Add an emergency contact', 'Set it in Travel preferences or in Emergency & trip safety. Only you can see it.'],
-    ['Turn on Safety check-in', 'During a trip you’re on, Home asks once a day if you’re okay, with one tap to call your contact.'],
-    ['Share live location on a trip', 'Open the trip and turn on Share live location with trip companions. Only the host and members see it.'],
-    ['Know when it stops', 'Sharing works while Caspian Pal is open and stops when you turn it off, leave the trip or the trip ends.'],
-    ['Find your group', 'On the trip’s route map, Open in Maps gives directions to where the group is now.']
-  ];
-  const faqs = [
-    ['How do I find travel companions?', 'Open Explore, filter by destination, dates and budget, then send a join request with a short intro.'],
-    ['What is a CP-TRIP ID?', 'Every trip gets a unique ID like CP-TRIP-001. Search it to find that exact trip.'],
-    ['How do I get verified?', 'Tap Verify ID above, or go to Settings and privacy → Security. Add a government ID; our team checks it by hand and never shows your ID number to anyone. You need it to host or join trips.'],
-    ['Does Caspian Pal track my live location?', 'Only when you choose. On a trip you can share your live location with the host and members. It works while the app is open and stops when you turn it off, leave or the trip ends.']
+    ['Add an emergency contact', 'Only you can see it.'],
+    ['Turn on Safety check-in', 'A daily “Are you okay?” during your trips.'],
+    ['Share live location on a trip', 'Only the host and members see it, while the app is open.'],
+    ['Find your group', 'Open in Maps on the trip’s route map.']
   ];
 
   return (
-    <div className="space-y-4">
-      <Card className="py-1.5">
-        <h2 className="flex items-center gap-2 pt-2.5 text-sm font-bold"><ShieldCheck size={17} className="text-cp-link" />Your safety</h2>
-        <ul className="m-0 list-none divide-y divide-white/[0.07] p-0" data-help-status="">
+    <div>
+      <Card className="pt-1">
+        <h2 className="flex items-center gap-2 text-sm font-bold"><ShieldCheck size={17} className="text-cp-link" />Your safety</h2>
+        <ul className="m-0 mt-1 list-none divide-y divide-white/[0.06] p-0" data-help-status="">
           <StatusRow
             icon={BadgeCheck}
             title="Government ID"
@@ -254,7 +251,7 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
           <StatusRow
             icon={Phone}
             title="Emergency contact"
-            detail={!status.ready ? 'Checking' : contactName ? contactName : 'Not added yet'}
+            detail={!status.ready ? 'Checking' : contactName ? contactName : 'Only you can see it.'}
             pill={!status.ready ? loadingPill : <StatusPill tone={contactName ? 'good' : 'neutral'}>{contactName ? 'Added' : 'Not added'}</StatusPill>}
             actionLabel={status.ready ? (contactName ? 'Edit' : 'Add') : ''}
             onAction={() => openSettings('safety')}
@@ -271,7 +268,7 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
       </Card>
 
       <Card>
-        <h2 className="flex items-center gap-2 text-sm font-bold"><Navigation size={16} className="text-cp-link" />Emergency contact and live location</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold"><Navigation size={16} className="text-cp-link" />On a trip</h2>
         <ol className="m-0 mt-3 list-none space-y-3 p-0">
           {guide.map(([title, text], index) => (
             <li key={title} className="flex gap-3">
@@ -286,30 +283,56 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
         </div>
       </Card>
 
-      <Card className="py-1.5">
-        <h2 className="pt-2.5 text-sm font-bold">Safety shortcuts</h2>
-        <ul className="m-0 list-none divide-y divide-white/[0.07] p-0">
-          <ShortcutRow icon={UserX} title="Blocked and muted accounts" detail="See who you blocked or muted and change it." onClick={() => openSettings('mute-block')} />
+      <Card>
+        <h2 className="text-sm font-bold">Safety shortcuts</h2>
+        <ul className="m-0 mt-1 list-none divide-y divide-white/[0.06] p-0">
+          <ShortcutRow icon={UserX} title="Blocked and muted accounts" detail="See and change who you blocked or muted." onClick={() => openSettings('mute-block')} />
           <ShortcutRow icon={Flag} title="Report history" detail="Reports you sent and what happened." onClick={() => openSettings('reports')} />
-          <ShortcutRow icon={BookOpen} title="Community safety guidelines" detail="The full rules for travellers and hosts." onClick={() => openSettings('guidelines')} />
+          {onOpenLegal && <ShortcutRow icon={BookOpen} title="Community & travel safety guidelines" detail="The rules for travellers and hosts." onClick={() => onOpenLegal('guidelines')} />}
         </ul>
       </Card>
 
       <Card>
-        <h2 className="flex items-center gap-2 text-sm font-bold"><HeartHandshake size={16} className="text-cp-link" />Community safety guidelines</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold"><HeartHandshake size={16} className="text-cp-link" />Travel safety tips</h2>
         <ul className="mt-3 space-y-3">
           {tips.map(([Icon, title, text]) => (
             <li key={title} className="flex gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cp-raised text-cp-link"><Icon size={16} /></span>
+              <Icon size={17} aria-hidden className="mt-0.5 shrink-0 text-cp-link" />
               <span><span className="block text-sm font-semibold">{title}</span><span className="block text-xs leading-relaxed text-cp-sub">{text}</span></span>
             </li>
           ))}
         </ul>
       </Card>
+    </div>
+  );
+}
+
+function HelpPage({ supabase, currentUser, onOpenPage, onOpenLegal }) {
+  const faqs = [
+    ['How do I find travel companions?', 'Open Explore, filter by destination, dates and budget, then send a join request with a short intro.'],
+    ['What is a CP-TRIP ID?', 'Every trip gets a unique ID like CP-TRIP-001. Search it to find that exact trip.'],
+    ['How do I get verified?', 'Open the Safety Centre and tap Verify ID. Use DigiLocker or your government ID and a selfie. Our team checks it and never shows your ID number to anyone.'],
+    ['Does Caspian Pal track my live location?', 'Only when you choose, on a trip, while the app is open. It stops when you turn it off, leave or the trip ends.'],
+    ['How do I take a break or delete my account?', 'Settings and privacy → Your account → Deactivate or delete. Deleting takes effect after 45 days, and signing in before then keeps your account.']
+  ];
+
+  return (
+    <div>
+      <Card className="pt-1">
+        <h2 className="text-sm font-bold">Common questions</h2>
+        <dl className="mt-1 divide-y divide-white/[0.06]">
+          {faqs.map(([question, answer]) => (
+            <div key={question} className="py-2.5">
+              <dt className="text-sm font-semibold">{question}</dt>
+              <dd className="mt-0.5 text-xs leading-relaxed text-cp-sub">{answer}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
 
       <Card>
         <h2 className="flex items-center gap-2 text-sm font-bold"><Flag size={16} className="text-cp-link" />Report a problem</h2>
-        <p className="mt-1 text-xs leading-relaxed text-cp-sub">Something not working, or a safety worry? Tell us here. To report a traveller, post or trip, open it and tap Report.</p>
+        <p className="mt-1 text-xs leading-relaxed text-cp-sub">To report a traveller, post or trip, open it and tap Report.</p>
         <SupportForm
           supabase={supabase}
           currentUser={currentUser}
@@ -320,26 +343,14 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
       </Card>
 
       <Card>
-        <h2 className="text-sm font-bold">Common questions</h2>
-        <dl className="mt-2 divide-y divide-white/[0.07]">
-          {faqs.map(([question, answer]) => (
-            <div key={question} className="py-2.5">
-              <dt className="text-sm font-semibold">{question}</dt>
-              <dd className="mt-0.5 text-xs leading-relaxed text-cp-sub">{answer}</dd>
-            </div>
-          ))}
-        </dl>
+        <h2 className="text-sm font-bold">More help</h2>
+        <ul className="m-0 mt-1 list-none divide-y divide-white/[0.06] p-0" data-help-policies="">
+          <ShortcutRow icon={ShieldCheck} title="Safety Centre" detail="Your safety tools and travel tips." onClick={() => onOpenPage('safety')} />
+          {onOpenLegal && <ShortcutRow icon={FileText} title="Terms of Service" detail="The rules for using Caspian Pal." onClick={() => onOpenLegal('terms')} />}
+          {onOpenLegal && <ShortcutRow icon={Lock} title="Privacy Policy" detail="What we collect, your ID and live location." onClick={() => onOpenLegal('privacy')} />}
+          {onOpenLegal && <ShortcutRow icon={BookOpen} title="Other legal" detail="Guidelines, data retention, open source." onClick={() => onOpenLegal('other')} />}
+        </ul>
       </Card>
-
-      {onOpenLegal && (
-        <Card className="py-1.5">
-          <h2 className="pt-2.5 text-sm font-bold">Policies</h2>
-          <ul className="m-0 list-none divide-y divide-white/[0.07] p-0" data-help-policies="">
-            <ShortcutRow icon={FileText} title="Terms of Service" detail="The rules for using Caspian Pal and its trips." onClick={() => onOpenLegal('terms')} />
-            <ShortcutRow icon={Lock} title="Privacy Policy" detail="What we collect, your ID and live location." onClick={() => onOpenLegal('privacy')} />
-          </ul>
-        </Card>
-      )}
 
       <Card>
         <h2 className="text-sm font-bold">Still need help?</h2>
@@ -384,15 +395,17 @@ function AboutPage({ onOpenPage, onOpenLegal }) {
   );
 }
 
-// Full-screen pages opened from the side drawer or Settings: 'help' | 'about' | 'contact'.
+// Full-screen pages opened from the side drawer or Settings: 'help' (Help Centre) | 'safety' (Safety
+// Centre) | 'about' | 'contact'.
 // `initialTopic` preselects a Contact topic, e.g. 'Bug or problem'. Help links into Settings pages
 // (onOpenSettingsPage) and the ID check (onVerify); Terms and Privacy open in the app's reader (onOpenLegal).
 export default function InfoScreen({ page, supabase, currentUser, onClose, onOpenPage, initialTopic = '', onOpenSettingsPage = null, onVerify = null, onOpenLegal = null }) {
   return (
     <DrawerScreen title={TITLES[page]} subtitle={SUBTITLES[page] || ''} onClose={onClose}>
-      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-3 pb-10 pt-3" data-info-page={page}>
+      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-3" data-info-page={page}>
         {page === 'contact' && <ContactPage supabase={supabase} currentUser={currentUser} initialTopic={initialTopic} />}
-        {page === 'help' && <HelpPage supabase={supabase} currentUser={currentUser} onOpenPage={onOpenPage} onOpenSettingsPage={onOpenSettingsPage} onVerify={onVerify} onOpenLegal={onOpenLegal} />}
+        {page === 'help' && <HelpPage supabase={supabase} currentUser={currentUser} onOpenPage={onOpenPage} onOpenLegal={onOpenLegal} />}
+        {page === 'safety' && <SafetyPage supabase={supabase} currentUser={currentUser} onOpenSettingsPage={onOpenSettingsPage} onVerify={onVerify} onOpenLegal={onOpenLegal} />}
         {page === 'about' && <AboutPage onOpenPage={onOpenPage} onOpenLegal={onOpenLegal} />}
       </div>
     </DrawerScreen>

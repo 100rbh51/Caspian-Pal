@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, SquareUser, Trash2, X
+  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, SquareUser, X
 } from 'lucide-react';
 import RepostIcon from './RepostIcon';
 import QRCode from 'qrcode';
@@ -12,12 +12,14 @@ import {
   TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, stageIndex, tripTiming
 } from './tripUtils';
 import { EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, TripTypePicker, VerifiedBadge } from './travelUi';
-import { errorReason, isNetworkError, userError } from './userMessages';
+import { errorReason, userError } from './userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, USERNAME_TAKEN, cleanUsername, usernameSaveError, usernameTaken } from './usernames';
 import useNow from './useNow';
 import { identityLimitError, nameChangeCounts, nameStatus, saveIdentity, usernameStatus } from './identityLimits';
 import { noteBlocked } from './hiddenAuthors';
 import { TextPostTile } from './home/PostExtras';
+import HiddenAccountRow from './HiddenAccountRow';
+import { useAccountStates } from './accountLifecycle';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -136,9 +138,6 @@ const ProfileSection = ({
   const [privacyBusy, setPrivacyBusy] = useState(false);
   const [closeFriendsOpen, setCloseFriendsOpen] = useState(false);
   const [hideStoryOpen, setHideStoryOpen] = useState(false);
-  const [deleteAccountText, setDeleteAccountText] = useState('');
-  const [deleteAccountBusy, setDeleteAccountBusy] = useState(false);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [tripCount, setTripCount] = useState(null);
   const [savedTrips, setSavedTrips] = useState([]);
   const [savedTripsState, setSavedTripsState] = useState('idle');
@@ -178,6 +177,7 @@ const ProfileSection = ({
 
   const userId = currentUser?.id || null;
   const db = supabase || defaultSupabase;
+  const hiddenStates = useAccountStates(db, [...followerRows, ...followingRows].filter((row) => row.hidden_account).map((row) => row.id));
   const mountedRef = useRef(false);
   const avatarPreviewRef = useRef('');
   const highlightPreviewRef = useRef('');
@@ -365,8 +365,9 @@ const ProfileSection = ({
         ...row,
         post: postMap.get(row.post_id)
       })).filter((row) => row.post);
-      const nextFollowerRows = followerRowsRaw.map((row) => profileMap.get(row.follower_id)).filter(Boolean);
-      const nextFollowingRows = followingRowsRaw.map((row) => profileMap.get(row.following_id)).filter(Boolean);
+      // A follow whose profile can't be read is a deactivated or deleting account: it stays, unnamed.
+      const nextFollowerRows = followerRowsRaw.filter((row) => row.follower_id).map((row) => profileMap.get(row.follower_id) || { id: row.follower_id, hidden_account: true });
+      const nextFollowingRows = followingRowsRaw.filter((row) => row.following_id).map((row) => profileMap.get(row.following_id) || { id: row.following_id, hidden_account: true });
       const nextFollowersCount = followerResult?.count ?? followerRowsRaw.length;
       const nextFollowingCount = followingResult?.count ?? followingRowsRaw.length;
       const nextFollowingIds = followingRowsRaw.map((row) => row.following_id);
@@ -858,32 +859,6 @@ const ProfileSection = ({
     }
   }, [blockedUsers, db, profile, savePrivacyPatch, setMessage, userId]);
 
-  const deleteAccount = useCallback(async () => {
-    if (deleteAccountText.trim() !== 'DELETE' || deleteAccountBusy) return;
-    setDeleteAccountBusy(true);
-    try {
-      const { error: deleteError } = await db.functions.invoke('delete-account', {
-        body: { confirmation: 'DELETE' }
-      });
-      if (deleteError) throw deleteError;
-      if (typeof onSignOut === 'function') await onSignOut();
-      else {
-        const { error: signOutError } = await db.auth.signOut({ scope: 'local' });
-        if (signOutError) {
-          console.error('Sign-out after account deletion failed:', signOutError.message);
-          setMessage('Your account was deleted, but this device could not sign out. Close and reopen the app.', true);
-        }
-      }
-    } catch (deleteError) {
-      console.error('Account deletion error:', deleteError?.message || deleteError);
-      setMessage(isNetworkError(deleteError)
-        ? userError('Could not delete your account.', deleteError)
-        : formatError(deleteError, 'Account deletion is unavailable. Contact support.'), true);
-    } finally {
-      setDeleteAccountBusy(false);
-    }
-  }, [db, deleteAccountBusy, deleteAccountText, onSignOut, setMessage]);
-
   const restoreExpiredStory = useCallback(async (story) => {
     if (!userId || !story?.id) return;
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -1213,6 +1188,19 @@ const ProfileSection = ({
   }, [onOpenProfile]);
 
   const renderMemberRow = useCallback((member, kind) => {
+    if (member.hidden_account) {
+      return (
+        <div key={member.id} className="border-b border-zinc-800 py-3 last:border-0">
+          <HiddenAccountRow
+            state={hiddenStates[member.id]}
+            size="h-10 w-10"
+            trailing={kind === 'followers'
+              ? <button type="button" disabled={membersBusyId === member.id} onClick={() => void removeFollower(member.id)} className="shrink-0 rounded-full border border-zinc-700 px-3.5 py-1.5 text-xs font-semibold text-zinc-100 disabled:opacity-50 cp-hit">Remove</button>
+              : null}
+          />
+        </div>
+      );
+    }
     const isFollowing = followingIds.includes(member.id);
     const requestPending = pendingFollowIds.includes(member.id);
     const isBlocked = blockedUsers.some((row) => row.id === member.id);
@@ -1250,7 +1238,7 @@ const ProfileSection = ({
         {kind === 'discover' && <button type="button" aria-label={isBlocked ? 'Unblock user' : 'Block user'} onClick={(event) => { event.stopPropagation(); void toggleBlocked(member); }} className="p-1 text-cp-faint hover:text-white"><Shield size={15} /></button>}
       </div>
     );
-  }, [blockedUsers, followBusyId, followingIds, membersBusyId, onOpenProfile, openMemberProfile, pendingFollowIds, removeFollower, toggleBlocked, updateFollow]);
+  }, [blockedUsers, followBusyId, followingIds, hiddenStates, membersBusyId, onOpenProfile, openMemberProfile, pendingFollowIds, removeFollower, toggleBlocked, updateFollow]);
 
   const openControl = useCallback((panel) => {
     setAccountMenuOpen(false);
@@ -1971,23 +1959,6 @@ const ProfileSection = ({
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={13} /></span>
               </button>;
             }) : <p className="py-12 text-center text-sm text-cp-faint">You need followers to manage this list.</p>}
-          </section>
-        </div>
-      )}
-
-      {deleteConfirmOpen && (
-        <div className="cp-fade-in fixed inset-0 z-[86] flex items-end justify-center bg-black/60 p-3" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }} onClick={() => !deleteAccountBusy && setDeleteConfirmOpen(false)}>
-          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" className="cp-sheet-up w-full max-w-sm rounded-[20px] border border-rose-500/30 bg-cp-card p-5" onClick={(event) => event.stopPropagation()}>
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/15 text-rose-300"><Trash2 size={20} /></span>
-            <h2 id="delete-account-title" className="mt-3 text-lg font-bold">Delete your account?</h2>
-            <p className="mt-2 text-sm leading-6 text-zinc-300">Your profile, Reels, posts, messages and trips will be permanently deleted. Companions on your trips will no longer see you. This cannot be undone.</p>
-            <label className="mt-4 block text-xs font-semibold text-zinc-400">Type <strong className="text-white">DELETE</strong> to confirm
-              <input value={deleteAccountText} onChange={(event) => setDeleteAccountText(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="DELETE" className="mt-1 h-11 w-full rounded-lg border border-white/[0.08] bg-cp-bg px-3 text-sm text-white outline-none focus:border-rose-500" />
-            </label>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" disabled={deleteAccountBusy} onClick={() => setDeleteConfirmOpen(false)} className="h-11 rounded-lg border border-white/[0.08] text-sm font-semibold disabled:opacity-50">Cancel</button>
-              <button type="button" disabled={deleteAccountText.trim() !== 'DELETE' || deleteAccountBusy} onClick={() => void deleteAccount()} className="h-11 rounded-lg bg-rose-700 text-sm font-semibold disabled:opacity-40">{deleteAccountBusy ? 'Deleting…' : 'Delete forever'}</button>
-            </div>
           </section>
         </div>
       )}

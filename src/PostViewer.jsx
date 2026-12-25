@@ -11,6 +11,7 @@ import { useHiddenAuthors } from './hiddenAuthors';
 import { PostPoll, QuoteEmbed } from './home/PostExtras';
 import { usePostExtras } from './home/usePostExtras';
 import { recordPostView } from './home/socialApi';
+import PostInsightsSheet from './home/PostInsightsSheet';
 
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
 const ReportSheet = lazy(() => import('./ReportSheet'));
@@ -288,6 +289,7 @@ export default function PostViewer({
               <p className="m-0 text-[13px] font-bold">
                 {hideLikes ? 'Likes hidden' : `${state.likes.toLocaleString()} ${state.likes === 1 ? 'like' : 'likes'}`}
                 {post.views_count != null && <span data-views className="font-normal text-zinc-400"> · {(Number(post.views_count) || 0).toLocaleString()} {Number(post.views_count) === 1 ? 'view' : 'views'}</span>}
+                {isOwn && <button type="button" data-insights-link="" onClick={() => setSheet('insights')} className="ml-1.5 font-semibold text-cp-link cp-hit">Insights</button>}
               </p>
               {post.caption && hasMedia && (
                 <p className="m-0 mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-200">
@@ -362,6 +364,9 @@ export default function PostViewer({
             )}
           </div>
         </Sheet>
+      )}
+      {sheet === 'insights' && post && (
+        <PostInsightsSheet supabase={supabase} postId={post.id} onOpenProfile={(personId) => { setSheet(''); onOpenProfile(personId); }} onClose={() => setSheet('')} />
       )}
       {sheet === 'report' && (
         <Suspense fallback={null}>

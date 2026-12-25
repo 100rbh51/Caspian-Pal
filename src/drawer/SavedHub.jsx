@@ -91,7 +91,7 @@ function TripRow({ trip, onOpen }) {
       <button
         type="button"
         onClick={() => onOpen(trip)}
-        className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.08] bg-cp-card px-3 py-3 text-left transition active:scale-[0.99] active:bg-white/[0.05]"
+        className="flex w-full items-center gap-3 py-3 text-left transition active:opacity-70"
       >
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/12 text-cp-link"><MapPin size={19} aria-hidden /></span>
         <span className="min-w-0 flex-1">
@@ -175,7 +175,7 @@ export default function SavedHub({ supabase, currentUser, initialTab = 'all', on
     </ul>
   );
   const tripList = (list) => (
-    <ul className="m-0 list-none space-y-2 px-3" aria-label="Saved trips">
+    <ul className="m-0 list-none divide-y divide-white/[0.06] px-4" aria-label="Saved trips">
       {list.map((trip) => <TripRow key={trip.id} trip={trip} onOpen={openTrip} />)}
     </ul>
   );
