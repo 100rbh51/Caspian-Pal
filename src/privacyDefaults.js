@@ -52,8 +52,10 @@ export function privacySettingsOf(profile) {
   };
 }
 
-export const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
-// No separate terms page is hosted yet; the sign-in screen's "Terms & Privacy Policy" link points at
-// the same document. Swap this URL once a dedicated terms page is live.
-export const TERMS_OF_SERVICE_URL = PRIVACY_POLICY_URL;
+// The app shows its own Terms of Service and Privacy Policy (src/legal); these web addresses are
+// only for the optional "View on caspianpal.me" link at the end of each reader.
 export const WEBSITE_URL = 'https://caspianpal.me';
+export const PRIVACY_POLICY_URL = 'https://caspianpal.me/privacy.html';
+// No separate terms page is hosted yet, so the Terms reader links to the website. Swap this URL once
+// a dedicated terms page is live.
+export const TERMS_OF_SERVICE_URL = WEBSITE_URL;

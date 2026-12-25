@@ -46,7 +46,6 @@ import LiveBanner from './LiveBanner';
 import { useChatAlerts } from './useChatAlerts';
 import { useChatInboxPrefs } from './chatInboxPrefs';
 import { playMessageChime, readDevicePrefs, useDevicePrefs } from './devicePrefs';
-import { PRIVACY_POLICY_URL } from './privacyDefaults';
 import { APP_FRAME } from './appFrame';
 import MessagesIcon from './MessagesIcon';
 import RepostIcon from './RepostIcon';
@@ -78,6 +77,7 @@ const InfoScreen = lazy(() => import('./InfoScreens'));
 const TravelPreferencesScreen = lazy(() => import('./TravelPreferencesScreen'));
 const MyReelsScreen = lazy(() => import('./drawer/MyReelsScreen'));
 const SavedHub = lazy(() => import('./drawer/SavedHub'));
+const LegalReaderScreen = lazy(() => import('./legal/LegalReaderScreen'));
 const SettingsScreen = lazy(() => import('./SettingsScreen'));
 const PostViewer = lazy(() => import('./PostViewer'));
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
@@ -881,6 +881,11 @@ export default function App() {
   // Side drawer screens: your Reels with their stats, and everything you saved.
   const [myReelsOpen, setMyReelsOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
+  // The Terms of Service or Privacy Policy reader: { doc: 'terms' | 'privacy', section } or null.
+  const [legalView, setLegalView] = useState(null);
+  const openLegal = useCallback((doc, section = '') => {
+    if (doc === 'terms' || doc === 'privacy') setLegalView({ doc, section });
+  }, []);
   const [connectOpen, setConnectOpen] = useState(false);
   const [infoPage, setInfoPage] = useState('');
   const [infoTopic, setInfoTopic] = useState('');
@@ -2264,6 +2269,7 @@ export default function App() {
     setCompanionsOpen(false);
     setMyReelsOpen(false);
     setSavedOpen(false);
+    setLegalView(null);
     setInfoPage('');
     setPreferencesOpen(false);
     setNotificationOpen(false);
@@ -2755,6 +2761,7 @@ export default function App() {
     setCompanionsOpen(false);
     setMyReelsOpen(false);
     setSavedOpen(false);
+    setLegalView(null);
     setConnectOpen(false);
     setPreferencesOpen(false);
     setInfoPage('');
@@ -5021,7 +5028,7 @@ export default function App() {
 
         {/* WELCOME: logged-out onboarding, then Google sign-in */}
         {screen === 'welcome' && (
-          <WelcomeFlow onGoogleLogin={googleLogin} busy={oauthSignIn} privacyUrl={PRIVACY_POLICY_URL} />
+          <WelcomeFlow onGoogleLogin={googleLogin} busy={oauthSignIn} onOpenLegal={openLegal} />
         )}
 
         {/* DASHBOARD */}
@@ -6235,6 +6242,7 @@ export default function App() {
               intent={verificationIntent}
               onClose={() => setVerificationIntent('')}
               onVerified={() => markVerified(true)}
+              onOpenLegal={openLegal}
               onContinue={() => {
                 const intent = verificationIntent;
                 setVerificationIntent('');
@@ -6364,7 +6372,7 @@ export default function App() {
               initialPage={settingsPage}
               flat={settingsFlat}
               chatInbox={chatInbox}
-              covered={Boolean(infoPage) || preferencesOpen}
+              covered={Boolean(infoPage) || preferencesOpen || Boolean(legalView)}
               onClose={closeSettings}
               onToast={showToast}
               onProfileUpdated={applySettingsProfileRow}
@@ -6373,6 +6381,7 @@ export default function App() {
               onSocialChanged={refreshSocialFromSettings}
               onChatDataCleared={announceChatLocalReset}
               onOpenInfoPage={openInfoFromSettings}
+              onOpenLegal={openLegal}
               onOpenPreferences={openPreferences}
               onOpenProfilePanel={openProfilePanelFromSettings}
               onLogout={logoutFromSettings}
@@ -6395,6 +6404,7 @@ export default function App() {
               onOpenPage={(page) => { setInfoTopic(''); setInfoPage(page); }}
               onOpenSettingsPage={openSettingsFromHelp}
               onVerify={() => setVerificationIntent('settings')}
+              onOpenLegal={openLegal}
             />
           </Suspense>
         )}
@@ -6412,6 +6422,22 @@ export default function App() {
                 setProfileRefreshBump((value) => value + 1);
                 if (!quiet) showToast('Travel preferences saved.');
               }}
+            />
+          </Suspense>
+          </div>
+        )}
+
+        {legalView && (
+          // Terms and Privacy open here from sign-in, Settings, Help, About and the ID check, above
+          // all of them, so nobody leaves the app to read them.
+          <div className="absolute inset-0 z-[92]">
+          <Suspense fallback={<div className="absolute inset-0 bg-cp-bg" />}>
+            <LegalReaderScreen
+              key={legalView.doc}
+              doc={legalView.doc}
+              section={legalView.section}
+              onClose={() => setLegalView(null)}
+              onSwitchDoc={(doc) => setLegalView({ doc, section: '' })}
             />
           </Suspense>
           </div>

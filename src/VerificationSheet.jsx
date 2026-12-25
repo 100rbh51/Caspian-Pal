@@ -7,7 +7,7 @@
 // VerificationFlow is the content (Settings shows it on its page); the default export is a sheet.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BadgeCheck, Camera, CheckCircle2, ChevronLeft, CircleAlert, Clock3, IdCard, ImagePlus, Lock, RotateCcw, ScanFace, ShieldCheck
+  BadgeCheck, Camera, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock3, IdCard, ImagePlus, Lock, RotateCcw, ScanFace, ShieldCheck
 } from 'lucide-react';
 import {
   ID_TYPES, ageOn, cleanNameOnId, formatIdInput, hashIdNumber, idLast4, idTypeLabel, idTypeOf, latestAdultDob, maskIdNumber,
@@ -54,13 +54,21 @@ export function VerifyGateBanner({ intent = 'host' }) {
   );
 }
 
-function PrivacyPoints() {
+// onOpenPrivacy opens the Privacy Policy at "Your government ID", over this flow so nothing typed is lost.
+function PrivacyPoints({ onOpenPrivacy = null }) {
   return (
-    <ul className="space-y-2 text-xs leading-relaxed text-cp-sub">
-      <li className="flex gap-2"><Lock size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Your full ID number never leaves this phone. We keep only its last 4 characters.</span></li>
-      <li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Photos are stored privately and seen only by the Caspian Pal review team.</span></li>
-      <li className="flex gap-2"><IdCard size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>One ID can verify only one account, and you must be 18 or older.</span></li>
-    </ul>
+    <div>
+      <ul className="space-y-2 text-xs leading-relaxed text-cp-sub">
+        <li className="flex gap-2"><Lock size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Your full ID number never leaves this phone. We keep only its last 4 characters.</span></li>
+        <li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>Photos are stored privately and seen only by the Caspian Pal review team.</span></li>
+        <li className="flex gap-2"><IdCard size={14} className="mt-0.5 shrink-0 text-cp-link" /><span>One ID can verify only one account, and you must be 18 or older.</span></li>
+      </ul>
+      {onOpenPrivacy && (
+        <button type="button" onClick={onOpenPrivacy} data-verify-privacy="" className="mt-1 inline-flex h-11 items-center gap-1 text-xs font-semibold text-cp-link-soft">
+          How we protect your ID<ChevronRight size={14} aria-hidden />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -138,7 +146,7 @@ const nowIso = () => new Date().toISOString();
  * onContinue(): "Continue" once verified (e.g. on to Post a trip).
  * onBackLayer: whether Android back steps back through the form (the sheet; Settings handles its own).
  */
-export function VerificationFlow({ supabase, userId, intent = 'settings', onVerified, onContinue, onClose, onBusyChange, backLayer = false }) {
+export function VerificationFlow({ supabase, userId, intent = 'settings', onVerified, onContinue, onClose, onBusyChange, backLayer = false, onOpenPrivacy = null }) {
   const [state, setState] = useState('loading');
   const [verified, setVerified] = useState(false);
   const [requests, setRequests] = useState([]);
@@ -307,7 +315,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
                 Hosting a trip or joining one needs a verified ID. It takes about 2 minutes.
               </StatusCard>
             )}
-            <PrivacyPoints />
+            <PrivacyPoints onOpenPrivacy={onOpenPrivacy} />
           </>
         )}
         {verified || pending ? (
@@ -460,14 +468,14 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
           <button type="button" data-verify-submit disabled={!consent || Boolean(busy)} onClick={() => void submit()} className={`${ui.primary} h-12 w-full text-[15px]`}>
             <ShieldCheck size={17} />{busy || 'Send for review'}
           </button>
-          <PrivacyPoints />
+          <PrivacyPoints onOpenPrivacy={onOpenPrivacy} />
         </div>
       )}
     </div>
   );
 }
 
-export default function VerificationSheet({ supabase, userId, intent = 'settings', onClose, onVerified, onContinue }) {
+export default function VerificationSheet({ supabase, userId, intent = 'settings', onClose, onVerified, onContinue, onOpenLegal = null }) {
   const [busy, setBusy] = useState(false);
   const title = intent === 'join' ? 'Verify to join trips' : intent === 'host' ? 'Verify to host trips' : 'ID verification';
   return (
@@ -482,6 +490,7 @@ export default function VerificationSheet({ supabase, userId, intent = 'settings
           onContinue={onContinue}
           onBusyChange={setBusy}
           backLayer
+          onOpenPrivacy={onOpenLegal ? () => onOpenLegal('privacy', 'government-id') : null}
         />
       </div>
     </Sheet>

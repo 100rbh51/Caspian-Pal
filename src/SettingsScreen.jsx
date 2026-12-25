@@ -208,6 +208,8 @@ export default function SettingsScreen({
   // back layer) unless onUncover is given, which then runs instead.
   covered = false, onUncover = null, onClose, onToast, onProfileUpdated, onIdentityUpdated, onSafetyChanged, onSocialChanged, onChatDataCleared,
   onOpenInfoPage, onOpenPreferences, onOpenProfilePanel, onLogout,
+  // Terms of Service and Privacy Policy open in the app's reader, on top of Settings.
+  onOpenLegal = null,
   // Government ID checks: admins review them; onVerified tells the app the member is verified.
   isAdmin = false, onOpenAdminReview = null, onVerified = null
 }) {
@@ -349,6 +351,7 @@ export default function SettingsScreen({
     onSocialChanged: onSocialChanged || (() => {}),
     onChatDataCleared: onChatDataCleared || (() => {}),
     onOpenInfoPage: onOpenInfoPage || (() => {}),
+    onOpenLegal: onOpenLegal || (() => {}),
     onOpenPreferences: onOpenPreferences || (() => {}),
     onOpenProfilePanel: onOpenProfilePanel || (() => {}),
     onLogout: onLogout || (() => {}),
@@ -356,7 +359,7 @@ export default function SettingsScreen({
     onOpenAdminReview: onOpenAdminReview || (() => {}),
     onVerified: onVerified || (() => {})
   }), [
-    authUser, back, chatInbox, currentUser, go, highlight, isAdmin, onChatDataCleared, onIdentityUpdated, onLogout, onOpenAdminReview, onOpenInfoPage,
+    authUser, back, chatInbox, currentUser, go, highlight, isAdmin, onChatDataCleared, onIdentityUpdated, onLogout, onOpenAdminReview, onOpenInfoPage, onOpenLegal,
     onOpenPreferences, onOpenProfilePanel, onSafetyChanged, onSocialChanged, profile, saveNotifications, savePrivacy,
     onVerified, saveProfile, setProfileRow, settings, supabase, toast, userId
   ]);

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  AlertTriangle, BadgeCheck, BookOpen, CheckCircle2, ChevronRight, Compass, Flag, Headset, HeartHandshake,
-  MapPin, Navigation, Phone, ShieldCheck, UserX, Users
+  AlertTriangle, BadgeCheck, BookOpen, CheckCircle2, ChevronRight, Compass, FileText, Flag, Headset, HeartHandshake,
+  Lock, MapPin, Navigation, Phone, ShieldCheck, UserX, Users
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
 import { mergeClasses, ui } from './travelTheme';
@@ -11,11 +11,8 @@ import { StatusPill } from './travelUi';
 import { fetchSafetySettings } from './safetyApi';
 import { loadVerificationStatus } from './drawer/useDrawerStats';
 import DrawerScreen from './drawer/DrawerScreen';
+import { SUPPORT_CHAT_URL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL } from './supportContact';
 
-export const SUPPORT_PHONE_DISPLAY = '+91 6391801434';
-export const SUPPORT_PHONE_TEL = 'tel:+916391801434';
-// Opens a chat with the support team in the phone's chat app.
-export const SUPPORT_CHAT_URL = 'https://wa.me/916391801434?text=Hi%20Caspian%20team%2C%20I%20need%20guidance%20regarding...';
 
 const SUPPORT_CATEGORIES = ['Trip guidance', 'Safety concern', 'Bug or problem', 'Feedback', 'Other'];
 const PROBLEM_CATEGORIES = ['Bug or problem', 'Safety concern', 'Trip guidance', 'Other'];
@@ -196,7 +193,7 @@ function ShortcutRow({ icon: Icon, title, detail, onClick }) {
   );
 }
 
-function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVerify }) {
+function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVerify, onOpenLegal }) {
   const userId = currentUser?.id || '';
   const [status, setStatus] = useState({ verification: '', safety: null, ready: false });
 
@@ -334,6 +331,16 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
         </dl>
       </Card>
 
+      {onOpenLegal && (
+        <Card className="py-1.5">
+          <h2 className="pt-2.5 text-sm font-bold">Policies</h2>
+          <ul className="m-0 list-none divide-y divide-white/[0.07] p-0" data-help-policies="">
+            <ShortcutRow icon={FileText} title="Terms of Service" detail="The rules for using Caspian Pal and its trips." onClick={() => onOpenLegal('terms')} />
+            <ShortcutRow icon={Lock} title="Privacy Policy" detail="What we collect, your ID and live location." onClick={() => onOpenLegal('privacy')} />
+          </ul>
+        </Card>
+      )}
+
       <Card>
         <h2 className="text-sm font-bold">Still need help?</h2>
         <p className="mt-1 text-xs text-cp-sub">Talk to the team on {SUPPORT_PHONE_DISPLAY}.</p>
@@ -344,7 +351,7 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenSettingsPage, onVer
   );
 }
 
-function AboutPage({ onOpenPage }) {
+function AboutPage({ onOpenPage, onOpenLegal }) {
   return (
     <div className="space-y-4">
       <Card className="text-center">
@@ -366,21 +373,27 @@ function AboutPage({ onOpenPage }) {
         </ul>
       </Card>
       <button type="button" onClick={() => onOpenPage('contact')} className={`${ui.secondary} h-11 w-full text-sm`}><Headset size={16} />Contact the team</button>
-      <a href="https://caspianpal.me/privacy.html" target="_blank" rel="noreferrer" className="block text-center text-xs font-semibold text-cp-sub underline">Privacy Policy</a>
+      {onOpenLegal && (
+        <div className="flex items-center justify-center gap-1 text-xs font-semibold text-cp-sub" data-about-legal="">
+          <button type="button" onClick={() => onOpenLegal('terms')} className="h-11 px-3 underline underline-offset-2">Terms of Service</button>
+          <span aria-hidden>·</span>
+          <button type="button" onClick={() => onOpenLegal('privacy')} className="h-11 px-3 underline underline-offset-2">Privacy Policy</button>
+        </div>
+      )}
     </div>
   );
 }
 
 // Full-screen pages opened from the side drawer or Settings: 'help' | 'about' | 'contact'.
 // `initialTopic` preselects a Contact topic, e.g. 'Bug or problem'. Help links into Settings pages
-// (onOpenSettingsPage) and the ID check (onVerify).
-export default function InfoScreen({ page, supabase, currentUser, onClose, onOpenPage, initialTopic = '', onOpenSettingsPage = null, onVerify = null }) {
+// (onOpenSettingsPage) and the ID check (onVerify); Terms and Privacy open in the app's reader (onOpenLegal).
+export default function InfoScreen({ page, supabase, currentUser, onClose, onOpenPage, initialTopic = '', onOpenSettingsPage = null, onVerify = null, onOpenLegal = null }) {
   return (
     <DrawerScreen title={TITLES[page]} subtitle={SUBTITLES[page] || ''} onClose={onClose}>
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-3 pb-10 pt-3" data-info-page={page}>
         {page === 'contact' && <ContactPage supabase={supabase} currentUser={currentUser} initialTopic={initialTopic} />}
-        {page === 'help' && <HelpPage supabase={supabase} currentUser={currentUser} onOpenPage={onOpenPage} onOpenSettingsPage={onOpenSettingsPage} onVerify={onVerify} />}
-        {page === 'about' && <AboutPage onOpenPage={onOpenPage} />}
+        {page === 'help' && <HelpPage supabase={supabase} currentUser={currentUser} onOpenPage={onOpenPage} onOpenSettingsPage={onOpenSettingsPage} onVerify={onVerify} onOpenLegal={onOpenLegal} />}
+        {page === 'about' && <AboutPage onOpenPage={onOpenPage} onOpenLegal={onOpenLegal} />}
       </div>
     </DrawerScreen>
   );

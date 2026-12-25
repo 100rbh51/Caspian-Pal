@@ -11,7 +11,6 @@ import { userError } from '../userMessages';
 import { PHONE_PATTERN, cleanPhone, fetchSafetySettings, saveSafetySettings } from '../safetyApi';
 import { setAccountBlocked } from '../blockActions';
 import { FEATURES } from '../featureFlags';
-import { PRIVACY_POLICY_URL } from '../privacyDefaults';
 import {
   ActionButton, Actions, AddPeople, ChoiceList, Empty, Field, Lead, LinkRow, LoadState, Note, PersonCheckRow, PersonRow,
   SearchField, SettingsSection, ToggleRow
@@ -32,7 +31,7 @@ const limitUntil = () => new Date(Date.now() + 86_400_000).toISOString();
 /* ---------------- Privacy and safety ---------------- */
 
 export function PrivacyPage() {
-  const { go, onOpenInfoPage } = useSettings();
+  const { go, onOpenInfoPage, onOpenLegal } = useSettings();
   return (
     <>
       <Lead>Manage what you share and see, who can reach you, and how to stay safe on trips.</Lead>
@@ -47,8 +46,8 @@ export function PrivacyPage() {
         <LinkRow id="reports" icon={Flag} label="Report history" description="Reports you’ve sent and their status." onClick={() => go('reports')} />
       </SettingsSection>
       <SettingsSection title="Learn more">
-        <LinkRow id="privacy-policy" icon={Lock} label="Privacy Policy" description="How Caspian Pal collects and protects your data." href={PRIVACY_POLICY_URL} />
-        <LinkRow id="contact-us" icon={Headset} label="Contact us" description="Talk to the team about a safety or privacy concern." onClick={() => onOpenInfoPage('contact', 'Safety concern')} />
+        <LinkRow id="privacy-policy" icon={Lock} label="Privacy Policy" description="How Caspian Pal collects and protects your data." onClick={() => onOpenLegal('privacy')} chevron />
+        <LinkRow id="contact-us" icon={Headset} label="Contact us" description="Talk to the team about a safety or privacy concern." onClick={() => onOpenInfoPage('contact', 'Safety concern')} chevron />
       </SettingsSection>
     </>
   );

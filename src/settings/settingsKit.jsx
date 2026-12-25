@@ -1,7 +1,7 @@
 // The building blocks of every Settings page: flat full-width rows on the page background, like the
 // phone's own settings. Rows carry data-setting so search can point at one and light it up.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ExternalLink, RefreshCw, Search, X } from 'lucide-react';
+import { Check, ChevronRight, ExternalLink, RefreshCw, Search, X } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from '../travelUi';
 import { SETTINGS_BACK_EVENT, personName, useSettings } from './settingsContext';
 import { PEOPLE_COLUMNS } from './settingsHooks';
@@ -38,7 +38,10 @@ export function SettingsSection({ id = '', title, footer, children }) {
 
 export const Divider = () => <div role="separator" className="my-2 h-px bg-white/[0.08]" />;
 
-/** A row that opens a page, an app screen or a web page. */
+/**
+ * A row that opens a page, an app screen or a web page. `chevron` marks a row that opens a screen
+ * inside the app; a web page (href) shows the external-link mark instead.
+ */
 const STATUS_TONES = {
   good: 'border-emerald-500/30 bg-emerald-500/10 text-cp-good',
   accent: 'border-[#2563EB]/35 bg-[#2563EB]/10 text-cp-link',
@@ -50,7 +53,7 @@ export const StatusPill = ({ text, tone = 'neutral' }) => (
   <span data-status-pill={tone} className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-4 ${STATUS_TONES[tone] || STATUS_TONES.neutral}`}>{text}</span>
 );
 
-export function LinkRow({ id = '', icon: Icon = null, label, description = '', value = '', status = null, onClick, href = '', tone = '', disabled = false }) {
+export function LinkRow({ id = '', icon: Icon = null, label, description = '', value = '', status = null, onClick, href = '', tone = '', disabled = false, chevron = false }) {
   const lit = useHighlight(id);
   const content = (
     <>
@@ -59,6 +62,7 @@ export function LinkRow({ id = '', icon: Icon = null, label, description = '', v
       {status && <StatusPill text={status.text} tone={status.tone} />}
       {value && <span className="max-w-[45%] shrink-0 truncate text-sm text-cp-sub">{value}</span>}
       {href && <ExternalLink size={15} className="shrink-0 text-cp-faint" aria-hidden />}
+      {chevron && !href && <ChevronRight size={18} strokeWidth={2} className="shrink-0 text-cp-faint" aria-hidden />}
     </>
   );
   const className = `${rowBase} py-3 disabled:opacity-50 ${highlightClass(lit)}`;

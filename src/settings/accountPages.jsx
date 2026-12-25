@@ -377,13 +377,13 @@ export function SecurityPage() {
 }
 
 export function VerificationPage() {
-  const { supabase, userId, authUser, go, isAdmin, onOpenAdminReview, onVerified } = useSettings();
+  const { supabase, userId, authUser, go, isAdmin, onOpenAdminReview, onVerified, onOpenLegal } = useSettings();
   const providers = providersOf(authUser);
   return (
     <>
       <SettingsSection title="Government ID verification">
         <div className="px-4 py-2" data-setting="request-verification">
-          <VerificationFlow supabase={supabase} userId={userId} intent="settings" onVerified={onVerified} />
+          <VerificationFlow supabase={supabase} userId={userId} intent="settings" onVerified={onVerified} onOpenPrivacy={() => onOpenLegal('privacy', 'government-id')} />
         </div>
       </SettingsSection>
       {isAdmin && (

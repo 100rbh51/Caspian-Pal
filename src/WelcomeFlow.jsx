@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
+import { useBackLayer } from './backStack';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 /** Google's standard multi-colour "G" mark, as required on Google sign-in buttons. */
@@ -25,7 +24,8 @@ const PANEL_PADDING = {
  * Logged-out onboarding: a welcome step, then Google sign-in. Both steps sit side by side and
  * slide with a transform; the step that is off screen is inert, so it can't take focus.
  */
-export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl }) {
+// onOpenLegal opens the Terms of Service or Privacy Policy in the app's reader, over this screen.
+export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal }) {
   const [step, setStep] = useState(1);
   const welcomeHeadingRef = useRef(null);
   const joinHeadingRef = useRef(null);
@@ -37,15 +37,12 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
     (step === 1 ? welcomeHeadingRef : joinHeadingRef).current?.focus({ preventScroll: true });
   }, [step]);
 
-  // Android's back button returns from sign-in to the welcome step.
-  useEffect(() => {
-    if (step !== 2 || !Capacitor.isNativePlatform()) return undefined;
-    const listener = CapApp.addListener('backButton', () => {
-      stepChangedRef.current = true;
-      setStep(1);
-    });
-    return () => { void listener.then((handle) => handle.remove()); };
-  }, [step]);
+  // Android back (and Escape) returns from sign-in to the welcome step. It shares the app's back
+  // stack, so a policy opened on top closes first.
+  useBackLayer(step === 2, () => {
+    stepChangedRef.current = true;
+    setStep(1);
+  });
 
   const goTo = (next) => {
     stepChangedRef.current = true;
@@ -138,9 +135,11 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, privacyUrl })
               <GoogleMark />
               Continue with Google
             </button>
-            <p className="text-center text-[11px] text-cp-sub">
+            <p className="pt-1 text-center text-[11px] leading-5 text-cp-sub" data-welcome-legal="">
               By continuing you agree to our{' '}
-              <a href={privacyUrl} target="_blank" rel="noreferrer" className="font-semibold text-cp-sub underline underline-offset-2">Terms &amp; Privacy Policy</a>.
+              <button type="button" onClick={() => onOpenLegal('terms')} className="font-semibold text-cp-sub underline underline-offset-2 cp-hit">Terms of Service</button>
+              {' '}and{' '}
+              <button type="button" onClick={() => onOpenLegal('privacy')} className="font-semibold text-cp-sub underline underline-offset-2 cp-hit">Privacy Policy</button>.
             </p>
           </div>
         </section>

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AtSign, Bell, BellOff, BookOpen, CheckCheck, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
-  Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageSquareDashed, Moon, ShieldCheck,
+  Globe, Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, Moon, ShieldCheck,
   SlidersHorizontal, Star, Sun, UserPlus, Users, Volume2, Wifi
 } from 'lucide-react';
 import MessagesIcon from '../MessagesIcon';
@@ -11,7 +11,7 @@ import ReelsIcon from '../ReelsIcon';
 import { isMissingSchemaError, GENDER_PREFERENCES, TRAVEL_INTERESTS, hostGenderAllows } from '../tripUtils';
 import { userError } from '../userMessages';
 import { setDevicePref, setTheme, useDevicePrefs, useTheme } from '../devicePrefs';
-import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL, WEBSITE_URL } from '../privacyDefaults';
+import { WEBSITE_URL } from '../privacyDefaults';
 import {
   ActionButton, Actions, AddPeople, ChoiceList, ConfirmDialog, Empty, Lead, LinkRow, LoadState, Note, PersonRow,
   SettingsSection, ToggleRow
@@ -392,17 +392,18 @@ export function StoragePage() {
 
 /* ---------------- Additional resources ---------------- */
 
+// Everything here opens inside the app; only the website row leaves it, and says so.
 export function ResourcesPage() {
-  const { go, onOpenInfoPage } = useSettings();
+  const { go, onOpenInfoPage, onOpenLegal } = useSettings();
   return (
     <>
-      <LinkRow id="terms" icon={FileText} label="Terms of Service" href={TERMS_OF_SERVICE_URL} />
-      <LinkRow id="privacy-policy-resource" icon={Lock} label="Privacy Policy" href={PRIVACY_POLICY_URL} />
-      <LinkRow id="guidelines" icon={BookOpen} label="Community & travel safety guidelines" onClick={() => go('guidelines')} />
-      <LinkRow id="help-centre" icon={LifeBuoy} label="Help centre" onClick={() => onOpenInfoPage('help')} />
-      <LinkRow id="contact-support" icon={Headset} label="Contact support" onClick={() => onOpenInfoPage('contact')} />
-      <LinkRow id="about" icon={Info} label="About Caspian Pal" onClick={() => onOpenInfoPage('about')} />
-      <LinkRow id="website" icon={MessageSquareDashed} label="caspianpal.me" href={WEBSITE_URL} />
+      <LinkRow id="terms" icon={FileText} label="Terms of Service" onClick={() => onOpenLegal('terms')} chevron />
+      <LinkRow id="privacy-policy-resource" icon={Lock} label="Privacy Policy" onClick={() => onOpenLegal('privacy')} chevron />
+      <LinkRow id="guidelines" icon={BookOpen} label="Community & travel safety guidelines" onClick={() => go('guidelines')} chevron />
+      <LinkRow id="help-centre" icon={LifeBuoy} label="Help centre" onClick={() => onOpenInfoPage('help')} chevron />
+      <LinkRow id="contact-support" icon={Headset} label="Contact support" onClick={() => onOpenInfoPage('contact')} chevron />
+      <LinkRow id="about" icon={Info} label="About Caspian Pal" onClick={() => onOpenInfoPage('about')} chevron />
+      <LinkRow id="website" icon={Globe} label="caspianpal.me" description="Opens the website in your browser." href={WEBSITE_URL} />
     </>
   );
 }
