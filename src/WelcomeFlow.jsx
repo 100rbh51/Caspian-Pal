@@ -15,6 +15,22 @@ const GoogleMark = () => (
 // The app logo (public/app-logo.png). BASE_URL keeps the path right on the web and inside the Android app.
 const LOGO_SRC = `${import.meta.env.BASE_URL}app-logo.png`;
 
+/** The rounded-square app icon at the top of both steps. alt="" where a heading already names the app. */
+const LogoTile = ({ alt = '', priority = false }) => (
+  <div className="size-[clamp(88px,15svh,144px)] shrink-0 overflow-hidden rounded-[28px] border-2 border-white shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+    <img
+      src={LOGO_SRC}
+      alt={alt}
+      width="144"
+      height="144"
+      decoding="async"
+      fetchPriority={priority ? 'high' : undefined}
+      draggable="false"
+      className="block h-full w-full select-none object-cover object-center"
+    />
+  </div>
+);
+
 // Each step is a px-6 panel; .cp-welcome-panel (index.css) keeps it clear of the status bar and the
 // gesture bar, with more breathing room in the desktop phone preview.
 const PANEL_CLASS = 'cp-welcome-panel flex h-full w-1/2 flex-col px-6';
@@ -76,18 +92,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
           )}
           <div className="native-scrollbar-hidden flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="my-auto flex flex-col items-center py-2">
-              <div className="size-[clamp(88px,15svh,144px)] shrink-0 overflow-hidden rounded-[28px] border-2 border-white shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
-                <img
-                  src={LOGO_SRC}
-                  alt="Caspian Pal logo"
-                  width="144"
-                  height="144"
-                  decoding="async"
-                  fetchPriority="high"
-                  draggable="false"
-                  className="block h-full w-full select-none object-cover object-center"
-                />
-              </div>
+              <LogoTile alt="Caspian Pal logo" priority />
               <h1
                 id="cp-welcome-title"
                 ref={welcomeHeadingRef}
@@ -99,7 +104,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
               <div className="mt-[clamp(14px,3svh,24px)] w-full max-w-[360px] rounded-2xl bg-[#F8FAFC] p-5 text-[#334155]">
                 <p className="text-lg font-extrabold text-[#0F172A]">Namaskar Dosto!</p>
                 <p className="mt-2 text-[15px] leading-relaxed">Travelling solo is great, until you want someone to split a cab with, share a trek, or just grab chai with in a new city.</p>
-                <p className="mt-2 text-[15px] leading-relaxed">Caspian Pal helps you find travellers heading your way on the same dates, so you can talk before you plan anything.</p>
+                <p className="mt-2 text-[15px] leading-relaxed">Caspian App helps you find travellers heading your way on the same dates, so you can talk before you plan anything.</p>
                 <p className="mt-4 text-center text-[15px] font-bold text-[#0F172A]">Caspian</p>
               </div>
             </div>
@@ -128,16 +133,14 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
           </div>
           <div className="native-scrollbar-hidden flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="my-auto flex flex-col items-center py-4 text-center">
-              <span aria-hidden className="flex size-20 items-center justify-center rounded-[22px] bg-[#2563EB] text-[28px] font-black tracking-tight text-white">
-                CP
-              </span>
+              <LogoTile />
               <h1
                 id="cp-join-title"
                 ref={joinHeadingRef}
                 tabIndex={-1}
-                className="mt-6 text-[28px] font-extrabold leading-tight tracking-tight text-white outline-none"
+                className="mt-[clamp(14px,3svh,24px)] text-[28px] font-extrabold leading-tight tracking-tight text-white outline-none"
               >
-                Join Caspian Pal
+                Join Caspian App
               </h1>
               <p className="mt-2 text-[15px] text-cp-sub">Sign in with Google to continue.</p>
             </div>
@@ -147,6 +150,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
               type="button"
               onClick={onGoogleLogin}
               disabled={busy}
+              data-google-signin=""
               className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-white text-base font-bold text-[#0F172A] transition-[transform,background-color] duration-150 hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-60"
             >
               <GoogleMark />

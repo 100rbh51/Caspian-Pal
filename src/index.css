@@ -295,6 +295,8 @@
 }
 /* Counts, views and likes drawn over photos and video (with a drop shadow) stay white in Light mode. */
 :root[data-theme='light'] [class*='drop-shadow'] { --color-white: #fff; }
+/* The white Continue with Google button would vanish on the white sign-in screen; give it an edge. */
+:root[data-theme='light'] [data-google-signin] { box-shadow: 0 0 0 1px var(--cp-border-strong), 0 1px 2px rgb(15 23 42 / 0.06); }
 
 /* Desktop preview (web only, from 768 px): the app runs in a phone on a dark canvas, drawn at 90%,
    the proportions of a 90% browser zoom at the default 100%. App.jsx sets data-device-frame on the
