@@ -2885,16 +2885,7 @@ export default function MessagesSection({
       <div className="flex min-h-0 flex-1">
         {(!activeUserId && !activeGroupId) && (
           <aside className="min-h-0 w-full overflow-y-auto">
-            {tab === 'Primary' && pendingRequests.length > 0 && (
-              <button type="button" onClick={() => setTab('Requests')} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-white/[0.04]">
-                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><MessagesIcon size={22} strokeWidth={1.75} /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold text-white">Message requests</span>
-                  <span className="block truncate text-[13px] text-cp-sub">{pendingRequests.length === 1 ? '1 new request' : `${pendingRequests.length} new requests`}</span>
-                </span>
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#2563EB]" aria-hidden />
-              </button>
-            )}
+            {/* Primary holds only your conversations; waiting requests are counted on the Requests tab. */}
             {tab === 'Primary' && primaryThreads.map((thread) => {
               const chatKey = `user:${thread.partnerId}`;
               return (
