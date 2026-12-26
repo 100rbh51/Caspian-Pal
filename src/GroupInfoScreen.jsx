@@ -301,7 +301,8 @@ export default function GroupInfoScreen({
     toast(`${Noun} permissions updated.`);
   };
 
-  // Communities only: "Show in suggestions" (admins switch it; see SuggestedCommunities.jsx).
+  // Communities only: "Public community" (admins switch it; see SuggestedCommunities.jsx). Off means
+  // members only, which is how every community starts.
   const listed = group.is_discoverable === true;
   const changeDiscoverable = async () => {
     if (discoverBusy || typeof api.setDiscoverable !== 'function') return;
@@ -314,12 +315,12 @@ export default function GroupInfoScreen({
     const result = await api.setDiscoverable(next);
     setDiscoverBusy(false);
     if (result.error) {
-      logError('Show in suggestions error', result.error);
-      toast(api.errorText(next ? 'Couldn’t show it in suggestions.' : 'Couldn’t take it out of suggestions.', result.error, result.migrationPending), 'err');
+      logError('Public community error', result.error);
+      toast(api.errorText(next ? 'Couldn’t make it public.' : 'Couldn’t make it members only.', result.error, result.migrationPending), 'err');
       return;
     }
     onGroupChanged((current) => ({ ...current, is_discoverable: next }));
-    toast(next ? 'Shown in suggestions. Travellers can find and join it.' : 'Taken out of suggestions. Only members can add people now.');
+    toast(next ? 'Public now. Any traveller can find and join it.' : 'Members only now. Only people members add can see it.');
   };
 
   const runConfirmed = async () => {
@@ -367,7 +368,7 @@ export default function GroupInfoScreen({
       title: `Leave “${title}”?`,
       body: isCommunity
         ? (listed
-          ? 'You’ll leave this community and its groups. You can join again from the suggestions.'
+          ? 'You’ll leave this community and its groups. You can join again from Public communities.'
           : 'You’ll leave this community and its groups. A member can add you back.')
         : `You’ll stop getting messages from this group. ${onlyAdmin ? 'The longest-standing member becomes group admin. ' : ''}Members can add you back.`,
       action: `Leave ${noun}`, busyAction: 'Leaving…', Icon: LogOut
@@ -554,12 +555,12 @@ export default function GroupInfoScreen({
             <ChevronRight size={17} aria-hidden className="shrink-0 text-zinc-600" />
           </button>
           {isCommunity && typeof api.setDiscoverable === 'function' && (
-            <button type="button" role="switch" aria-checked={listed} aria-label="Show in suggestions" data-community-discoverable="" disabled={discoverBusy} onClick={() => void changeDiscoverable()} className={rowClass}>
+            <button type="button" role="switch" aria-checked={listed} aria-label="Public community" data-community-discoverable="" disabled={discoverBusy} onClick={() => void changeDiscoverable()} className={rowClass}>
               <Compass size={20} strokeWidth={1.9} aria-hidden className="shrink-0 text-zinc-300" />
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] text-cp-ink">Show in suggestions</span>
+                <span className="block text-[15px] text-cp-ink">Public community</span>
                 <span className="block text-xs text-zinc-400">
-                  {listed ? 'On: travellers can find it and join' : isAdmin ? 'Off: only members can add people' : 'Off. Only admins can change this'}
+                  {listed ? 'On: any traveller can find it and join' : isAdmin ? 'Off: members only' : 'Off: members only. Only admins can change this'}
                 </span>
               </span>
               <SwitchKnob on={listed} />

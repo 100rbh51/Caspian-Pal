@@ -1,11 +1,12 @@
-// Suggested travel communities (listSuggestedCommunities in communitiesApi.js): communities whose
-// admins switched on "Show in suggestions", with one-tap Join. Only what a card needs comes back
-// (name, region or interest, description, photo, member count); the chat stays members only.
+// Public communities (listSuggestedCommunities in communitiesApi.js): only communities whose admins
+// explicitly switched on "Public community", with one-tap Join. Members-only communities never come
+// back from the database here. Only what a card needs comes back (name, region or interest,
+// description, photo, member count); the chat stays members only.
 //
 // On Home (variant "home") this is the Communities tab for a traveller in no community yet: an
-// intro with Create a travel community, the suggestions and, while nothing is listed, starter ideas
-// that open Create community filled in. In the Community tab (variant "list") it is only the
-// suggestions, under your own communities, and nothing at all while there are none.
+// intro with Create a travel community, any public communities and, while there are none, starter
+// ideas that open Create community filled in. In the Community tab (variant "list") it is only the
+// public communities, under your own, and nothing at all while there are none.
 import React, { useCallback, useEffect, useState } from 'react';
 import { MessagesSquare, Plus, ShieldCheck, Users } from 'lucide-react';
 import { COMMUNITY_STARTERS, joinCommunity, joinErrorText, listSuggestedCommunities } from './communitiesApi';
@@ -103,8 +104,8 @@ export default function SuggestedCommunities({ supabase, variant = 'home', reloa
   if (variant === 'list') {
     if (!list.length) return null;
     return (
-      <section aria-label="Suggested communities" data-suggested-communities="list" className="pt-2">
-        <p className="m-0 px-4 pb-1.5 pt-3 text-[13px] font-bold">Suggested for you</p>
+      <section aria-label="Public communities" data-suggested-communities="list" className="pt-2">
+        <p className="m-0 px-4 pb-1.5 pt-3 text-[13px] font-bold">Public communities</p>
         <ul className="m-0 list-none space-y-2 px-3 py-0">{list.map(card)}</ul>
       </section>
     );
@@ -118,7 +119,7 @@ export default function SuggestedCommunities({ supabase, variant = 'home', reloa
           <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/15 text-cp-link"><MessagesSquare size={19} /></span>
           <div className="min-w-0">
             <h2 className="m-0 text-[15px] font-bold text-cp-ink">Find your travel community</h2>
-            <p className="m-0 mt-0.5 text-xs leading-relaxed text-cp-sub">Join travellers who share your trip style, or start a community for your favourite place.</p>
+            <p className="m-0 mt-0.5 text-xs leading-relaxed text-cp-sub">Start one for your favourite place and add your travel companions. Only members see it unless you make it public.</p>
           </div>
         </div>
         <button
@@ -131,9 +132,9 @@ export default function SuggestedCommunities({ supabase, variant = 'home', reloa
         </button>
       </div>
 
-      {(loading || list.length > 0) && <h3 className={HEADING}>Suggested travel communities</h3>}
+      {(loading || list.length > 0) && <h3 className={HEADING}>Public communities</h3>}
       {loading && (
-        <div role="status" aria-label="Loading suggested communities" className="space-y-2">
+        <div role="status" aria-label="Loading public communities" className="space-y-2">
           <span aria-hidden className="cp-skeleton block h-[72px] rounded-2xl" />
           <span aria-hidden className="cp-skeleton block h-[72px] rounded-2xl" />
         </div>
@@ -145,8 +146,8 @@ export default function SuggestedCommunities({ supabase, variant = 'home', reloa
           <h3 className={HEADING}>Start one of these</h3>
           <p data-starter-note="" className="m-0 mb-2 text-xs leading-snug text-cp-sub">
             {state.status === 'error'
-              ? <>Suggestions couldn’t load. <button type="button" onClick={() => void load()} className="font-semibold text-cp-link-soft">Try again</button></>
-              : 'No community is open to join yet. Pick an idea and change anything before you create it.'}
+              ? <>Public communities couldn’t load. <button type="button" onClick={() => void load()} className="font-semibold text-cp-link-soft">Try again</button></>
+              : 'No public community to join yet. Pick an idea and change anything before you create it.'}
           </p>
           <ul className="m-0 list-none space-y-2 p-0">
             {COMMUNITY_STARTERS.map((starter) => (

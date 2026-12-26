@@ -7,11 +7,12 @@
 // community; 20261231040000_realtime_typing_and_private_communities.sql makes the database refuse
 // one, and until it runs the app still lists only your own communities.
 //
-// One opt-in on top (20261231200000_discoverable_communities.sql): admins can switch on "Show in
-// suggestions". Such a community appears in caspian_suggested_communities (name, region or interest,
-// description, photo and member count only) and travellers join it with one tap through
-// caspian_join_community. Its chat stays members only. Before that migration runs, suggestions are
-// empty and the switch says a database update is needed.
+// One explicit opt-in on top (20261231200000_discoverable_communities.sql): admins can switch on
+// "Public community" (is_discoverable). Such a community appears in caspian_suggested_communities
+// (name, region or interest, description, photo and member count only) and travellers join it with
+// one tap through caspian_join_community. Its chat stays members only. Every community starts members
+// only, whatever the insert says (20261231234500_private_communities_visibility.sql). Before 200000
+// runs, the list is empty and the switch says a database update is needed.
 //
 // Community info, admins, groups inside a community and rich messages (photos, videos, locations,
 // polls, trips) come from 20261231020000_community_info_and_rich_messages.sql. Before it runs, the chat
@@ -45,7 +46,7 @@ export const COMMUNITY_GROUP_NAME_MAX = 80;
 export const COMMUNITY_TAGS = ['Himalayas', 'Beaches', 'Solo travel', 'Backpacking', 'Road trips', 'Treks', 'Food trails', 'Spiritual', 'Women travellers', 'Budget'];
 export const COMMUNITY_GROUP_SUGGESTIONS = ['General', 'Weekend batch', 'Ride share', 'Stays and hostels', 'Photography'];
 
-// Ideas for a first community, shown on Home while no community is listed in suggestions. Each one
+// Ideas for a first community, shown on Home while there is no public community to join. Each one
 // opens Create community filled in; the traveller can change everything before creating it.
 export const COMMUNITY_STARTERS = [
   { name: 'Himalayan Trekkers', tag: 'Himalayas', description: 'Treks, passes and base camps across the Himalayas. Plan routes, share gear tips and find trek partners.' },
@@ -55,7 +56,7 @@ export const COMMUNITY_STARTERS = [
   { name: 'Weekend Road Trips', tag: 'Road trips', description: 'Short drives and rides from your city: routes, food stops and places to stay.' },
   { name: 'Women Travellers Circle', tag: 'Women travellers', description: 'A space for women to plan trips, share safe stays and find travel buddies.' }
 ];
-export const SUGGESTIONS_PENDING = 'Suggested communities need a database update.';
+export const SUGGESTIONS_PENDING = 'Public communities need a database update.';
 
 export const COMMUNITIES_PENDING = 'Travel communities are almost ready. Check back soon.';
 const UPDATE_NEEDED = 'Community chats need a database update';
@@ -150,7 +151,7 @@ export async function leaveCommunity(supabase, communityId, userId) {
 const SUGGESTION_KEYS = ['id', 'name', 'tag', 'description', 'avatar_url', 'verified_only', 'member_count', 'created_at', 'can_join'];
 
 /**
- * Communities listed in suggestions that you are not in, matched to your trip types first.
+ * Public communities you are not in, matched to your trip types first (never members-only ones).
  * `missing` is true before 20261231200000 runs (the list is then empty, not an error).
  */
 export async function listSuggestedCommunities(supabase, limit = 8) {
@@ -163,7 +164,7 @@ export async function listSuggestedCommunities(supabase, limit = 8) {
   return { communities, missing: false, error: null };
 }
 
-/** Joins a listed community as a member and returns it as listCommunities would (with your role). */
+/** Joins a public community as a member and returns it as listCommunities would (with your role). */
 export async function joinCommunity(supabase, communityId) {
   const { data, error, migrationPending } = await callCommunityFunction(supabase, 'caspian_join_community', { p_community_id: communityId });
   if (error) return { community: null, error, migrationPending };
@@ -172,7 +173,7 @@ export async function joinCommunity(supabase, communityId) {
   return { community: { ...row, member_count: Math.max(1, Number(row.member_count) || 0), role: row.role || 'member' }, error: null, migrationPending: false };
 }
 
-/** Admins only: lists the community in suggestions (or takes it out). */
+/** Admins only: makes the community public (or members only again). */
 export function setCommunityDiscoverable(supabase, communityId, discoverable) {
   return callCommunityFunction(supabase, 'caspian_set_community_discoverable', { p_community_id: communityId, p_discoverable: Boolean(discoverable) });
 }
@@ -419,8 +420,8 @@ export function communityShareText({ title, description, tag, total, discoverabl
     description || '',
     [tag, `${total} ${total === 1 ? 'traveller' : 'travellers'}`].filter(Boolean).join(' · '),
     discoverable
-      ? `Open to join from suggested communities on Home, or ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
-      : `A private community: ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
+      ? `A public community: join it from Public communities in the app, or ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
+      : `A members-only community: ask a member to add you. Caspian Pal: ${WEBSITE_URL}`
   ].filter(Boolean).join('\n');
 }
 

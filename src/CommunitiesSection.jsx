@@ -1,7 +1,6 @@
-// Community tab: the travel communities you are in (communitiesApi.js). Communities are private by
-// default: one shows here once you created it, a member added you, or you joined it from the
-// suggestions (only communities whose admins switched on "Show in suggestions" are listed there,
-// under your own). Tapping one opens its chat (CommunityRoom.jsx). Home's "Create a travel
+// Community tab: the travel communities you are in (communitiesApi.js). Communities are members only:
+// one shows here once you created it, a member added you, or you joined a public one (an admin
+// switched on "Public community"; only those are listed under your own, in Public communities). Tapping one opens its chat (CommunityRoom.jsx). Home's "Create a travel
 // community" and its starter ideas open Create community here (createRequest from App).
 // Until the communities migration runs, the tab explains it is on its way.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -138,15 +137,15 @@ function CreateCommunitySheet({ busy, isVerified, initial = null, onClose, onCre
           >
             <Compass size={20} className="shrink-0 text-cp-link" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">Show in suggestions</span>
-              <span className="block text-xs leading-snug text-cp-sub">Travellers can find it on Home and join with one tap. You can change this later in Community info.</span>
+              <span className="block text-sm font-semibold">Public community</span>
+              <span className="block text-xs leading-snug text-cp-sub">Off: members only. On: any traveller can find it and join with one tap. You can change this later in Community info.</span>
             </span>
             <SheetSwitch on={discoverable} />
           </button>
           <p data-private-note="" className="px-1 text-xs leading-snug text-cp-sub">
             {discoverable
-              ? 'Listed. Travellers see its name, description and member count in suggestions and can join. Only members read its chat.'
-              : 'Private. Only travellers you or other members add can see it and read its chat.'}
+              ? 'Public. Any traveller sees its name, description and member count in Public communities and can join. Only members read its chat.'
+              : 'Members only. Only travellers you or other members add can see it and read its chat.'}
           </p>
           {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
         </div>
@@ -237,7 +236,8 @@ export default function CommunitiesSection({
   const handleCreate = async (fields) => {
     setCreating(true);
     const { community, missing, error } = await createCommunity(supabase, fields);
-    // "Show in suggestions" is a second step (admins switch it through a database function).
+    // Every community starts members only (the database makes sure). "Public community" is a second,
+    // explicit step that admins switch through a database function.
     const listed = community && fields.discoverable ? await setCommunityDiscoverable(supabase, community.id, true) : null;
     setCreating(false);
     if (error) {
@@ -250,26 +250,26 @@ export default function CommunitiesSection({
       }
       return communityError('Community not created.', error, 'Sign in again, then try once more.');
     }
-    if (listed?.error) console.warn('Show in suggestions error:', listed.error);
+    if (listed?.error) console.warn('Public community error:', listed.error);
     const created = listed && !listed.error ? { ...community, is_discoverable: true } : community;
     setDirectory((previous) => ({ ...previous, communities: [created, ...previous.communities.filter((item) => item.id !== created.id)] }));
     setCreateOpen(false);
     setCreateDraft(null);
     setQuery('');
     setRoomId(created.id);
-    if (!listed) toast(`${created.name} is live. Add travellers from Community info.`);
-    else if (listed.error) toast(`${created.name} is live, but it isn’t in suggestions yet. Switch it on in Community info.`, 'err');
-    else toast(`${created.name} is live and shown in suggestions.`);
+    if (!listed) toast(`${created.name} is live and members only. Add travellers from Community info.`);
+    else if (listed.error) toast(`${created.name} is live and members only. Make it public from Community info.`, 'err');
+    else toast(`${created.name} is live and public.`);
     return '';
   };
 
-  // Joined from the suggestions under your communities: it joins the list and its chat opens.
+  // Joined from Public communities under your own: it joins the list and its chat opens.
   const afterJoin = (community) => {
     setDirectory((previous) => ({ ...previous, communities: [community, ...previous.communities.filter((item) => item.id !== community.id)] }));
     setRoomId(community.id);
   };
 
-  // Left: it is gone from the list (a listed one can show up in the suggestions again).
+  // Left: it is gone from the list (a public one can show up in Public communities again).
   const afterLeave = (communityId) => {
     setRoomId('');
     setDirectory((previous) => ({ ...previous, communities: previous.communities.filter((item) => item.id !== communityId) }));
@@ -368,7 +368,7 @@ export default function CommunitiesSection({
             )}
             {directory.status === 'ready' && !filtered.length && (
               <div className="px-6 py-8 text-center" data-communities-empty="">
-                <p className="text-sm text-cp-sub">{term ? `None of your communities match “${query.trim()}”.` : 'You are not in a community yet. Join a suggested one, start one for your favourite region, or ask a member to add you.'}</p>
+                <p className="text-sm text-cp-sub">{term ? `None of your communities match “${query.trim()}”.` : 'You’re not in a community yet. Create one for your favourite region, or ask a member to add you.'}</p>
                 {!term && <button type="button" onClick={openCreate} className="mt-3 rounded-full bg-white/[0.07] px-4 py-2 text-xs font-bold text-cp-ink cp-hit">Create community</button>}
               </div>
             )}

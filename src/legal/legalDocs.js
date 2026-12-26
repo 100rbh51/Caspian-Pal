@@ -4,7 +4,7 @@
 // Keep these in step with how the app really works (ID checks, live location, deletion), and change
 // LEGAL_UPDATED whenever the wording changes.
 
-export const LEGAL_UPDATED = '25 December 2026';
+export const LEGAL_UPDATED = '26 December 2026';
 
 const TERMS = {
   id: 'terms',
@@ -286,6 +286,7 @@ const PRIVACY = {
             'Stories follow your story settings, including Close Friends and Hide your story from.',
             'Trips you host appear in Explore with their plan, dates and budget. When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
             'Messages are seen only by the people in the chat.',
+            'Communities are seen only by their members. If a community’s admin makes it public, anyone on Caspian Pal can see its name, description, photo and member count and join it. Its chat stays members only.',
             'Your emergency contact is seen only by you. Your ID is seen only by our review team.',
             'Your Coins, payout details and withdrawals are seen only by you and the Caspian Pal team that sends withdrawals. Only that team can read a full bank account number, to send a withdrawal you asked for.'
           ]
