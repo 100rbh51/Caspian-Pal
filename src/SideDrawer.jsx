@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BadgeCheck, BookOpen, Bookmark, ChevronRight, CircleHelp, Clock3, Coins, FileText, Lightbulb, LifeBuoy, Lock, LogOut, MapPin, Moon,
-  QrCode, Route, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sun, UserRound, Users, X
+  BookOpen, Bookmark, CircleHelp, Coins, FileText, Lightbulb, LifeBuoy, Lock, LogOut, MapPin, Moon,
+  QrCode, Route, Settings, ShieldCheck, SlidersHorizontal, Sun, UserRound, Users, X
 } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { setTheme, useTheme } from './devicePrefs';
@@ -37,12 +37,6 @@ const SECTIONS = [
   ]]
 ];
 
-const VERIFICATION = {
-  verified: { label: 'Verified', Icon: BadgeCheck, tone: 'bg-[#2563EB]/[0.14] text-cp-link-soft' },
-  pending: { label: 'In review', Icon: Clock3, tone: 'bg-amber-500/[0.14] text-amber-300' },
-  none: { label: 'Verify ID', Icon: ShieldAlert, tone: 'bg-white/[0.07] text-cp-sub' }
-};
-
 // Your Coins balance as a small pill under the row's label, once it has loaded on this phone.
 const coinsStatus = (value) => (value === null || value === undefined ? null : {
   label: `${formatCoins(value)} Coins`,
@@ -72,7 +66,6 @@ const DrawerRow = ({ open, label, Icon, count = null, status = null, onClick }) 
         <span className="max-w-full truncate text-[14.5px] font-semibold tracking-[-0.01em]">{label}</span>
         {status && (
           <span aria-hidden data-drawer-status="" className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>
-            {status.isPrivate && <Lock size={10.5} strokeWidth={2.4} />}
             <status.Icon size={11.5} strokeWidth={2.4} />
             {status.label}
           </span>
@@ -85,7 +78,7 @@ const DrawerRow = ({ open, label, Icon, count = null, status = null, onClick }) 
   );
 };
 
-// A row in the two lower sections: lighter than the main rows, with a chevron.
+// A row in the two lower sections: lighter than the main rows, with no trailing arrow.
 const SectionRow = ({ open, id, label, Icon, onClick }) => (
   <button
     type="button"
@@ -96,7 +89,6 @@ const SectionRow = ({ open, id, label, Icon, onClick }) => (
   >
     <Icon size={18} strokeWidth={1.9} aria-hidden className="shrink-0 text-cp-ink-2" />
     <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-cp-ink">{label}</span>
-    <ChevronRight size={16} aria-hidden className="shrink-0 text-cp-faint" />
   </button>
 );
 
@@ -133,12 +125,6 @@ function SideDrawer({
   const username = profile?.username || '';
   const city = String(profile?.city || '').trim();
   const lightTheme = theme === 'light';
-  const verification = VERIFICATION[stats.verification] || null;
-  const settingsStatus = verification && {
-    ...verification,
-    isPrivate: Boolean(profile?.is_private),
-    spoken: `${verification.label === 'Verify ID' ? 'not verified' : verification.label}${profile?.is_private ? ', private account' : ''}`
-  };
 
   return (
     <div className={`absolute inset-0 z-[84] ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
@@ -198,7 +184,7 @@ function SideDrawer({
             ? <DrawerRow key={key} open={open} label={label} Icon={Icon} status={coinsStatus(stats.coins)} onClick={() => onSelect(key)} />
             : <DrawerRow key={key} open={open} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />))}
           <div role="separator" className="mx-3 my-1 h-px shrink-0 bg-white/[0.08]" />
-          <DrawerRow open={open} label="Settings and privacy" Icon={Settings} status={settingsStatus} onClick={() => onSelect('settings')} />
+          <DrawerRow open={open} label="Settings and privacy" Icon={Settings} onClick={() => onSelect('settings')} />
           {SECTIONS.map(([id, heading, rows]) => (
             <section key={id} aria-labelledby={`cp-drawer-${id}`} data-drawer-section={id} className="mt-1 shrink-0 border-t border-white/[0.06] pt-2">
               <h2 id={`cp-drawer-${id}`} className="px-3 pb-0.5 pt-1 text-[12px] font-semibold text-cp-sub">{heading}</h2>

@@ -1,4 +1,4 @@
-// The numbers on the side drawer: followers, following, companions, saved items, the ID check and your Caspian Coins. They load every time the drawer opens (and when `refreshKey` changes while it is
+// The numbers on the side drawer: followers, following, companions, saved items and your Caspian Coins. They load every time the drawer opens (and when `refreshKey` changes while it is
 // open), each on its own, so one failing count never blanks the others. The last numbers are kept
 // on this phone per account, so the drawer shows them at once; a count that fails is retried.
 import { useEffect, useRef, useState } from 'react';
@@ -7,7 +7,8 @@ import { isMissingSchemaError } from '../tripUtils';
 const STORE = 'caspian.drawerStats.';
 const RETRY_MS = 1500;
 const MAX_TRIES = 3;
-export const STAT_KEYS = ['followers', 'following', 'companions', 'saved', 'verification', 'coins'];
+// The ID check is not on the drawer; its loader below serves the help screens.
+export const STAT_KEYS = ['followers', 'following', 'companions', 'saved', 'coins'];
 const EMPTY = Object.freeze(Object.fromEntries(STAT_KEYS.map((key) => [key, null])));
 
 const readStored = (userId) => {
