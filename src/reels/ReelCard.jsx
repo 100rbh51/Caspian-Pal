@@ -254,9 +254,13 @@ function ReelCard({
     pointer.current = null;
     if (!down) return;
     if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_SLOP || Date.now() - down.t > 500) return;
-    const rect = surfaceRef.current?.getBoundingClientRect();
-    const x = event.clientX - (rect?.left || 0);
-    const y = event.clientY - (rect?.top || 0);
+    const surface = surfaceRef.current;
+    const rect = surface?.getBoundingClientRect();
+    // In CSS pixels of the card (the zoomed desktop preview has fewer screen pixels per CSS pixel),
+    // so the heart lands under the finger.
+    const scale = rect && surface.offsetWidth ? rect.width / surface.offsetWidth || 1 : 1;
+    const x = (event.clientX - (rect?.left || 0)) / scale;
+    const y = (event.clientY - (rect?.top || 0)) / scale;
     const now = Date.now();
     if (now - lastTap.current.t < DOUBLE_TAP_MS && Math.hypot(x - lastTap.current.x, y - lastTap.current.y) < 60) {
       window.clearTimeout(tapTimer.current);

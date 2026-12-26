@@ -53,19 +53,25 @@ export default function MessageActionsOverlay({
     if (!box || !column) return;
     const bounds = box.getBoundingClientRect();
     const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+    // Screen pixels per CSS pixel: below 1 in the zoomed desktop preview. Measured distances are
+    // turned back into CSS pixels before they become styles.
+    const scale = box.offsetWidth ? bounds.width / box.offsetWidth || 1 : 1;
+    const css = (value) => value / scale;
+    const boxWidth = css(bounds.width);
+    const boxHeight = css(bounds.height);
     const margin = 8;
     // A text copy wraps exactly like the message it stands in for.
-    if (textOnly && rect && previewRef.current) previewRef.current.style.width = `${Math.min(rect.width, bounds.width - margin * 2)}px`;
+    if (textOnly && rect && previewRef.current) previewRef.current.style.width = `${Math.min(css(rect.width), boxWidth - margin * 2)}px`;
     const above = (reactionsRef.current?.offsetHeight || 0) + 8;
     const height = column.offsetHeight;
-    const wanted = rect ? rect.top - bounds.top - above : (bounds.height - height) / 2;
-    column.style.top = `${Math.round(Math.max(margin, Math.min(wanted, bounds.height - height - margin)))}px`;
+    const wanted = rect ? css(rect.top - bounds.top) - above : (boxHeight - height) / 2;
+    column.style.top = `${Math.round(Math.max(margin, Math.min(wanted, boxHeight - height - margin)))}px`;
     if (mine) {
       column.style.left = 'auto';
-      column.style.right = `${Math.round(Math.max(margin, rect ? bounds.right - rect.right : margin))}px`;
+      column.style.right = `${Math.round(Math.max(margin, rect ? css(bounds.right - rect.right) : margin))}px`;
     } else {
       column.style.right = 'auto';
-      column.style.left = `${Math.round(Math.max(margin, rect ? rect.left - bounds.left : margin))}px`;
+      column.style.left = `${Math.round(Math.max(margin, rect ? css(rect.left - bounds.left) : margin))}px`;
     }
     column.style.visibility = 'visible';
   }, [anchor, mine, textOnly]);

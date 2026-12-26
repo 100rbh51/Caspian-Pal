@@ -296,31 +296,54 @@
 /* Counts, views and likes drawn over photos and video (with a drop shadow) stay white in Light mode. */
 :root[data-theme='light'] [class*='drop-shadow'] { --color-white: #fff; }
 
-/* Desktop preview (web only, from 768 px): the app runs in a 412 px Android phone on a dark canvas.
-   App.jsx sets data-device-frame on the canvas only outside the Android app, so phones, narrow
-   windows and the APK (tablets too) stay edge to edge. The 1.5 px bezel is a brushed-metal gradient
-   drawn as a border-box background under the screen colour, with a soft ambient shadow. In Light
-   mode only the screen turns light: the canvas stays dark, so a bright page never surrounds the app.
-   Colours are set here, not through --cp-bg, which the frame inherits. */
+/* Desktop preview (web only, from 768 px): the app runs in a phone on a dark canvas, drawn at 90%,
+   the proportions of a 90% browser zoom at the default 100%. App.jsx sets data-device-frame on the
+   canvas only outside the Android app, so phones, narrow windows and the APK (tablets too) stay
+   edge to edge, and the website (no app on the page) is never zoomed.
+   The zoom is on body, so overlays portalled to body (APP_FRAME, .cp-frame-overlay) shrink with
+   the app. Under zoom every length, viewport units included, is drawn at 90%, so each size below is
+   the size on screen divided by --cp-preview-zoom: the phone is 376 px wide and
+   min(760px, 100dvh - 56px) tall, with 34px corners and a clean 1 px bezel, and its screen is
+   2 px smaller each way with 33px corners. In Light mode only the screen turns light: the canvas
+   stays dark, so a bright page never surrounds the app. Colours are set here, not through --cp-bg,
+   which the frame inherits. */
 @media (min-width: 768px) {
+  :root:has([data-device-frame]) {
+    --cp-preview-zoom: 0.9;
+  }
   :root:has([data-device-frame]),
-  :root:has([data-device-frame]) body,
   :root:has([data-device-frame]) #root {
     background: #07090D;
   }
+  :root:has([data-device-frame]) body {
+    zoom: var(--cp-preview-zoom);
+    background: #07090D;
+  }
   [data-device-frame] {
+    min-height: calc(100dvh / var(--cp-preview-zoom));
     background: radial-gradient(ellipse 70% 60% at 50% 42%, #131A28 0%, #0B0F17 52%, #07090D 100%) #07090D;
   }
   [data-device-frame] > [data-app-frame] {
-    border: 1.5px solid transparent;
-    background:
-      linear-gradient(var(--cp-bg), var(--cp-bg)) padding-box,
-      linear-gradient(150deg, #A3ADBE 0%, #59616F 18%, #2B303A 42%, #222730 58%, #4C5462 80%, #9AA4B5 100%) border-box;
+    width: calc(376px / var(--cp-preview-zoom));
+    height: calc(min(760px, 100dvh - 56px) / var(--cp-preview-zoom));
+    border: calc(1px / var(--cp-preview-zoom)) solid rgb(148 163 184 / 0.24);
+    border-radius: calc(34px / var(--cp-preview-zoom));
+    background-clip: padding-box;
     box-shadow:
-      0 0 0 1px rgb(0 0 0 / 0.6),
       0 1px 2px rgb(0 0 0 / 0.4),
       0 24px 60px -16px rgb(0 0 0 / 0.7),
-      0 50px 120px -36px rgb(37 99 235 / 0.2);
+      0 50px 120px -36px rgb(37 99 235 / 0.18);
+  }
+  /* Overlays portalled to body (APP_FRAME): exactly over the phone's screen. */
+  :root:has([data-device-frame]) .cp-frame-overlay {
+    inset: auto;
+    left: 50%;
+    top: 50%;
+    width: calc(374px / var(--cp-preview-zoom));
+    height: calc((min(760px, 100dvh - 56px) - 2px) / var(--cp-preview-zoom));
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border-radius: calc(33px / var(--cp-preview-zoom));
   }
   /* Welcome and sign-in: 28px of breathing room below the status bar strip and above the bottom. */
   [data-device-frame] .cp-welcome-panel {

@@ -52,13 +52,17 @@ export function useSheetDrag(panelRef, { onClose, disabled = false, scrimRef = n
   };
   const onPointerDown = (event) => {
     if (disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    drag.current = { id: event.pointerId, startY: event.clientY, dy: 0, active: false, lastY: event.clientY, lastT: event.timeStamp, vy: 0 };
+    // Screen pixels per CSS pixel: below 1 in the zoomed desktop preview, so the panel keeps pace
+    // with the pointer there too.
+    const panel = panelRef.current;
+    const scale = panel?.offsetHeight ? panel.getBoundingClientRect().height / panel.offsetHeight || 1 : 1;
+    drag.current = { id: event.pointerId, startY: event.clientY, dy: 0, active: false, lastY: event.clientY, lastT: event.timeStamp, vy: 0, scale };
   };
   const onPointerMove = (event) => {
     const state = drag.current;
     const panel = panelRef.current;
     if (!state || state.id !== event.pointerId || !panel) return;
-    const dy = event.clientY - state.startY;
+    const dy = (event.clientY - state.startY) / state.scale;
     if (!state.active) {
       if (dy < 6) return;
       state.active = true;
@@ -70,7 +74,7 @@ export function useSheetDrag(panelRef, { onClose, disabled = false, scrimRef = n
       if (state.scrim) state.scrim.style.transition = 'none';
     }
     const elapsed = Math.max(1, event.timeStamp - state.lastT);
-    state.vy = (event.clientY - state.lastY) / elapsed;
+    state.vy = (event.clientY - state.lastY) / state.scale / elapsed;
     state.lastY = event.clientY;
     state.lastT = event.timeStamp;
     state.dy = Math.max(0, dy);
