@@ -6,11 +6,11 @@
 // Pexels license). public/website/ holds 1280, 1920 and 2560 px WebP copies and a JPEG fallback.
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, ArrowUp, BadgeCheck, CalendarClock, CircleCheck, Clock3, Coins, Download, Eye, Globe, HeartPulse,
+  ArrowRight, ArrowUp, BadgeCheck, CalendarClock, ChevronRight, CircleCheck, Clock3, Coins, Download, Eye, Globe, HeartPulse,
   LifeBuoy, Lock, Mail, MapPin, Menu, Percent, Phone, ScanFace, ShieldCheck, Smartphone, Trash2, Users, X, Route
 } from 'lucide-react';
 import ReelsIcon from '../ReelsIcon.jsx';
-import { APP_PATH, inPlace, openWebApp } from './siteRoute.js';
+import { APP_PATH, hasSavedSession, inPlace, openWebApp } from './siteRoute.js';
 
 const EMAIL = 'support@caspianpal.me';
 const PHONE_DISPLAY = '+91 6391801434';
@@ -88,7 +88,8 @@ const Eyebrow = ({ children, dark = false }) => (
 // Header
 // ---------------------------------------------------------------------------
 
-function SiteHeader() {
+// A signed-in visitor gets a way back into the app ("Open web app ›") and no "Log in".
+function SiteHeader({ signedIn }) {
   const [onLight, setOnLight] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -142,12 +143,17 @@ function SiteHeader() {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
-            <AppLink className={`hidden h-11 items-center rounded-full px-4 text-[14.5px] font-semibold transition-colors lg:inline-flex ${light ? 'text-slate-800 hover:bg-slate-900/[0.05]' : 'text-white hover:bg-white/10'}`}>
-              Log in
-            </AppLink>
-            <AppLink className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-[14px] font-semibold text-white shadow-[0_6px_20px_-6px_rgba(37,99,235,0.7)] transition-[background-color,transform] duration-150 hover:bg-[#1D4ED8] active:scale-[0.97] sm:px-5 sm:text-[14.5px]">
+            {!signedIn && (
+              <AppLink className={`hidden h-11 items-center rounded-full px-4 text-[14.5px] font-semibold transition-colors lg:inline-flex ${light ? 'text-slate-800 hover:bg-slate-900/[0.05]' : 'text-white hover:bg-white/10'}`}>
+                Log in
+              </AppLink>
+            )}
+            <AppLink
+              className={`inline-flex h-11 items-center gap-1 rounded-full bg-[#2563EB] text-[14px] font-semibold text-white shadow-[0_6px_20px_-6px_rgba(37,99,235,0.7)] transition-[background-color,transform] duration-150 hover:bg-[#1D4ED8] active:scale-[0.97] sm:text-[14.5px] ${signedIn ? 'pl-4 pr-3 sm:pl-5 sm:pr-3.5' : 'px-4 sm:px-5'}`}
+            >
               <span className="sm:hidden">Open app</span>
               <span className="hidden sm:inline">Open web app</span>
+              {signedIn && <ChevronRight size={17} strokeWidth={2.4} aria-hidden data-site-chevron="" />}
             </AppLink>
             <button
               type="button"
@@ -172,8 +178,16 @@ function SiteHeader() {
               ))}
             </nav>
             <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 p-2 pt-3">
-              <AppLink onNavigate={close} className="flex h-12 items-center justify-center rounded-full border border-slate-200 text-[15px] font-semibold text-slate-800">Log in</AppLink>
-              <AppLink onNavigate={close} className="flex h-12 items-center justify-center rounded-full bg-[#2563EB] text-[15px] font-semibold text-white">Open web app</AppLink>
+              {signedIn ? (
+                <AppLink onNavigate={close} className="col-span-2 flex h-12 items-center justify-center gap-1 rounded-full bg-[#2563EB] text-[15px] font-semibold text-white">
+                  Open web app <ChevronRight size={17} strokeWidth={2.4} aria-hidden />
+                </AppLink>
+              ) : (
+                <>
+                  <AppLink onNavigate={close} className="flex h-12 items-center justify-center rounded-full border border-slate-200 text-[15px] font-semibold text-slate-800">Log in</AppLink>
+                  <AppLink onNavigate={close} className="flex h-12 items-center justify-center rounded-full bg-[#2563EB] text-[15px] font-semibold text-white">Open web app</AppLink>
+                </>
+              )}
               <a href={APK_HREF} download onClick={close} className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-full bg-slate-100 text-[15px] font-semibold text-slate-800">
                 <Download size={17} aria-hidden /> Download Android app
               </a>
@@ -496,7 +510,7 @@ function Creators() {
   );
 }
 
-function ClosingCall() {
+function ClosingCall({ signedIn }) {
   return (
     <section aria-labelledby="cp-site-start" className="bg-white px-5 pb-24 sm:px-8 sm:pb-28">
       <div className="mx-auto flex max-w-4xl flex-col items-center rounded-[36px] border border-slate-200/90 bg-[#F5F7FB] px-6 py-14 text-center sm:px-12">
@@ -507,11 +521,13 @@ function ClosingCall() {
         <p className="m-0 mt-3 max-w-lg text-[16.5px] leading-relaxed text-slate-600">Sign in with Google, verify your ID once for trips, and find companions heading your way.</p>
         <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <AppLink className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-7 text-[15.5px] font-semibold text-white shadow-[0_14px_36px_-14px_rgba(37,99,235,0.85)] transition-[background-color,transform] duration-150 hover:bg-[#1D4ED8] active:scale-[0.98]">
-            Get started <ArrowRight size={17} aria-hidden />
+            {signedIn ? 'Open web app' : 'Get started'} <ArrowRight size={17} aria-hidden />
           </AppLink>
-          <AppLink className="inline-flex min-h-12 items-center justify-center rounded-full border border-slate-300 bg-white px-7 text-[15.5px] font-semibold text-slate-800 transition-colors hover:bg-slate-50">
-            Log in
-          </AppLink>
+          {!signedIn && (
+            <AppLink className="inline-flex min-h-12 items-center justify-center rounded-full border border-slate-300 bg-white px-7 text-[15.5px] font-semibold text-slate-800 transition-colors hover:bg-slate-50">
+              Log in
+            </AppLink>
+          )}
         </div>
       </div>
     </section>
@@ -638,6 +654,8 @@ function SiteFooter() {
 }
 
 export default function LandingPage() {
+  // Read once: signing in or out happens in the app, which this page hands over to.
+  const [signedIn] = useState(hasSavedSession);
   // Opening the page at #features (a shared link) lands on that section once it has painted.
   useEffect(() => {
     const id = window.location.hash.slice(1);
@@ -651,14 +669,14 @@ export default function LandingPage() {
       <a href="#features" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-[#0B1220]">
         Skip to content
       </a>
-      <SiteHeader />
+      <SiteHeader signedIn={signedIn} />
       <main>
         <Hero />
         <TrustStrip />
         <Features />
         <Safety />
         <Creators />
-        <ClosingCall />
+        <ClosingCall signedIn={signedIn} />
       </main>
       <SiteFooter />
     </div>

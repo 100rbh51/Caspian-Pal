@@ -110,17 +110,10 @@
             if (/(^|[#&])(access_token|refresh_token|error|error_description|type)=/.test(l.hash)) return;
             var q = l.search.replace(/^\?/, '');
             if (q && q.split('&').some(function (pair) { return pair && !/^(utm_[a-z0-9_]+|gclid|msclkid)(=|$)/i.test(pair); })) return;
-            for (var i = 0; i < localStorage.length; i += 1) {
-              var k = localStorage.key(i);
-              if (k && k.indexOf('sb-') === 0 && /-auth-token$/.test(k)) {
-                var s = JSON.parse(localStorage.getItem(k) || 'null');
-                if (s && s.user && s.user.id && s.refresh_token) return;
-              }
-            }
           }
           document.documentElement.setAttribute('data-site', '');
         } catch (e) {
-          /* Storage blocked: the code decides a moment later. */
+          /* The code decides a moment later. */
         }
       })();
     </script>

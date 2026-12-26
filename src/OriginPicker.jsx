@@ -20,6 +20,8 @@ const MAX_MATCHES = 25;
 const IDLE_ONLINE = { status: 'idle', term: '', results: [], error: '' };
 const tripsText = (count) => (count === 1 ? '1 trip' : `${count} trips`);
 
+// scroll-mt-16: a row brought into view (keyboard focus moving up the list) stops below the
+// sticky search box instead of behind it.
 function OptionRow({ icon: Icon, label, detail = '', count = 0, selected = false, kind, busy = false, onClick }) {
   return (
     <button
@@ -29,7 +31,7 @@ function OptionRow({ icon: Icon, label, detail = '', count = 0, selected = false
       aria-current={selected ? 'true' : undefined}
       disabled={busy}
       onClick={onClick}
-      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.04] active:bg-white/[0.06] disabled:opacity-60 ${selected ? 'bg-[#2563EB]/10' : ''}`}
+      className={`flex min-h-12 w-full min-w-0 scroll-mt-16 items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.04] active:bg-white/[0.06] disabled:opacity-60 ${selected ? 'bg-[#2563EB]/10' : ''}`}
     >
       <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${selected ? 'bg-[#2563EB] text-white' : 'bg-white/[0.05] text-cp-link'}`}>
         {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Icon size={15} aria-hidden />}

@@ -1,10 +1,10 @@
 // Which experience an address opens on the web: the Caspian Pal website or the app.
 //
 // - The Android app always opens the app.
-// - caspianpal.me/ shows the website to visitors who aren't signed in. A signed-in member goes
-//   straight into the app, so bookmarks and the installed web app keep working.
-// - caspianpal.me/home always shows the website.
-// - caspianpal.me/app and every other path open the app.
+// - caspianpal.me/ and caspianpal.me/home always show the website, signed in or not. The website
+//   reads the saved sign-in only to offer "Open web app" in place of "Log in" (hasSavedSession).
+// - caspianpal.me/app and every other path open the app. Once the app is on screen its address
+//   says /app (moveOffHomePath), so a reload or a bookmark stays in the app.
 // - The home page also opens the app when the address carries something for it: a sign-in
 //   return (#access_token, ?code, ?error), a shared post or Reel (?post, ?reel) or any other
 //   parameter the app may read. Campaign tags (utm_*) don't count.
@@ -34,7 +34,7 @@ export function hasSavedSession(storage = globalThis.localStorage) {
 }
 
 /** 'site' or 'app' for this address. */
-export function routeFor(location, { native = false, signedIn = false } = {}) {
+export function routeFor(location, { native = false } = {}) {
   if (native) return 'app';
   const path = String(location?.pathname || '/').replace(/\/+$/, '') || '/';
   if (path === SITE_HOME_PATH) return 'site';
@@ -43,7 +43,17 @@ export function routeFor(location, { native = false, signedIn = false } = {}) {
   for (const key of new URLSearchParams(String(location?.search || '')).keys()) {
     if (!NEUTRAL_PARAM.test(key)) return 'app';
   }
-  return signedIn ? 'app' : 'site';
+  return 'site';
+}
+
+/**
+ * The app opened at the website's home address (a sign-in return, a shared post or Reel link):
+ * the address becomes /app, keeping its query and hash for whatever still reads them.
+ */
+export function moveOffHomePath() {
+  if (typeof window === 'undefined' || !HOME_PATHS.has(window.location.pathname)) return;
+  const { search, hash } = window.location;
+  window.history.replaceState(window.history.state, '', `${APP_PATH}${search}${hash}`);
 }
 
 const NAVIGATE_EVENT = 'caspian:navigate';

@@ -4,13 +4,13 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import LandingPage from './website/LandingPage.jsx'
-import { APP_PATH, hasSavedSession, onRouteChange, routeFor } from './website/siteRoute.js'
+import { APP_PATH, onRouteChange, routeFor } from './website/siteRoute.js'
 
 const App = lazy(() => import('./App.jsx'))
 
 const SITE_ORIGIN = 'https://caspianpal.me'
 const SITE_TITLE = typeof document === 'undefined' ? 'Caspian Pal' : document.title
-const currentRoute = () => routeFor(window.location, { native: Capacitor.isNativePlatform(), signedIn: hasSavedSession() })
+const currentRoute = () => routeFor(window.location, { native: Capacitor.isNativePlatform() })
 
 // Same markup as the launch splash in index.html, so the hand-over to the app can't be seen.
 function LaunchFallback() {

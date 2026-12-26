@@ -43,7 +43,7 @@ import AccountLifecycleGate from './AccountLifecycleGate';
 import { readTravelStyle } from './travelStyle';
 import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digilocker';
 import WelcomeFlow from './WelcomeFlow';
-import { openWebsite } from './website/siteRoute.js';
+import { APP_PATH, moveOffHomePath, openWebsite } from './website/siteRoute.js';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 import { isNetworkError, userError } from './userMessages';
 import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad } from './backgroundRetry';
@@ -302,6 +302,16 @@ const mergeFirstPage = (previous, loaded, boundary) => {
   });
   const later = previous.filter((item) => !loadedIds.has(item.id) && new Date(item.created_at).getTime() < boundary);
   return [...fresh, ...later];
+};
+// One card per item. A page, a live refresh and your own new post can each carry a row the feed
+// already has; the first copy stays.
+const uniqueById = (items) => {
+  const seen = new Set();
+  return items.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
 };
 const pageBoundary = (rows) => (rows.length < FEED_PAGE_SIZE
   ? -Infinity
@@ -1453,10 +1463,11 @@ export default function App() {
         && item.user_id !== userId && (Date.parse(item.created_at) || 0) > since).map((item) => item.id);
     })() : [];
     const mergeLoaded = (previous, loaded, rows) => {
-      if (page) return appendNew(previous, loaded);
-      if (!background) return loaded;
-      if (useRpc) return liveMerge ? mergeLiveRefresh(previous, loaded, userId) : loaded;
-      return mergeFirstPage(previous, loaded, pageBoundary(rows));
+      const once = uniqueById(loaded);
+      if (page) return appendNew(previous, once);
+      if (!background) return once;
+      if (useRpc) return uniqueById(liveMerge ? mergeLiveRefresh(previous, once, userId) : once);
+      return uniqueById(mergeFirstPage(previous, once, pageBoundary(rows)));
     };
     setFeedPosts((previous) => mergeLoaded(previous, loadedPosts, posts));
     setFeedReels((previous) => mergeLoaded(previous, loadedReels, reelRows));
@@ -1760,6 +1771,11 @@ export default function App() {
     setReelLinkTarget({ ...reelLinkTarget, opened: true });
     setTab('reels');
   }
+  // caspianpal.me/ is the website, so the app moves its address to /app as soon as it opens there
+  // (a sign-in return or a shared link): a reload or a bookmark then comes back to the app.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) moveOffHomePath();
+  }, []);
   // A shared post link (https://caspianpal.me/?post=<id>) opens that post; the address is then cleaned.
   const postLinkPending = Boolean(postViewer?.fromLink);
   useEffect(() => {
@@ -2623,7 +2639,7 @@ export default function App() {
     if (!Capacitor.isNativePlatform()) {
       const href = window.location.href;
       if (isDigilockerReturn(href)) {
-        window.history.replaceState(window.history.state, '', `${window.location.origin}/`);
+        window.history.replaceState(window.history.state, '', `${window.location.origin}${APP_PATH}`);
         void finish(href);
       }
       return () => { active = false; };
@@ -3474,11 +3490,16 @@ export default function App() {
     const hiddenItems = new Set(hiddenPostIds);
     const following = new Set(followingUserIds);
     const favorites = new Set(favoriteUserIds);
+    // Never the same card twice, whichever list it came in on.
+    const shown = new Set();
     const items = [
       ...feedPosts.map((post) => (post.kind ? post : { ...post, kind: 'post' })),
       ...feedReels,
       ...feedTrips
     ].filter((item) => {
+      const cardKey = `${item.kind}:${item.id}`;
+      if (shown.has(cardKey)) return false;
+      shown.add(cardKey);
       if (hiddenItems.has(item.id) || (item.user_id !== viewerId && hiddenPeople.has(item.user_id))) return false;
       if (feedMode === 'Following') return item.user_id === viewerId || following.has(item.user_id);
       if (feedMode === 'Favorites') return favorites.has(item.user_id);
