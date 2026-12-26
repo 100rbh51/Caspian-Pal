@@ -1020,12 +1020,12 @@ export default function TripsSection({
           trips scroll under them. */}
       <div className="cp-glass-bar sticky top-0 z-20 shadow-[0_var(--cp-hair)_0_var(--cp-line)]">
         <div className="flex items-center justify-between gap-3 px-4 pt-2">
-          <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Explore</h1>
+          <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Trips</h1>
           <div className="flex shrink-0 items-center gap-2">
             {isAdmin && onOpenAdminReview && (
               <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink transition active:scale-90 cp-hit" data-admin-review-open><ShieldCheck size={17} /></button>
             )}
-            <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-9 shrink-0 rounded-full px-3.5 text-[13px] cp-hit`}><Plus size={16} />Post a trip</button>
+            <button type="button" onClick={onCreateTrip} data-post-trip="" className={`${ui.primary} h-10 shrink-0 rounded-full px-4 text-[14px] cp-hit`}><Plus size={17} strokeWidth={2.4} />Post a trip</button>
           </div>
         </div>
         <div role="tablist" aria-label="Trips views" className="mt-1 grid grid-cols-3 px-2">

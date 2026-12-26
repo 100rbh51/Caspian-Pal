@@ -1,4 +1,4 @@
-// Creator studio & earnings, from the side drawer and your profile: your Caspian Coins, qualified
+// Creator studio & earnings, from the Reels menu (Your Reels, then Earnings): your Caspian Coins, qualified
 // views, the 180 days until withdrawals unlock, where withdrawals go, a 1-tap withdrawal and the
 // rules. Server side: 20261231230000_creator_monetization_and_views.sql.
 import React, { useEffect, useRef, useState } from 'react';

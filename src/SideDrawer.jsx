@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen, Bookmark, CircleHelp, Coins, FileText, Lightbulb, LifeBuoy, Lock, LogOut, MapPin, Moon,
+  BookOpen, Bookmark, CircleHelp, FileText, Lightbulb, LifeBuoy, Lock, LogOut, MapPin, Moon,
   QrCode, Route, Settings, ShieldCheck, SlidersHorizontal, Sun, UserRound, Users, X
 } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
@@ -8,18 +8,16 @@ import { setTheme, useTheme } from './devicePrefs';
 import { useBackLayer } from './backStack';
 import useDrawerStats, { compactStat } from './drawer/useDrawerStats';
 import ProfileShareSheet from './drawer/ProfileShareSheet';
-import { formatCoins } from './creatorEarnings';
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 
-// [key, label, icon, the count shown on the row]. Your trips live in Explore and your Reels on
-// your profile, so the drawer keeps to the rest.
+// [key, label, icon, the count shown on the row]. Your trips live in Trips and your Reels on your
+// profile, so the drawer keeps to the rest. Creator studio and your Coins open from the Reels menu.
 const NAV_ITEMS = [
   ['profile', 'My profile', UserRound, ''],
   ['companions', 'Companions', Users, 'companions'],
   ['saved', 'Saved trips and Reels', Bookmark, 'saved'],
-  ['preferences', 'Travel preferences', SlidersHorizontal, ''],
-  ['earnings', 'Creator studio & earnings', Coins, 'coins']
+  ['preferences', 'Travel preferences', SlidersHorizontal, '']
 ];
 // Two small sections under Settings and privacy. Every row opens a screen inside the app.
 const SECTIONS = [
@@ -36,14 +34,6 @@ const SECTIONS = [
     ['safety', 'Safety Centre', LifeBuoy]
   ]]
 ];
-
-// Your Coins balance as a small pill under the row's label, once it has loaded on this phone.
-const coinsStatus = (value) => (value === null || value === undefined ? null : {
-  label: `${formatCoins(value)} Coins`,
-  Icon: Coins,
-  tone: 'bg-[#2563EB]/[0.12] text-cp-link-soft',
-  spoken: `${formatCoins(value)} Coins`
-});
 
 // A number that has not loaded on this phone yet shows as a soft placeholder, never a dash.
 const StatValue = ({ value }) => (value === null || value === undefined
@@ -180,9 +170,9 @@ function SideDrawer({
         </div>
 
         <nav ref={navRef} aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1.5 py-1.5">
-          {NAV_ITEMS.map(([key, label, Icon, stat]) => (stat === 'coins'
-            ? <DrawerRow key={key} open={open} label={label} Icon={Icon} status={coinsStatus(stats.coins)} onClick={() => onSelect(key)} />
-            : <DrawerRow key={key} open={open} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />))}
+          {NAV_ITEMS.map(([key, label, Icon, stat]) => (
+            <DrawerRow key={key} open={open} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />
+          ))}
           <div role="separator" className="mx-3 my-1 h-px shrink-0 bg-white/[0.08]" />
           <DrawerRow open={open} label="Settings and privacy" Icon={Settings} onClick={() => onSelect('settings')} />
           {SECTIONS.map(([id, heading, rows]) => (

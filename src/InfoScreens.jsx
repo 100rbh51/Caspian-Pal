@@ -309,7 +309,7 @@ function SafetyPage({ supabase, currentUser, onOpenSettingsPage, onVerify, onOpe
 
 function HelpPage({ supabase, currentUser, onOpenPage, onOpenLegal }) {
   const faqs = [
-    ['How do I find travel companions?', 'Open Explore, filter by destination, dates and budget, then send a join request with a short intro.'],
+    ['How do I find travel companions?', 'Open Trips, filter by destination, dates and budget, then send a join request with a short intro.'],
     ['What is a CP-TRIP ID?', 'Every trip gets a unique ID like CP-TRIP-001. Search it to find that exact trip.'],
     ['How do I get verified?', 'Open the Safety Centre and tap Verify ID, then take photos of your government ID and a live selfie, or use a DigiLocker document. With photos, when every check on your phone passes, you are verified straight away. Otherwise a person checks it. Nobody else ever sees your ID number.'],
     ['Does Caspian Pal track my live location?', 'Only when you choose, on a trip, while the app is open. It stops when you turn it off, leave or the trip ends.'],

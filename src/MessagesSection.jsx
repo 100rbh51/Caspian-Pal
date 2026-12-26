@@ -2814,7 +2814,7 @@ export default function MessagesSection({
 
       {!conversationOpen && (
         <header className="flex h-14 shrink-0 items-center justify-between px-4">
-          <h1 className="m-0 min-w-0 truncate text-xl font-bold tracking-[-0.02em]">{currentUsername || 'Messages'}</h1>
+          <h1 className="m-0 min-w-0 truncate text-xl font-bold tracking-[-0.02em]">{currentUsername || 'Chats'}</h1>
         </header>
       )}
 

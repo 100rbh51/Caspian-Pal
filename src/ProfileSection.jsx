@@ -1640,10 +1640,16 @@ const ProfileSection = ({
                 </div>
               )}
             </div>
-            {/* Edit profile · Share · Earnings, with the Reels creator studio as a round button. */}
+            {/* Edit profile, Share and Post a trip. Earnings and the creator studio button show only when
+                the app passes them (they now open from the Reels menu instead). */}
             <div className="mt-4 flex gap-2" data-profile-actions="">
               <button onClick={openEditor} className="h-9 min-w-0 flex-1 rounded-full bg-cp-raised px-3 text-[13px] font-semibold active:scale-[0.97] transition-[scale] cp-hit">Edit profile</button>
               <button onClick={() => void shareProfile()} aria-label="Share profile" className="h-9 min-w-0 flex-1 rounded-full bg-cp-raised px-3 text-[13px] font-semibold active:scale-[0.97] transition-[scale] cp-hit">Share</button>
+              {typeof onCreateTrip === 'function' && (
+                <button type="button" onClick={onCreateTrip} data-profile-post-trip="" className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#2563EB] px-3 text-[13px] font-semibold text-white transition-[scale] active:scale-[0.97] cp-hit">
+                  <Plus size={15} strokeWidth={2.4} aria-hidden className="shrink-0" /> Post a trip
+                </button>
+              )}
               {typeof onOpenEarnings === 'function' && (
                 <button onClick={onOpenEarnings} data-profile-earnings="" className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-cp-raised px-3 text-[13px] font-semibold active:scale-[0.97] transition-[scale] cp-hit">
                   <Coins size={14} aria-hidden className="shrink-0" /> Earnings

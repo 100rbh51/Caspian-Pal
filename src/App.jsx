@@ -21,7 +21,7 @@ import { buildDirectMessageRow, dmError, dmUnavailableText, formatSupabaseError,
 import { STORY_REACTIONS, storyReactionBody, storyReplyBody } from './storyReplies';
 import { selectGroupChats } from './groupApi';
 import { listCommunities, sendCommunityMessage } from './communitiesApi';
-import { backLayerCount, subscribeBackLayers, useBackLayer } from './backStack';
+import { backLayerCount, subscribeBackLayers, useBackLayer, useNativeBackLayer } from './backStack';
 import { installAudioPlaybackManager, pauseAllMedia } from './audio/AudioPlaybackManager';
 import MentionInput from './reels/MentionInput';
 import { compactCount, profileIdByUsername, recordQualifiedReelView, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
@@ -58,7 +58,7 @@ import { APP_FRAME, DEVICE_FRAME } from './appFrame';
 import MessagesIcon from './MessagesIcon';
 import RepostIcon from './RepostIcon';
 import ReelsIcon from './ReelsIcon';
-import { ExploreIcon, HomeIcon, SearchIcon } from './NavIcons';
+import { ExploreIcon, HomeIcon, ProfileIcon, SearchIcon } from './NavIcons';
 import { shareWithDevice } from './deviceShare';
 import {
   CHANNELS, clearSystemNotification, onSystemNotificationTap, prepareSystemNotifications, showSystemNotification
@@ -775,7 +775,8 @@ export default function App() {
   const profileSetupPromises = useRef(new Map());
 
   // dashboard
-  const [tab, setTab] = useState('home');
+  // Trips is where the app opens: finding companions and trips is the point of Caspian Pal.
+  const [tab, setTab] = useState('trips');
   const [mountedTabs, setMountedTabs] = useState({ home: true });
   const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [networkRefreshKey, setNetworkRefreshKey] = useState(0);
@@ -2412,7 +2413,7 @@ export default function App() {
     setOauthSignIn(false);
     setLaunchSplash(false);
     setCurrentUser(null);
-    setTab('home');
+    setTab('trips');
     setScreen('welcome');
   }, []);
 
@@ -2455,7 +2456,7 @@ export default function App() {
       }
     };
 
-    // Opens the app for a confirmed member. Only a new sign-in jumps to Home; confirming the member
+    // Opens the app for a confirmed member. Only a new sign-in jumps to Trips; confirming the member
     // who is already in the app just refreshes their details where they are.
     const enterApp = (user) => {
       if (!active) return;
@@ -2464,7 +2465,7 @@ export default function App() {
       signedInUserIdRef.current = user.id;
       setCurrentUser((previous) => (previous?.id === user.id ? { ...previous, ...user } : user));
       if (isNewSignIn) {
-        setTab('home');
+        setTab('trips');
         setScreen('dashboard');
       }
       setOauthSignIn(false);
@@ -3227,7 +3228,6 @@ export default function App() {
       case 'saved': setSavedOpen(true); break;
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
-      case 'earnings': setEarningsOpen(true); break;
       case 'settings': setSettingsPage('root'); break;
       case 'support': setSupportFrom(tab); setSupportFocus(''); setSupportOpen(true); break;
       case 'support-trips':
@@ -5022,6 +5022,11 @@ export default function App() {
     }
     setTab('home');
   };
+  // The Caspian title: back to the top of Feed while on Feed, otherwise to Trips, where the app opens.
+  const openTitleHome = () => {
+    if (tab === 'home') openFeedHome();
+    else setTab('trips');
+  };
 
   // "Add a story" on the Create sheet: the same photo picker as the + on your story ring.
   const openStoryFromCreate = () => {
@@ -5107,6 +5112,10 @@ export default function App() {
     };
   });
   // Android back (and Escape) closes Home's sheets and viewers, the one opened last first.
+  // Android back between tabs: Reels and Search (opened from Feed) go back to Feed, and Feed, Chats
+  // and Profile go back to Trips; on Trips, back leaves the app. Declared before the other layers
+  // so a sheet, a comment list or a chat opened on a tab always closes first.
+  useNativeBackLayer(screen === 'dashboard' && tab !== 'trips', () => setTab(tab === 'reels' || tab === 'search' ? 'home' : 'trips'));
   useBackLayer(createChooserOpen, () => setCreateChooserOpen(false));
   useBackLayer(Boolean(sharePost || shareReel), () => { setSharePostId(null); setShareReel(null); });
   useBackLayer(Boolean(commentPost) && commentKind === 'reel', closeComments);
@@ -5179,16 +5188,17 @@ export default function App() {
   const onDrawerLogout = useCallback(() => { setDrawerOpen(false); void feedActionsRef.current?.logout(); }, []);
   const logoutFromSettings = useCallback(() => { setSettingsPage(''); onDrawerLogout(); }, [onDrawerLogout]);
   const openPreferences = useCallback(() => setPreferencesOpen(true), []);
-  // Bottom navigation tabs.
+  // Bottom navigation: four tabs. Reels and Search open from the top of Feed, so Feed stays lit
+  // while they are on screen.
   const navItems = [
-    { key: 'home', label: 'Home', Icon: HomeIcon },
-    { key: 'search', label: 'Search', Icon: SearchIcon },
     // Trip requests waiting for an answer show as a dot; the label carries the count.
-    { key: 'trips', label: 'Explore', Icon: ExploreIcon, badge: visibleTripPendingCount, dot: true, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
-    { key: 'reels', label: 'Reels', Icon: ReelsIcon },
+    { key: 'trips', label: 'Trips', Icon: ExploreIcon, badge: visibleTripPendingCount, dot: true, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
+    { key: 'home', label: 'Feed', Icon: HomeIcon },
     // Chats with unread messages, not single messages: a chatty friend counts once.
-    { key: 'message', label: 'Messages', Icon: MessagesIcon, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
+    { key: 'message', label: 'Chats', Icon: MessagesIcon, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` },
+    { key: 'profile', label: 'Profile', Icon: ProfileIcon }
   ];
+  const navActive = (key) => tab === key || (key === 'home' && (tab === 'reels' || tab === 'search'));
   const selectNavTab = (key) => {
     if (key === 'home') openFeedHome();
     else if (key === 'search' && tab === 'search') setSearchRefreshToken((token) => token + 1);
@@ -5322,7 +5332,7 @@ export default function App() {
                       <AvatarImage src={resolvedAvatarUrl} initial={initial} />
                     </span>
                   </button>
-                  <button type="button" onClick={openFeedHome} aria-label="Caspian home" className="cp-hit flex min-w-0 items-center justify-center justify-self-center text-cp-ink transition-transform duration-150 active:scale-95">
+                  <button type="button" onClick={openTitleHome} aria-label="Caspian home" className="cp-hit flex min-w-0 items-center justify-center justify-self-center text-cp-ink transition-transform duration-150 active:scale-95">
                     <span className="truncate text-[19px] font-extrabold tracking-[-0.02em]">Caspian</span>
                   </button>
                   <div className="flex items-center gap-1 justify-self-end">
@@ -5363,6 +5373,16 @@ export default function App() {
                 <ErrorBoundary>
                 <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3rem)' }}>
                   <PullIndicator distance={pullDistance} refreshing={pullRefreshing && pullDistance === 0} />
+                  {/* Search and Reels left the tab bar; they open from here. */}
+                  <div className="flex items-center gap-2 px-4 pb-3 pt-1" data-feed-shortcuts="">
+                    <button type="button" onClick={() => setTab('search')} data-feed-search="" className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-cp-raised px-4 text-left text-[14px] text-cp-sub transition-[scale] duration-150 active:scale-[0.98]">
+                      <SearchIcon size={18} strokeWidth={1.9} className="shrink-0" />
+                      <span className="truncate">Search people, places and posts</span>
+                    </button>
+                    <button type="button" onClick={() => setTab('reels')} data-feed-reels="" className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-cp-raised px-4 text-[14px] font-semibold text-cp-ink transition-[scale] duration-150 active:scale-[0.97]">
+                      <ReelsIcon size={17} strokeWidth={2} aria-hidden /> Reels
+                    </button>
+                  </div>
                   <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5">
                     {storyGroups.map((story) => {
                       // Electric blue gradient for unseen stories, muted slate once seen.
@@ -5584,7 +5604,7 @@ export default function App() {
                 <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} onOpenEarnings={() => setEarningsOpen(true)} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -5719,8 +5739,6 @@ export default function App() {
                         onSignOut={logout}
                         onCreatePost={openPostComposer}
                         onCreateReel={openReelStudio}
-                        onOpenCreatorStudio={openCreatorStudio}
-                        onOpenEarnings={() => setEarningsOpen(true)}
                         onCreateStory={() => storyFileRef.current?.click()}
                         onOpenOwnStory={() => { setTab('home'); openStoryGroup(naturalStoryGroups[0]); }}
                         onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
@@ -5748,11 +5766,11 @@ export default function App() {
             </main>
 
             {!chatFullScreen && (
-            <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 overflow-hidden will-change-transform sm:absolute">
-              {/* Icons only, 56px tall: the open tab is filled in the accent colour, the others are
-                  outlines. Each button keeps its name for screen readers. */}
+            <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-4 overflow-hidden will-change-transform sm:absolute">
+              {/* Four tabs, 56px tall, each an icon over its name: the open tab is filled in the accent
+                  colour, the others are outlines. The spoken name also carries the badge. */}
               {navItems.map(({ key, label, Icon, badge = 0, dot = false, badgeLabel }) => {
-                const active = tab === key;
+                const active = navActive(key);
                 return (
                   <button
                     key={key}
@@ -5761,10 +5779,10 @@ export default function App() {
                     aria-label={badge && badgeLabel ? `${label}, ${badgeLabel(badge)}` : label}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => selectNavTab(key)}
-                    className={`relative flex h-14 min-w-0 items-center justify-center transition-[color,scale] duration-150 active:scale-[0.88] ${active ? 'text-cp-link' : 'text-cp-ink-3 hover:text-cp-ink'}`}
+                    className={`relative flex h-14 min-w-0 flex-col items-center justify-center gap-1 transition-[color,scale] duration-150 active:scale-[0.9] ${active ? 'text-cp-link' : 'text-cp-ink-3 hover:text-cp-ink'}`}
                   >
                     <span className="relative">
-                      <Icon size={25} strokeWidth={1.75} filled={active} />
+                      <Icon size={23} strokeWidth={1.75} filled={active} />
                       {badge > 0 && (dot
                         ? <span aria-hidden="true" data-badge={key} className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-cp-bg" />
                         : (
@@ -5773,6 +5791,7 @@ export default function App() {
                           </span>
                         ))}
                     </span>
+                    <span aria-hidden className={`text-[10.5px] leading-none ${active ? 'font-bold' : 'font-medium'}`} data-nav-label="">{label}</span>
                   </button>
                 );
               })}

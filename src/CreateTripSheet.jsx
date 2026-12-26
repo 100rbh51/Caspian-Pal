@@ -249,7 +249,7 @@ export default function CreateTripSheet({
           </p>
           {!createdTrip.routeSaved && <p className="mt-3 text-xs text-cp-danger">The route could not be saved. Open the trip and tap Edit trip to add it again.</p>}
           <p className="mt-4 max-w-xs text-xs leading-relaxed text-cp-sub">
-            Share the ID so friends can search for it. Join requests show up in your notifications and in Explore → Requests, and the trip chat opens when your first companion is accepted.
+            Share the ID so friends can search for it. Join requests show up in your notifications and in Trips → Requests, and the trip chat opens when your first companion is accepted.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 pb-2">

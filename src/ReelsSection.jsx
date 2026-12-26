@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BarChart3, Bookmark, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bookmark, Coins, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
 import ReelsIcon from './ReelsIcon';
 import { supabase } from './supabase';
 import { EmptyState, Sheet, Skeleton, SkeletonGroup } from './travelUi';
@@ -86,7 +86,7 @@ const MenuRow = ({ icon: Icon, label, note = '', danger = false, onClick }) => (
  * button) calling onClose. A tag or category tapped there goes to onBrowseTag / onBrowseCategory.
  */
 export default function ReelsSection({
-  currentUser, isActive = true, openStudioToken = 0, openStudioAudio = null, openCreatorStudioToken = 0, focusReelId = '', focusToken = 0,
+  currentUser, isActive = true, openStudioToken = 0, openStudioAudio = null, openCreatorStudioToken = 0, onOpenEarnings = null, focusReelId = '', focusToken = 0,
   focusComments = false, focusCommentId = '', onOpenProfile, playlist = null, onClose, onBrowseTag, onBrowseCategory
 }) {
   const userId = currentUser?.id || '';
@@ -879,6 +879,9 @@ export default function ReelsSection({
             <MenuRow icon={Bookmark} label="Saved" note="All saved and your collections" onClick={() => openHubItem('saved')} />
             <MenuRow icon={History} label="Watch history" note="Reels you have watched" onClick={() => openHubItem('history')} />
             <MenuRow icon={BarChart3} label="Creator studio" note="Views, watch time, engagement and drafts" onClick={() => openHubItem('studio')} />
+            {typeof onOpenEarnings === 'function' && (
+              <MenuRow icon={Coins} label="Earnings" note="Your Coins and withdrawals" onClick={() => { closeSheet(); onOpenEarnings(); }} />
+            )}
           </div>
         </Sheet>
       )}

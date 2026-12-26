@@ -828,8 +828,8 @@
 }
 
 /* ---------- The website (src/website, caspianpal.me on the web) ----------
-   It has its own fixed palette: light editorial sections between a dark photo hero and the
-   royal-blue footer. The app's Light-mode remaps (white ink turning slate, and so on) are put back
+   It has its own fixed palette: white and mist sections with the brand ink and blue, and an ink
+   footer. The app's Light-mode remaps (white ink turning slate, and so on) are put back
    here, numbers set proportionally, and the page grows with its content instead of filling the
    app's fixed frame. main.jsx sets data-site on <html> while it is on screen. */
 .cp-site {
@@ -845,7 +845,7 @@ html[data-site] body,
 html[data-site] #root {
   height: auto;
   min-height: 100%;
-  background: #07101f;
+  background: #fff;
 }
 html[data-site] .cp-launch-logo { display: none; }
 @keyframes cp-site-rise {
@@ -861,3 +861,12 @@ html[data-site] .cp-launch-logo { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .cp-site-rise, .cp-site-drop { animation: none; }
 }
+/* A trip ticket's tear line (website, OpenTrips.jsx): a dashed rule with a half circle cut into
+   each edge. The half circles sit over the card's 1px border, so the card must not clip them. */
+.cp-ticket-perf { position: relative; height: 0; margin: 0 20px; border-top: 2px dashed #DCE3EE; }
+.cp-ticket-perf::before, .cp-ticket-perf::after {
+  content: ''; position: absolute; top: -13px; width: 12px; height: 24px;
+  background: #F2F5FA; border: 1px solid #DCE3EE;
+}
+.cp-ticket-perf::before { left: -21px; border-left: 0; border-radius: 0 12px 12px 0; }
+.cp-ticket-perf::after { right: -21px; border-right: 0; border-radius: 12px 0 0 12px; }

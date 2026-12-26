@@ -1,6 +1,6 @@
 // The tab bar's own icons, drawn on the same 24px grid as lucide with a 1.75px stroke. The open tab
 // shows the filled (or, for Search, bolder) version in the accent colour; the others are outlines.
-// Reels and Messages use ReelsIcon and MessagesIcon, which have the same `filled` prop.
+// Chats uses MessagesIcon (and Reels, inside Feed, uses ReelsIcon), which have the same `filled` prop.
 
 const svgProps = (size, strokeWidth, className, rest) => ({
   xmlns: 'http://www.w3.org/2000/svg',
@@ -48,6 +48,16 @@ export function ExploreIcon({ size = 24, strokeWidth = 1.75, filled = false, cla
       {filled
         ? <path d={`${DISC}${NEEDLE}`} fill="currentColor" fillRule="evenodd" stroke="none" />
         : <><circle cx="12" cy="12" r="9" /><path d={NEEDLE} /></>}
+    </svg>
+  );
+}
+
+// A head and shoulders. The filled version is solid; the outline keeps the shoulders open.
+export function ProfileIcon({ size = 24, strokeWidth = 1.75, filled = false, className = '', ...rest }) {
+  return (
+    <svg {...svgProps(size, strokeWidth, className, rest)} data-nav-icon={filled ? 'filled' : 'outline'}>
+      <circle cx="12" cy="8" r="4" fill={filled ? 'currentColor' : 'none'} />
+      <path d={filled ? 'M4.5 20.5a7.5 6.5 0 0 1 15 0z' : 'M4.5 20.5a7.5 6.5 0 0 1 15 0'} fill={filled ? 'currentColor' : 'none'} />
     </svg>
   );
 }

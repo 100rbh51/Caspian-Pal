@@ -85,7 +85,9 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
                   event.preventDefault();
                   onBackToWebsite();
                 }}
-                className="-ml-2 inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-[14px] font-semibold text-cp-sub transition-colors duration-150 hover:text-white"
+                // 44px on screen: the desktop preview draws the app at --cp-preview-zoom (0.9), so the height is
+                // divided by it there; phones have no zoom and get 44px.
+                className="-ml-2 inline-flex h-[calc(2.75rem/var(--cp-preview-zoom,1))] items-center gap-1.5 rounded-full px-2 text-[14px] font-semibold text-cp-sub transition-colors duration-150 hover:text-white"
               >
                 <ArrowLeft size={17} strokeWidth={2} aria-hidden />
                 Back to website

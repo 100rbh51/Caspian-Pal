@@ -383,7 +383,7 @@ export function MuteBlockPage() {
           ? mutedChats.map(({ key, person, subtitle }) => (
             <PersonRow key={key} person={person} subtitle={subtitle} actionLabel="Unmute" onAction={() => { chatInbox.setMuted(key, false); toast(`${personName(person)} unmuted.`); }} />
           ))
-          : <Empty>No muted chats. Hold a chat in Messages to mute it.</Empty>}
+          : <Empty>No muted chats. Hold a chat in Chats to mute it.</Empty>}
       </SettingsSection>
       <SettingsSection id="muted-accounts" title="Muted accounts" footer="Their posts and Reels stay out of your Home feed. They aren’t told.">
         <LoadState state={muted.status === 'ready' ? '' : muted.status} what="muted accounts" onRetry={() => {}} />
