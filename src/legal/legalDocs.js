@@ -77,6 +77,15 @@ const TERMS = {
       ]
     },
     {
+      id: 'money',
+      heading: 'Fees, sponsored cards and partner links',
+      blocks: [
+        'Caspian Pal only takes a fee on a trip when the trip’s cost breakdown shows one. The breakdown shows the host’s share, Caspian Pal’s fee and the total per traveller before you ask to join.',
+        'We may show a few cards marked Sponsored between Reels and between trips in Explore. They never appear in messages, group chats, navigation or ID checks, we don’t use your activity to choose them, and you can hide any of them. Before sponsored cards first appear, we’ll tell you in the app.',
+        'Trip pages can list stays, rentals or trip insurance marked Partner. Partners are added by our team, and we may earn a commission when you book with them. The booking is between you and the partner, so check their terms before you pay.'
+      ]
+    },
+    {
       id: 'safety',
       heading: 'Your safety',
       blocks: [
@@ -101,7 +110,7 @@ const TERMS = {
         'Reels must be between 15 seconds and 3 minutes long. 1 view = minimum 10 seconds watched, strictly 1 per account, and your own views don’t count.',
         'When a Reel generates verified net revenue, you receive 35% of it as Caspian Coins (1 Coin = ₹1). ' + 'Example: If your video generates ₹10 in net earnings (after streaming/gateway costs), you receive ₹3.50 (3.50 Caspian Coins). Likes, comments, and shares do not generate payouts. If net ad revenue is ₹0, 0 Coins are credited.',
         'Earnings accumulate as Caspian Coins for the first 6 months and unlock for direct bank/UPI withdrawal starting in Month 7 (minimum ₹500 balance + Govt ID verified).',
-        'Caspian Pal has no ads or paid features today, so no Reel earns revenue yet. The full Creator monetization & Caspian Coins terms, including taxes and what happens to Coins when an account closes, are in Other legal.'
+        'No Reel earns revenue yet, so every balance is 0 Coins. The full Creator monetization & Caspian Coins terms, including taxes and what happens to Coins when an account closes, are in Other legal.'
       ]
     },
     {
@@ -186,7 +195,7 @@ const PRIVACY = {
   noun: 'this policy',
   intro: 'This policy explains what information Caspian Pal collects, why we need it, who can see it, and the choices you have. It covers the app and caspianpal.me.',
   summary: [
-    'We don’t sell your data and we don’t show ads.',
+    'We don’t sell your data, and we don’t use ad trackers.',
     'Your full government ID number never leaves your phone. We keep a locked, one-way fingerprint of it and its last 4 characters.',
     'Live location is off until you turn it on, and only your trip group sees it.',
     'You can download your data or delete your account at any time.'
@@ -301,6 +310,7 @@ const PRIVACY = {
           list: [
             'Service providers that host our database, file storage and servers, and the notification service built into your phone. They handle data only to run Caspian Pal for us.',
             'Authorities, when the law requires it or when it is needed to protect someone from serious harm.',
+            'Businesses whose links you open: when you open a partner or sponsored link, that business sees the visit and any referral code in the link. We don’t send them your name, contact details or trips.',
             'Anyone else only with your permission, for example when you share a post or a link yourself.'
           ]
         },
@@ -529,7 +539,7 @@ const CREATOR_TERMS = {
       id: 'today',
       heading: 'Where earnings stand today',
       blocks: [
-        'Caspian Pal has no ads or paid features today, so Reels don’t generate net revenue yet and every balance is 0 Coins. These terms explain how earnings work once revenue starts. Before we show ads or change how Caspian Pal earns money, we update these terms and our Privacy Policy and tell you in the app.'
+        'Reels don’t generate net revenue yet, so every balance is 0 Coins. These terms explain how earnings work once revenue starts. Before Reels start earning or these rules change, we update these terms and tell you in the app.'
       ]
     },
     {

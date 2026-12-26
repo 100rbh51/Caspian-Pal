@@ -5,6 +5,8 @@ import {
   isNamedTitle, perPersonLabel, todayIST, tripLengthDays, tripTitleOf
 } from './tripUtils';
 import { tripCoverFor } from './trips/tripCovers';
+import { useMonetization } from './monetization/AdSlotConfig';
+import { TripCostBreakdown } from './trips/TripBookingSheet';
 import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
 import RouteBuilder from './RouteBuilder';
@@ -129,6 +131,8 @@ export default function CreateTripSheet({
   const estimate = ESTIMATE_FIELDS.reduce((sum, field) => sum + (Number(form[field.key]) || 0), 0);
   const perPerson = equalShare(estimate, people);
   const budget = estimate > 0 ? equalShareRupees(estimate, people) : Number(form.budget_per_person);
+  // Shown only when the team switches the trip service fee on.
+  const monetization = useMonetization();
   const costSplit = estimate > 0
     ? ESTIMATE_FIELDS.filter((field) => Number(form[field.key]) > 0).map((field) => field.category)
     : form.cost_split;
@@ -372,6 +376,7 @@ export default function CreateTripSheet({
                 </div>
               </div>
             )}
+            <TripCostBreakdown share={estimate > 0 ? perPerson : budget} settings={monetization} className="mt-3" />
           </Section>
 
           <Section number={4} id="trip-safety" icon={ShieldCheck} title="Safety and who can join" hint="Everyone who asks to join has a verified government ID.">

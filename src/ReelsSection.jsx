@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BarChart3, Bookmark, EyeOff, Flag, FolderPlus, History, Hourglass, Link2, PencilLine, RotateCcw, SlidersHorizontal, Trash2, UserX, X } from 'lucide-react';
 import ReelsIcon from './ReelsIcon';
 import { supabase } from './supabase';
@@ -16,6 +16,8 @@ import {
 import { useDailyWatch, usePageVisible, useReelPrefs } from './reels/reelsHooks';
 import { useBackLayer } from './backStack';
 import { useHiddenAuthors } from './hiddenAuthors';
+import { AD_PLACEMENTS, slotsBefore, useSponsoredCards, withSponsoredSlots } from './monetization/AdSlotConfig';
+import NativeAdCard from './monetization/NativeAdCard';
 
 const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
 const ReelShareSheet = lazy(() => import('./reels/ReelShareSheet'));
@@ -151,6 +153,16 @@ export default function ReelsSection({
   const view = prefsReady && feed.key === feedKey ? feed : LOADING;
 
   useEffect(() => { viewRef.current = view; }, [view]);
+
+  // Sponsored cards: one after every few Reels in the Reels tab only (never in the Search player),
+  // and only while the team has them switched on. The list below is what scrolls; `active` counts
+  // its slots, so a Reel's slot is its index plus the sponsored slots before it.
+  const sponsored = useSponsoredCards(AD_PLACEMENTS.reels, !viewer && Boolean(userId));
+  const slots = useMemo(() => withSponsoredSlots(view.items, sponsored.every, sponsored.cards), [sponsored.cards, sponsored.every, view.items]);
+  const slotsRef = useRef({ slots: [], every: 7, active: false });
+  useLayoutEffect(() => {
+    slotsRef.current = { slots, every: sponsored.every, active: slots.length !== view.items.length };
+  }, [slots, sponsored.every, view.items.length]);
   useEffect(() => () => {
     window.clearTimeout(toastTimer.current);
     window.cancelAnimationFrame(scrollFrame.current);
@@ -196,10 +208,12 @@ export default function ReelsSection({
     scroller.scrollTo({ top: index * scroller.clientHeight });
   }, [feed]);
 
+  // `index` is the Reel's place in the feed; it scrolls to that Reel's slot.
   const showIndex = useCallback((index) => {
-    scrollAfterRender.current = index;
-    activeRef.current = index;
-    setActive(index);
+    const slot = index + slotsBefore(index, slotsRef.current.every, slotsRef.current.active);
+    scrollAfterRender.current = slot;
+    activeRef.current = slot;
+    setActive(slot);
     setPausedId('');
   }, []);
 
@@ -294,7 +308,7 @@ export default function ReelsSection({
         activeRef.current = index;
         setActive(index);
         setPausedId('');
-        if (index >= viewRef.current.items.length - 3) void loadMore();
+        if (index >= Math.max(slotsRef.current.slots.length, viewRef.current.items.length) - 3) void loadMore();
       }
     });
   };
@@ -305,6 +319,15 @@ export default function ReelsSection({
     scroller.scrollTo({ top: index * scroller.clientHeight, behavior: 'smooth' });
   }, []);
 
+  // Hiding a sponsored card moves on to the next Reel rather than showing another card in its place.
+  const hideCard = sponsored.hide;
+  const hideSponsored = useCallback((id) => {
+    hideCard(id);
+    window.requestAnimationFrame(() => {
+      if (slotsRef.current.slots[activeRef.current]?.kind === 'ad') goTo(activeRef.current + 1);
+    });
+  }, [goTo, hideCard]);
+
   // Arrow keys and space on a keyboard (desktop).
   useEffect(() => {
     if (!isActive || sheet || panel) return undefined;
@@ -312,9 +335,10 @@ export default function ReelsSection({
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === 'ArrowDown') { event.preventDefault(); goTo(activeRef.current + 1); }
       if (event.key === 'ArrowUp') { event.preventDefault(); goTo(Math.max(activeRef.current - 1, 0)); }
-      if (event.key === ' ' && viewRef.current.items[activeRef.current]) {
+      const slot = slotsRef.current.slots[activeRef.current];
+      if (event.key === ' ' && slot?.kind === 'item') {
         event.preventDefault();
-        const id = viewRef.current.items[activeRef.current].id;
+        const id = slot.item.id;
         setPausedId((current) => (current === id ? '' : id));
       }
       if (event.key === 'm') setMuted((value) => !value);
@@ -628,15 +652,19 @@ export default function ReelsSection({
         onScroll={onScroll}
         className="native-scrollbar-hidden absolute inset-0 snap-y snap-mandatory overflow-y-scroll overscroll-contain"
       >
-        {items.map((reel, index) => (Math.abs(index - active) > 2
-          ? <div key={reel.id} aria-hidden className="h-full w-full snap-start snap-always bg-black" />
-          : (
+        {slots.map((slot, index) => {
+          if (Math.abs(index - active) > 2) {
+            return <div key={slot.kind === 'ad' ? slot.key : slot.item.id} aria-hidden data-sponsored-slot={slot.kind === 'ad' ? '' : undefined} className="h-full w-full snap-start snap-always bg-black" />;
+          }
+          if (slot.kind === 'ad') return <NativeAdCard key={slot.key} card={slot.card} variant="reel" onHide={hideSponsored} />;
+          const reel = slot.item;
+          return (
             <ReelCard
               key={reel.id}
               reel={reel}
               playing={canPlay && index === active}
               paused={pausedId === reel.id}
-              loadVideo={index === active || (index === active + 1 && !dataSaver)}
+              loadVideo={index === active || (index === active + (slots[active + 1]?.kind === 'ad' ? 2 : 1) && !dataSaver)}
               nearby
               dataSaver={dataSaver}
               muted={muted}
@@ -660,7 +688,8 @@ export default function ReelsSection({
               onMention={onOpenProfile ? onMention : undefined}
               onOpenProfile={onOpenProfile ? openProfile : undefined}
             />
-          )))}
+          );
+        })}
 
         {view.status === 'loading' && (
           <SkeletonGroup label="Loading Reels" className="relative h-full snap-start overflow-hidden">
@@ -699,7 +728,7 @@ export default function ReelsSection({
           </div>
         )}
 
-        {view.status === 'ready' && items.length > 0 && view.loadingMore && active >= items.length - 1 && (
+        {view.status === 'ready' && items.length > 0 && view.loadingMore && active >= slots.length - 1 && (
           <SkeletonGroup label="Loading more Reels" className="flex h-full snap-start items-center justify-center gap-2">
             {[0, 1, 2].map((dot) => <Skeleton key={dot} className="h-2 w-2 rounded-full bg-white/30" />)}
           </SkeletonGroup>

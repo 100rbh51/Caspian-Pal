@@ -26,6 +26,11 @@ import { originPattern } from './originFilter';
 import { rankTripsForStyle, tripStyleScore } from './travelStyle';
 import useEdgeFade from './drawer/useEdgeFade';
 import { tripCoverFor } from './trips/tripCovers';
+import { AD_PLACEMENTS, useMonetization, useSponsoredCards, withSponsoredSlots } from './monetization/AdSlotConfig';
+import NativeAdCard from './monetization/NativeAdCard';
+import { hostShareOf } from './monetization/platformFee';
+import TripBookingSheet, { TripCostBreakdown } from './trips/TripBookingSheet';
+import DestinationPartnersCard from './trips/DestinationPartnersCard';
 
 // Edit trip reuses the Post a trip sheet.
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
@@ -376,6 +381,8 @@ export default function TripsSection({
   travelStyle = null
 }) {
   const userId = currentUser?.id || '';
+  // Sponsored cards between Explore trips, only while the team has them switched on.
+  const exploreSponsored = useSponsoredCards(AD_PLACEMENTS.explore, Boolean(userId));
   // Built from the values, not the profile object: App hands down a new object after every feed
   // refresh, and that must not look like a different member (it used to reload the whole list).
   const viewerGender = travellerProfile?.gender || '';
@@ -914,7 +921,7 @@ export default function TripsSection({
     await refreshTrip(detailTrip.id);
   };
 
-  const renderTrips = (ids, emptyText, { matches = null, editable = false, emptyAction = null } = {}) => {
+  const renderTrips = (ids, emptyText, { matches = null, editable = false, emptyAction = null, sponsored = null } = {}) => {
     const rows = ids.map((id) => tripsById[id]).filter(Boolean);
     if (!rows.length) {
       return (
@@ -926,23 +933,27 @@ export default function TripsSection({
     }
     return (
       <div>
-        {rows.map((trip) => (
-          <TripCard
-            key={trip.id}
-            trip={trip}
-            host={profiles[trip.creator_id]}
-            hostStats={stats.get(trip.creator_id)}
-            myRequest={myRequests[trip.id]}
-            role={roles[trip.id]}
-            viewer={viewer}
-            pendingCount={trip.creator_id === userId ? hostPending[trip.id] || 0 : 0}
-            onOpen={openDetail}
-            onRequest={openJoin}
-            onVerify={openVerify}
-            match={Boolean(matches?.has(trip.id))}
-            onEdit={editable ? setEditTripId : null}
-          />
-        ))}
+        {withSponsoredSlots(rows, sponsored?.every || 0, sponsored?.cards || []).map((slot) => {
+          if (slot.kind === 'ad') return <NativeAdCard key={slot.key} card={slot.card} variant="explore" onHide={sponsored.hide} />;
+          const trip = slot.item;
+          return (
+            <TripCard
+              key={trip.id}
+              trip={trip}
+              host={profiles[trip.creator_id]}
+              hostStats={stats.get(trip.creator_id)}
+              myRequest={myRequests[trip.id]}
+              role={roles[trip.id]}
+              viewer={viewer}
+              pendingCount={trip.creator_id === userId ? hostPending[trip.id] || 0 : 0}
+              onOpen={openDetail}
+              onRequest={openJoin}
+              onVerify={openVerify}
+              match={Boolean(matches?.has(trip.id))}
+              onEdit={editable ? setEditTripId : null}
+            />
+          );
+        })}
       </div>
     );
   };
@@ -1124,7 +1135,7 @@ export default function TripsSection({
                   <Sparkles size={13} aria-hidden className="shrink-0" />Picked for your travel style
                 </p>
               )}
-              {renderTrips(exploreOrder.ids, '', { matches: exploreOrder.matches })}
+              {renderTrips(exploreOrder.ids, '', { matches: exploreOrder.matches, sponsored: exploreSponsored })}
             </>
           ) : (
             <EmptyState
@@ -1249,10 +1260,15 @@ export default function TripsSection({
       )}
 
       {joinTrip && (
-        <Sheet title="Request to join" onClose={closeJoin} busy={Boolean(actionBusy)}>
-          <div className="space-y-4 pt-1">
+        <TripBookingSheet
+          trip={joinTrip}
+          busy={Boolean(actionBusy)}
+          onClose={closeJoin}
+          onOpenDetail={openDetail}
+          showDone={myRequests[joinTrip.id]?.status === 'pending'}
+          summary={(
             <div className={`${ui.card} p-3.5`}>
-              <p className="line-clamp-2 break-words text-[15px] font-bold leading-snug">{joinTrip.title}</p>
+              <p className="line-clamp-2 break-words text-[15px] font-bold leading-snug">{tripTitleOf(joinTrip)}</p>
               <TripRoute trip={joinTrip} className="mt-1" />
               <p className="mt-1.5 text-xs tabular-nums text-cp-sub">{formatDateRange(joinTrip)} · {durationLabel(joinTrip)} · {perPersonLabel(joinTrip.budget_per_person)}</p>
               {joinTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5"><CostSplitTags trip={joinTrip} /></div>}
@@ -1262,28 +1278,23 @@ export default function TripsSection({
                 <VerifiedBadge verified={profiles[joinTrip.creator_id]?.is_verified} size={13} />
               </p>
             </div>
-            <ActionError text={actionError} needsVerify={actionNeedsVerify} onVerify={openVerify} />
-            <JoinSection
-              trip={joinTrip}
-              host={profiles[joinTrip.creator_id]}
-              viewer={viewer}
-              isMember={Boolean(roles[joinTrip.id])}
-              myRequest={myRequests[joinTrip.id]}
-              note={introNote}
-              onNoteChange={setIntroNote}
-              busy={actionBusy}
-              onRequest={() => void requestToJoin(joinTrip)}
-              onWithdraw={() => void withdrawRequest(joinTrip)}
-              onVerify={openVerify}
-            />
-            <div className="flex items-center justify-between gap-3 pb-1">
-              <button type="button" disabled={Boolean(actionBusy)} onClick={() => openDetail(joinTrip.id)} className="text-xs font-semibold text-cp-link disabled:opacity-40">See trip details</button>
-              {myRequests[joinTrip.id]?.status === 'pending' && (
-                <button type="button" disabled={Boolean(actionBusy)} onClick={closeJoin} className={`${ui.secondary} h-9 px-5 text-xs cp-hit`}>Done</button>
-              )}
-            </div>
-          </div>
-        </Sheet>
+          )}
+        >
+          <ActionError text={actionError} needsVerify={actionNeedsVerify} onVerify={openVerify} />
+          <JoinSection
+            trip={joinTrip}
+            host={profiles[joinTrip.creator_id]}
+            viewer={viewer}
+            isMember={Boolean(roles[joinTrip.id])}
+            myRequest={myRequests[joinTrip.id]}
+            note={introNote}
+            onNoteChange={setIntroNote}
+            busy={actionBusy}
+            onRequest={() => void requestToJoin(joinTrip)}
+            onWithdraw={() => void withdrawRequest(joinTrip)}
+            onVerify={openVerify}
+          />
+        </TripBookingSheet>
       )}
 
       {reportTripId && (
@@ -1315,6 +1326,7 @@ function TripDetail({
   const canEdit = isHost && trip.status === 'Planning' && Boolean(onEdit);
   const routeStops = routeForTrip(trip, stops || []).stops;
   const live = useTripLiveTracking({ supabase, trip, viewerId: viewer?.id, enabled: isHost || isMember });
+  const monetization = useMonetization();
 
   return (
     <div className="space-y-4 pt-1">
@@ -1398,7 +1410,8 @@ function TripDetail({
       )}
 
       {!isHost && !isMember && (
-        <section aria-label="Join this trip">
+        <section aria-label="Join this trip" className="space-y-3">
+          <TripCostBreakdown share={hostShareOf(trip)} settings={monetization} />
           <JoinSection
             trip={trip}
             host={host}
@@ -1413,6 +1426,8 @@ function TripDetail({
           />
         </section>
       )}
+
+      {trip.status !== 'Trip Completed' && <DestinationPartnersCard trip={trip} />}
 
       {(canCancel || (isMember && !isHost && trip.status !== 'Trip Completed')) && (
         <div className="border-t border-white/[0.08] pt-3">

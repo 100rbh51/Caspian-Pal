@@ -229,7 +229,7 @@ export default function CreatorStudioSheet({
               {studio.lifetimeCoins === 0 && studio.ledger.length === 0 && (
                 <p data-earnings-note="" className="m-0 mt-4 flex gap-2 text-[12.5px] leading-relaxed text-cp-sub">
                   <Info size={15} aria-hidden className="mt-0.5 shrink-0 text-cp-faint" />
-                  <span>No Reel earns revenue yet: Caspian Pal has no ads or paid features today, so balances stay at 0 Coins for now. Your qualified views still add up.</span>
+                  <span>No Reel earns revenue yet, so balances stay at 0 Coins for now. Your qualified views still add up.</span>
                 </p>
               )}
             </section>

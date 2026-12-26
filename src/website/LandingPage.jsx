@@ -254,7 +254,7 @@ function Hero() {
 const TRUST = [
   { icon: ShieldCheck, title: 'ID check before every trip', text: 'Hosts and companions verify a government ID.' },
   { icon: BadgeCheck, title: '18+ only', text: 'Every member must be 18 or older.' },
-  { icon: Lock, title: 'Your data stays yours', text: 'No ads, and we never sell your data.' },
+  { icon: Lock, title: 'Your data stays yours', text: 'No ad trackers, and we never sell your data.' },
   { icon: MapPin, title: 'Made for India', text: 'Built for travellers exploring India.' }
 ];
 
@@ -467,7 +467,7 @@ function Creators() {
               ))}
             </ul>
             <p className="m-0 mt-8 max-w-xl rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 text-[14px] leading-relaxed text-white/[0.74]" data-site-no-revenue="">
-              Caspian Pal has no ads or paid features yet, so every balance starts at 0 Coins. Your qualified views still add up.
+              No Reel earns revenue yet, so every balance starts at 0 Coins. Your qualified views still add up.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <AppLink className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-[#0B1220] transition-transform duration-150 hover:bg-slate-100 active:scale-[0.98]">
