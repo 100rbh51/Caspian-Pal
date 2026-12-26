@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowUp, Check, CheckCircle2, MapPin, MessagesSquare, Plus, Quote, RefreshCw, Route, Users, WifiOff } from 'lucide-react';
+import { AlertCircle, ArrowUp, Check, CheckCircle2, MapPin, MessagesSquare, Plus, Quote, RefreshCw, Route, WifiOff } from 'lucide-react';
 import { EmptyState, Sheet, VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
-import { formatDateRange, formatINR, seatsLabel, spotsLeft, tripTitleOf } from '../tripUtils';
+import { formatDateRange, perPersonLabel, placeNameOf, seatsLabel, spotsLeft, tripTitleOf } from '../tripUtils';
 import { PULL_THRESHOLD } from './usePullToRefresh';
 import { tripCoverFor } from '../trips/tripCovers';
 
@@ -186,10 +186,15 @@ export const TripFeedCard = React.memo(function TripFeedCard({
   const status = trip.trip_request_status || '';
   const going = status === 'accepted' || status === 'member';
   const canAsk = Boolean(onJoin) && !status && left > 0;
-  const overlay = [trip.trip_destination, dates].filter(Boolean).join(' · ');
+  const overlay = [placeNameOf(trip.trip_destination), dates].filter(Boolean).join(' · ');
   const title = tripTitleOf({ title: trip.trip_title, trip_code: trip.trip_code, destination: trip.trip_destination });
   const open = !trip.trip_status || trip.trip_status === 'Planning';
-  const tripLine = [trip.trip_origin ? `From ${trip.trip_origin}` : '', trip.trip_budget ? `${formatINR(trip.trip_budget)} per person` : ''].filter(Boolean).join(' · ');
+  // One quiet line under the photo: price, seats (or where the trip stands) and the start.
+  const tripLine = [
+    trip.trip_budget ? perPersonLabel(trip.trip_budget) : '',
+    open ? seatsLabel(shape) : STATUS_LABELS[trip.trip_status] || '',
+    trip.trip_origin ? `from ${placeNameOf(trip.trip_origin)}` : ''
+  ].filter(Boolean).join(' · ');
   return (
     <article aria-label={`Trip by ${trip.username}`} data-trip-card className="relative border-b border-cp-line pb-3.5">
       <div className="flex items-center gap-2.5 py-2.5 pl-3 pr-1">
@@ -226,27 +231,19 @@ export const TripFeedCard = React.memo(function TripFeedCard({
           </button>
         )}
       </div>
-      <button type="button" onClick={onOpenTrip} aria-label={`Open trip: ${title}`} data-trip-cover="" className="relative block aspect-[4/3] w-full overflow-hidden bg-zinc-900 text-left">
-        <img src={tripCoverFor(trip.trip_destination)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
-        <span className="absolute left-3 top-3 flex h-6 items-center gap-1 rounded-full bg-black/45 px-2.5 text-[11px] font-semibold text-white backdrop-blur-md">
-          <Route size={12} aria-hidden />Trip{STATUS_LABELS[trip.trip_status] ? ` · ${STATUS_LABELS[trip.trip_status]}` : ''}
-        </span>
-        {open && (
-          <span data-trip-seats="" className="absolute right-3 top-3 flex h-6 items-center gap-1 rounded-full bg-black/45 px-2.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
-            <Users size={12} aria-hidden />{seatsLabel(shape)}
-          </span>
-        )}
-        <span className="absolute inset-x-0 bottom-0 block bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.55)_45%,rgba(0,0,0,0.82)_100%)] px-4 pb-3.5 pt-14 text-white">
-          <span className="line-clamp-2 block text-[22px] font-bold leading-[1.15] tracking-[-0.02em]">{title}</span>
+      <button type="button" onClick={onOpenTrip} aria-label={`Open trip: ${title}`} data-trip-cover="" className="relative block aspect-[16/9] w-full overflow-hidden bg-zinc-900 text-left transition active:scale-[0.98]">
+        <img src={tripCoverFor(trip.trip_destination, trip.trip_origin)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+        <span className="absolute inset-x-0 bottom-0 block bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.5)_50%,rgba(0,0,0,0.78)_100%)] px-4 pb-3 pt-12 text-white">
+          <span className="line-clamp-2 block text-lg font-bold leading-snug tracking-[-0.01em]">{title}</span>
           {overlay && (
-            <span className="mt-1 flex min-w-0 items-center gap-1 text-[13px] font-medium tabular-nums text-white/85">
+            <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] tabular-nums text-white/85">
               <MapPin size={13} aria-hidden className="shrink-0" /><span className="truncate">{overlay}</span>
             </span>
           )}
         </span>
       </button>
       <div className="px-3 pt-2.5">
-        {tripLine && <p className="m-0 text-xs tabular-nums text-cp-sub">{tripLine}</p>}
+        {tripLine && <p data-trip-seats="" className="m-0 truncate text-[13px] tabular-nums text-cp-sub">{tripLine}</p>}
         {trip.caption && <p className="m-0 mt-1 line-clamp-2 text-[15px] leading-snug text-cp-ink">{trip.caption}</p>}
         <div className="mt-3 flex gap-2">
           {canAsk && (

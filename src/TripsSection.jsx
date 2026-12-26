@@ -7,7 +7,7 @@ import MessagesIcon from './MessagesIcon';
 import {
   DESTINATION_REGIONS, TRAVELLER_COLUMNS,
   cleanSearchTerm, costSplitPhrase, formatDateRange, formatINR, friendlyTripError, isPolicyError, isTripCode,
-  isMissingSchemaError, joinBlockCode, joinBlockReason, matchesRegion, normalizeTripCode, seatsLabel, selectTripsWithCostSplit, spotsLeft,
+  isMissingSchemaError, joinBlockCode, joinBlockReason, matchesRegion, normalizeTripCode, perPersonLabel, placeNameOf, seatsLabel, selectTripsWithCostSplit, spotsLeft,
   statsById, todayIST, tripLengthDays, tripTiming, tripTitleOf
 } from './tripUtils';
 import {
@@ -157,14 +157,15 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
       : () => onOpen(trip.id);
   const total = estimateTotalOf(trip);
   const spots = trip.status === 'Planning' ? seatsLabel(trip) : `${filled + 1} going`;
-  const region = tripRegion(trip.destination);
+  const place = placeNameOf(trip.destination);
+  const from = trip.origin_city ? placeNameOf(trip.origin_city) : '';
   return (
     <article className="relative border-b border-cp-line pb-4" data-explore-trip="">
       {/* Whole card opens the trip; the action and edit buttons sit above this layer. */}
-      <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${title}`} className="absolute inset-0 z-0 transition-[scale] duration-150 focus-visible:outline-2 focus-visible:outline-[#2563EB] active:scale-[0.99]" />
-      <div className="pointer-events-none relative z-[1]">
+      <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${title}`} className="peer absolute inset-0 z-0 focus-visible:outline-2 focus-visible:outline-[#2563EB]" />
+      <div className="pointer-events-none relative z-[1] origin-center transition-transform duration-150 peer-active:scale-[0.98]">
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-900">
-          <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+          <img src={tripCoverFor(trip.destination, trip.origin_city)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
           <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-wrap gap-1.5">
               {timing.phase !== 'ended' && (
@@ -179,26 +180,18 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
                 </span>
               )}
             </div>
-            <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-black/50 px-2.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md" data-trip-seats="">
-              <Users size={12} aria-hidden />{spots}
-            </span>
-          </div>
-          <div className="absolute inset-x-0 bottom-0 bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.5)_45%,rgba(0,0,0,0.82)_100%)] px-4 pb-3.5 pt-12 text-white">
-            <h3 className="m-0 line-clamp-2 break-words text-[21px] font-bold leading-[1.15] tracking-[-0.02em] text-white">{title}</h3>
-            <p className="m-0 mt-1 flex min-w-0 items-center gap-1 text-[13px] font-medium tabular-nums text-white/85">
-              <MapPin size={13} aria-hidden className="shrink-0" />
-              <span className="truncate">{[trip.destination, datesLabel(trip).replace(/\u00a0/g, ' ')].filter(Boolean).join(' · ')}</span>
-            </p>
           </div>
         </div>
         <div className="px-4 pt-3">
-          <p className="m-0 truncate text-xs tabular-nums text-cp-sub">
-            {[trip.origin_city ? `From ${trip.origin_city}` : region, durationLabel(trip)].filter(Boolean).join(' · ')}
+          <h3 className="m-0 line-clamp-2 break-words text-lg font-bold leading-snug tracking-[-0.01em] text-cp-ink">{title}</h3>
+          <p className="m-0 mt-1 flex min-w-0 items-center gap-1 text-[13px] tabular-nums text-cp-sub">
+            <MapPin size={13} aria-hidden className="shrink-0" />
+            <span className="truncate">{[from ? `${place} from ${from}` : place, datesLabel(trip).replace(/\u00a0/g, ' ')].filter(Boolean).join(' · ')}</span>
           </p>
           <p className="m-0 mt-0.5 truncate text-[13px] tabular-nums text-cp-sub">
-            {total
-              ? <><span className="font-semibold text-cp-ink">{formatMoney(equalShare(total, groupSizeOf(trip)))}</span> per person <span data-card-total="">of {formatMoney(total)} total</span></>
-              : <><span className="font-semibold text-cp-ink">{formatINR(trip.budget_per_person)}</span> per person</>}
+            <span className="font-semibold text-cp-ink">{total ? `${formatMoney(equalShare(total, groupSizeOf(trip)))} / person` : perPersonLabel(trip.budget_per_person)}</span>
+            <span data-trip-seats=""> · {spots}</span>
+            {total > 0 && <span data-card-total=""> · {formatMoney(total)} total</span>}
           </p>
           {hasTripTags(trip, pendingCount) && <div className="mt-2 flex flex-wrap items-center gap-1.5"><TripTags trip={trip} pendingCount={pendingCount} /></div>}
           <div className="mt-3 flex items-center gap-2.5">
@@ -1044,7 +1037,7 @@ export default function TripsSection({
             <div className="flex gap-2">
               <label className="relative min-w-0 flex-1">
                 <Search size={16} className="pointer-events-none absolute left-3.5 top-3 text-cp-faint" />
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Where to? Manali, Goa, Spiti" aria-label="Search trips by destination" className="cp-input h-10 w-full rounded-full pl-10 pr-10 text-[15px]" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Where to? Manali, Goa, Spiti" aria-label="Search trips by destination" className="cp-input cp-search h-10 w-full rounded-full pl-10 pr-10 text-[15px]" />
                 {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub"><X size={16} /></button>}
               </label>
               <button type="button" aria-label="Filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className={`cp-hit relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-90 ${filtersOpen || activeFilterCount ? 'bg-cp-ink text-cp-bg' : 'bg-cp-raised text-cp-ink'}`}>
@@ -1053,24 +1046,25 @@ export default function TripsSection({
               </button>
             </div>
             {filtersOpen && (
-              <div className="mt-2.5 grid grid-cols-2 gap-2">
-                <div className="col-span-2 min-w-0">
-                  <span className={ui.label}>From</span>
-                  <OriginPicker supabase={supabase} userId={userId} value={origin} onChange={setOrigin} blockedUsers={blockedUsers} />
+              <div className="mt-2 space-y-1.5" data-explore-filters="">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="w-[4.5rem] shrink-0 text-[13px] text-cp-sub">From</span>
+                  <div className="min-w-0 flex-1"><OriginPicker supabase={supabase} userId={userId} value={origin} onChange={setOrigin} blockedUsers={blockedUsers} /></div>
                 </div>
-                <div className="col-span-2 min-w-0" role="group" aria-label="Travel dates">
-                  <span className={ui.label}>Travel dates</span>
-                  <div className="mt-1 flex min-w-0 items-center gap-2">
-                    <input type="date" aria-label="Travelling from" min={todayIST()} value={fromDate} onChange={(event) => setFromDate(event.target.value)} className={`${ui.input} min-w-0 flex-1 px-2 text-xs [color-scheme:dark]`} />
-                    <span className="shrink-0 text-xs text-cp-sub">to</span>
-                    <input type="date" aria-label="Travelling until" min={fromDate || todayIST()} value={toDate} onChange={(event) => setToDate(event.target.value)} className={`${ui.input} min-w-0 flex-1 px-2 text-xs [color-scheme:dark]`} />
+                <div className="flex min-w-0 items-center gap-3" role="group" aria-label="Travel dates">
+                  <span className="w-[4.5rem] shrink-0 text-[13px] text-cp-sub">Dates</span>
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <input type="date" aria-label="Travelling from" min={todayIST()} value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="cp-input cp-search h-10 min-w-0 flex-1 rounded-full px-3 text-xs [color-scheme:dark]" />
+                    <span aria-hidden className="shrink-0 text-xs text-cp-faint">to</span>
+                    <input type="date" aria-label="Travelling until" min={fromDate || todayIST()} value={toDate} onChange={(event) => setToDate(event.target.value)} className="cp-input cp-search h-10 min-w-0 flex-1 rounded-full px-3 text-xs [color-scheme:dark]" />
                   </div>
                 </div>
-                <label className={ui.label}>Max ₹/person
-                  <input inputMode="numeric" value={maxBudget} placeholder="Any" onChange={(event) => setMaxBudget(event.target.value.replace(/\D/g, '').slice(0, 8))} className={`${ui.input} mt-1 px-2 text-xs`} />
+                <label className="flex min-w-0 items-center gap-3">
+                  <span className="w-[4.5rem] shrink-0 text-[13px] text-cp-sub">Max ₹</span>
+                  <input inputMode="numeric" aria-label="Max ₹ per person" value={maxBudget} placeholder="Any budget per person" onChange={(event) => setMaxBudget(event.target.value.replace(/\D/g, '').slice(0, 8))} className="cp-input cp-search h-10 min-w-0 flex-1 rounded-full px-3 text-[13px]" />
                 </label>
                 {activeFilterCount > 0 && (
-                  <button type="button" onClick={() => { setOrigin(null); setFromDate(''); setToDate(''); setMaxBudget(''); }} className="col-span-2 justify-self-start text-xs font-semibold text-cp-link">Clear filters</button>
+                  <button type="button" onClick={() => { setOrigin(null); setFromDate(''); setToDate(''); setMaxBudget(''); }} className="ml-[5.25rem] text-[13px] font-semibold text-cp-link cp-hit">Clear filters</button>
                 )}
               </div>
             )}
@@ -1081,7 +1075,7 @@ export default function TripsSection({
                   type="button"
                   aria-pressed={region === name}
                   onClick={() => setRegion(name)}
-                  className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${region === name ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-3 hover:text-cp-ink'} cp-hit`}
+                  className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition duration-150 active:scale-[0.98] ${region === name ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub hover:text-cp-ink'} cp-hit`}
                 >
                   {name}
                 </button>
@@ -1109,11 +1103,11 @@ export default function TripsSection({
                   type="button"
                   onClick={() => setQuery(place.name)}
                   aria-label={`${place.name}, ${place.count} open trip${place.count === 1 ? '' : 's'}`}
-                  className="relative aspect-[4/5] w-[118px] shrink-0 snap-start overflow-hidden rounded-xl bg-zinc-900 text-left transition-transform duration-150 active:scale-95"
+                  className="relative aspect-[4/5] w-[118px] shrink-0 snap-start overflow-hidden rounded-xl bg-zinc-900 text-left transition-transform duration-150 active:scale-[0.98]"
                 >
-                  <img src={tripCoverFor(place.name)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+                  <img src={tripCoverFor(place.name)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" data-trending-cover="" />
                   <span className="absolute inset-x-0 bottom-0 block bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.78)_100%)] px-2.5 pb-2 pt-8 text-white">
-                    <span className="block truncate text-sm font-semibold tracking-[-0.01em]">{place.name.split(',')[0].trim() || place.name}</span>
+                    <span className="block truncate text-sm font-semibold tracking-[-0.01em]">{placeNameOf(place.name) || place.name}</span>
                     <span className="block text-[11px] tabular-nums text-white/80">{place.count} open trip{place.count === 1 ? '' : 's'}</span>
                   </span>
                 </button>
@@ -1260,7 +1254,7 @@ export default function TripsSection({
             <div className={`${ui.card} p-3.5`}>
               <p className="line-clamp-2 break-words text-[15px] font-bold leading-snug">{joinTrip.title}</p>
               <TripRoute trip={joinTrip} className="mt-1" />
-              <p className="mt-1.5 text-xs tabular-nums text-cp-sub">{formatDateRange(joinTrip)} · {durationLabel(joinTrip)} · {formatINR(joinTrip.budget_per_person)}/person</p>
+              <p className="mt-1.5 text-xs tabular-nums text-cp-sub">{formatDateRange(joinTrip)} · {durationLabel(joinTrip)} · {perPersonLabel(joinTrip.budget_per_person)}</p>
               {joinTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5"><CostSplitTags trip={joinTrip} /></div>}
               <p className="mt-2.5 flex items-center gap-1.5 text-xs text-cp-sub">
                 <TravellerAvatar profile={profiles[joinTrip.creator_id]} size="h-6 w-6" />

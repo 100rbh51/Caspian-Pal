@@ -12,7 +12,7 @@ import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
-import { TRAVEL_PROFILE_COLUMNS, formatDateRange, isMissingSchemaError, seatsLabel, tripTitleOf } from './tripUtils';
+import { TRAVEL_PROFILE_COLUMNS, formatDateRange, isMissingSchemaError, tripTitleOf } from './tripUtils';
 import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton, VerifiedBadge } from './travelUi';
 import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
@@ -29,7 +29,6 @@ import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
 } from './home/homeApi';
 import { CaughtUpCard, CommunityFeed, FeedModeBar, FeedNotice, ModeEmpty, NewPostsPill, PullIndicator, RepostChoiceSheet, TripFeedCard } from './home/HomeFeedParts';
-import UpcomingTrips from './home/UpcomingTrips';
 import SuggestedCommunities from './SuggestedCommunities';
 import { PollEditor, PostPoll, QuoteEmbed } from './home/PostExtras';
 import { useSeenOnce } from './home/usePostExtras';
@@ -550,17 +549,11 @@ const FeedCard = React.memo(function FeedCard({
   const likeItem = () => (isReel ? actions.toggleReelLike(item.id) : actions.toggleLike(item.id));
   const saveItem = () => (isReel ? actions.toggleReelSave(item.id) : actions.toggleSaved(item.id));
   const openAuthor = () => actions.setSelectedProfileId(item.user_id);
-  // Travel posts: the place sits on the photo or video as a chip (in the header when there is no
-  // media) and opens that place in Search; a linked trip shows its dates and open seats below.
-  const placeOnMedia = hasMedia && Boolean(item.location);
-  const headerPlace = !placeOnMedia && item.location ? item.location : '';
+  // The place is a quiet line under the name that opens it in Search; a post linked to a trip gets
+  // one compact pill with the trip's name and dates.
+  const headerPlace = item.location || '';
   const subtitle = headerPlace ? '' : isSuggested ? 'Suggested for you' : '';
-  const tripLine = item.trip ? [
-    item.trip.destination,
-    item.trip.start_date && item.trip.end_date ? formatDateRange(item.trip) : '',
-    item.trip.status === 'Planning' && item.trip.max_companions ? seatsLabel(item.trip)
-      : item.trip.status === 'Trip Completed' ? 'Completed' : item.trip.status || ''
-  ].filter(Boolean).join(' · ') : '';
+  const tripDates = item.trip?.start_date && item.trip?.end_date ? formatDateRange(item.trip) : '';
   const viewsCount = Number(item.views_count) || 0;
   const showViews = isReel || item.views_count != null;
   const likesHidden = Boolean(item.hide_like_counts) && !isOwn;
@@ -600,8 +593,8 @@ const FeedCard = React.memo(function FeedCard({
             )}
           </div>
           {headerPlace && (
-            <button type="button" onClick={() => actions.openPlace(headerPlace)} data-post-place="" className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-xs leading-tight text-cp-ink-2 cp-hit">
-              <MapPin size={12} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{headerPlace}</span>
+            <button type="button" onClick={() => actions.openPlace(headerPlace)} aria-label={`Place: ${headerPlace}. Open in Search`} data-post-place="" className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-[13px] leading-tight text-cp-sub cp-hit">
+              <MapPin size={12} aria-hidden className="shrink-0" /><span className="truncate">{headerPlace}</span>
             </button>
           )}
           {subtitle && <p className="m-0 truncate text-xs leading-tight text-cp-sub">{subtitle}</p>}
@@ -678,17 +671,6 @@ const FeedCard = React.memo(function FeedCard({
           onWatched={isVideo ? (seconds) => void actions.recordFeedReelWatch(item.id, seconds) : null}
           onOpen={isReel ? () => actions.openFeedReel(item.id) : null}
         >
-          {placeOnMedia && (
-            <button
-              type="button"
-              onClick={(event) => { event.stopPropagation(); actions.openPlace(item.location); }}
-              aria-label={`Place: ${item.location}. Open in Search`}
-              data-post-place=""
-              className="absolute left-3 top-3 z-10 flex h-7 max-w-[calc(100%-5.5rem)] items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs font-semibold text-white backdrop-blur-md transition active:scale-95 cp-hit"
-            >
-              <MapPin size={13} aria-hidden className="shrink-0" /><span className="truncate">{item.location}</span>
-            </button>
-          )}
           {!isReel && item.music_preview_url && <MusicSegmentPlayer
             src={item.music_preview_url}
             title={item.music_title}
@@ -753,12 +735,9 @@ const FeedCard = React.memo(function FeedCard({
           </p>
         )}
         {!isReel && item.trip && (
-          <button type="button" onClick={() => actions.openTrip(item.trip.id)} aria-label={`Open trip: ${tripTitleOf(item.trip)}`} data-post-trip="" className="mt-2.5 flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-left ring-1 ring-white/[0.06] transition active:scale-[0.99]">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white"><Route size={17} aria-hidden /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-cp-ink">{tripTitleOf(item.trip)}</span>
-              {tripLine && <span className="block truncate text-xs tabular-nums text-cp-sub">{tripLine}</span>}
-            </span>
+          <button type="button" onClick={() => actions.openTrip(item.trip.id)} aria-label={`Open trip: ${tripTitleOf(item.trip)}`} data-post-trip="" className="mt-2 flex h-8 max-w-full items-center gap-1.5 rounded-full bg-cp-raised px-3 text-left text-[13px] leading-none text-cp-sub transition active:scale-[0.98] cp-hit">
+            <Route size={14} aria-hidden className="shrink-0 text-cp-link" />
+            <span className="min-w-0 truncate"><span className="font-semibold text-cp-ink">{tripTitleOf(item.trip)}</span>{tripDates && <span className="tabular-nums"> · {tripDates}</span>}</span>
           </button>
         )}
       </div>
@@ -845,7 +824,6 @@ export default function App() {
   // Refresh button, pull-to-refresh and the "New posts" pill.
   const [feedRefreshing, setFeedRefreshing] = useState(false);
   // Bumped by a pull or Refresh on Home, so the upcoming trips strip reloads with the feed.
-  const [upcomingTripsKey, setUpcomingTripsKey] = useState(0);
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const [newPostsCount, setNewPostsCount] = useState(0);
   // Polls on the posts loaded (post id to poll), the originals quoted (id to item, null when gone
@@ -1711,7 +1689,6 @@ export default function App() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     feedRefreshCountRef.current += 1;
     setFeedRefreshing(true);
-    setUpcomingTripsKey((value) => value + 1);
     extrasRequestedRef.current.polls = new Set();
     try {
       await Promise.all([
@@ -5447,15 +5424,6 @@ export default function App() {
                     </section>
                   )}
 
-                  {feedMode === 'Home' && (
-                    <UpcomingTrips
-                      supabase={supabase}
-                      userId={currentUser?.id || ''}
-                      refreshKey={`${networkRefreshKey}|${upcomingTripsKey}`}
-                      onOpenTrip={openTrip}
-                      onSeeAll={() => openTripsView('explore')}
-                    />
-                  )}
                   <FeedModeBar mode={feedMode} onChange={changeFeedMode} refreshing={feedRefreshing} onRefresh={() => void hardRefreshFeed()} />
                   {hasFeedItems && (
                     <FeedNotice offline={isOffline} error={isOffline ? '' : feedError} busy={feedRefreshing} onRetry={() => void hardRefreshFeed()} />

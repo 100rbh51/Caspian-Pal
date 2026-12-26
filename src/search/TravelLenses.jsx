@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, MapPin, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, MapPin, Plus, Search, ShieldCheck } from 'lucide-react';
 import { EmptyState, ListRowSkeleton, SkeletonGroup, TravellerAvatar, VerifiedBadge } from '../travelUi';
 import { FollowButton } from '../TravelerCards';
 import { followStateFor } from '../followActions';
-import { formatDateRange, seatsLabel, todayIST, tripTitleOf } from '../tripUtils';
+import { formatDateRange, placeNameOf, seatsLabel, todayIST, tripTitleOf } from '../tripUtils';
 import { tripCoverFor } from '../trips/tripCovers';
 import { userError } from '../userMessages';
 import { compactCount } from '../reels/reelsApi';
@@ -11,7 +11,8 @@ import TripRow from './TripRow';
 import { DATE_SLACK_DAYS, findTravelPartners, findTrips } from './travelPartners';
 
 // The one-tap sections at the top of Search: Discover (the photo and Reel grid), Trips, Places and
-// Travellers. Trips and Travellers share the "Find travel partner" bar (destination and dates).
+// Travellers. In Trips and Travellers the search bar takes the destination, and a dates pill below
+// it narrows the trips to the traveller's dates.
 
 const LENSES = [
   ['discover', 'Discover'],
@@ -22,7 +23,7 @@ const LENSES = [
 
 export function LensTabs({ lens, onChange }) {
   return (
-    <div role="tablist" aria-label="Search sections" data-search-lenses="" className="mt-2.5 grid grid-cols-4 gap-1 rounded-full bg-white/[0.06] p-1">
+    <div role="tablist" aria-label="Search sections" data-search-lenses="" className="-mx-1 -mb-3 mt-1 grid grid-cols-4">
       {LENSES.map(([id, label]) => {
         const on = lens === id;
         return (
@@ -32,9 +33,10 @@ export function LensTabs({ lens, onChange }) {
             role="tab"
             aria-selected={on}
             onClick={() => onChange(id)}
-            className={`h-8 min-w-0 rounded-full px-1 text-[13px] font-semibold transition duration-150 active:scale-95 ${on ? 'bg-cp-ink text-cp-bg' : 'text-cp-ink-3 hover:text-cp-ink'}`}
+            className={`relative h-11 min-w-0 px-1 text-sm font-semibold transition-colors duration-150 active:scale-[0.98] ${on ? 'text-cp-ink' : 'text-cp-sub hover:text-cp-ink'}`}
           >
             <span className="block truncate">{label}</span>
+            <span aria-hidden className={`absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-cp-ink transition-opacity ${on ? 'opacity-100' : 'opacity-0'}`} />
           </button>
         );
       })}
@@ -42,43 +44,45 @@ export function LensTabs({ lens, onChange }) {
   );
 }
 
-const dateInput = 'cp-input h-10 min-w-0 flex-1 rounded-xl px-2 text-xs tabular-nums';
+const dateInput = 'cp-input cp-search h-10 min-w-0 flex-1 rounded-full px-3 text-xs tabular-nums';
 
-/** Destination and travel dates. Typing is debounced by the sections that read it. */
+/**
+ * The section's title, a one-line note and a dates pill. The destination is typed in the search
+ * bar above; the dates open under the pill. Typing is debounced by the sections that read it.
+ */
 export function PartnerFinderBar({ value, onChange, title, note }) {
   const set = (patch) => onChange({ ...value, ...patch });
   const today = todayIST();
+  const hasDates = Boolean(value.from || value.to);
+  const [datesOpen, setDatesOpen] = useState(hasDates);
+  const datesLabel = hasDates ? formatDateRange({ start_date: value.from || value.to, end_date: value.to || value.from }) : 'Any dates';
   return (
-    <section aria-label={title} data-partner-finder="" className="border-b border-cp-line px-4 pb-3 pt-3">
-      <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em] text-cp-ink">{title}</h2>
-      {note && <p className="m-0 mt-0.5 text-xs leading-snug text-cp-sub">{note}</p>}
-      <label className="relative mt-2.5 block">
-        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-cp-faint"><MapPin size={16} strokeWidth={1.75} /></span>
-        <input
-          type="search"
-          value={value.destination}
-          enterKeyHint="search"
-          autoCapitalize="words"
-          maxLength={60}
-          onChange={(event) => set({ destination: event.target.value })}
-          placeholder="Destination, like Manali or Goa"
-          aria-label="Destination"
-          className="cp-input h-11 w-full rounded-xl pl-9 pr-10 text-[15px]"
-        />
-        {value.destination && (
-          <button type="button" aria-label="Clear destination" onClick={() => set({ destination: '' })} className="absolute right-1 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub cp-hit">
-            <X size={16} aria-hidden />
-          </button>
-        )}
-      </label>
-      <div role="group" aria-label="Travel dates" className="mt-2 flex min-w-0 items-center gap-2">
-        <CalendarDays size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-cp-faint" />
-        <input type="date" aria-label="Travel dates from" min={today} value={value.from} onChange={(event) => set({ from: event.target.value })} className={dateInput} />
-        <span className="shrink-0 text-xs text-cp-sub">to</span>
-        <input type="date" aria-label="Travel dates to" min={value.from || today} value={value.to} onChange={(event) => set({ to: event.target.value })} className={dateInput} />
+    <section aria-label={title} data-partner-finder="" className="px-4 pb-2 pt-4">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <h2 className="m-0 min-w-0 truncate text-lg font-bold tracking-[-0.01em] text-cp-ink">{title}</h2>
+        <button
+          type="button"
+          aria-expanded={datesOpen}
+          aria-label={`Travel dates: ${datesLabel}`}
+          onClick={() => setDatesOpen((open) => !open)}
+          data-dates-pill=""
+          className={`inline-flex h-8 max-w-[60%] shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium tabular-nums transition active:scale-[0.98] cp-hit ${hasDates ? 'bg-cp-ink text-cp-bg' : 'bg-cp-raised text-cp-ink-2'}`}
+        >
+          <CalendarDays size={14} aria-hidden className="shrink-0" />
+          <span className="truncate">{datesLabel}</span>
+          <ChevronDown size={14} aria-hidden className={`shrink-0 transition-transform ${datesOpen ? 'rotate-180' : ''}`} />
+        </button>
       </div>
-      {(value.from || value.to) && (
-        <button type="button" onClick={() => set({ from: '', to: '' })} className="mt-2 text-xs font-semibold text-cp-link cp-hit">Any dates</button>
+      {note && <p className="m-0 mt-0.5 text-[13px] leading-snug text-cp-sub">{note}</p>}
+      {datesOpen && (
+        <div role="group" aria-label="Travel dates" className="mt-2.5 flex min-w-0 items-center gap-1.5">
+          <input type="date" aria-label="Travel dates from" min={today} value={value.from} onChange={(event) => set({ from: event.target.value })} className={dateInput} />
+          <span aria-hidden className="shrink-0 text-xs text-cp-faint">to</span>
+          <input type="date" aria-label="Travel dates to" min={value.from || today} value={value.to} onChange={(event) => set({ to: event.target.value })} className={dateInput} />
+          {hasDates && (
+            <button type="button" onClick={() => set({ from: '', to: '' })} className="shrink-0 px-1 text-[13px] font-semibold text-cp-link cp-hit">Any dates</button>
+          )}
+        </div>
       )}
     </section>
   );
@@ -138,7 +142,7 @@ export function TripsLens({ supabase, finder, onFinderChange, hidden, onOpenTrip
   const where = placeName(finder.destination);
   return (
     <div className="min-w-0 pb-6" data-search-lens="trips">
-      <PartnerFinderBar value={finder} onChange={onFinderChange} title="Find a trip" note="Open trips with a seat free, by destination and dates." />
+      <PartnerFinderBar value={finder} onChange={onFinderChange} title="Find a trip" note="Open trips with a seat free, soonest first." />
       {result.status === 'loading' && <SkeletonGroup label="Finding trips" className="px-4 pt-3"><ListRowSkeleton rows={3} size="h-12 w-12" /></SkeletonGroup>}
       {result.status === 'error' && <LoadError text={result.error} onRetry={result.retry} />}
       {result.status === 'ready' && (trips.length ? (
@@ -189,13 +193,13 @@ function PartnerRow({ partner, viewerId, followingUserIds, pendingFollowUserIds,
         type="button"
         onClick={() => onOpenTrip(first.id)}
         aria-label={`Open trip: ${tripTitleOf(first)}`}
-        className="mt-2.5 flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white/[0.05] p-2 pr-3 text-left ring-1 ring-white/[0.06] transition active:scale-[0.99]"
+        className="mt-2.5 flex w-full min-w-0 items-center gap-3 rounded-xl bg-cp-raised p-2 pr-3 text-left transition active:scale-[0.98]"
       >
-        <img src={tripCoverFor(first.destination)} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+        <img src={tripCoverFor(first.destination, first.origin_city)} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-semibold text-cp-ink">{tripTitleOf(first)}</span>
-          <span className="block truncate text-xs tabular-nums text-cp-sub">
-            {[first.destination, formatDateRange(first), first.status === 'Planning' ? seatsLabel(first) : 'Group set'].join(' · ')}
+          <span className="block truncate text-sm font-semibold text-cp-ink">{tripTitleOf(first)}</span>
+          <span className="block truncate text-[13px] tabular-nums text-cp-sub">
+            {[placeNameOf(first.destination), formatDateRange(first), first.status === 'Planning' ? seatsLabel(first) : 'Group set'].join(' · ')}
           </span>
         </span>
         {more > 0 && <span className="shrink-0 text-[11px] font-semibold tabular-nums text-cp-faint">+{more} more</span>}
@@ -266,7 +270,7 @@ export function TravellersLens({
 export function PlacesLens({ destinations, onOpenPlace, onCreateTrip }) {
   return (
     <div className="min-w-0 pb-6" data-search-lens="places">
-      <h2 className="m-0 px-4 pb-2.5 pt-4 text-[15px] font-semibold tracking-[-0.01em] text-cp-ink">Trending destinations</h2>
+      <h2 className="m-0 px-4 pb-2.5 pt-4 text-lg font-bold tracking-[-0.01em] text-cp-ink">Trending destinations</h2>
       <ul className="m-0 grid list-none grid-cols-2 gap-2 px-4 py-0">
         {destinations.map((place) => {
           const trips = Number(place.trips) || 0;
@@ -278,7 +282,7 @@ export function PlacesLens({ destinations, onOpenPlace, onCreateTrip }) {
                 <img src={tripCoverFor(place.name)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
                 <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-[linear-gradient(to_top,rgba(0,0,0,0.78),rgba(0,0,0,0))]" />
                 <span className="absolute inset-x-2.5 bottom-2 block min-w-0 text-white">
-                  <span className="flex min-w-0 items-center gap-1 text-sm font-semibold leading-5"><MapPin size={13} aria-hidden className="shrink-0" /><span className="truncate">{place.name}</span></span>
+                  <span className="flex min-w-0 items-center gap-1 text-sm font-semibold leading-5"><MapPin size={13} aria-hidden className="shrink-0" /><span className="truncate">{placeNameOf(place.name) || place.name}</span></span>
                   {detail && <span className="block truncate text-[11px] tabular-nums text-white/80">{detail}</span>}
                 </span>
               </button>

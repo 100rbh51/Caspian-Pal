@@ -13,7 +13,7 @@ import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
 import {
-  TRIP_COLUMNS, TRIP_STAGES, formatDateRange, formatINR, isMissingSchemaError, stageIndex, tripTiming, tripTitleOf
+  TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, perPersonLabel, stageIndex, tripTiming, tripTitleOf
 } from './tripUtils';
 import { EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripTypePicker, VerifiedBadge } from './travelUi';
 import { errorReason, userError } from './userMessages';
@@ -1526,11 +1526,11 @@ const ProfileSection = ({
         }}
         className="flex w-full items-center gap-3 border-b border-cp-line px-4 py-3 text-left transition active:bg-white/[0.04]"
       >
-        <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+        <img src={tripCoverFor(trip.destination, trip.origin_city)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold text-white">{tripTitleOf(trip)}</span>
           <span className="block truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</span>
-          <span className="block truncate text-xs tabular-nums text-cp-faint">{done ? timing.label : `${timing.label} · ${formatINR(trip.budget_per_person)} per person`}</span>
+          <span className="block truncate text-xs tabular-nums text-cp-faint">{done ? timing.label : `${timing.label} · ${perPersonLabel(trip.budget_per_person)}`}</span>
         </span>
         <StatusPill tone={done ? 'good' : trip.myRole === 'creator' ? 'accent' : 'neutral'}>{done ? 'Completed' : trip.myRole === 'creator' ? 'Hosting' : 'Joined'}</StatusPill>
       </button>

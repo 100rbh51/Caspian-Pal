@@ -208,14 +208,14 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
 
   return (
     <>
-      <div className="relative mt-1">
+      <div className="relative">
         <button
           type="button"
           data-origin-filter=""
           aria-haspopup="dialog"
           aria-label={`Trips starting from: ${value?.label || 'Anywhere'}`}
           onClick={openSheet}
-          className={`${ui.input} flex items-center gap-2 text-left ${value ? 'pr-10' : ''}`}
+          className={`cp-input cp-search flex h-10 w-full items-center gap-2 rounded-full px-3 text-left text-sm ${value ? 'pr-10' : ''}`}
         >
           {value?.kind === 'near' ? <LocateFixed size={15} aria-hidden className="shrink-0 text-cp-link" /> : <MapPin size={15} aria-hidden className="shrink-0 text-cp-link" />}
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-cp-ink">{value?.label || 'Anywhere'}</span>
@@ -223,7 +223,7 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
           {!value && <ChevronDown size={15} aria-hidden className="shrink-0 text-cp-sub" />}
         </button>
         {value && (
-          <button type="button" aria-label="Show trips from anywhere" onClick={() => onChange(null)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] hover:text-cp-ink cp-hit">
+          <button type="button" aria-label="Show trips from anywhere" onClick={() => onChange(null)} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub transition hover:bg-white/[0.06] hover:text-cp-ink cp-hit">
             <X size={15} />
           </button>
         )}

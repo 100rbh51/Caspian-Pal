@@ -134,15 +134,32 @@ export const seatsLabel = (trip) => {
   return `${left} ${left === 1 ? 'seat' : 'seats'} left`;
 };
 
+// The place part of a destination, capitalised: "manali, Himachal Pradesh" reads "Manali".
+export const placeNameOf = (destination) => {
+  const place = String(destination || '').split(',')[0].trim();
+  return place ? place[0].toUpperCase() + place.slice(1) : '';
+};
+
+// Whether a title reads as a name: it has letters, and it isn't a trip ID. "10000", "₹50,000" and
+// "CP-TRIP-001" are not names.
+export const isNamedTitle = (title, tripCode = '') => {
+  const value = String(title || '').trim();
+  return Boolean(value) && /\p{L}/u.test(value) && !/^cp-trip-\d+$/i.test(value)
+    && value.toUpperCase() !== String(tripCode || '').trim().toUpperCase();
+};
+
 // A trip's name as people read it. The trip ID (CP-TRIP-001) is for search and sharing, never a
-// title: a missing or code-like title reads "Trip to <destination>" instead.
+// title, and neither is a number: a missing, numeric or code-like title reads "<Place> getaway",
+// the same rule as caspian_trip_name on the server.
 export const tripTitleOf = (trip) => {
   const title = String(trip?.title || trip?.trip_title || '').trim();
-  const code = String(trip?.trip_code || '').trim();
-  if (title && !/^cp-trip-\d+$/i.test(title) && title.toUpperCase() !== code.toUpperCase()) return title;
-  const destination = String(trip?.destination || trip?.trip_destination || '').split(',')[0].trim();
-  return destination ? `Trip to ${destination}` : 'Untitled trip';
+  if (isNamedTitle(title, trip?.trip_code)) return title;
+  const place = placeNameOf(trip?.destination || trip?.trip_destination);
+  return place ? `${place} getaway` : 'Untitled trip';
 };
+
+// A price per person as cards show it: "₹10,000 / person".
+export const perPersonLabel = (amount) => `${formatINR(amount)} / person`;
 
 export const stageIndex = (stage) => TRIP_STAGES.indexOf(stage);
 

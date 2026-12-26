@@ -357,6 +357,8 @@ export default function SearchSection({
 
   const showExplore = !searching && !focused;
   const showDiscover = showExplore && lens === 'discover';
+  // In Trips and Travellers the search bar takes the destination, so there is one search bar.
+  const destinationMode = showExplore && (lens === 'trips' || lens === 'travellers');
   const activeCategory = CATEGORIES.find((item) => item.label === chip) || null;
   useEffect(() => {
     const node = sentinelRef.current;
@@ -667,28 +669,44 @@ export default function SearchSection({
       <header className="cp-glass-bar sticky top-0 z-30 px-4 py-3 shadow-[0_var(--cp-hair)_0_var(--cp-line)] will-change-transform">
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1">
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-cp-faint"><Search size={18} strokeWidth={1.75} /></span>
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-cp-faint">{destinationMode ? <MapPin size={18} strokeWidth={1.75} /> : <Search size={18} strokeWidth={1.75} />}</span>
             <input
               ref={inputRef}
               type="search"
-              value={query}
+              value={destinationMode ? finder.destination : query}
               enterKeyHint="search"
-              autoCapitalize="none"
+              autoCapitalize={destinationMode ? 'words' : 'none'}
               autoCorrect="off"
               spellCheck={false}
-              onChange={(event) => { setQuery(event.target.value); setTab('Top'); setHubPlace(''); }}
-              onFocus={() => setFocused(true)}
+              onChange={(event) => {
+                if (destinationMode) {
+                  const destination = event.target.value.slice(0, 60);
+                  setFinder((current) => ({ ...current, destination }));
+                  return;
+                }
+                setQuery(event.target.value); setTab('Top'); setHubPlace('');
+              }}
+              onFocus={() => { if (!destinationMode) setFocused(true); }}
               onKeyDown={(event) => {
+                if (destinationMode) {
+                  if (event.key === 'Enter') event.currentTarget.blur();
+                  return;
+                }
                 if (event.key === 'Enter' && trimmed) {
                   remember(trimmed);
                   event.currentTarget.blur();
                   setFocused(false);
                 }
               }}
-              placeholder="Search trips, places, people"
-              aria-label="Search places, trips, people, tags, Reels and audio"
-              className="cp-input h-11 w-full rounded-full pl-10 pr-4 text-[15px]"
+              placeholder={destinationMode ? 'Where to? Manali, Goa, Spiti' : 'Search trips, places, people'}
+              aria-label={destinationMode ? 'Destination' : 'Search places, trips, people, tags, Reels and audio'}
+              className={`cp-input cp-search h-11 w-full rounded-full pl-10 text-[15px] ${destinationMode && finder.destination ? 'pr-11' : 'pr-4'}`}
             />
+            {destinationMode && finder.destination && (
+              <button type="button" aria-label="Clear destination" onClick={() => setFinder((current) => ({ ...current, destination: '' }))} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub cp-hit">
+                <X size={16} aria-hidden />
+              </button>
+            )}
           </label>
           {focused || searching ? (
             <button type="button" onClick={cancelSearch} className="shrink-0 px-1 text-[15px] font-medium text-cp-ink-2">Cancel</button>
@@ -810,12 +828,12 @@ export default function SearchSection({
         <PlacesLens destinations={placeTiles} onOpenPlace={openPlace} onCreateTrip={onCreateTrip} />
       ) : (
         <>
-          <div role="group" aria-label="Explore" className="flex min-w-0 items-center gap-2 px-4 pb-2 pt-3">
+          <div role="group" aria-label="Explore" className="flex min-w-0 items-center gap-2 px-4 pb-2.5 pt-3.5">
             <button
               type="button"
               aria-pressed={!activeCategory}
               onClick={() => pickChip(FOR_YOU_CHIP)}
-              className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-white/[0.06] text-cp-ink-3 hover:text-white' : 'bg-cp-ink text-cp-bg'} cp-hit`}
+              className={`h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition duration-150 active:scale-[0.98] ${activeCategory ? 'bg-cp-raised text-cp-ink-2 hover:text-cp-ink' : 'bg-cp-ink text-cp-bg'} cp-hit`}
             >
               For You
             </button>
@@ -825,7 +843,7 @@ export default function SearchSection({
               aria-expanded={categoryMenu}
               aria-label={activeCategory ? `Category, ${activeCategory.label}. Change category` : 'Choose a category'}
               onClick={() => setCategoryMenu(true)}
-              className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-2 hover:text-white'} cp-hit`}
+              className={`inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-medium transition duration-150 active:scale-[0.98] ${activeCategory ? 'bg-cp-ink text-cp-bg' : 'bg-cp-raised text-cp-ink-2 hover:text-cp-ink'} cp-hit`}
             >
               {activeCategory && <CategoryIcon id={activeCategory.id} size={15} strokeWidth={2} aria-hidden className="shrink-0" />}
               <span className="min-w-0 truncate">{activeCategory ? activeCategory.label : 'Category'}</span>

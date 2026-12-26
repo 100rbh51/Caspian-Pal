@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CheckCircle2, Lock, Minus, PenLine, Plus, Route, ShieldCheck, Sparkles, Users, Wallet } from 'lucide-react';
 import {
-  COST_SPLIT_OPTIONS, GENDER_PREFERENCES, TRIP_COLUMNS, addDays, formatDateRange, formatINR, friendlyTripError, hostGenderAllows,
-  todayIST, tripLengthDays, tripTitleOf
+  COST_SPLIT_OPTIONS, GENDER_PREFERENCES, TRIP_COLUMNS, addDays, formatDateRange, friendlyTripError, hostGenderAllows,
+  isNamedTitle, perPersonLabel, todayIST, tripLengthDays, tripTitleOf
 } from './tripUtils';
+import { tripCoverFor } from './trips/tripCovers';
 import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
 import RouteBuilder from './RouteBuilder';
@@ -158,6 +159,7 @@ export default function CreateTripSheet({
     }
     const title = form.title.trim();
     if (title.length < 3) next.title = 'Give your trip a short title (3+ characters).';
+    else if (!isNamedTitle(title, editTrip?.trip_code)) next.title = 'Use words for the title, like Shimla getaway. The price goes in the budget above.';
     if (!form.start_date || (form.start_date < today && (!editing || form.start_date !== editTrip.start_date))) next.start_date = 'Pick a start date from today onwards.';
     if (!form.end_date || form.end_date < form.start_date) next.end_date = 'End date must be on or after the start date.';
     else if (tripLengthDays(form) > 91) next.end_date = 'Trips can last up to 90 days.';
@@ -236,7 +238,7 @@ export default function CreateTripSheet({
             <CheckCircle2 size={26} strokeWidth={1.75} />
           </span>
           <p className="mt-4 max-w-full break-words text-xl font-bold leading-tight tracking-[-0.02em] text-cp-ink">{tripTitleOf(createdTrip)}</p>
-          <p className="mt-1 text-xs tabular-nums text-cp-sub">{createdTrip.destination} · {formatDateRange(createdTrip)} · {formatINR(createdTrip.budget_per_person)}/person</p>
+          <p className="mt-1 text-xs tabular-nums text-cp-sub">{createdTrip.destination} · {formatDateRange(createdTrip)} · {perPersonLabel(createdTrip.budget_per_person)}</p>
           {createdTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap justify-center gap-1.5"><CostSplitTags trip={createdTrip} /></div>}
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-3 py-1 text-xs text-cp-sub" data-created-trip-id="">
             Trip ID <span className="font-mono font-semibold tracking-wide text-cp-link-soft">{createdTrip.trip_code}</span>
@@ -265,7 +267,7 @@ export default function CreateTripSheet({
           {!locked && (estimate > 0 || destination) && (
             <p className="mb-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-sub">
               <span className="truncate">{destination ? `${origin ? `${origin} → ` : ''}${destination}` : 'Add your route'}{lengthLabel ? ` · ${lengthLabel.split(' · ')[0]}` : ''}</span>
-              <span className="shrink-0 font-semibold text-cp-ink">{estimate > 0 ? `${formatMoney(perPerson)}/person` : form.budget_per_person ? `${formatINR(budget)}/person` : ''}</span>
+              <span className="shrink-0 font-semibold text-cp-ink">{estimate > 0 ? `${formatMoney(perPerson)} / person` : form.budget_per_person ? perPersonLabel(budget) : ''}</span>
             </p>
           )}
           <button type="submit" form="cp-create-trip" disabled={busy || locked || stopsState === 'loading'} className={`${ui.primary} mb-1 h-12 w-full text-[15px]`} data-trip-submit>
@@ -288,9 +290,13 @@ export default function CreateTripSheet({
                 : <RouteBuilder stops={stops} onChange={updateStops} startDate={form.start_date} endDate={form.end_date} error={errors.stops} disabled={locked || busy} />}
             </div>
             {destination && (
-              <p className="mt-3 rounded-xl bg-[#2563EB]/[0.07] px-3 py-2 text-[12px] text-cp-sub">
-                Destination <span className="font-semibold text-cp-ink">{destination}</span>{origin ? <> · from <span className="font-semibold text-cp-ink">{origin}</span></> : ''}
-              </p>
+              <div className="mt-3 flex min-w-0 items-center gap-3" data-cover-preview="">
+                <img src={tripCoverFor(destination, origin)} alt="" decoding="async" className="h-14 w-20 shrink-0 rounded-xl object-cover" />
+                <p className="m-0 min-w-0 text-[13px] leading-snug text-cp-sub">
+                  <span className="block truncate font-semibold text-cp-ink">{destination}</span>
+                  {origin ? <span className="block truncate">from {origin}</span> : <span className="block">Cover photo for your trip card</span>}
+                </p>
+              </div>
             )}
           </Section>
 

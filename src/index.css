@@ -440,6 +440,10 @@
   .cp-input[data-valid="true"] { border-color: rgb(16 185 129 / 0.6); }
   .cp-input[aria-invalid="true"] { border-color: rgb(244 63 94 / 0.6); }
   .cp-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px rgb(244 63 94 / 0.3); }
+  /* Search bars and quick filters: a filled field with no outline until it has focus. */
+  .cp-input.cp-search { background-color: var(--cp-raised); border-color: transparent; }
+  .cp-input.cp-search:focus,
+  .cp-input.cp-search:focus-visible { border-color: transparent; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.45); }
 
   /* Gradients are only used as dark scrims over photos and video (for legible text), written as
      arbitrary bg-[linear-gradient(...)] values, never Tailwind's from-/via-/to- utilities. */

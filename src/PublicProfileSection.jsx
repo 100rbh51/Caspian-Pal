@@ -6,7 +6,7 @@ import {
 import MessagesIcon from './MessagesIcon';
 import ReelsIcon from './ReelsIcon';
 import { supabase as defaultSupabase } from './supabase';
-import { TRIP_COLUMNS, formatDateRange, formatINR, isMissingSchemaError, seatsLabel, spotsLeft, todayIST, tripTiming, tripTitleOf } from './tripUtils';
+import { TRIP_COLUMNS, formatDateRange, isMissingSchemaError, perPersonLabel, seatsLabel, spotsLeft, todayIST, tripTiming, tripTitleOf } from './tripUtils';
 import {
   BlockConfirm, EmptyState, GridSkeleton, ListRowSkeleton, ProfileSkeleton, RatingSummary, Sheet, Skeleton, SkeletonGroup, StatusPill,
   TagList, TravellerAvatar, VerifiedBadge
@@ -68,7 +68,7 @@ function ProfileTripCard({ trip, cta, onOpen }) {
       </p>
       <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums text-cp-sub">
         <span className="flex items-center gap-1"><CalendarDays size={12} aria-hidden />{formatDateRange(trip)}</span>
-        <span className="flex items-center gap-1"><Wallet size={12} aria-hidden />{formatINR(trip.budget_per_person)}/person</span>
+        <span className="flex items-center gap-1"><Wallet size={12} aria-hidden />{perPersonLabel(trip.budget_per_person)}</span>
         {trip.status === 'Planning' && (
           <span className="flex items-center gap-1 font-semibold text-cp-link-soft"><Users size={12} aria-hidden />{seatsLabel(trip)}</span>
         )}
