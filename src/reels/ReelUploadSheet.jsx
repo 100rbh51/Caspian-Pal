@@ -10,6 +10,7 @@ import { deleteDraft, newDraftId, saveDraft } from './reelDrafts';
 import MentionInput from './MentionInput';
 import ReelCategoryPicker from './ReelCategoryPicker';
 import { Choice } from './ReelTiles';
+import { useBackLayer } from '../backStack';
 
 const MAX_SOURCE_SECONDS = 600;
 const COVER_MAX_SIDE = 1080;
@@ -341,6 +342,14 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   };
 
   const busy = step === 'uploading' && !uploadError;
+  // Android back and Escape do what the header button does: a step back, the save-as-draft question
+  // before leaving a trimmed video, then close. Nothing happens while the Reel is posting.
+  useBackLayer(true, () => {
+    if (busy || draftState.busy) return;
+    if (leaving) setLeaving(false);
+    else if (step === 'pick' || step === 'uploading') onClose();
+    else back();
+  });
   const title = step === 'pick' ? 'New Reel' : step === 'edit' ? 'Trim and cover' : step === 'details' ? 'Details' : 'Posting';
 
   return (

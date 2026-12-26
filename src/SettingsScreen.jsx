@@ -4,12 +4,11 @@
 // (profiles.privacy_settings and friends); device choices (theme, sound, data saver) stay on the
 // phone. Pages live in ./settings/.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, Bell, Compass, Database, Info, KeyRound, Palette, SearchX, ShieldCheck, UserRound
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
+import { useNativeBackLayer } from './backStack';
 import { privacySettingsOf } from './privacyDefaults';
 import { userError } from './userMessages';
 import { useTheme } from './devicePrefs';
@@ -315,25 +314,23 @@ export default function SettingsScreen({
     backRef.current = back;
     coverRef.current = { covered, onUncover };
   }, [back, covered, onUncover]);
+  const goBack = useCallback(() => {
+    if (coverRef.current.covered) {
+      coverRef.current.onUncover?.();
+      return;
+    }
+    const event = new Event(SETTINGS_BACK_EVENT, { cancelable: true });
+    window.dispatchEvent(event);
+    if (!event.defaultPrevented) backRef.current();
+  }, []);
   useEffect(() => {
-    const goBack = () => {
-      if (coverRef.current.covered) {
-        coverRef.current.onUncover?.();
-        return;
-      }
-      const event = new Event(SETTINGS_BACK_EVENT, { cancelable: true });
-      window.dispatchEvent(event);
-      if (!event.defaultPrevented) backRef.current();
-    };
     const onKey = (event) => { if (event.key === 'Escape') goBack(); };
     window.addEventListener('keydown', onKey);
-    if (!Capacitor.isNativePlatform()) return () => window.removeEventListener('keydown', onKey);
-    const listener = CapApp.addListener('backButton', goBack);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      void listener.then((handle) => handle.remove());
-    };
-  }, []);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [goBack]);
+  // Android back goes through the app's back stack: a sheet that registers its own layer over
+  // Settings (Verify it's you) closes first, and Settings does not step back with it.
+  useNativeBackLayer(true, goBack);
 
   // A search result lights up its row for a moment.
   useEffect(() => {

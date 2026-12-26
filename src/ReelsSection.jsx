@@ -605,13 +605,15 @@ export default function ReelsSection({
     else setPanel({ type: next });
   };
 
-  // Android back in the Search player: close the open sheet or panel first, then the player.
-  useBackLayer(viewer && isActive, () => {
-    if (sheet?.type === 'deleting') return;
+  // Android back and Escape: the open sheet or panel first (comments, share, Creator studio), then,
+  // in the Search player, the player. The Reel uploader has its own layer for its steps.
+  const uploaderOpen = sheet?.type === 'upload';
+  useBackLayer(isActive && (viewer || (Boolean(sheet) && !uploaderOpen) || Boolean(panel)), () => {
+    if (sheet?.type === 'deleting' || uploaderOpen) return;
     if (sheet?.type === 'customize') closeCustomize();
     else if (sheet) setSheet(null);
     else if (panel) setPanel(null);
-    else onClose?.();
+    else if (viewer) onClose?.();
   });
 
   const covered = Boolean(sheet) || Boolean(panel) || daily.reached;

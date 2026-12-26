@@ -11,6 +11,7 @@ import { errorReason, userError } from './userMessages';
 import { timeAgo } from './reels/reelsApi';
 import { cleanQuery, fetchSuggestedTravelers, rankByTravelStyle, recommendationReason, searchPeople, searchReason, withTravelStyles } from './connectApi';
 import { readTravelStyle } from './travelStyle';
+import { useBackLayer } from './backStack';
 
 // Connect: your follow requests, travel and social recommendations (mutual friends, shared
 // interests, your city, upcoming trips) and people search. There is no list of every member:
@@ -248,6 +249,8 @@ export default function ConnectScreen({
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteError, setNoteError] = useState('');
+  // Android back and Escape close the note sheet before Connect itself.
+  useBackLayer(noteOpen, () => { if (!noteSaving) setNoteOpen(false); });
   const [busyIds, toggleFollow] = useFollowAction(onToggleFollow);
 
   const displayName = username || viewerProfile?.username || '';

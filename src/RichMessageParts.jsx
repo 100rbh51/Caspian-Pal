@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { ui } from './travelTheme';
+import { useNativeBackLayer } from './backStack';
 import {
   POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX, POLL_QUESTION_MAX, fileOf, formatBytes, formatCoordinates, getCurrentLocation,
   loadMyTrips, locationOf, pollOf, pollTally, reverseGeocode, richKind, safeWebUrl, tripDates, tripOf, waveformOf
@@ -18,9 +19,12 @@ import {
 const PLAIN_MEDIA_BODIES = new Set(['Shared media', 'Photo', 'Video', 'Voice note']);
 
 // Escape closes the sheet on top, and only that one (it is caught before the screens below see it).
+// Android back does the same through the app's back stack, also where no chat screen tracks the sheet
+// (a photo opened from Shared media in chat info).
 function useEscape(onEscape) {
   const handlerRef = useRef(onEscape);
   useEffect(() => { handlerRef.current = onEscape; });
+  useNativeBackLayer(true, () => handlerRef.current?.());
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== 'Escape') return;

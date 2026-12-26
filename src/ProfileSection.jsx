@@ -22,6 +22,7 @@ import { noteBlocked } from './hiddenAuthors';
 import { TextPostTile } from './home/PostExtras';
 import HiddenAccountRow from './HiddenAccountRow';
 import { useAccountStates } from './accountLifecycle';
+import { useBackLayer } from './backStack';
 
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -98,7 +99,9 @@ const ProfileSection = ({
   onOpenProfile = null,
   onOpenSettings = null,
   openRequest = null,
-  refreshToken = 0
+  refreshToken = 0,
+  // False while another tab is on screen: Android back then leaves this tab's panels alone.
+  isActive = true
 }) => {
   const initialCache = currentUser?.id ? profileDataCache.get(currentUser.id) : null;
   const [profile, setProfile] = useState(initialCache?.profile ?? null);
@@ -1446,22 +1449,20 @@ const ProfileSection = ({
     return () => { void db.removeChannel(channel); };
   }, [db, fetchProfileData, userId]);
 
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return;
-      setControlPanel('');
-      setMembersPanel('');
-      setProfileDetail(null);
-      setHighlightDetail(null);
-      setEditOpen(false);
-      setNoteOpen(false);
-      setHighlightOpen(false);
-      setCreateMenuOpen(false);
-      setAccountMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  // Android back and Escape close the panel on top, one press at a time (a post opened from Saved
+  // closes before Saved does). Sheets opened from a panel have their own layer and close first.
+  const panelOpen = Boolean(controlPanel || membersPanel || profileDetail || highlightDetail || editOpen || noteOpen || highlightOpen || createMenuOpen || accountMenuOpen);
+  useBackLayer(isActive && panelOpen, () => {
+    if (highlightDetail) setHighlightDetail(null);
+    else if (profileDetail) setProfileDetail(null);
+    else if (highlightOpen) setHighlightOpen(false);
+    else if (noteOpen) setNoteOpen(false);
+    else if (editOpen) setEditOpen(false);
+    else if (membersPanel) setMembersPanel('');
+    else if (controlPanel) setControlPanel('');
+    else if (createMenuOpen) setCreateMenuOpen(false);
+    else setAccountMenuOpen(false);
+  });
 
   const pinnedIds = Array.isArray(profile?.pinned_post_ids) ? profile.pinned_post_ids : [];
   const orderedPosts = [...posts].sort((a, b) => {
@@ -1520,7 +1521,7 @@ const ProfileSection = ({
         <SkeletonGroup label="Loading profile"><ProfileSkeleton /></SkeletonGroup>
       ) : (
         <>
-          <section className="px-4 pb-4 pt-5">
+          <section className="px-4 pb-4 pt-9">
             <div className="flex items-center gap-4">
               <div className="relative shrink-0">
                 <button onClick={() => {
@@ -1530,10 +1531,10 @@ const ProfileSection = ({
                 }} aria-label="Open your active story" className={`block h-[86px] w-[86px] rounded-full ${storyRing}`}>
                   <Avatar profile={displayProfile} size="h-full w-full" className="h-full w-full" />
                 </button>
-                <button onClick={() => { setNoteDraft(noteIsActive ? displayProfile.profile_note : ''); setNoteOpen(true); }} className="absolute -top-5 left-1/2 max-w-[130px] -translate-x-1/2 truncate rounded-xl bg-cp-raised px-2.5 py-1 text-[11px] text-cp-ink-3 shadow-lg">
-                  {noteIsActive ? displayProfile.profile_note : 'Note…'}
+                <button onClick={() => { setNoteDraft(noteIsActive ? displayProfile.profile_note : ''); setNoteOpen(true); }} aria-label={noteIsActive ? `Your note: ${displayProfile.profile_note}. Edit note` : 'Add a note'} className="absolute -top-[30px] left-1/2 flex h-11 max-w-[130px] -translate-x-1/2 items-center">
+                  <span className="block min-w-0 truncate rounded-xl bg-cp-raised px-2.5 py-1 text-[11px] text-cp-ink-3 shadow-lg">{noteIsActive ? displayProfile.profile_note : 'Note…'}</span>
                 </button>
-                <button onClick={() => openCreate('story')} aria-label="Add story" className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-cp-bg bg-[#2563EB] text-white"><Plus size={15} strokeWidth={3} /></button>
+                <button onClick={() => openCreate('story')} aria-label="Add story" className="group absolute -bottom-2 -right-2 flex h-11 w-11 items-center justify-center"><span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-cp-bg bg-[#2563EB] text-white transition-transform group-active:scale-90"><Plus size={15} strokeWidth={3} /></span></button>
               </div>
               {/* Posts · Trips · Followers · Following, as tabular numbers over quiet labels. */}
               <div className="grid min-w-0 flex-1 grid-cols-4 text-center" data-profile-stats="">

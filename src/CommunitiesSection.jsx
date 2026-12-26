@@ -6,10 +6,9 @@
 // Until the communities migration runs, the tab explains it is on its way.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
 import { Compass, Globe, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
+import { useBackLayer } from './backStack';
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import {
   COMMUNITIES_PENDING, COMMUNITY_ABOUT_MAX, COMMUNITY_NAME_MAX, COMMUNITY_NAME_MIN, COMMUNITY_TAGS, COMMUNITY_TAG_MAX,
@@ -20,22 +19,6 @@ import SuggestedCommunities from './SuggestedCommunities';
 import { useLiveResume } from './liveSync';
 
 const membersLabel = (count) => `${count || 0} ${count === 1 ? 'member' : 'members'}`;
-
-// Android back and Escape close the top layer.
-function useBackClose(active, onBack) {
-  const backRef = useRef(onBack);
-  useEffect(() => { backRef.current = onBack; });
-  useEffect(() => {
-    if (!active) return undefined;
-    const onKey = (event) => { if (event.key === 'Escape') backRef.current?.(); };
-    window.addEventListener('keydown', onKey);
-    const listener = Capacitor.isNativePlatform() ? CapApp.addListener('backButton', () => backRef.current?.()) : null;
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      if (listener) void listener.then((handle) => handle.remove());
-    };
-  }, [active]);
-}
 
 // A switch drawn inside a row button (the row carries role="switch").
 const SheetSwitch = ({ on }) => (
@@ -52,7 +35,7 @@ function CreateCommunitySheet({ busy, isVerified, initial = null, onClose, onCre
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [discoverable, setDiscoverable] = useState(false);
   const [error, setError] = useState('');
-  useBackClose(true, () => { if (!busy) onClose(); });
+  useBackLayer(true, () => { if (!busy) onClose(); });
   const trimmed = name.trim();
   const valid = trimmed.length >= COMMUNITY_NAME_MIN && trimmed.length <= COMMUNITY_NAME_MAX;
 
@@ -181,7 +164,7 @@ function CreateCommunitySheet({ busy, isVerified, initial = null, onClose, onCre
 
 export default function CommunitiesSection({
   supabase, currentUser, isVerified = false, typingIndicator = true, chatInbox, roomRequest = null, createRequest = null,
-  onCreateRequestDone, onRoomChange, onToast, onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember, onVerify
+  onCreateRequestDone, onRoomChange, onToast, onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember, onVerify, isActive = true
 }) {
   const userId = currentUser?.id || '';
   const [directory, setDirectory] = useState({ status: 'loading', communities: [], missing: false });
@@ -320,6 +303,7 @@ export default function CommunitiesSection({
         onOpenGroup={onOpenGroup}
         onOpenProfile={onOpenProfile}
         onMessageMember={onMessageMember}
+        isActive={isActive}
       />
     );
   }

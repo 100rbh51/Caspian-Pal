@@ -45,7 +45,7 @@ import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digiloc
 import WelcomeFlow from './WelcomeFlow';
 import { openWebsite } from './website/siteRoute.js';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
-import { userError } from './userMessages';
+import { isNetworkError, userError } from './userMessages';
 import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad } from './backgroundRetry';
 import LiveBanner from './LiveBanner';
 import { useChatAlerts } from './useChatAlerts';
@@ -555,7 +555,7 @@ const FeedCard = React.memo(function FeedCard({
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1">
-            <button type="button" onClick={openAuthor} className="-my-3 min-w-0 truncate py-3 text-sm font-semibold tracking-[-0.01em] text-white">{item.username}</button>
+            <button type="button" onClick={openAuthor} className="-my-3 flex min-w-0 py-3 text-sm font-semibold tracking-[-0.01em] text-white cp-hit"><span className="truncate">{item.username}</span></button>
             <VerifiedBadge verified={item.is_verified} size={14} />
             {isFavorite && <Star size={13} fill="currentColor" aria-label="Favorite" className="shrink-0 text-cp-ink-3" />}
             {posted && (
@@ -1184,7 +1184,8 @@ export default function App() {
         retryQuietly(postsError);
         return;
       }
-      console.error('Social feed load error:', postsError.message);
+      // A dropped connection is expected (the offline notice says so), not a fault in the app.
+      (isNetworkError(postsError) ? console.warn : console.error)('Social feed load error:', postsError.message);
       setFeedError(userError(`Could not load posts.`, postsError));
       setFeedLoading(false);
       return;
@@ -1653,6 +1654,8 @@ export default function App() {
   const hardRefreshFeed = useCallback(async () => {
     const userId = currentUser?.id;
     if (!userId) return;
+    // Offline, the notice at the top already says so and the feed reloads once the connection is back.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     feedRefreshCountRef.current += 1;
     setFeedRefreshing(true);
     extrasRequestedRef.current.polls = new Set();
@@ -3654,12 +3657,14 @@ export default function App() {
     showToast(wasSaved ? 'Removed from Saved.' : 'Saved.');
   };
 
-  // Puts the Reel in watch history, once per session (a repeat, 23505, is already there). The view
+  // Puts the Reel in watch history, once per session. A Reel already there is left as it is (on
+  // conflict do nothing), so seeing it again on another day is not a failed request. The view
   // itself counts only after 10 seconds of playing (recordFeedReelWatch).
   const recordFeedReelView = async (reelId) => {
     if (!currentUser?.id || viewedFeedReelIds.current.has(reelId)) return;
     viewedFeedReelIds.current.add(reelId);
-    const { error } = await supabase.from('reel_views').insert({ reel_id: reelId, user_id: currentUser.id });
+    const { error } = await supabase.from('reel_views')
+      .upsert({ reel_id: reelId, user_id: currentUser.id }, { onConflict: 'reel_id,user_id', ignoreDuplicates: true });
     if (error && error.code !== '23505') {
       viewedFeedReelIds.current.delete(reelId);
       console.error('Reel watch history error:', error.message);
@@ -5013,6 +5018,15 @@ export default function App() {
   useBackLayer(Boolean(repostChoice), () => setRepostChoice(null));
   // A traveller's profile opened over any screen: Back closes it.
   useBackLayer(Boolean(selectedProfileId), () => setSelectedProfileId(''));
+  // The post composer (what you typed stays for next time), the photo editor over it, Notifications,
+  // a trip's journey and Connect. The composer steps aside while its tag or trip picker is open.
+  useBackLayer(postComposerOpen && !composerPicker && !mediaEditorMode, () => { if (!postBusy) setPostComposerOpen(false); });
+  useBackLayer(Boolean(mediaEditorMode), () => setMediaEditorMode(''));
+  useBackLayer(notificationOpen, () => setNotificationOpen(false));
+  useBackLayer(Boolean(journeyTripId), () => setJourneyTripId(''));
+  useBackLayer(connectOpen, () => setConnectOpen(false));
+  // A post's More options menu on Home.
+  useBackLayer(openPostMenuId !== null, () => setOpenPostMenuId(null));
 
   // The + button floats over the feed's right edge, above the bottom bar. When a card's Save button
   // would sit under it, it slides up just past that button (at most about 80px), so it stays in
@@ -5267,8 +5281,8 @@ export default function App() {
                             </button>
                             {!story.isOwn && visibleOnlineUserIds.includes(story.user_id) && <span aria-label="Active now" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-black bg-emerald-400" />}
                             {story.isOwn && (
-                              <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-cp-bg bg-[#2563EB] text-white transition-transform active:scale-90">
-                                <Plus size={13} strokeWidth={3} />
+                              <button aria-label="Add to your story" onClick={() => storyFileRef.current?.click()} className="group absolute -bottom-[13px] -right-[13px] flex h-11 w-11 items-center justify-center">
+                                <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-cp-bg bg-[#2563EB] text-white transition-transform group-active:scale-90"><Plus size={13} strokeWidth={3} /></span>
                               </button>
                             )}
                           </div>
@@ -5497,6 +5511,7 @@ export default function App() {
                               chatInbox={chatInbox}
                               onMarkChatRead={markChatRead}
                               onPrivacyUpdated={applyProfileRow}
+                              isActive={tab === 'message'}
                             />
                           </Suspense>
                         </div>
@@ -5518,6 +5533,7 @@ export default function App() {
                         onOpenGroup={openCommunityGroup}
                         onOpenProfile={setSelectedProfileId}
                         onMessageMember={openDirectMessage}
+                        isActive={tab === 'message'}
                       />
                     </Suspense>
                   )}
@@ -5611,6 +5627,7 @@ export default function App() {
                         } : user)}
                         onPrivacyUpdated={applyProfileRow}
                         refreshToken={networkRefreshKey + profileRefreshBump}
+                        isActive={tab === 'profile'}
                       />
                     </Suspense>
                   </ErrorBoundary>

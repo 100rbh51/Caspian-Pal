@@ -6,8 +6,6 @@
 // (GroupInfoScreen with communityInfoApi) adds what was shared and the community's groups: create
 // one, join one, or open its chat.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, ChevronDown, ChevronRight, ChevronUp, CornerUpLeft, Hash, Info, Loader2, LogOut, MoreHorizontal, Palette, Pin, Plus, Search,
   ShieldCheck, Users, X
@@ -15,6 +13,7 @@ import {
 import { ListRowSkeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
 import { toMs } from './chatReadState';
+import { useNativeBackLayer } from './backStack';
 import GroupInfoScreen from './GroupInfoScreen';
 import {
   AttachmentSheet, BottomSheet, LocationSheet, MediaLightbox, PollBuilderSheet, RichMessageContent, TripPickerSheet
@@ -230,7 +229,9 @@ function CommunityGroupsSection({ state, busyId, onCreate, onOpen }) {
 
 export default function CommunityRoom({
   supabase, userId, username = '', typingIndicator = true, community, chatInbox, onBack, onLeft, onDeleted, onCommunityChanged, onToast,
-  onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember
+  onOpenTrip, onOpenGroup, onOpenProfile, onMessageMember,
+  // False while another tab is on screen: Escape and Android back then leave the room alone.
+  isActive = true
 }) {
   const communityId = community.id;
   const chatKey = `community:${communityId}`;
@@ -809,14 +810,13 @@ export default function CommunityRoom({
     };
   });
   useEffect(() => {
+    if (!isActive) return undefined;
     const onKey = (event) => { if (event.key === 'Escape' && !event.defaultPrevented) backRef.current?.(true); };
     window.addEventListener('keydown', onKey);
-    const listener = Capacitor.isNativePlatform() ? CapApp.addListener('backButton', () => backRef.current?.(false)) : null;
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      if (listener) void listener.then((handle) => handle.remove());
-    };
-  }, []);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isActive]);
+  // Android back goes through the app's back stack, so a profile opened from the room closes first.
+  useNativeBackLayer(isActive, () => backRef.current?.(false));
 
   const hasContent = Boolean(draft.trim() || pendingMedia);
   // Community info's shared media leaves out what you cleared.

@@ -8,6 +8,7 @@ import { Check, Search, X } from 'lucide-react';
 import { APP_FRAME } from './appFrame';
 import { SheetHandle, TravellerAvatar, VerifiedBadge } from './travelUi';
 import { useSheetDrag } from './useSheetDrag';
+import { useBackLayer } from './backStack';
 
 const PERSON_COLUMNS = 'id,username,full_name,avatar_url,blocked_users';
 // A group holds up to 50 people, you included (the database enforces the same limit).
@@ -32,11 +33,8 @@ export default function CreateGroupSheet({
   const [found, setFound] = useState({ term: '', rows: [] });
   const term = query.trim().replace(/^@/, '').toLowerCase();
 
-  useEffect(() => {
-    const onKey = (event) => { if (event.key === 'Escape' && !busy) onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onClose]);
+  // Android back and Escape close it, also when it was opened from the inbox with no chat open.
+  useBackLayer(true, () => { if (!busy) onClose(); });
 
   // Anyone on Caspian Pal, by username or name, once two letters are typed.
   useEffect(() => {

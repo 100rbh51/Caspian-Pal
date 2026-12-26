@@ -19,6 +19,7 @@ import { userError } from './userMessages';
 import HiddenAccountRow from './HiddenAccountRow';
 import { useAccountStates } from './accountLifecycle';
 import { TextPostTile } from './home/PostExtras';
+import { useBackLayer } from './backStack';
 
 const MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -359,12 +360,8 @@ const PublicProfileSection = ({
   }, [loadContent]);
 
 
-  useEffect(() => {
-    if (!viewer) return undefined;
-    const onKey = (event) => { if (event.key === 'Escape') setViewer(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [viewer]);
+  // Its own back layer over the profile's: Android back and Escape close the post first, not the profile.
+  useBackLayer(Boolean(viewer), () => setViewer(null));
 
   const interests = canSeeContent ? profile?.travel_interests || [] : [];
   const places = canSeeContent ? profile?.visited_places || [] : [];

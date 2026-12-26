@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
 import {
   ArrowLeft, Ban, Bell, BellOff, Camera, CheckCheck, ChevronDown, ChevronUp, CircleDot, CornerUpLeft,
   ImagePlus, Info, Maximize2, Mic, MoreHorizontal, Palette, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
@@ -10,6 +8,7 @@ import {
 import MessagesIcon from './MessagesIcon';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
+import { useNativeBackLayer } from './backStack';
 import { BlockConfirm, EmptyState, ListRowSkeleton, Skeleton, SkeletonGroup } from './travelUi';
 import { ui } from './travelTheme';
 import { setAccountBlocked } from './blockActions';
@@ -657,7 +656,9 @@ export default function MessagesSection({
   // Marks a chat's new messages read (the app's unread counts).
   onMarkChatRead = null,
   // Your saved profile row after a change here (blocking someone).
-  onPrivacyUpdated = null
+  onPrivacyUpdated = null,
+  // False while another tab is on screen: Android back then leaves this tab's open chat alone.
+  isActive = true
 }) {
   const [threads, setThreads] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -2389,11 +2390,8 @@ export default function MessagesSection({
       else if (conversationOpen) closeConversation();
     };
   });
-  useEffect(() => {
-    if (!(conversationOpen || chatSheetOpen) || !Capacitor.isNativePlatform()) return undefined;
-    const listener = CapApp.addListener('backButton', () => backActionRef.current?.());
-    return () => { void listener.then((handle) => handle.remove()); };
-  }, [chatSheetOpen, conversationOpen]);
+  // In the app's back stack, so a profile or post opened from the chat closes first and the chat stays.
+  useNativeBackLayer(isActive && (conversationOpen || chatSheetOpen), () => backActionRef.current?.());
 
   useEffect(() => {
     if (!activeUserId && !activeGroupId) {

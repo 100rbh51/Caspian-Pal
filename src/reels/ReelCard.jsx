@@ -26,6 +26,9 @@ const mediaFilter = (edits = {}) => {
 };
 
 const SHADOW_TEXT = '[text-shadow:0_1px_3px_rgba(0,0,0,0.75)]';
+// A hashtag or mention inside the open caption: its tap area is at least 44 px square without
+// changing the line it sits on.
+const LINK_HIT = "relative after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
 const SHADOW_ICON = 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]';
 
 // One control in the right rail: a 22px icon in a 36px circle with its count underneath. The whole
@@ -315,6 +318,21 @@ function ReelCard({
   const filter = mediaFilter(reel.media_edits);
   const parts = captionParts(reel.caption);
   const longCaption = (reel.caption || '').length > 90 || (reel.caption || '').includes('\n');
+  // Closed, the caption is one control that opens it; open, its hashtags and mentions are controls.
+  const captionLinks = parts.some((part) => part.tag || (part.mention && onMention));
+  const captionText = (live) => parts.map((part, index) => {
+    if (part.tag) {
+      return live
+        ? <button key={index} type="button" onClick={() => onHashtag(part.tag)} className={`${LINK_HIT} font-bold text-white`}>{part.text}</button>
+        : <span key={index} className="font-bold">{part.text}</span>;
+    }
+    if (part.mention && onMention) {
+      return live
+        ? <button key={index} type="button" data-mention="" onClick={() => onMention(part.mention)} className={`${LINK_HIT} font-bold text-white`}>{part.text}</button>
+        : <span key={index} data-mention="" className="font-bold">{part.text}</span>;
+    }
+    return <React.Fragment key={index}>{part.text}</React.Fragment>;
+  });
   const showVideo = reel.isVideo && loadVideo && !failed;
   const poster = reel.posterSrc;
 
@@ -448,14 +466,14 @@ function ReelCard({
       </div>
 
       {/* Creator, caption, category and audio */}
-      <div className="pointer-events-none absolute bottom-5 left-3 right-16 z-20 text-white">
+      <div data-reel-overlay="" className="pointer-events-none absolute bottom-8 left-3 right-16 z-20 text-white">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             disabled={!onOpenProfile || !reel.user_id}
             onClick={() => onOpenProfile?.(reel.user_id)}
             aria-label={`Open ${reel.username || 'member'}'s profile`}
-            className="pointer-events-auto flex min-w-0 items-center gap-2 text-left disabled:cursor-default"
+            className="pointer-events-auto flex min-w-0 items-center gap-2 text-left disabled:cursor-default cp-hit"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/40 bg-zinc-700 text-sm font-bold">
               {reel.avatar_url
@@ -480,24 +498,27 @@ function ReelCard({
           )}
         </div>
 
-        {reel.caption && (
-          <div className={`pointer-events-auto mt-2 text-sm leading-snug ${SHADOW_TEXT} ${expanded ? 'native-scrollbar-hidden max-h-[38dvh] overflow-y-auto' : ''}`}>
-            <p className={`m-0 whitespace-pre-line break-words ${expanded ? '' : 'line-clamp-2'}`}>
-              {parts.map((part, index) => {
-                if (part.tag) return <button key={index} type="button" onClick={() => onHashtag(part.tag)} className="font-bold text-white">{part.text}</button>;
-                if (part.mention && onMention) return <button key={index} type="button" data-mention="" onClick={() => onMention(part.mention)} className="font-bold text-white">{part.text}</button>;
-                return <React.Fragment key={index}>{part.text}</React.Fragment>;
-              })}
-            </p>
-            {longCaption && (
-              <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-0.5 text-xs font-semibold text-white/80">
-                {expanded ? 'Less' : 'More'}
-              </button>
-            )}
+        {reel.caption && (expanded ? (
+          <div data-reel-caption="open" className={`pointer-events-auto native-scrollbar-hidden mt-1 max-h-[38dvh] overflow-y-auto py-2.5 text-sm leading-relaxed ${SHADOW_TEXT}`}>
+            <p className="m-0 whitespace-pre-line break-words">{captionText(true)}</p>
+            <button type="button" onClick={() => setExpanded(false)} className="mt-1 flex h-11 min-w-11 items-center text-xs font-semibold text-white/80">Less</button>
           </div>
-        )}
+        ) : longCaption || captionLinks ? (
+          <button
+            type="button"
+            data-reel-caption="closed"
+            aria-expanded="false"
+            onClick={() => setExpanded(true)}
+            className={`pointer-events-auto mt-2.5 flex min-h-11 w-full min-w-0 flex-col justify-center text-left text-sm leading-snug ${SHADOW_TEXT}`}
+          >
+            <span className="line-clamp-2 min-w-0 whitespace-pre-line break-words">{captionText(false)}</span>
+            {longCaption && <span className="mt-0.5 text-xs font-semibold text-white/80">More</span>}
+          </button>
+        ) : (
+          <p data-reel-caption="plain" className={`pointer-events-auto m-0 mt-2 whitespace-pre-line break-words text-sm leading-snug ${SHADOW_TEXT}`}>{captionText(false)}</p>
+        ))}
 
-        <div className="mt-2 flex min-w-0 items-center gap-2">
+        <div className="mt-2.5 flex min-w-0 items-center gap-2">
           <button type="button" onClick={() => onCategory(reel.category)} className="pointer-events-auto h-6 shrink-0 rounded-full bg-white/20 px-2.5 text-[11px] font-semibold text-white cp-hit">
             {categoryLabel(reel.category)}
           </button>
@@ -505,7 +526,7 @@ function ReelCard({
             type="button"
             disabled={!onAudio}
             onClick={() => onAudio?.(reel)}
-            className="pointer-events-auto flex h-6 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-full bg-black/35 px-2.5 text-[11px] font-medium text-white disabled:cursor-default"
+            className="pointer-events-auto flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-black/35 px-2.5 text-[11px] font-medium text-white disabled:cursor-default cp-hit"
           >
             <Music2 size={12} className="shrink-0" aria-hidden />
             <span className="sr-only">Audio: </span>
