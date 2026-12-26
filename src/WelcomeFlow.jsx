@@ -94,13 +94,13 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
                 tabIndex={-1}
                 className="mt-[clamp(14px,3svh,24px)] text-center text-[28px] font-extrabold leading-tight tracking-tight text-white outline-none"
               >
-                Welcome to Caspian Pal
+                Welcome to Caspian App
               </h1>
               <div className="mt-[clamp(14px,3svh,24px)] w-full max-w-[360px] rounded-2xl bg-[#F8FAFC] p-5 text-[#334155]">
                 <p className="text-lg font-extrabold text-[#0F172A]">Namaskar Dosto!</p>
                 <p className="mt-2 text-[15px] leading-relaxed">Travelling solo is great, until you want someone to split a cab with, share a trek, or just grab chai with in a new city.</p>
                 <p className="mt-2 text-[15px] leading-relaxed">Caspian Pal helps you find travellers heading your way on the same dates, so you can talk before you plan anything.</p>
-                <p className="mt-4 text-[15px] font-bold text-[#0F172A]">Caspian Pal</p>
+                <p className="mt-4 text-center text-[15px] font-bold text-[#0F172A]">Caspian</p>
               </div>
             </div>
           </div>
