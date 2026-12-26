@@ -7,8 +7,8 @@ import MessagesIcon from './MessagesIcon';
 import {
   DESTINATION_REGIONS, TRAVELLER_COLUMNS,
   cleanSearchTerm, costSplitPhrase, formatDateRange, formatINR, friendlyTripError, isPolicyError, isTripCode,
-  isMissingSchemaError, joinBlockCode, joinBlockReason, matchesRegion, normalizeTripCode, selectTripsWithCostSplit, spotsLeft,
-  statsById, todayIST, tripLengthDays, tripTiming
+  isMissingSchemaError, joinBlockCode, joinBlockReason, matchesRegion, normalizeTripCode, seatsLabel, selectTripsWithCostSplit, spotsLeft,
+  statsById, todayIST, tripLengthDays, tripTiming, tripTitleOf
 } from './tripUtils';
 import {
   CostSplitTags, EmptyState, RatingSummary, Sheet, SkeletonGroup, StatusPill, TravellerAvatar, TripCardSkeleton, VerifiedBadge
@@ -139,7 +139,7 @@ function TripMetric({ icon: Icon, label, value, children = null }) {
 // An Explore trip, magazine style: the destination's photo edge to edge with the title, place, dates
 // and spots over it; under it the budget and length, what's shared, the host and one action.
 function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount = 0, onOpen, onRequest, onVerify, match = false, onEdit = null }) {
-  const left = spotsLeft(trip);
+  const title = tripTitleOf(trip);
   const timing = tripTiming(trip);
   const capacity = Math.max(1, Number(trip.max_companions) || 1);
   const filled = Math.min(capacity, Number(trip.companions_count) || 0);
@@ -156,12 +156,12 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
     : action === 'verify' ? onVerify
       : () => onOpen(trip.id);
   const total = estimateTotalOf(trip);
-  const spots = trip.status === 'Planning' ? (left === 0 ? 'Full' : `${left} of ${capacity} spots left`) : `${filled + 1} going`;
+  const spots = trip.status === 'Planning' ? seatsLabel(trip) : `${filled + 1} going`;
   const region = tripRegion(trip.destination);
   return (
     <article className="relative border-b border-cp-line pb-4" data-explore-trip="">
       {/* Whole card opens the trip; the action and edit buttons sit above this layer. */}
-      <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${trip.title}`} className="absolute inset-0 z-0 transition-[scale] duration-150 focus-visible:outline-2 focus-visible:outline-[#2563EB] active:scale-[0.99]" />
+      <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${title}`} className="absolute inset-0 z-0 transition-[scale] duration-150 focus-visible:outline-2 focus-visible:outline-[#2563EB] active:scale-[0.99]" />
       <div className="pointer-events-none relative z-[1]">
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-900">
           <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
@@ -179,12 +179,15 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
                 </span>
               )}
             </div>
-            <span className="shrink-0 rounded-md bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-white backdrop-blur-md">{trip.trip_code}</span>
+            <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-black/50 px-2.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md" data-trip-seats="">
+              <Users size={12} aria-hidden />{spots}
+            </span>
           </div>
           <div className="absolute inset-x-0 bottom-0 bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.5)_45%,rgba(0,0,0,0.82)_100%)] px-4 pb-3.5 pt-12 text-white">
-            <h3 className="m-0 line-clamp-2 break-words text-[21px] font-bold leading-[1.15] tracking-[-0.02em] text-white">{trip.title}</h3>
-            <p className="m-0 mt-1 truncate text-[13px] font-medium tabular-nums text-white/85">
-              {[trip.destination, datesLabel(trip).replace(/\u00a0/g, ' '), spots].filter(Boolean).join(' · ')}
+            <h3 className="m-0 line-clamp-2 break-words text-[21px] font-bold leading-[1.15] tracking-[-0.02em] text-white">{title}</h3>
+            <p className="m-0 mt-1 flex min-w-0 items-center gap-1 text-[13px] font-medium tabular-nums text-white/85">
+              <MapPin size={13} aria-hidden className="shrink-0" />
+              <span className="truncate">{[trip.destination, datesLabel(trip).replace(/\u00a0/g, ' ')].filter(Boolean).join(' · ')}</span>
             </p>
           </div>
         </div>
@@ -208,7 +211,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
               <button
                 type="button"
                 onClick={() => onEdit(trip.id)}
-                aria-label={`Edit trip: ${trip.title}`}
+                aria-label={`Edit trip: ${title}`}
                 title="Edit trip"
                 data-trip-card-edit=""
                 className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink transition active:scale-90 cp-hit"
@@ -398,6 +401,7 @@ export default function TripsSection({
   // Where trips start from (originFilter.js): null for Anywhere.
   const [origin, setOrigin] = useState(null);
   const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [maxBudget, setMaxBudget] = useState('');
   const [debouncedBudget, setDebouncedBudget] = useState('');
 
@@ -536,9 +540,12 @@ export default function TripsSection({
       }
       let request = supabase.from('trips').select(columns)
         .eq('status', 'Planning')
-        .gte('start_date', fromDate && fromDate > today ? fromDate : today)
+        .gte('start_date', today)
         .order('start_date', { ascending: true })
         .limit(60);
+      // Travel dates: trips that overlap them.
+      if (fromDate) request = request.gte('end_date', fromDate);
+      if (toDate) request = request.lte('start_date', toDate);
       const term = cleanSearchTerm(debouncedQuery);
       if (term) request = request.ilike('destination', `%${term}%`);
       const fromPattern = originPattern(origin);
@@ -555,7 +562,7 @@ export default function TripsSection({
     rememberTrips(rows);
     await hydrate(rows);
     return rows.map((trip) => trip.id);
-  }, [debouncedBudget, debouncedQuery, fromDate, hydrate, origin, region, rememberTrips, supabase]);
+  }, [debouncedBudget, debouncedQuery, fromDate, hydrate, origin, region, rememberTrips, supabase, toDate]);
 
   const loadMine = useCallback(async () => {
     const [memberResult, requestResult] = await Promise.all([
@@ -947,7 +954,7 @@ export default function TripsSection({
     );
   };
 
-  const activeFilterCount = [origin, fromDate, maxBudget].filter(Boolean).length;
+  const activeFilterCount = [origin, fromDate || toDate, maxBudget].filter(Boolean).length;
   const visibleExploreIds = useMemo(
     () => exploreIds.filter((id) => !blockedUsers.has(tripsById[id]?.creator_id)),
     [blockedUsers, exploreIds, tripsById]
@@ -1037,7 +1044,7 @@ export default function TripsSection({
             <div className="flex gap-2">
               <label className="relative min-w-0 flex-1">
                 <Search size={16} className="pointer-events-none absolute left-3.5 top-3 text-cp-faint" />
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Destination or CP-TRIP-001" aria-label="Search trips by destination or trip ID" className="cp-input h-10 w-full rounded-full pl-10 pr-10 text-[15px]" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Where to? Manali, Goa, Spiti" aria-label="Search trips by destination" className="cp-input h-10 w-full rounded-full pl-10 pr-10 text-[15px]" />
                 {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub"><X size={16} /></button>}
               </label>
               <button type="button" aria-label="Filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className={`cp-hit relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-90 ${filtersOpen || activeFilterCount ? 'bg-cp-ink text-cp-bg' : 'bg-cp-raised text-cp-ink'}`}>
@@ -1051,14 +1058,19 @@ export default function TripsSection({
                   <span className={ui.label}>From</span>
                   <OriginPicker supabase={supabase} userId={userId} value={origin} onChange={setOrigin} blockedUsers={blockedUsers} />
                 </div>
-                <label className={ui.label}>Starts after
-                  <input type="date" min={todayIST()} value={fromDate} onChange={(event) => setFromDate(event.target.value)} className={`${ui.input} mt-1 px-2 text-xs [color-scheme:dark]`} />
-                </label>
+                <div className="col-span-2 min-w-0" role="group" aria-label="Travel dates">
+                  <span className={ui.label}>Travel dates</span>
+                  <div className="mt-1 flex min-w-0 items-center gap-2">
+                    <input type="date" aria-label="Travelling from" min={todayIST()} value={fromDate} onChange={(event) => setFromDate(event.target.value)} className={`${ui.input} min-w-0 flex-1 px-2 text-xs [color-scheme:dark]`} />
+                    <span className="shrink-0 text-xs text-cp-sub">to</span>
+                    <input type="date" aria-label="Travelling until" min={fromDate || todayIST()} value={toDate} onChange={(event) => setToDate(event.target.value)} className={`${ui.input} min-w-0 flex-1 px-2 text-xs [color-scheme:dark]`} />
+                  </div>
+                </div>
                 <label className={ui.label}>Max ₹/person
                   <input inputMode="numeric" value={maxBudget} placeholder="Any" onChange={(event) => setMaxBudget(event.target.value.replace(/\D/g, '').slice(0, 8))} className={`${ui.input} mt-1 px-2 text-xs`} />
                 </label>
                 {activeFilterCount > 0 && (
-                  <button type="button" onClick={() => { setOrigin(null); setFromDate(''); setMaxBudget(''); }} className="col-span-2 justify-self-start text-xs font-semibold text-cp-link">Clear filters</button>
+                  <button type="button" onClick={() => { setOrigin(null); setFromDate(''); setToDate(''); setMaxBudget(''); }} className="col-span-2 justify-self-start text-xs font-semibold text-cp-link">Clear filters</button>
                 )}
               </div>
             )}
@@ -1096,11 +1108,12 @@ export default function TripsSection({
                   key={place.name}
                   type="button"
                   onClick={() => setQuery(place.name)}
+                  aria-label={`${place.name}, ${place.count} open trip${place.count === 1 ? '' : 's'}`}
                   className="relative aspect-[4/5] w-[118px] shrink-0 snap-start overflow-hidden rounded-xl bg-zinc-900 text-left transition-transform duration-150 active:scale-95"
                 >
                   <img src={tripCoverFor(place.name)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
                   <span className="absolute inset-x-0 bottom-0 block bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.78)_100%)] px-2.5 pb-2 pt-8 text-white">
-                    <span className="block truncate text-sm font-semibold tracking-[-0.01em]">{place.name}</span>
+                    <span className="block truncate text-sm font-semibold tracking-[-0.01em]">{place.name.split(',')[0].trim() || place.name}</span>
                     <span className="block text-[11px] tabular-nums text-white/80">{place.count} open trip{place.count === 1 ? '' : 's'}</span>
                   </span>
                 </button>
@@ -1330,7 +1343,7 @@ function TripDetail({
         <CostMetric trip={trip} />
         <TripMetric
           icon={Users}
-          label={trip.status === 'Planning' ? 'Spots left' : 'Travellers'}
+          label={trip.status === 'Planning' ? 'Seats left' : 'Travellers'}
           value={trip.status === 'Planning' ? (left === 0 ? 'Full' : `${left} of ${capacity}`) : `${filled + 1} going`}
         >
           <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden>

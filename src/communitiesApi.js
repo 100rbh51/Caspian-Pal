@@ -47,14 +47,15 @@ export const COMMUNITY_TAGS = ['Himalayas', 'Beaches', 'Solo travel', 'Backpacki
 export const COMMUNITY_GROUP_SUGGESTIONS = ['General', 'Weekend batch', 'Ride share', 'Stays and hostels', 'Photography'];
 
 // Ideas for a first community, shown on Home while there is no public community to join. Each one
-// opens Create community filled in; the traveller can change everything before creating it.
+// opens Create community filled in; the traveller can change everything before creating it. Every
+// idea is named after a place and a way of travelling, so the name says who it is for.
 export const COMMUNITY_STARTERS = [
-  { name: 'Himalayan Trekkers', tag: 'Himalayas', description: 'Treks, passes and base camps across the Himalayas. Plan routes, share gear tips and find trek partners.' },
+  { name: 'Himachal Backpackers', tag: 'Backpacking', description: 'Manali, Kasol, Spiti and Bir on a budget: hostels, overnight buses, treks and backpacking partners.' },
+  { name: 'Ladakh Road Riders', tag: 'Road trips', description: 'Leh, Khardung La, Nubra and Pangong by bike or car: permits, acclimatisation, fuel stops and riding partners.' },
+  { name: 'Konkan Coastal Riders', tag: 'Beaches', description: 'Coastal rides and beach hopping from Alibaug to Goa: monsoon routes, shacks and quiet coves.' },
   { name: 'Char Dham Yatris', tag: 'Spiritual', description: 'Darshan, yatra routes, stays and weather updates for Yamunotri, Gangotri, Kedarnath and Badrinath.' },
-  { name: 'Goa and Konkan Beaches', tag: 'Beaches', description: 'Beach hopping, shacks, monsoon drives and quiet coves along the Konkan coast.' },
-  { name: 'Solo Travellers India', tag: 'Solo travel', description: 'Tips, safe stays and meetups for travellers exploring India on their own.' },
-  { name: 'Weekend Road Trips', tag: 'Road trips', description: 'Short drives and rides from your city: routes, food stops and places to stay.' },
-  { name: 'Women Travellers Circle', tag: 'Women travellers', description: 'A space for women to plan trips, share safe stays and find travel buddies.' }
+  { name: 'Rajasthan Desert Trails', tag: 'Food trails', description: 'Jaipur, Jodhpur and Jaisalmer: forts, desert camps, food walks and travel buddies.' },
+  { name: 'Northeast Women Travellers', tag: 'Women travellers', description: 'Meghalaya, Sikkim and Arunachal for women: safe stays, permits and travel buddies.' }
 ];
 export const SUGGESTIONS_PENDING = 'Public communities need a database update.';
 

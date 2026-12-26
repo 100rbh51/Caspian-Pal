@@ -75,9 +75,10 @@ function CreateCommunitySheet({ busy, isVerified, initial = null, onClose, onCre
               value={name}
               maxLength={COMMUNITY_NAME_MAX}
               onChange={(event) => { setName(event.target.value); setError(''); }}
-              placeholder="e.g. Himalayan Trekkers"
+              placeholder="e.g. Himachal Backpackers"
               className="cp-input h-11 w-full rounded-xl px-3.5 text-sm"
             />
+            <span className="mt-1 block text-[11px] leading-snug text-cp-faint">Name it after a place and a way of travelling, like Konkan Coastal Riders.</span>
           </label>
 
           <div>
@@ -87,7 +88,7 @@ function CreateCommunitySheet({ busy, isVerified, initial = null, onClose, onCre
                 value={tag}
                 maxLength={COMMUNITY_TAG_MAX}
                 onChange={(event) => setTag(event.target.value)}
-                placeholder="e.g. Ladakh, Solo travel, Food trails"
+                placeholder="e.g. Himachal, Treks, Road trips"
                 className="cp-input h-11 w-full rounded-xl px-3.5 text-sm"
               />
             </label>

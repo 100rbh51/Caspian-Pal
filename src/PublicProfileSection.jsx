@@ -6,10 +6,10 @@ import {
 import MessagesIcon from './MessagesIcon';
 import ReelsIcon from './ReelsIcon';
 import { supabase as defaultSupabase } from './supabase';
-import { TRIP_COLUMNS, formatDateRange, formatINR, isMissingSchemaError, spotsLeft, todayIST, tripTiming } from './tripUtils';
+import { TRIP_COLUMNS, formatDateRange, formatINR, isMissingSchemaError, seatsLabel, spotsLeft, todayIST, tripTiming, tripTitleOf } from './tripUtils';
 import {
   BlockConfirm, EmptyState, GridSkeleton, ListRowSkeleton, ProfileSkeleton, RatingSummary, Sheet, Skeleton, SkeletonGroup, StatusPill,
-  TagList, TravellerAvatar, TripCodeBadge, VerifiedBadge
+  TagList, TravellerAvatar, VerifiedBadge
 } from './travelUi';
 import { setAccountBlocked } from './blockActions';
 import { mergeClasses, ui } from './travelTheme';
@@ -20,6 +20,7 @@ import HiddenAccountRow from './HiddenAccountRow';
 import { useAccountStates } from './accountLifecycle';
 import { TextPostTile } from './home/PostExtras';
 import { useBackLayer } from './backStack';
+import { IdStatusChip } from './profile/TravelBadges';
 
 const MEDIA_BUCKET = 'social-media';
 const REELS_BUCKET = 'reels';
@@ -57,17 +58,19 @@ function ProfileTripCard({ trip, cta, onOpen }) {
   const isRequest = cta === 'Request to join';
   return (
     <article className="cp-surface rounded-2xl p-4">
-      <div className="flex items-center justify-between gap-2">
-        <TripCodeBadge code={trip.trip_code} />
-        <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="m-0 min-w-0 line-clamp-2 break-words text-[17px] font-extrabold leading-tight tracking-[-0.02em] text-cp-ink">{tripTitleOf(trip)}</h3>
+        <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status === 'Trip Completed' ? 'Completed' : trip.status}</StatusPill>
       </div>
-      <h3 className="mt-2.5 truncate text-[17px] font-extrabold tracking-[-0.02em] text-cp-ink">{trip.destination}</h3>
-      <p className="truncate text-xs text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ${trip.destination} · ` : ''}{trip.title}</p>
+      <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-cp-sub">
+        <MapPin size={12} aria-hidden className="shrink-0" />
+        <span className="truncate">{trip.origin_city ? `${trip.origin_city} → ${trip.destination}` : trip.destination}</span>
+      </p>
       <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums text-cp-sub">
         <span className="flex items-center gap-1"><CalendarDays size={12} aria-hidden />{formatDateRange(trip)}</span>
         <span className="flex items-center gap-1"><Wallet size={12} aria-hidden />{formatINR(trip.budget_per_person)}/person</span>
         {trip.status === 'Planning' && (
-          <span className="flex items-center gap-1 font-semibold text-cp-link-soft"><Users size={12} aria-hidden />{left ? `${left} spot${left === 1 ? '' : 's'} left` : 'Full'}</span>
+          <span className="flex items-center gap-1 font-semibold text-cp-link-soft"><Users size={12} aria-hidden />{seatsLabel(trip)}</span>
         )}
       </div>
       {trip.status === 'Planning' && (
@@ -457,8 +460,8 @@ const PublicProfileSection = ({
           </section>
         )}
         {pastTrips.length > 0 && (
-          <section aria-label="Past trips">
-            <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-cp-sub">Past trips · {pastTrips.length}</h3>
+          <section aria-label="Previous trips">
+            <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-cp-sub">Previous trips · {pastTrips.length}</h3>
             <div className="space-y-3">{renderTrips(pastTrips)}</div>
           </section>
         )}
@@ -532,11 +535,16 @@ const PublicProfileSection = ({
                   <span className="truncate">{username || 'member'}</span>
                   {followsYou && !isBlocked && <span className="rounded-full bg-white/[0.06] px-2 py-px text-[10px] font-semibold text-cp-ink-3">Follows you</span>}
                 </p>
-                {!isBlocked && (travelStats ? (
-                  <span className="mt-1.5 inline-flex rounded-full bg-white/[0.05] px-2 py-0.5"><RatingSummary stats={travelStats} /></span>
-                ) : tripsPrivate && (
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2 py-0.5 text-[11px] text-cp-sub"><Lock size={11} aria-hidden />Trips are private</span>
-                ))}
+                {!isBlocked && (
+                  <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5" data-profile-travel-badges="">
+                    <IdStatusChip status={profile?.is_verified === true ? 'verified' : profile?.is_verified === false ? 'none' : ''} own={isOwnProfile} />
+                    {travelStats ? (
+                      <button type="button" onClick={() => setActiveTab('trips')} className="inline-flex h-7 items-center rounded-full bg-white/[0.05] px-2.5 transition active:scale-95 cp-hit"><RatingSummary stats={travelStats} /></button>
+                    ) : tripsPrivate && (
+                      <span className="inline-flex h-7 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[11px] text-cp-sub"><Lock size={11} aria-hidden />Trips are private</span>
+                    )}
+                  </div>
+                )}
                 {!isBlocked && profile?.category && <p className="mt-1.5 text-xs font-semibold text-cp-sub">{profile.category}</p>}
               </div>
 

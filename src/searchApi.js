@@ -7,7 +7,8 @@ import { FOR_YOU_CHIP } from './reels/reelCategories';
 export const POSTS_BUCKET = 'social-media';
 export const REELS_BUCKET = 'reels';
 export const EXPLORE_PAGE = 30;
-export const SEARCH_TABS = ['Top', 'Accounts', 'Trips', 'Reels', 'Posts', 'Places', 'Tags', 'Audio'];
+// Trips, Places and Travellers (people) come right after Top: they are what most searches are for.
+export const SEARCH_TABS = ['Top', 'Trips', 'Places', 'Travellers', 'Reels', 'Posts', 'Tags', 'Audio'];
 
 const publicUrl = (supabase, bucket, path) => {
   if (!path) return '';

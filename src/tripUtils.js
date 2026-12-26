@@ -127,6 +127,23 @@ export const formatTimestamp = (value) => new Date(value).toLocaleString('en-IN'
 
 export const spotsLeft = (trip) => Math.max(0, (trip.max_companions || 0) - (trip.companions_count || 0));
 
+// Open seats on a trip that is still taking companions, e.g. "3 seats left", "1 seat left" or "Full".
+export const seatsLabel = (trip) => {
+  const left = spotsLeft(trip);
+  if (left === 0) return 'Full';
+  return `${left} ${left === 1 ? 'seat' : 'seats'} left`;
+};
+
+// A trip's name as people read it. The trip ID (CP-TRIP-001) is for search and sharing, never a
+// title: a missing or code-like title reads "Trip to <destination>" instead.
+export const tripTitleOf = (trip) => {
+  const title = String(trip?.title || trip?.trip_title || '').trim();
+  const code = String(trip?.trip_code || '').trim();
+  if (title && !/^cp-trip-\d+$/i.test(title) && title.toUpperCase() !== code.toUpperCase()) return title;
+  const destination = String(trip?.destination || trip?.trip_destination || '').split(',')[0].trim();
+  return destination ? `Trip to ${destination}` : 'Untitled trip';
+};
+
 export const stageIndex = (stage) => TRIP_STAGES.indexOf(stage);
 
 // Human-readable timing, e.g. "Starts in 6 days", "Day 2 of 5 · 3 days left", "Ended 4 days ago".
@@ -167,7 +184,7 @@ export const suggestNextStage = (trip, today = todayIST()) => {
   if (trip.status === 'Planning' && (spotsLeft(trip) === 0 || untilStart <= 2)) {
     return {
       stage: 'Companions Locked',
-      reason: spotsLeft(trip) === 0 ? 'All spots are filled. Lock the group?' : 'Your trip starts soon. Lock the group?'
+      reason: spotsLeft(trip) === 0 ? 'All seats are filled. Lock the group?' : 'Your trip starts soon. Lock the group?'
     };
   }
   return null;

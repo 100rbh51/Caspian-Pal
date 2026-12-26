@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowUp, Check, CheckCircle2, MessagesSquare, Plus, Quote, RefreshCw, Route, WifiOff } from 'lucide-react';
+import { AlertCircle, ArrowUp, Check, CheckCircle2, MapPin, MessagesSquare, Plus, Quote, RefreshCw, Route, Users, WifiOff } from 'lucide-react';
 import { EmptyState, Sheet, VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
-import { formatDateRange, formatINR, spotsLeft } from '../tripUtils';
+import { formatDateRange, formatINR, seatsLabel, spotsLeft, tripTitleOf } from '../tripUtils';
 import { PULL_THRESHOLD } from './usePullToRefresh';
 import { tripCoverFor } from '../trips/tripCovers';
 
@@ -156,7 +156,7 @@ export function CaughtUpCard({ onBackToTop }) {
 const STATUS_LABELS = { Planning: 'Planning', 'Companions Locked': 'Companions locked' };
 
 // An open trip in the feed, magazine style: the host's row, the destination's photo edge to edge with
-// the title, place, dates and spots over it, then the budget, a line from the host and a way in.
+// the title, place, dates and open seats over it, then the budget, a line from the host and a way in.
 export const TripFeedCard = React.memo(function TripFeedCard({
   trip,
   isFollowing = false,
@@ -186,7 +186,9 @@ export const TripFeedCard = React.memo(function TripFeedCard({
   const status = trip.trip_request_status || '';
   const going = status === 'accepted' || status === 'member';
   const canAsk = Boolean(onJoin) && !status && left > 0;
-  const overlay = [trip.trip_destination, dates, left > 0 ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full'].filter(Boolean).join(' · ');
+  const overlay = [trip.trip_destination, dates].filter(Boolean).join(' · ');
+  const title = tripTitleOf({ title: trip.trip_title, trip_code: trip.trip_code, destination: trip.trip_destination });
+  const open = !trip.trip_status || trip.trip_status === 'Planning';
   const tripLine = [trip.trip_origin ? `From ${trip.trip_origin}` : '', trip.trip_budget ? `${formatINR(trip.trip_budget)} per person` : ''].filter(Boolean).join(' · ');
   return (
     <article aria-label={`Trip by ${trip.username}`} data-trip-card className="relative border-b border-cp-line pb-3.5">
@@ -224,15 +226,23 @@ export const TripFeedCard = React.memo(function TripFeedCard({
           </button>
         )}
       </div>
-      <button type="button" onClick={onOpenTrip} aria-label={`Open trip: ${trip.trip_title || 'Trip'}`} data-trip-cover="" className="relative block aspect-[4/3] w-full overflow-hidden bg-zinc-900 text-left">
+      <button type="button" onClick={onOpenTrip} aria-label={`Open trip: ${title}`} data-trip-cover="" className="relative block aspect-[4/3] w-full overflow-hidden bg-zinc-900 text-left">
         <img src={tripCoverFor(trip.trip_destination)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
         <span className="absolute left-3 top-3 flex h-6 items-center gap-1 rounded-full bg-black/45 px-2.5 text-[11px] font-semibold text-white backdrop-blur-md">
           <Route size={12} aria-hidden />Trip{STATUS_LABELS[trip.trip_status] ? ` · ${STATUS_LABELS[trip.trip_status]}` : ''}
         </span>
-        {trip.trip_code && <span className="absolute right-3 top-3 rounded-md bg-black/45 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-white backdrop-blur-md">{trip.trip_code}</span>}
+        {open && (
+          <span data-trip-seats="" className="absolute right-3 top-3 flex h-6 items-center gap-1 rounded-full bg-black/45 px-2.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
+            <Users size={12} aria-hidden />{seatsLabel(shape)}
+          </span>
+        )}
         <span className="absolute inset-x-0 bottom-0 block bg-[linear-gradient(180deg,rgba(0,0,0,0)_0%,rgba(0,0,0,0.55)_45%,rgba(0,0,0,0.82)_100%)] px-4 pb-3.5 pt-14 text-white">
-          <span className="line-clamp-2 block text-[22px] font-bold leading-[1.15] tracking-[-0.02em]">{trip.trip_title || 'Trip'}</span>
-          <span className="mt-1 block truncate text-[13px] font-medium tabular-nums text-white/85">{overlay}</span>
+          <span className="line-clamp-2 block text-[22px] font-bold leading-[1.15] tracking-[-0.02em]">{title}</span>
+          {overlay && (
+            <span className="mt-1 flex min-w-0 items-center gap-1 text-[13px] font-medium tabular-nums text-white/85">
+              <MapPin size={13} aria-hidden className="shrink-0" /><span className="truncate">{overlay}</span>
+            </span>
+          )}
         </span>
       </button>
       <div className="px-3 pt-2.5">

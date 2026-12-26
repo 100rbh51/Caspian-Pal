@@ -7,7 +7,7 @@ import {
   STAGE_HINTS, TRAVELLER_COLUMNS, TRIP_COLUMNS, TRIP_STAGES,
   formatDateRange, formatINR, formatTimestamp, friendlyTripError, stageIndex, suggestNextStage, tripLengthDays, tripTiming
 } from './tripUtils';
-import { Skeleton, SkeletonGroup, StarInput, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge } from './travelUi';
+import { Skeleton, SkeletonGroup, StarInput, StatusPill, TravellerAvatar, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
 
 // Parcel-style tracker for one trip: Planning → Companions Locked → Trip Started →
@@ -202,7 +202,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
             <section aria-label="Trip telemetry" className="cp-surface relative overflow-hidden rounded-2xl">
               <div className="relative p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <TripCodeBadge code={trip.trip_code} className="text-[11px]" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-cp-faint">Trip progress</span>
                   <StatusPill tone={tripDone ? 'good' : 'accent'}>{trip.status}</StatusPill>
                 </div>
 

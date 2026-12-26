@@ -6,13 +6,13 @@ import {
   ChevronLeft, MessageCircle, Search, Plus, Send, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
   Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus,
-  CircleFadingPlus, ListChecks, Play, ShieldAlert
+  CircleFadingPlus, ListChecks, MapPin, Play, ShieldAlert
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
-import { TRAVEL_PROFILE_COLUMNS, isMissingSchemaError } from './tripUtils';
+import { TRAVEL_PROFILE_COLUMNS, formatDateRange, isMissingSchemaError, seatsLabel, tripTitleOf } from './tripUtils';
 import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton, VerifiedBadge } from './travelUi';
 import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
@@ -29,6 +29,7 @@ import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
 } from './home/homeApi';
 import { CaughtUpCard, CommunityFeed, FeedModeBar, FeedNotice, ModeEmpty, NewPostsPill, PullIndicator, RepostChoiceSheet, TripFeedCard } from './home/HomeFeedParts';
+import UpcomingTrips from './home/UpcomingTrips';
 import SuggestedCommunities from './SuggestedCommunities';
 import { PollEditor, PostPoll, QuoteEmbed } from './home/PostExtras';
 import { useSeenOnce } from './home/usePostExtras';
@@ -549,7 +550,17 @@ const FeedCard = React.memo(function FeedCard({
   const likeItem = () => (isReel ? actions.toggleReelLike(item.id) : actions.toggleLike(item.id));
   const saveItem = () => (isReel ? actions.toggleReelSave(item.id) : actions.toggleSaved(item.id));
   const openAuthor = () => actions.setSelectedProfileId(item.user_id);
-  const subtitle = item.location || (isSuggested ? 'Suggested for you' : '');
+  // Travel posts: the place sits on the photo or video as a chip (in the header when there is no
+  // media) and opens that place in Search; a linked trip shows its dates and open seats below.
+  const placeOnMedia = hasMedia && Boolean(item.location);
+  const headerPlace = !placeOnMedia && item.location ? item.location : '';
+  const subtitle = headerPlace ? '' : isSuggested ? 'Suggested for you' : '';
+  const tripLine = item.trip ? [
+    item.trip.destination,
+    item.trip.start_date && item.trip.end_date ? formatDateRange(item.trip) : '',
+    item.trip.status === 'Planning' && item.trip.max_companions ? seatsLabel(item.trip)
+      : item.trip.status === 'Trip Completed' ? 'Completed' : item.trip.status || ''
+  ].filter(Boolean).join(' · ') : '';
   const viewsCount = Number(item.views_count) || 0;
   const showViews = isReel || item.views_count != null;
   const likesHidden = Boolean(item.hide_like_counts) && !isOwn;
@@ -588,6 +599,11 @@ const FeedCard = React.memo(function FeedCard({
               </button>
             )}
           </div>
+          {headerPlace && (
+            <button type="button" onClick={() => actions.openPlace(headerPlace)} data-post-place="" className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-xs leading-tight text-cp-ink-2 cp-hit">
+              <MapPin size={12} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{headerPlace}</span>
+            </button>
+          )}
           {subtitle && <p className="m-0 truncate text-xs leading-tight text-cp-sub">{subtitle}</p>}
           {!isReel && item.music_title && (
             <div className="flex min-w-0 max-w-full items-center gap-1 text-xs text-cp-sub">
@@ -662,6 +678,17 @@ const FeedCard = React.memo(function FeedCard({
           onWatched={isVideo ? (seconds) => void actions.recordFeedReelWatch(item.id, seconds) : null}
           onOpen={isReel ? () => actions.openFeedReel(item.id) : null}
         >
+          {placeOnMedia && (
+            <button
+              type="button"
+              onClick={(event) => { event.stopPropagation(); actions.openPlace(item.location); }}
+              aria-label={`Place: ${item.location}. Open in Search`}
+              data-post-place=""
+              className="absolute left-3 top-3 z-10 flex h-7 max-w-[calc(100%-5.5rem)] items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs font-semibold text-white backdrop-blur-md transition active:scale-95 cp-hit"
+            >
+              <MapPin size={13} aria-hidden className="shrink-0" /><span className="truncate">{item.location}</span>
+            </button>
+          )}
           {!isReel && item.music_preview_url && <MusicSegmentPlayer
             src={item.music_preview_url}
             title={item.music_title}
@@ -726,9 +753,12 @@ const FeedCard = React.memo(function FeedCard({
           </p>
         )}
         {!isReel && item.trip && (
-          <button type="button" onClick={() => actions.openTrip(item.trip.id)} className="mt-2 flex max-w-full items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-cp-ink cp-hit">
-            <Route size={13} aria-hidden className="shrink-0 text-cp-sub" />
-            <span className="truncate">{[item.trip.title, item.trip.destination].filter(Boolean).join(' · ') || 'Trip'}</span>
+          <button type="button" onClick={() => actions.openTrip(item.trip.id)} aria-label={`Open trip: ${tripTitleOf(item.trip)}`} data-post-trip="" className="mt-2.5 flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-left ring-1 ring-white/[0.06] transition active:scale-[0.99]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white"><Route size={17} aria-hidden /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-semibold text-cp-ink">{tripTitleOf(item.trip)}</span>
+              {tripLine && <span className="block truncate text-xs tabular-nums text-cp-sub">{tripLine}</span>}
+            </span>
           </button>
         )}
       </div>
@@ -814,6 +844,8 @@ export default function App() {
   const [repostedReelIds, setRepostedReelIds] = useState([]);
   // Refresh button, pull-to-refresh and the "New posts" pill.
   const [feedRefreshing, setFeedRefreshing] = useState(false);
+  // Bumped by a pull or Refresh on Home, so the upcoming trips strip reloads with the feed.
+  const [upcomingTripsKey, setUpcomingTripsKey] = useState(0);
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const [newPostsCount, setNewPostsCount] = useState(0);
   // Polls on the posts loaded (post id to poll), the originals quoted (id to item, null when gone
@@ -1263,7 +1295,7 @@ export default function App() {
         ? supabase.from('post_tags').select('post_id, tagged_user_id, status').in('post_id', postIds).eq('status', 'accepted')
         : emptyResult,
       // The trips posts are linked to (only trips you can see come back).
-      postTripIds.length ? supabase.from('trips').select('id, title, destination').in('id', postTripIds) : emptyResult,
+      postTripIds.length ? supabase.from('trips').select('id, trip_code, title, destination, start_date, end_date, status, max_companions, companions_count').in('id', postTripIds) : emptyResult,
       // The Reels here you reposted.
       reelIds.length ? supabase.from('reposts').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
       // Who follows you: a private account's stories are open to the people it follows.
@@ -1679,6 +1711,7 @@ export default function App() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     feedRefreshCountRef.current += 1;
     setFeedRefreshing(true);
+    setUpcomingTripsKey((value) => value + 1);
     extrasRequestedRef.current.polls = new Set();
     try {
       await Promise.all([
@@ -3392,8 +3425,8 @@ export default function App() {
         if (!update?.trip_id || update.updated_by === userId) return;
         const prefs = privacyProfileRef.current?.privacy_settings?.notifications || {};
         if (prefs.paused || prefs.journey_updates === false) return;
-        const { data: trip } = await supabase.from('trips').select('trip_code,title').eq('id', update.trip_id).maybeSingle();
-        showToast(`${trip?.trip_code || 'Your trip'} is now “${update.stage}”${trip?.title ? ` · ${trip.title}` : ''}`);
+        const { data: trip } = await supabase.from('trips').select('trip_code,title,destination').eq('id', update.trip_id).maybeSingle();
+        showToast(`${trip ? tripTitleOf(trip) : 'Your trip'} is now “${update.stage}”`);
         setTripsReloadKey((key) => key + 1);
         void refreshSafetyState();
       })
@@ -4048,6 +4081,16 @@ export default function App() {
     setPostViewer(null);
     setSelectedProfileId('');
     setSearchTagRequest({ tag, key: Date.now() });
+    setTab('search');
+  }, [closeDrawerScreens]);
+  // A place on a post: Search opens on it, with its destination hub.
+  const openPlace = useCallback((place) => {
+    const name = String(place || '').split(',')[0].trim();
+    if (!name) return;
+    closeDrawerScreens();
+    setPostViewer(null);
+    setSelectedProfileId('');
+    setSearchTagRequest({ place: name, key: Date.now() });
     setTab('search');
   }, [closeDrawerScreens]);
   const openMention = useCallback(async (username) => {
@@ -5082,7 +5125,7 @@ export default function App() {
     feedActionsRef.current = {
       toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
       deletePost, hidePost, recordFeedReelView, recordFeedReelWatch, openComments, openReelShare, openShare, togglePostRepost,
-      handleDrawerSelect, logout, openTag, openMention, copyItemLink, reportItem, editPost, openTrip,
+      handleDrawerSelect, logout, openTag, openPlace, openMention, copyItemLink, reportItem, editPost, openTrip,
       toggleReelRepost, openFeedReel, markNotInterested, recordFeedPostView, votePoll, openRepostChoice, openQuoted, openInsights
     };
   });
@@ -5199,6 +5242,7 @@ export default function App() {
       openShare: call('openShare'),
       togglePostRepost: call('togglePostRepost'),
       openTag: call('openTag'),
+      openPlace: call('openPlace'),
       openMention: call('openMention'),
       copyItemLink: call('copyItemLink'),
       reportItem: call('reportItem'),
@@ -5386,7 +5430,7 @@ export default function App() {
                         <ShieldCheck size={20} strokeWidth={1.75} aria-hidden className="shrink-0 text-emerald-300" />
                         <div className="min-w-0 flex-1">
                           <p className="m-0 text-[15px] font-semibold text-cp-ink">Daily check-in</p>
-                          <p className="m-0 truncate text-xs tabular-nums text-cp-sub">{activeSafetyTrip.trip_code} · {activeSafetyTrip.destination}</p>
+                          <p className="m-0 truncate text-xs tabular-nums text-cp-sub">{tripTitleOf(activeSafetyTrip)} · {activeSafetyTrip.destination}</p>
                         </div>
                         <a href="tel:112" className="shrink-0 text-xs font-semibold text-rose-300 cp-hit">Call 112</a>
                       </div>
@@ -5403,6 +5447,15 @@ export default function App() {
                     </section>
                   )}
 
+                  {feedMode === 'Home' && (
+                    <UpcomingTrips
+                      supabase={supabase}
+                      userId={currentUser?.id || ''}
+                      refreshKey={`${networkRefreshKey}|${upcomingTripsKey}`}
+                      onOpenTrip={openTrip}
+                      onSeeAll={() => openTripsView('explore')}
+                    />
+                  )}
                   <FeedModeBar mode={feedMode} onChange={changeFeedMode} refreshing={feedRefreshing} onRefresh={() => void hardRefreshFeed()} />
                   {hasFeedItems && (
                     <FeedNotice offline={isOffline} error={isOffline ? '' : feedError} busy={feedRefreshing} onRetry={() => void hardRefreshFeed()} />
@@ -5678,6 +5731,7 @@ export default function App() {
                         onOpenTrip={openTrip}
                         onOpenSaved={() => openProfileTarget('saved')}
                         onUseAudio={openReelWithAudio}
+                        onCreateTrip={openCreateTrip}
                         tagRequest={searchTagRequest}
                       />
                     </Suspense>
@@ -5708,6 +5762,7 @@ export default function App() {
                         onOpenProfile={setSelectedProfileId}
                         onCreateTrip={openCreateTrip}
                         onOpenSettings={setSettingsPage}
+                        onVerify={() => setVerificationIntent('settings')}
                         openRequest={profileRequest}
                         onProfileUpdated={(updates) => setCurrentUser((user) => user ? {
                           ...user,

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CheckCircle2, Lock, Minus, PenLine, Plus, Route, ShieldCheck, Sparkles, Users, Wallet } from 'lucide-react';
 import {
   COST_SPLIT_OPTIONS, GENDER_PREFERENCES, TRIP_COLUMNS, addDays, formatDateRange, formatINR, friendlyTripError, hostGenderAllows,
-  todayIST, tripLengthDays
+  todayIST, tripLengthDays, tripTitleOf
 } from './tripUtils';
 import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
@@ -235,11 +235,12 @@ export default function CreateTripSheet({
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-cp-good">
             <CheckCircle2 size={26} strokeWidth={1.75} />
           </span>
-          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-cp-sub">Your trip ID</p>
-          <p className="mt-1.5 rounded-2xl border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-4 py-2 font-mono text-2xl font-black tabular-nums tracking-wide text-cp-link-soft min-[380px]:text-3xl">{createdTrip.trip_code}</p>
-          <p className="mt-3 text-sm font-semibold tracking-[-0.01em] text-cp-ink">{createdTrip.title}</p>
+          <p className="mt-4 max-w-full break-words text-xl font-bold leading-tight tracking-[-0.02em] text-cp-ink">{tripTitleOf(createdTrip)}</p>
           <p className="mt-1 text-xs tabular-nums text-cp-sub">{createdTrip.destination} · {formatDateRange(createdTrip)} · {formatINR(createdTrip.budget_per_person)}/person</p>
           {createdTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap justify-center gap-1.5"><CostSplitTags trip={createdTrip} /></div>}
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-3 py-1 text-xs text-cp-sub" data-created-trip-id="">
+            Trip ID <span className="font-mono font-semibold tracking-wide text-cp-link-soft">{createdTrip.trip_code}</span>
+          </p>
           {!createdTrip.routeSaved && <p className="mt-3 text-xs text-cp-danger">The route could not be saved. Open the trip and tap Edit trip to add it again.</p>}
           <p className="mt-4 max-w-xs text-xs leading-relaxed text-cp-sub">
             Share the ID so friends can search for it. Join requests show up in your notifications and in Explore → Requests, and the trip chat opens when your first companion is accepted.

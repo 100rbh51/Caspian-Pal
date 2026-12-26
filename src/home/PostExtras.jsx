@@ -1,6 +1,6 @@
 import React from 'react';
 import { CalendarDays, CheckCircle2, ListChecks, MapPin, Plus, Quote, Route, Users, X } from 'lucide-react';
-import { formatDateRange, formatINR, spotsLeft } from '../tripUtils';
+import { formatDateRange, formatINR, spotsLeft, tripTitleOf } from '../tripUtils';
 import { POLL_MAX, POLL_MIN, POLL_OPTION_MAX, pollPercents } from './socialApi';
 
 // What a post can carry besides photos: a quick travel poll and a quoted post or trip. Used by the
@@ -142,13 +142,13 @@ export function QuoteEmbed({ kind, original, onOpen = null }) {
           {TRIP_STATUS[original.status] && <span className="shrink-0 text-[10px] font-semibold text-cp-sub">{TRIP_STATUS[original.status]}</span>}
           <span className="min-w-0 truncate text-[11px] text-cp-faint">by {original.username || 'member'}</span>
         </span>
-        <span className="mt-1.5 block truncate text-sm font-bold text-cp-ink">{original.title || 'Trip'}</span>
+        <span className="mt-1.5 block truncate text-sm font-bold text-cp-ink">{tripTitleOf(original)}</span>
         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cp-sub">
           {route && <span className="flex min-w-0 items-center gap-1"><MapPin size={11} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{route}</span></span>}
           {original.start_date && original.end_date && <span className="flex items-center gap-1"><CalendarDays size={11} aria-hidden className="shrink-0 text-cp-link" />{formatDateRange(original)}</span>}
           <span className="flex items-center gap-1">
             <Users size={11} aria-hidden className="shrink-0 text-cp-link" />
-            {left > 0 ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Group is full'}
+            {left > 0 ? `${left} ${left === 1 ? 'seat' : 'seats'} left` : 'Group is full'}
             {original.budget_per_person ? ` · ${formatINR(original.budget_per_person)}` : ''}
           </span>
         </span>

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { ui } from '../travelTheme';
 import { StatusPill } from '../travelUi';
-import { isMissingSchemaError } from '../tripUtils';
+import { isMissingSchemaError, tripTitleOf } from '../tripUtils';
 import { userError } from '../userMessages';
 import { PHONE_PATTERN, cleanPhone, fetchSafetySettings, saveSafetySettings } from '../safetyApi';
 import { setAccountBlocked } from '../blockActions';
@@ -527,7 +527,7 @@ export function ReportsPage() {
           </div>
           <p className="mt-0.5 text-xs text-cp-sub">
             {report.person ? report.person.username : report.reported_user_id ? 'Account no longer available' : ''}
-            {report.trip ? `${report.person ? ' · ' : ''}${report.trip.trip_code} ${report.trip.title}` : ''}
+            {report.trip ? `${report.person ? ' · ' : ''}${tripTitleOf(report.trip)}` : ''}
           </p>
           {report.details && <p className="mt-1 line-clamp-2 text-xs text-cp-faint">{report.details}</p>}
           <p className="mt-1 text-[11px] text-cp-faint">{formatDateTime(report.created_at)}</p>

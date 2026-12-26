@@ -11,6 +11,7 @@ import {
 import { APP_FRAME } from './appFrame';
 import { ui } from './travelTheme';
 import { useNativeBackLayer } from './backStack';
+import { tripTitleOf } from './tripUtils';
 import {
   POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX, POLL_QUESTION_MAX, fileOf, formatBytes, formatCoordinates, getCurrentLocation,
   loadMyTrips, locationOf, pollOf, pollTally, reverseGeocode, richKind, safeWebUrl, tripDates, tripOf, waveformOf
@@ -391,8 +392,8 @@ export function TripCard({ message, mine = false, onOpenTrip }) {
       <div className="flex items-center gap-2.5 px-3 pt-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white ring-2 ring-white/15"><Plane size={18} aria-hidden /></span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-bold uppercase tracking-[0.08em] opacity-70">Trip{trip.trip_code ? ` · ${trip.trip_code}` : ''}</span>
-          <span className="block truncate text-[15px] font-bold leading-tight">{trip.title}</span>
+          <span className="block text-[10px] font-bold uppercase tracking-[0.08em] opacity-70">Trip</span>
+          <span className="block truncate text-[15px] font-bold leading-tight">{tripTitleOf(trip)}</span>
         </span>
       </div>
       <div className="space-y-1 px-3 pb-2.5 pt-2 text-xs">

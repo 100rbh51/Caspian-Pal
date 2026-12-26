@@ -1,0 +1,298 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, MapPin, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { EmptyState, ListRowSkeleton, SkeletonGroup, TravellerAvatar, VerifiedBadge } from '../travelUi';
+import { FollowButton } from '../TravelerCards';
+import { followStateFor } from '../followActions';
+import { formatDateRange, seatsLabel, todayIST, tripTitleOf } from '../tripUtils';
+import { tripCoverFor } from '../trips/tripCovers';
+import { userError } from '../userMessages';
+import { compactCount } from '../reels/reelsApi';
+import TripRow from './TripRow';
+import { DATE_SLACK_DAYS, findTravelPartners, findTrips } from './travelPartners';
+
+// The one-tap sections at the top of Search: Discover (the photo and Reel grid), Trips, Places and
+// Travellers. Trips and Travellers share the "Find travel partner" bar (destination and dates).
+
+const LENSES = [
+  ['discover', 'Discover'],
+  ['trips', 'Trips'],
+  ['places', 'Places'],
+  ['travellers', 'Travellers']
+];
+
+export function LensTabs({ lens, onChange }) {
+  return (
+    <div role="tablist" aria-label="Search sections" data-search-lenses="" className="mt-2.5 grid grid-cols-4 gap-1 rounded-full bg-white/[0.06] p-1">
+      {LENSES.map(([id, label]) => {
+        const on = lens === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onChange(id)}
+            className={`h-8 min-w-0 rounded-full px-1 text-[13px] font-semibold transition duration-150 active:scale-95 ${on ? 'bg-cp-ink text-cp-bg' : 'text-cp-ink-3 hover:text-cp-ink'}`}
+          >
+            <span className="block truncate">{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const dateInput = 'cp-input h-10 min-w-0 flex-1 rounded-xl px-2 text-xs tabular-nums';
+
+/** Destination and travel dates. Typing is debounced by the sections that read it. */
+export function PartnerFinderBar({ value, onChange, title, note }) {
+  const set = (patch) => onChange({ ...value, ...patch });
+  const today = todayIST();
+  return (
+    <section aria-label={title} data-partner-finder="" className="border-b border-cp-line px-4 pb-3 pt-3">
+      <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em] text-cp-ink">{title}</h2>
+      {note && <p className="m-0 mt-0.5 text-xs leading-snug text-cp-sub">{note}</p>}
+      <label className="relative mt-2.5 block">
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-cp-faint"><MapPin size={16} strokeWidth={1.75} /></span>
+        <input
+          type="search"
+          value={value.destination}
+          enterKeyHint="search"
+          autoCapitalize="words"
+          maxLength={60}
+          onChange={(event) => set({ destination: event.target.value })}
+          placeholder="Destination, like Manali or Goa"
+          aria-label="Destination"
+          className="cp-input h-11 w-full rounded-xl pl-9 pr-10 text-[15px]"
+        />
+        {value.destination && (
+          <button type="button" aria-label="Clear destination" onClick={() => set({ destination: '' })} className="absolute right-1 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub cp-hit">
+            <X size={16} aria-hidden />
+          </button>
+        )}
+      </label>
+      <div role="group" aria-label="Travel dates" className="mt-2 flex min-w-0 items-center gap-2">
+        <CalendarDays size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-cp-faint" />
+        <input type="date" aria-label="Travel dates from" min={today} value={value.from} onChange={(event) => set({ from: event.target.value })} className={dateInput} />
+        <span className="shrink-0 text-xs text-cp-sub">to</span>
+        <input type="date" aria-label="Travel dates to" min={value.from || today} value={value.to} onChange={(event) => set({ to: event.target.value })} className={dateInput} />
+      </div>
+      {(value.from || value.to) && (
+        <button type="button" onClick={() => set({ from: '', to: '' })} className="mt-2 text-xs font-semibold text-cp-link cp-hit">Any dates</button>
+      )}
+    </section>
+  );
+}
+
+// The finder's value, settled for a moment, so each keystroke doesn't start a search.
+function useSettled(value, delay = 320) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [delay, value]);
+  return settled;
+}
+
+// Runs `load` for the settled finder, keeping each answer with the search it answers.
+function useFinderResults(load, finder, extraKey = '') {
+  const settled = useSettled(finder);
+  const key = `${settled.destination.trim().toLowerCase()}|${settled.from}|${settled.to}|${extraKey}`;
+  const [state, setState] = useState({ key: '', status: 'loading', items: [], error: '' });
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void load(settled).then((result) => {
+      if (cancelled) return;
+      setState(result.error
+        ? { key, status: 'error', items: [], error: userError('Search could not finish.', result.error) }
+        : { key, status: 'ready', items: result.items, error: '' });
+    });
+    return () => { cancelled = true; };
+  }, [key, load, retry, settled]);
+  const current = state.key === key ? state : { key, status: 'loading', items: [], error: '' };
+  return { ...current, retry: () => setRetry((value) => value + 1) };
+}
+
+// "manali" reads "Manali" in a heading.
+const placeName = (value) => value.trim().replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
+const datesPhrase = (finder) => (finder.from || finder.to ? ` around ${formatDateRange({ start_date: finder.from || finder.to, end_date: finder.to || finder.from })}` : '');
+
+function LoadError({ text, onRetry }) {
+  return (
+    <div role="alert" className="border-b border-cp-line px-4 py-3.5 text-sm text-rose-300">
+      {text}
+      <button type="button" onClick={onRetry} className="ml-2 font-semibold underline cp-hit">Try again</button>
+    </div>
+  );
+}
+
+/** Open trips with a seat free, soonest first, for the finder's destination and dates. */
+export function TripsLens({ supabase, finder, onFinderChange, hidden, onOpenTrip, onCreateTrip }) {
+  const load = useMemo(() => async (settled) => {
+    const { trips, error } = await findTrips(supabase, { ...settled, joinable: true });
+    return { items: trips, error };
+  }, [supabase]);
+  const result = useFinderResults(load, finder);
+  const trips = result.items.filter((trip) => !hidden.has(trip.creator_id));
+  const where = placeName(finder.destination);
+  return (
+    <div className="min-w-0 pb-6" data-search-lens="trips">
+      <PartnerFinderBar value={finder} onChange={onFinderChange} title="Find a trip" note="Open trips with a seat free, by destination and dates." />
+      {result.status === 'loading' && <SkeletonGroup label="Finding trips" className="px-4 pt-3"><ListRowSkeleton rows={3} size="h-12 w-12" /></SkeletonGroup>}
+      {result.status === 'error' && <LoadError text={result.error} onRetry={result.retry} />}
+      {result.status === 'ready' && (trips.length ? (
+        <ul className="m-0 list-none divide-y divide-zinc-900 p-0">{trips.map((trip) => <TripRow key={trip.id} trip={trip} onOpen={(row) => onOpenTrip(row.id)} />)}</ul>
+      ) : (
+        <EmptyState
+          icon={Search}
+          title={where ? `No open trips to ${where}${datesPhrase(finder)}` : 'No open trips right now'}
+          description="Try nearby dates or another destination, or host one yourself."
+          actionLabel={typeof onCreateTrip === 'function' ? 'Plan a trip' : ''}
+          onAction={onCreateTrip}
+          className="py-12"
+        />
+      ))}
+    </div>
+  );
+}
+
+function PartnerRow({ partner, viewerId, followingUserIds, pendingFollowUserIds, busy, onToggleFollow, onOpenProfile, onOpenTrip }) {
+  const { person, trips } = partner;
+  const [first] = trips;
+  const name = person.full_name || person.username || 'Traveller';
+  const more = trips.length - 1;
+  return (
+    <li className="px-4 py-3" data-partner-row="">
+      <div className="flex min-w-0 items-center gap-3">
+        <button type="button" onClick={() => onOpenProfile(person.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left transition-transform duration-150 active:scale-[0.98]">
+          <TravellerAvatar profile={person} size="h-12 w-12" className="text-sm ring-1 ring-white/10" />
+          <span className="min-w-0">
+            <span className="flex min-w-0 items-center gap-1 text-sm font-semibold text-cp-ink">
+              <span className="truncate">{name}</span>
+              <VerifiedBadge verified={person.is_verified} size={13} />
+            </span>
+            <span className="block truncate text-xs text-cp-sub">{person.username}</span>
+          </span>
+        </button>
+        {person.id !== viewerId && (
+          <FollowButton
+            state={followStateFor(person.id, followingUserIds, pendingFollowUserIds)}
+            busy={busy}
+            username={person.username}
+            onClick={() => void onToggleFollow(person.id)}
+            className="w-[6.5rem] shrink-0"
+          />
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => onOpenTrip(first.id)}
+        aria-label={`Open trip: ${tripTitleOf(first)}`}
+        className="mt-2.5 flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white/[0.05] p-2 pr-3 text-left ring-1 ring-white/[0.06] transition active:scale-[0.99]"
+      >
+        <img src={tripCoverFor(first.destination)} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-semibold text-cp-ink">{tripTitleOf(first)}</span>
+          <span className="block truncate text-xs tabular-nums text-cp-sub">
+            {[first.destination, formatDateRange(first), first.status === 'Planning' ? seatsLabel(first) : 'Group set'].join(' · ')}
+          </span>
+        </span>
+        {more > 0 && <span className="shrink-0 text-[11px] font-semibold tabular-nums text-cp-faint">+{more} more</span>}
+      </button>
+    </li>
+  );
+}
+
+/** ID verified travellers heading to the finder's destination around its dates. */
+export function TravellersLens({
+  supabase, finder, onFinderChange, viewerId, hidden, followingUserIds, pendingFollowUserIds, followBusyIds,
+  onToggleFollow, onOpenProfile, onOpenTrip, onCreateTrip
+}) {
+  const load = useMemo(() => async (settled) => {
+    const { partners, error } = await findTravelPartners(supabase, { ...settled, viewerId });
+    return { items: partners, error };
+  }, [supabase, viewerId]);
+  const result = useFinderResults(load, finder, viewerId);
+  const partners = result.items.filter((partner) => !hidden.has(partner.person.id));
+  const where = placeName(finder.destination);
+  return (
+    <div className="min-w-0 pb-6" data-search-lens="travellers">
+      <PartnerFinderBar
+        value={finder}
+        onChange={onFinderChange}
+        title="Find travel partner"
+        note={`ID verified travellers heading to the same place within ${DATE_SLACK_DAYS} days of your dates.`}
+      />
+      {result.status === 'loading' && <SkeletonGroup label="Finding travellers" className="px-4 pt-3"><ListRowSkeleton rows={3} /></SkeletonGroup>}
+      {result.status === 'error' && <LoadError text={result.error} onRetry={result.retry} />}
+      {result.status === 'ready' && (partners.length ? (
+        <>
+          <p className="m-0 flex items-center gap-1.5 px-4 pt-3 text-xs text-cp-sub">
+            <ShieldCheck size={14} aria-hidden className="shrink-0 text-emerald-300" />
+            <span className="tabular-nums">{partners.length} ID verified {partners.length === 1 ? 'traveller' : 'travellers'}{where ? ` heading to ${where}` : ' with upcoming trips'}</span>
+          </p>
+          <ul className="m-0 list-none divide-y divide-zinc-900 p-0">
+            {partners.map((partner) => (
+              <PartnerRow
+                key={partner.person.id}
+                partner={partner}
+                viewerId={viewerId}
+                followingUserIds={followingUserIds}
+                pendingFollowUserIds={pendingFollowUserIds}
+                busy={followBusyIds.has(partner.person.id)}
+                onToggleFollow={onToggleFollow}
+                onOpenProfile={onOpenProfile}
+                onOpenTrip={onOpenTrip}
+              />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <EmptyState
+          icon={ShieldCheck}
+          title={where ? `No verified travellers heading to ${where}${datesPhrase(finder)} yet` : 'No verified travellers with upcoming trips yet'}
+          description="Host a trip there and travellers going the same way can find you here."
+          actionLabel={typeof onCreateTrip === 'function' ? 'Plan a trip' : ''}
+          onAction={onCreateTrip}
+          className="py-12"
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Destinations as photo tiles: trending ones with their counts, popular ones otherwise. */
+export function PlacesLens({ destinations, onOpenPlace, onCreateTrip }) {
+  return (
+    <div className="min-w-0 pb-6" data-search-lens="places">
+      <h2 className="m-0 px-4 pb-2.5 pt-4 text-[15px] font-semibold tracking-[-0.01em] text-cp-ink">Trending destinations</h2>
+      <ul className="m-0 grid list-none grid-cols-2 gap-2 px-4 py-0">
+        {destinations.map((place) => {
+          const trips = Number(place.trips) || 0;
+          const posts = (Number(place.posts) || 0) + (Number(place.reels) || 0);
+          const detail = [trips ? `${compactCount(trips)} ${trips === 1 ? 'trip' : 'trips'}` : '', posts ? `${compactCount(posts)} ${posts === 1 ? 'post' : 'posts'}` : ''].filter(Boolean).join(' · ');
+          return (
+            <li key={place.name} className="min-w-0">
+              <button type="button" onClick={() => onOpenPlace(place.name)} data-place-tile="" className="relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-zinc-900 text-left transition-transform duration-150 active:scale-[0.98]">
+                <img src={tripCoverFor(place.name)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+                <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-[linear-gradient(to_top,rgba(0,0,0,0.78),rgba(0,0,0,0))]" />
+                <span className="absolute inset-x-2.5 bottom-2 block min-w-0 text-white">
+                  <span className="flex min-w-0 items-center gap-1 text-sm font-semibold leading-5"><MapPin size={13} aria-hidden className="shrink-0" /><span className="truncate">{place.name}</span></span>
+                  {detail && <span className="block truncate text-[11px] tabular-nums text-white/80">{detail}</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {typeof onCreateTrip === 'function' && (
+        <div className="px-4 pt-4">
+          <button type="button" onClick={onCreateTrip} className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-cp-raised text-sm font-semibold text-cp-ink transition active:scale-[0.98]">
+            <Plus size={16} aria-hidden />Plan a trip somewhere new
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

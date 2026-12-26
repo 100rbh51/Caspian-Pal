@@ -3,11 +3,11 @@ import {
   Bookmark, CalendarDays, Check, ChevronDown, Compass, Eye, Hash, Heart, MapPin, Music2, Search, X
 } from 'lucide-react';
 import {
-  EmptyState, GridSkeleton, ListRowSkeleton, Sheet, SkeletonGroup, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge
+  EmptyState, GridSkeleton, ListRowSkeleton, Sheet, SkeletonGroup, TravellerAvatar, VerifiedBadge
 } from './travelUi';
 import { FollowButton } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
-import { POPULAR_DESTINATIONS, formatDateRange, formatINR, spotsLeft } from './tripUtils';
+import { POPULAR_DESTINATIONS, formatDateRange, seatsLabel, tripTitleOf } from './tripUtils';
 import { userError } from './userMessages';
 import { useBackLayer } from './backStack';
 import { useHiddenAuthors } from './hiddenAuthors';
@@ -17,6 +17,9 @@ import {
 import { categoryLabel, compactCount } from './reels/reelsApi';
 import { tripCoverFor } from './trips/tripCovers';
 import { CATEGORIES, FOR_YOU_CHIP, searchChipFor } from './reels/reelCategories';
+import TripRow from './search/TripRow';
+import { LensTabs, PlacesLens, TravellersLens, TripsLens } from './search/TravelLenses';
+import { EMPTY_FINDER } from './search/travelPartners';
 import { CategoryIcon } from './reels/ReelCategoryPicker';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
@@ -27,11 +30,11 @@ const RECENT_LIMIT = 12;
 const PLAYLIST_LIMIT = 60;
 const EXPLORE_LOADING = Object.freeze({ key: '', items: [], status: 'loading', error: '', hasMore: false, loadingMore: false });
 const TABS_FOR = {
-  account: ['Top', 'Accounts'],
+  account: ['Top', 'Travellers'],
   tag: ['Top', 'Reels', 'Posts', 'Tags'],
   all: SEARCH_TABS
 };
-const TAB_COUNT_KEY = { Accounts: 'accounts', Trips: 'trips', Reels: 'reels', Posts: 'posts', Places: 'places', Tags: 'tags', Audio: 'audio' };
+const TAB_COUNT_KEY = { Travellers: 'accounts', Trips: 'trips', Reels: 'reels', Posts: 'posts', Places: 'places', Tags: 'tags', Audio: 'audio' };
 
 const recentKey = (userId) => `caspian-pal:recent-searches:${userId}`;
 
@@ -148,35 +151,6 @@ function AccountRow({ account, followState, busy, isSelf, onToggleFollow, onOpen
   );
 }
 
-function TripRow({ trip, onOpen }) {
-  const left = spotsLeft(trip);
-  const open = trip.status === 'Planning';
-  return (
-    <li>
-      <button type="button" onClick={() => onOpen(trip)} className="flex w-full min-w-0 items-start gap-3 px-4 py-3 text-left transition-colors active:bg-white/[0.04]">
-        <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" className="mt-0.5 h-12 w-12 shrink-0 rounded-xl object-cover" />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[15px] font-semibold text-white">{trip.destination}</span>
-            <TripCodeBadge code={trip.trip_code} />
-          </span>
-          <span className="block truncate text-xs text-cp-sub">{trip.origin_city ? `${trip.title} · from ${trip.origin_city}` : trip.title}</span>
-          <span className="mt-0.5 block truncate text-xs tabular-nums text-cp-faint">{formatDateRange(trip)} · {formatINR(trip.budget_per_person)} per person</span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <StatusPill tone={open ? 'accent' : 'soft'}>{trip.status}</StatusPill>
-            {open && <StatusPill tone={left ? 'good' : 'neutral'}>{left ? `${left} of ${trip.max_companions} seats left` : 'Full'}</StatusPill>}
-          </span>
-          <span className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-cp-sub">
-            <TravellerAvatar profile={{ avatar_url: trip.host_avatar_url, username: trip.host_username }} size="h-5 w-5" className="text-[9px]" />
-            <span className="truncate">Hosted by {trip.host_username || 'member'}</span>
-            <VerifiedBadge verified={trip.host_is_verified} size={11} />
-          </span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
 function ListRow({ icon, title, detail, onClick, round = true }) {
   return (
     <li>
@@ -217,15 +191,14 @@ function HubCard({ name, trips, counts, onOpenTrip, onTab }) {
       {upcoming.length > 0 && (
         <ul className="m-0 list-none p-0">
           {upcoming.map((trip) => {
-            const left = spotsLeft(trip);
             return (
               <li key={trip.id}>
                 <button type="button" onClick={() => onOpenTrip(trip)} className="flex w-full min-w-0 items-center gap-3 border-b border-cp-line px-4 py-3 text-left active:bg-white/[0.04]">
                   <CalendarDays size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-cp-faint" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-white">{trip.title}</span>
+                    <span className="block truncate text-[15px] font-semibold text-white">{tripTitleOf(trip)}</span>
                     <span className="block truncate text-xs tabular-nums text-cp-sub">
-                      {formatDateRange(trip)} · {trip.status === 'Planning' ? (left ? `${left} seats left` : 'Full') : trip.status}
+                      {formatDateRange(trip)} · {trip.status === 'Planning' ? seatsLabel(trip) : trip.status}
                     </span>
                   </span>
                 </button>
@@ -265,12 +238,17 @@ export default function SearchSection({
   onOpenTrip = () => {},
   onOpenSaved = () => {},
   onUseAudio = () => {},
+  onCreateTrip = null,
   tagRequest = null
 }) {
   const userId = currentUser?.id || '';
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [tab, setTab] = useState('Top');
+  // Discover (the grid), Trips, Places or Travellers, and the destination and dates the Trips and
+  // Travellers sections search by.
+  const [lens, setLens] = useState('discover');
+  const [finder, setFinder] = useState(EMPTY_FINDER);
   const [chip, setChip] = useState(FOR_YOU_CHIP);
   const [categoryMenu, setCategoryMenu] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
@@ -301,6 +279,7 @@ export default function SearchSection({
       setQuery('');
       setFocused(false);
       setTab('Top');
+      setLens('discover');
       setHubPlace('');
       setReelViewer(null);
       setPostViewer(null);
@@ -377,16 +356,23 @@ export default function SearchSection({
   }, [chip, supabase]);
 
   const showExplore = !searching && !focused;
+  const showDiscover = showExplore && lens === 'discover';
   const activeCategory = CATEGORIES.find((item) => item.label === chip) || null;
   useEffect(() => {
     const node = sentinelRef.current;
-    if (!showExplore || !node || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!showDiscover || !node || typeof IntersectionObserver === 'undefined') return undefined;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadMoreExplore();
     }, { root: scrollRef.current, rootMargin: '600px 0px' });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [exploreView.hasMore, exploreView.status, loadMoreExplore, showExplore]);
+  }, [exploreView.hasMore, exploreView.status, loadMoreExplore, showDiscover]);
+
+  const pickLens = useCallback((next) => {
+    setLens(next);
+    setCategoryMenu(false);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, []);
 
   const pickChip = useCallback((next) => {
     setCategoryMenu(false);
@@ -426,13 +412,25 @@ export default function SearchSection({
   // Trending destinations and hashtags for the focused, empty search box.
   const trendingKey = `${userId}|${refreshToken}`;
   useEffect(() => {
-    if (!userId || !focused || trending.key === trendingKey) return undefined;
+    if (!userId || !(focused || lens === 'places') || trending.key === trendingKey) return undefined;
     let cancelled = false;
     void searchCaspian(supabase, '', 10).then((next) => {
       if (!cancelled) setTrending({ key: trendingKey, destinations: next.trendingDestinations, tags: next.trendingTags });
     });
     return () => { cancelled = true; };
-  }, [focused, supabase, trending.key, trendingKey, userId]);
+  }, [focused, lens, supabase, trending.key, trendingKey, userId]);
+  // Places: trending destinations first, then popular ones, a dozen in all.
+  const placeTiles = useMemo(() => {
+    const seen = new Set();
+    return [...trending.destinations, ...POPULAR_DESTINATIONS.map((name) => ({ name }))]
+      .filter((place) => {
+        const key = plain(place.name);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 12);
+  }, [trending.destinations]);
   const trendingDestinations = trending.destinations.length
     ? trending.destinations
     : POPULAR_DESTINATIONS.slice(0, 8).map((name) => ({ name }));
@@ -509,13 +507,21 @@ export default function SearchSection({
     onOpenProfile(account.id);
   };
   const openTrip = (trip) => {
-    remember(trimmed || trip.trip_code);
+    remember(trimmed || trip.destination);
     onOpenTrip(trip.id);
   };
   const openAudio = (track) => {
     remember(trimmed);
     setAudioSheet({ name: track.name, artist: track.artist || '' });
   };
+
+  // A place from the Places section opens its destination hub.
+  const openPlace = (name) => {
+    const place = String(name || '').split(',')[0].trim();
+    if (place) runSearch(place, { place });
+  };
+  // Android back from Trips, Places or Travellers goes back to Discover.
+  useBackLayer(isActive && showExplore && lens !== 'discover' && !reelViewer && !postViewer, () => pickLens('discover'));
 
   // Android back and Escape: the category menu, the audio sheet, then the search itself. The players handle their own.
   useBackLayer(isActive && !reelViewer && !postViewer && (categoryMenu || Boolean(audioSheet) || focused || searching), () => {
@@ -602,7 +608,7 @@ export default function SearchSection({
       )}
       {view.accounts.length > 0 && (
         <section aria-labelledby="top-accounts" className="border-b border-zinc-900 pb-1">
-          <SectionHead id="top-accounts" title="Accounts" action={view.accounts.length > 3 ? 'See all' : ''} onAction={() => setTab('Accounts')} />
+          <SectionHead id="top-accounts" title="Travellers" action={view.accounts.length > 3 ? 'See all' : ''} onAction={() => setTab('Travellers')} />
           {renderAccounts(view.accounts.slice(0, 3))}
         </section>
       )}
@@ -647,8 +653,8 @@ export default function SearchSection({
 
   const renderTab = () => {
     if (activeTab === 'Top') return renderTop();
-    if (activeTab === 'Accounts') return view.accounts.length ? renderAccounts(view.accounts) : emptyTab(`No accounts match ${trimmed}.`);
-    if (activeTab === 'Trips') return view.trips.length ? renderTrips(view.trips) : emptyTab(`No upcoming trips match ${trimmed}. Try a destination like Manali or a trip ID like CP-TRIP-001.`);
+    if (activeTab === 'Travellers') return view.accounts.length ? renderAccounts(view.accounts) : emptyTab(`No travellers match ${trimmed}.`);
+    if (activeTab === 'Trips') return view.trips.length ? renderTrips(view.trips) : emptyTab(`No upcoming trips match ${trimmed}. Try a destination like Manali or a trip name.`);
     if (activeTab === 'Reels') return view.reels.length ? <MediaGrid items={view.reels} onOpen={openTile(view.reels, searchTitle)} /> : emptyTab(`No Reels match ${trimmed}.`);
     if (activeTab === 'Posts') return view.posts.length ? <MediaGrid items={view.posts} onOpen={openTile(view.reels, searchTitle)} /> : emptyTab(`No posts match ${trimmed}.`);
     if (activeTab === 'Places') return view.places.length ? renderPlaces(view.places) : emptyTab(`No places match ${trimmed}.`);
@@ -679,7 +685,7 @@ export default function SearchSection({
                   setFocused(false);
                 }
               }}
-              placeholder="Search places, trips, people, #tags"
+              placeholder="Search trips, places, people"
               aria-label="Search places, trips, people, tags, Reels and audio"
               className="cp-input h-11 w-full rounded-full pl-10 pr-4 text-[15px]"
             />
@@ -697,30 +703,7 @@ export default function SearchSection({
             </button>
           )}
         </div>
-        {showExplore && (
-          <div role="group" aria-label="Explore" className="mt-2.5 flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              aria-pressed={!activeCategory}
-              onClick={() => pickChip(FOR_YOU_CHIP)}
-              className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-white/[0.06] text-cp-ink-3 hover:text-white' : 'bg-cp-ink text-cp-bg'} cp-hit`}
-            >
-              For You
-            </button>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={categoryMenu}
-              aria-label={activeCategory ? `Category, ${activeCategory.label}. Change category` : 'Choose a category'}
-              onClick={() => setCategoryMenu(true)}
-              className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-2 hover:text-white'} cp-hit`}
-            >
-              {activeCategory && <CategoryIcon id={activeCategory.id} size={15} strokeWidth={2} aria-hidden className="shrink-0" />}
-              <span className="min-w-0 truncate">{activeCategory ? activeCategory.label : 'Category'}</span>
-              <ChevronDown size={16} strokeWidth={2.2} aria-hidden className="shrink-0" />
-            </button>
-          </div>
-        )}
+        {showExplore && <LensTabs lens={lens} onChange={pickLens} />}
       </header>
 
       {recentError && <p role="alert" className="m-0 px-4 pt-3 text-xs text-rose-300">{recentError}</p>}
@@ -802,11 +785,54 @@ export default function SearchSection({
             <div className="flex flex-col items-center px-6 py-16 text-center [overflow-wrap:anywhere]">
               <Search size={30} strokeWidth={1.5} aria-hidden className="text-cp-faint" />
               <p className="m-0 mt-3 text-[17px] font-semibold tracking-[-0.01em]">No results for {trimmed}</p>
-              <p className="m-0 mt-1 text-sm text-cp-faint">Try a place, a username, a #tag or a trip ID.</p>
+              <p className="m-0 mt-1 text-sm text-cp-faint">Try a place, a trip name, a username or a #tag.</p>
             </div>
           ) : renderTab())}
         </>
-      ) : exploreView.status === 'loading' ? (
+      ) : lens === 'trips' ? (
+        <TripsLens supabase={supabase} finder={finder} onFinderChange={setFinder} hidden={hiddenAuthors} onOpenTrip={onOpenTrip} onCreateTrip={onCreateTrip} />
+      ) : lens === 'travellers' ? (
+        <TravellersLens
+          supabase={supabase}
+          finder={finder}
+          onFinderChange={setFinder}
+          viewerId={userId}
+          hidden={hiddenAuthors}
+          followingUserIds={followingUserIds}
+          pendingFollowUserIds={pendingFollowUserIds}
+          followBusyIds={followBusyIds}
+          onToggleFollow={toggleFollowFromCard}
+          onOpenProfile={onOpenProfile}
+          onOpenTrip={onOpenTrip}
+          onCreateTrip={onCreateTrip}
+        />
+      ) : lens === 'places' ? (
+        <PlacesLens destinations={placeTiles} onOpenPlace={openPlace} onCreateTrip={onCreateTrip} />
+      ) : (
+        <>
+          <div role="group" aria-label="Explore" className="flex min-w-0 items-center gap-2 px-4 pb-2 pt-3">
+            <button
+              type="button"
+              aria-pressed={!activeCategory}
+              onClick={() => pickChip(FOR_YOU_CHIP)}
+              className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-white/[0.06] text-cp-ink-3 hover:text-white' : 'bg-cp-ink text-cp-bg'} cp-hit`}
+            >
+              For You
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={categoryMenu}
+              aria-label={activeCategory ? `Category, ${activeCategory.label}. Change category` : 'Choose a category'}
+              onClick={() => setCategoryMenu(true)}
+              className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-semibold transition duration-150 active:scale-95 ${activeCategory ? 'bg-cp-ink text-cp-bg' : 'bg-white/[0.06] text-cp-ink-2 hover:text-white'} cp-hit`}
+            >
+              {activeCategory && <CategoryIcon id={activeCategory.id} size={15} strokeWidth={2} aria-hidden className="shrink-0" />}
+              <span className="min-w-0 truncate">{activeCategory ? activeCategory.label : 'Category'}</span>
+              <ChevronDown size={16} strokeWidth={2.2} aria-hidden className="shrink-0" />
+            </button>
+          </div>
+      {exploreView.status === 'loading' ? (
         <SkeletonGroup label="Loading Explore" className="mt-0.5"><GridSkeleton tiles={12} /></SkeletonGroup>
       ) : exploreView.status === 'error' ? (
         <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 px-8 py-12 text-center text-sm text-rose-200">
@@ -826,8 +852,10 @@ export default function SearchSection({
           {exploreView.loadingMore && <SkeletonGroup label="Loading more" className="mt-0.5"><GridSkeleton tiles={6} /></SkeletonGroup>}
         </div>
       )}
+        </>
+      )}
 
-      {categoryMenu && showExplore && <CategoryMenu chip={chip} onPick={pickChip} onClose={() => setCategoryMenu(false)} />}
+      {categoryMenu && showDiscover && <CategoryMenu chip={chip} onPick={pickChip} onClose={() => setCategoryMenu(false)} />}
 
       <Suspense fallback={null}>
         {audioSheet && (

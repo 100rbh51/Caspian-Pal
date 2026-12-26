@@ -61,7 +61,7 @@ function EditFieldSheet({ field, initial, noun, limits, busy, onSave, onClose })
         <h2 className="m-0 text-lg font-bold tracking-[-0.02em]">{title}</h2>
         <div className="mt-3">
           {isName ? (
-            <input autoFocus value={value} maxLength={max} onChange={(event) => setValue(event.target.value)} placeholder={noun === 'community' ? 'e.g. Himalayan Trekkers' : 'e.g. Spiti Roadtrip'} aria-label={`${noun === 'community' ? 'Community' : 'Group'} name`} className={`${inputClass} h-11`} />
+            <input autoFocus value={value} maxLength={max} onChange={(event) => setValue(event.target.value)} placeholder={noun === 'community' ? 'e.g. Himachal Backpackers' : 'e.g. Spiti Road Trip'} aria-label={`${noun === 'community' ? 'Community' : 'Group'} name`} className={`${inputClass} h-11`} />
           ) : (
             <textarea autoFocus value={value} maxLength={max} rows={4} onChange={(event) => setValue(event.target.value)} placeholder={noun === 'community' ? 'Who is it for and what will you talk about?' : 'What is this group for? Dates, route, budget…'} aria-label={`${noun === 'community' ? 'Community' : 'Group'} description`} className={`${inputClass} resize-none py-2.5 leading-snug`} />
           )}

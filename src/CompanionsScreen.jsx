@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, UserRound, Users } from 'lucide-react';
+import { MapPin, RefreshCw, UserRound, Users } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
-import { TRAVELLER_COLUMNS, friendlyTripError, isMissingSchemaError, statsById } from './tripUtils';
-import { EmptyState, ListRowSkeleton, RatingSummary, SkeletonGroup, StatusPill, TravellerAvatar, TripCodeBadge, VerifiedBadge } from './travelUi';
+import { TRAVELLER_COLUMNS, friendlyTripError, isMissingSchemaError, statsById, tripTitleOf } from './tripUtils';
+import { EmptyState, ListRowSkeleton, RatingSummary, SkeletonGroup, StatusPill, TravellerAvatar, VerifiedBadge } from './travelUi';
 import { ui } from './travelTheme';
 import DrawerScreen, { ScreenTabs } from './drawer/DrawerScreen';
 
@@ -28,7 +28,7 @@ async function loadCompanions(supabase, userId, hidden) {
   if (tripIds.length) {
     const [membersResult, tripsResult] = await Promise.all([
       supabase.from('trip_members').select('trip_id,user_id').in('trip_id', tripIds).neq('user_id', userId).limit(2000),
-      supabase.from('trips').select('id,trip_code,destination,start_date,status').in('id', tripIds)
+      supabase.from('trips').select('id,trip_code,title,destination,start_date,status').in('id', tripIds)
     ]);
     if (membersResult.error || tripsResult.error) throw membersResult.error || tripsResult.error;
     const trips = new Map((tripsResult.data || []).map((trip) => [trip.id, trip]));
@@ -66,6 +66,9 @@ async function loadCompanions(supabase, userId, hidden) {
   };
 }
 
+// A trip you shared, named by its place (the trip ID is for search, not for reading).
+const placeChip = 'inline-flex h-6 max-w-[10rem] items-center gap-1 rounded-full bg-white/[0.06] px-2 text-[11px] font-semibold text-cp-ink-2';
+
 function PersonCard({ person, followers, following, onOpenProfile, onMessage, onOpenTrip }) {
   const { profile, stats, trips } = person;
   const name = profile.username || 'traveller';
@@ -86,8 +89,8 @@ function PersonCard({ person, followers, following, onOpenProfile, onMessage, on
           <span className="text-[11.5px] text-cp-sub">{trips.length} trip{trips.length === 1 ? '' : 's'} together</span>
           {trips.slice(0, 3).map((trip) => (
             onOpenTrip
-              ? <button key={trip.id} type="button" aria-label={`Open trip ${trip.trip_code || trip.destination}`} onClick={() => onOpenTrip(trip.id)} className="rounded-md transition active:scale-95 cp-hit"><TripCodeBadge code={trip.trip_code} /></button>
-              : <TripCodeBadge key={trip.id} code={trip.trip_code} />
+              ? <button key={trip.id} type="button" aria-label={`Open trip: ${tripTitleOf(trip)}`} onClick={() => onOpenTrip(trip.id)} className={`${placeChip} transition active:scale-95 cp-hit`}><MapPin size={11} aria-hidden className="shrink-0" /><span className="truncate">{trip.destination || tripTitleOf(trip)}</span></button>
+              : <span key={trip.id} title={tripTitleOf(trip)} className={placeChip}><MapPin size={11} aria-hidden className="shrink-0" /><span className="truncate">{trip.destination || tripTitleOf(trip)}</span></span>
           ))}
           {trips.length > 3 && <span className="text-[11px] tabular-nums text-cp-sub">+{trips.length - 3}</span>}
         </div>

@@ -6,14 +6,16 @@ import RepostIcon from './RepostIcon';
 import QRCode from 'qrcode';
 import ReelsIcon from './ReelsIcon';
 import { compactCount } from './reels/reelsApi';
+import { loadVerificationStatus } from './drawer/useDrawerStats';
+import { CompletedTripsChip, IdStatusChip } from './profile/TravelBadges';
 import { tripCoverFor } from './trips/tripCovers';
 import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
 import {
-  TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, stageIndex, tripTiming
+  TRIP_COLUMNS, TRIP_STAGES, formatDateRange, formatINR, isMissingSchemaError, stageIndex, tripTiming, tripTitleOf
 } from './tripUtils';
-import { EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripCodeBadge, TripTypePicker, VerifiedBadge } from './travelUi';
+import { EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripTypePicker, VerifiedBadge } from './travelUi';
 import { errorReason, userError } from './userMessages';
 import { USERNAME_HINT, USERNAME_MAX, USERNAME_RE, USERNAME_RULE, USERNAME_TAKEN, cleanUsername, usernameSaveError, usernameTaken } from './usernames';
 import useNow from './useNow';
@@ -98,6 +100,7 @@ const ProfileSection = ({
   onCreateTrip = null,
   onOpenProfile = null,
   onOpenSettings = null,
+  onVerify = null,
   openRequest = null,
   refreshToken = 0,
   // False while another tab is on screen: Android back then leaves this tab's panels alone.
@@ -145,6 +148,9 @@ const ProfileSection = ({
   const [closeFriendsOpen, setCloseFriendsOpen] = useState(false);
   const [hideStoryOpen, setHideStoryOpen] = useState(false);
   const [tripCount, setTripCount] = useState(null);
+  const [completedCount, setCompletedCount] = useState(null);
+  // Where your ID check stands: 'verified', 'pending', 'none', or '' until it loads.
+  const [idStatus, setIdStatus] = useState('');
   const [savedTrips, setSavedTrips] = useState([]);
   const [savedTripsState, setSavedTripsState] = useState('idle');
   const [activityTab, setActivityTab] = useState('likes');
@@ -910,10 +916,13 @@ const ProfileSection = ({
 
   const loadTripCount = useCallback(async () => {
     if (!userId || !db) return;
-    const { count, error: countError } = await db.from('trip_members')
-      .select('trip_id', { count: 'exact', head: true }).eq('user_id', userId);
+    const [{ count, error: countError }, stats] = await Promise.all([
+      db.from('trip_members').select('trip_id', { count: 'exact', head: true }).eq('user_id', userId),
+      db.rpc('caspian_traveller_stats', { p_user_ids: [userId] })
+    ]);
     if (!mountedRef.current) return;
     setTripCount(countError ? null : count || 0);
+    setCompletedCount(stats.error ? null : Number(stats.data?.[0]?.completed_trips) || 0);
   }, [db, userId]);
 
   const updatePinnedPosts = useCallback(async (postId) => {
@@ -1328,6 +1337,18 @@ const ProfileSection = ({
     return () => window.clearTimeout(timer);
   }, [loadTripCount, refreshToken]);
 
+  // The ID check can change in the sheet or from a notification, so it is read again each time
+  // the profile comes back on screen.
+  const verifiedNow = Boolean(profile?.is_verified);
+  useEffect(() => {
+    if (!userId || !db || !isActive) return undefined;
+    let cancelled = false;
+    loadVerificationStatus(db, userId)
+      .then((status) => { if (!cancelled) setIdStatus(status); })
+      .catch((statusError) => { console.error('ID status load error:', statusError); });
+    return () => { cancelled = true; };
+  }, [db, isActive, refreshToken, userId, verifiedNow]);
+
   useEffect(() => {
     if (controlPanel !== 'saved') return undefined;
     const timer = window.setTimeout(() => { void loadSavedTrips(); }, 0);
@@ -1491,6 +1512,30 @@ const ProfileSection = ({
     : privacySettings;
   const todayScreenTime = Number(screenTimePrivacy.screen_time_by_day?.[todayKey]) || 0;
   const activeTrips = journeys.filter((trip) => trip.status !== 'Trip Completed');
+  const completedTrips = journeys.filter((trip) => trip.status === 'Trip Completed');
+  const renderTripRow = (trip) => {
+    const timing = tripTiming(trip);
+    const done = trip.status === 'Trip Completed';
+    return (
+      <button
+        key={trip.id}
+        type="button"
+        onClick={() => {
+          if (typeof onOpenTrip === 'function') onOpenTrip(trip.id);
+          else if (typeof onOpenJourney === 'function') onOpenJourney(trip.id);
+        }}
+        className="flex w-full items-center gap-3 border-b border-cp-line px-4 py-3 text-left transition active:bg-white/[0.04]"
+      >
+        <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold text-white">{tripTitleOf(trip)}</span>
+          <span className="block truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</span>
+          <span className="block truncate text-xs tabular-nums text-cp-faint">{done ? timing.label : `${timing.label} · ${formatINR(trip.budget_per_person)} per person`}</span>
+        </span>
+        <StatusPill tone={done ? 'good' : trip.myRole === 'creator' ? 'accent' : 'neutral'}>{done ? 'Completed' : trip.myRole === 'creator' ? 'Hosting' : 'Joined'}</StatusPill>
+      </button>
+    );
+  };
 
   return (
     <div className="relative min-h-full bg-black pb-20 text-white">
@@ -1559,11 +1604,20 @@ const ProfileSection = ({
                   <VerifiedBadge verified={Boolean(profile?.is_verified)} size={15} />
                 </h1>
               )}
+              <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5" data-profile-travel-badges="">
+                <IdStatusChip status={idStatus || (profile?.is_verified ? 'verified' : '')} own onVerify={onVerify} />
+                <CompletedTripsChip count={completedCount} onClick={() => setActiveTab('trips')} />
+              </div>
               {displayProfile?.category && <span className="mt-0.5 inline-block text-[13px] text-cp-sub">{displayProfile.category}</span>}
               {displayProfile?.bio && <p className="m-0 mt-1 whitespace-pre-wrap text-[15px] leading-snug text-cp-ink">{renderBio(displayProfile.bio)}</p>}
               {(profile?.travel_interests?.length > 0 || profile?.visited_places?.length > 0) && (
                 <div className="mt-3 space-y-2">
-                  <TagList items={profile.travel_interests || []} tone="accent" label="Travel interests" />
+                  {profile.travel_interests?.length > 0 && (
+                    <div data-profile-interests="">
+                      <p className="m-0 mb-1.5 text-xs font-medium text-cp-faint">Travel interests</p>
+                      <TagList items={profile.travel_interests} tone="accent" label="Travel interests" />
+                    </div>
+                  )}
                   {profile.visited_places?.length > 0 && (
                     <div>
                       <p className="m-0 mb-1.5 text-xs font-medium text-cp-faint">Been to</p>
@@ -1683,28 +1737,13 @@ const ProfileSection = ({
                   className="py-8"
                 />
               )}
-              {journeysState === 'ready' && activeTrips.map((trip) => {
-                const timing = tripTiming(trip);
-                return (
-                  <button
-                    key={trip.id}
-                    type="button"
-                    onClick={() => {
-                      if (typeof onOpenTrip === 'function') onOpenTrip(trip.id);
-                      else if (typeof onOpenJourney === 'function') onOpenJourney(trip.id);
-                    }}
-                    className="flex w-full items-center gap-3 border-b border-cp-line px-4 py-3 text-left transition active:bg-white/[0.04]"
-                  >
-                    <img src={tripCoverFor(trip.destination)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-white">{trip.title}</span>
-                      <span className="block truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</span>
-                      <span className="block truncate text-xs tabular-nums text-cp-faint">{timing.label} · {trip.trip_code}</span>
-                    </span>
-                    <StatusPill tone={trip.myRole === 'creator' ? 'accent' : 'neutral'}>{trip.myRole === 'creator' ? 'Hosting' : 'Joined'}</StatusPill>
-                  </button>
-                );
-              })}
+              {journeysState === 'ready' && activeTrips.map(renderTripRow)}
+              {journeysState === 'ready' && completedTrips.length > 0 && (
+                <>
+                  <h2 className="m-0 px-4 pb-1 pt-5 text-[15px] font-semibold tracking-[-0.01em]" data-profile-completed="">Completed trips · {completedTrips.length}</h2>
+                  {completedTrips.map(renderTripRow)}
+                </>
+              )}
             </section>
           )}
           {activeTab === 'posts' && renderGrid(orderedPosts, 'post', { title: 'No posts yet', description: 'Share a photo from your last trip.', actionLabel: 'Create a post', onAction: () => openCreate('post') })}
@@ -1776,10 +1815,10 @@ const ProfileSection = ({
                     className="block w-full border-b border-cp-line px-4 py-3.5 text-left transition active:bg-white/[0.04]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-[15px] font-semibold text-white">{trip.title}</span>
+                      <span className="min-w-0 truncate text-[15px] font-semibold text-white">{tripTitleOf(trip)}</span>
                       <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : step >= 3 ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
                     </div>
-                    <p className="m-0 mt-0.5 truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)} · {trip.trip_code}</p>
+                    <p className="m-0 mt-0.5 truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
                     <div className="mt-2.5 flex gap-1" aria-hidden>
                       {TRIP_STAGES.map((stage, index) => (
                         <span key={stage} className={`h-[3px] flex-1 rounded-full ${trip.status === 'Trip Completed' ? 'bg-emerald-400/70' : index < step ? 'bg-[#2563EB]' : 'bg-white/[0.08]'}`} />
@@ -1866,8 +1905,7 @@ const ProfileSection = ({
                           }}
                           className="w-full rounded-xl border border-white/[0.08] bg-cp-card p-3 text-left"
                         >
-                          <div className="flex items-center justify-between gap-2"><TripCodeBadge code={trip.trip_code} /><StatusPill tone={trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill></div>
-                          <p className="mt-1.5 truncate text-sm font-semibold">{trip.title}</p>
+                          <div className="flex items-center justify-between gap-2"><p className="m-0 min-w-0 truncate text-sm font-semibold">{tripTitleOf(trip)}</p><StatusPill tone={trip.status === 'Planning' ? 'accent' : 'neutral'}>{trip.status}</StatusPill></div>
                           <p className="truncate text-xs text-zinc-400">{trip.destination} · {formatDateRange(trip)}</p>
                         </button>
                       ))}
