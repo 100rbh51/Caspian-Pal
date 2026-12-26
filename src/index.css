@@ -296,20 +296,36 @@
 /* Counts, views and likes drawn over photos and video (with a drop shadow) stay white in Light mode. */
 :root[data-theme='light'] [class*='drop-shadow'] { --color-white: #fff; }
 
-/* Desktop framing: on a wide window the app is a 430 px phone frame on a canvas (App.jsx, from the
-   sm breakpoint; below it the frame fills the window and covers the canvas). In Light mode only the
-   frame turns light: the canvas around it stays a soft dark backdrop, so a big bright page never
-   surrounds the app. The colour is set here, not through --cp-bg, which the frame inherits. */
-@media (min-width: 481px) {
-  :root[data-theme='light'],
-  :root[data-theme='light'] body,
-  :root[data-theme='light'] #root,
-  :root[data-theme='light'] [data-app-canvas] {
-    background: #0B0B0E;
+/* Desktop preview (web only, from 768 px): the app runs in a 412 px Android phone on a dark canvas.
+   App.jsx sets data-device-frame on the canvas only outside the Android app, so phones, narrow
+   windows and the APK (tablets too) stay edge to edge. The 1.5 px bezel is a brushed-metal gradient
+   drawn as a border-box background under the screen colour, with a soft ambient shadow. In Light
+   mode only the screen turns light: the canvas stays dark, so a bright page never surrounds the app.
+   Colours are set here, not through --cp-bg, which the frame inherits. */
+@media (min-width: 768px) {
+  :root:has([data-device-frame]),
+  :root:has([data-device-frame]) body,
+  :root:has([data-device-frame]) #root {
+    background: #07090D;
   }
-  :root[data-theme='light'] [data-app-frame] {
-    border-color: rgb(255 255 255 / 0.06);
-    box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.04);
+  [data-device-frame] {
+    background: radial-gradient(ellipse 70% 60% at 50% 42%, #131A28 0%, #0B0F17 52%, #07090D 100%) #07090D;
+  }
+  [data-device-frame] > [data-app-frame] {
+    border: 1.5px solid transparent;
+    background:
+      linear-gradient(var(--cp-bg), var(--cp-bg)) padding-box,
+      linear-gradient(150deg, #A3ADBE 0%, #59616F 18%, #2B303A 42%, #222730 58%, #4C5462 80%, #9AA4B5 100%) border-box;
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.6),
+      0 1px 2px rgb(0 0 0 / 0.4),
+      0 24px 60px -16px rgb(0 0 0 / 0.7),
+      0 50px 120px -36px rgb(37 99 235 / 0.2);
+  }
+  /* Welcome and sign-in: 28px of breathing room below the status bar strip and above the bottom. */
+  [data-device-frame] .cp-welcome-panel {
+    padding-top: calc(1.75rem + var(--cp-safe-top));
+    padding-bottom: calc(1.75rem + var(--cp-safe-bottom));
   }
 }
 
@@ -326,6 +342,13 @@
 
   .safe-top-surface {
     padding-top: calc(1.5rem + var(--cp-safe-top));
+  }
+
+  /* Welcome and sign-in panels (WelcomeFlow): clear of the status bar and the gesture bar. The
+     desktop preview gives them more room (the media block above). */
+  .cp-welcome-panel {
+    padding-top: max(1.25rem, calc(0.75rem + var(--cp-safe-top)));
+    padding-bottom: max(1.5rem, calc(1rem + var(--cp-safe-bottom)));
   }
 
   /* ---------- Surfaces & lighting ---------- */

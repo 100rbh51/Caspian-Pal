@@ -51,7 +51,7 @@ import LiveBanner from './LiveBanner';
 import { useChatAlerts } from './useChatAlerts';
 import { useChatInboxPrefs } from './chatInboxPrefs';
 import { playMessageChime, readDevicePrefs, useDevicePrefs } from './devicePrefs';
-import { APP_FRAME } from './appFrame';
+import { APP_FRAME, DEVICE_FRAME } from './appFrame';
 import MessagesIcon from './MessagesIcon';
 import RepostIcon from './RepostIcon';
 import ReelsIcon from './ReelsIcon';
@@ -5162,10 +5162,20 @@ export default function App() {
     };
   }, []);
   return (
-    <div data-app-canvas="" className="min-h-[100dvh] bg-cp-bg flex items-center justify-center sm:p-4 text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
+    <div data-app-canvas="" data-device-frame={DEVICE_FRAME ? '' : undefined} className="min-h-[100dvh] bg-cp-bg flex items-center justify-center text-slate-100" style={{ fontFamily: 'var(--cp-font)' }}>
       {/* Layout containment makes the phone frame the containing block for `fixed` overlays, so every
-          sheet, dialog and viewer stays inside the frame on a wide screen instead of spanning the window. */}
-      <div data-app-frame="" className="w-full sm:max-w-[430px] h-[100dvh] sm:h-[min(860px,calc(100dvh-2rem))] bg-cp-bg sm:rounded-[32px] relative flex flex-col overflow-hidden [contain:layout] sm:border border-white/[0.08] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
+          sheet, dialog and viewer stays inside the frame on a wide screen instead of spanning the window.
+          On the web from 768 px it is a 412 px Android phone with a 1.5 px bezel (bezel, shadow and
+          canvas in index.css); below that, and always in the Android app, it fills the screen. */}
+      <div data-app-frame="" className={`relative flex h-[100dvh] w-full flex-col overflow-hidden bg-cp-bg [contain:layout] ${DEVICE_FRAME ? 'md:my-6 md:h-[calc(100dvh-48px)] md:max-h-[860px] md:w-[415px] md:rounded-[38px]' : ''}`}>
+        {DEVICE_FRAME && (
+          // The phone's earpiece and front camera, in the status bar strip every screen keeps clear
+          // (--safe-top is at least 28px), so they never cover anything.
+          <div aria-hidden="true" data-device-notch="" className="pointer-events-none absolute left-1/2 top-[5px] z-[250] hidden -translate-x-1/2 flex-col items-center gap-[3px] md:flex">
+            <span className="block h-[3.5px] w-[46px] rounded-full bg-[#1B1F28] shadow-[inset_0_1px_1px_rgba(0,0,0,0.85),0_0_0_0.5px_rgba(255,255,255,0.08)]" />
+            <span className="block size-[11px] rounded-full bg-[radial-gradient(circle_at_34%_32%,#41506E_0%,#11151D_48%,#050608_100%)] shadow-[0_0_0_1.5px_#161A22,0_0_0_2.5px_rgba(255,255,255,0.05)]" />
+          </div>
+        )}
 
         {toast && (
           // Below the status bar on Android (edge-to-edge); 1rem from the top on the web, where the inset is 0.

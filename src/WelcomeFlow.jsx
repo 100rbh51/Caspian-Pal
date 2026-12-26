@@ -15,10 +15,9 @@ const GoogleMark = () => (
 // The app logo (public/app-logo.png). BASE_URL keeps the path right on the web and inside the Android app.
 const LOGO_SRC = `${import.meta.env.BASE_URL}app-logo.png`;
 
-const PANEL_PADDING = {
-  paddingTop: 'max(1.25rem, calc(0.75rem + var(--cp-safe-top)))',
-  paddingBottom: 'max(1.5rem, calc(1rem + var(--cp-safe-bottom)))'
-};
+// Each step is a px-6 panel; .cp-welcome-panel (index.css) keeps it clear of the status bar and the
+// gesture bar, with more breathing room in the desktop phone preview.
+const PANEL_CLASS = 'cp-welcome-panel flex h-full w-1/2 flex-col px-6';
 
 /**
  * Logged-out onboarding: a welcome step, then Google sign-in. Both steps sit side by side and
@@ -57,7 +56,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
         style={{ transform: step === 2 ? 'translateX(-50%)' : 'translateX(0)' }}
       >
         {/* Step 1: welcome */}
-        <section aria-labelledby="cp-welcome-title" inert={step !== 1} className="flex h-full w-1/2 flex-col px-6" style={PANEL_PADDING}>
+        <section aria-labelledby="cp-welcome-title" inert={step !== 1} className={PANEL_CLASS}>
           {onBackToWebsite && (
             <div className="shrink-0">
               <a
@@ -116,7 +115,7 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
         </section>
 
         {/* Step 2: Google sign-in */}
-        <section aria-labelledby="cp-join-title" inert={step !== 2} className="flex h-full w-1/2 flex-col px-6" style={PANEL_PADDING}>
+        <section aria-labelledby="cp-join-title" inert={step !== 2} className={PANEL_CLASS}>
           <div className="shrink-0">
             <button
               type="button"
