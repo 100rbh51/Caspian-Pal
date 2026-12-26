@@ -41,11 +41,13 @@ const PANEL_CLASS = 'cp-welcome-panel flex h-full w-1/2 flex-col px-6';
  */
 // onOpenLegal opens the Terms of Service or Privacy Policy in the app's reader, over this screen.
 // onBackToWebsite (web only) goes back to the caspianpal.me website.
-export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, onBackToWebsite = null }) {
-  const [step, setStep] = useState(1);
+// initialStep 2 opens straight on sign-in (from a profile link's "Sign in to follow & message").
+export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, onBackToWebsite = null, initialStep = 1 }) {
+  const [step, setStep] = useState(initialStep === 2 ? 2 : 1);
   const welcomeHeadingRef = useRef(null);
   const joinHeadingRef = useRef(null);
-  const stepChangedRef = useRef(false);
+  // Opened on sign-in by a tap: its heading takes focus, as after Get started.
+  const stepChangedRef = useRef(initialStep === 2);
 
   // After a step change, move focus to the new step's heading so screen readers follow along.
   useEffect(() => {

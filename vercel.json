@@ -3,7 +3,8 @@
   "trailingSlash": false,
   "rewrites": [
     { "source": "/app", "destination": "/index.html" },
-    { "source": "/home", "destination": "/index.html" }
+    { "source": "/home", "destination": "/index.html" },
+    { "source": "/((?!assets/|kyc/|icons/|website/|download/|downloads/)[^.]*)", "destination": "/index.html" }
   ],
   "headers": [
     {

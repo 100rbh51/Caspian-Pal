@@ -281,7 +281,7 @@ const PRIVACY = {
       blocks: [
         {
           list: [
-            'Your name, username and profile photo can always be seen, so people can find you.',
+            'Your name, username and profile photo can always be seen, so people can find you. That includes anyone who opens a link to your profile (caspianpal.me/@username), even without an account.',
             'With a public account, anyone on Caspian Pal can see your profile, posts and Reels. With a private account, only followers you approve can.',
             'Stories follow your story settings, including Close Friends and Hide your story from.',
             'Trips you host appear in Explore with their plan, dates and budget. When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',

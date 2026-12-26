@@ -43,6 +43,8 @@ import AccountLifecycleGate from './AccountLifecycleGate';
 import { readTravelStyle } from './travelStyle';
 import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digilocker';
 import WelcomeFlow from './WelcomeFlow';
+import ProfileLinkCard from './ProfileLinkCard';
+import { forgetProfileLink, leaveProfileLinkAddress, pendingProfileLink, profileHandleFrom, profileIdForHandle, rememberProfileLink } from './profileLink';
 import { APP_PATH, moveOffHomePath, openWebsite } from './website/siteRoute.js';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
 import { isNetworkError, userError } from './userMessages';
@@ -903,6 +905,13 @@ export default function App() {
   const [storyError, setStoryError] = useState('');
   const [storyCloseFriends, setStoryCloseFriends] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState('');
+  // A profile link (caspianpal.me/@username or ?u=username; profileLink.js). Signed out, its card
+  // shows first; signed in, that profile opens, also right after a sign-in started from the card.
+  const [linkFromAddress] = useState(() => (Capacitor.isNativePlatform() ? '' : profileHandleFrom(window.location)));
+  const [profileLinkHandle, setProfileLinkHandle] = useState(() => linkFromAddress || (Capacitor.isNativePlatform() ? '' : pendingProfileLink()));
+  const [profileCardDone, setProfileCardDone] = useState(false);
+  // The step the signed-out screen starts on: 2 (sign-in) after the card's "Sign in to follow & message".
+  const [welcomeStart, setWelcomeStart] = useState(1);
   const [searchRefreshToken, setSearchRefreshToken] = useState(0);
   const [createChooserOpen, setCreateChooserOpen] = useState(false);
   const [createTripOpen, setCreateTripOpen] = useState(false);
@@ -1789,6 +1798,35 @@ export default function App() {
       // The address stays as it is; the post is open either way.
     }
   }, [postLinkPending]);
+  // A profile link opens that profile once you are signed in: someone else's over the current tab,
+  // your own on the Profile tab. The address then says /app.
+  useEffect(() => {
+    if (!profileLinkHandle || screen !== 'dashboard' || !currentUser?.id) return undefined;
+    let cancelled = false;
+    const me = currentUser.id;
+    void profileIdForHandle(supabase, profileLinkHandle).then(({ id, error }) => {
+      if (cancelled) return;
+      forgetProfileLink();
+      leaveProfileLinkAddress();
+      setProfileLinkHandle('');
+      if (error) {
+        console.warn('Profile link could not open:', error.message);
+        showToast('Couldn’t open that profile. Check your connection and try the link again.', 'err');
+        return;
+      }
+      if (!id) {
+        showToast(`No one on Caspian Pal has the username ${profileLinkHandle}.`, 'err');
+        return;
+      }
+      if (id === me) {
+        setSelectedProfileId('');
+        setTab('profile');
+        return;
+      }
+      setSelectedProfileId(id);
+    });
+    return () => { cancelled = true; };
+  }, [currentUser?.id, profileLinkHandle, screen, showToast]);
   const reelLinkOpened = Boolean(reelLinkTarget?.opened);
   useEffect(() => {
     if (!reelLinkOpened) return;
@@ -5210,10 +5248,18 @@ export default function App() {
           </div>
         )}
 
-        {/* WELCOME: logged-out onboarding, then Google sign-in */}
-        {screen === 'welcome' && (
-          <WelcomeFlow onGoogleLogin={googleLogin} busy={oauthSignIn} onOpenLegal={openLegal} onBackToWebsite={Capacitor.isNativePlatform() ? null : openWebsite} />
-        )}
+        {/* WELCOME: logged-out onboarding, then Google sign-in. A profile link shows its card first. */}
+        {screen === 'welcome' && (linkFromAddress && !profileCardDone ? (
+          <ProfileLinkCard
+            supabase={supabase}
+            handle={linkFromAddress}
+            onSignIn={() => { rememberProfileLink(linkFromAddress); setWelcomeStart(2); setProfileCardDone(true); }}
+            onContinue={() => { setWelcomeStart(1); setProfileCardDone(true); }}
+            onBackToWebsite={openWebsite}
+          />
+        ) : (
+          <WelcomeFlow key={welcomeStart} initialStep={welcomeStart} onGoogleLogin={googleLogin} busy={oauthSignIn} onOpenLegal={openLegal} onBackToWebsite={Capacitor.isNativePlatform() ? null : openWebsite} />
+        ))}
 
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
