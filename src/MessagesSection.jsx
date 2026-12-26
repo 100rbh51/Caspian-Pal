@@ -6,6 +6,7 @@ import {
   Users, Video, WifiOff, X
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
+import { isRequestSender, loadCompanionIds } from './messages/messageRequests';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
 import { useNativeBackLayer } from './backStack';
@@ -97,35 +98,6 @@ async function selectDirectMessages(build, base = DM_MESSAGE_COLUMNS, rich = DM_
     dmRichColumns = false;
   }
   return build(base);
-}
-
-// The ids of your trip companions (anyone on a trip with you, host or member), cached in `cacheRef`
-// for five minutes. Never rejects; a failed read is an empty set.
-const COMPANIONS_TTL_MS = 5 * 60 * 1000;
-async function loadCompanionIds(supabase, userId, cacheRef) {
-  const cached = cacheRef.current;
-  if (cached.userId === userId && Date.now() - cached.at < COMPANIONS_TTL_MS) return cached.ids;
-  const ids = new Set();
-  try {
-    const [memberResult, hostResult] = await Promise.all([
-      supabase.from('trip_members').select('trip_id').eq('user_id', userId).limit(300),
-      supabase.from('trips').select('id').eq('creator_id', userId).limit(300)
-    ]);
-    const tripIds = [...new Set([...(memberResult.data || []).map((row) => row.trip_id), ...(hostResult.data || []).map((row) => row.id)])].filter(Boolean);
-    if (tripIds.length) {
-      const [peopleResult, hostsResult] = await Promise.all([
-        supabase.from('trip_members').select('user_id').in('trip_id', tripIds).limit(2000),
-        supabase.from('trips').select('creator_id').in('id', tripIds)
-      ]);
-      (peopleResult.data || []).forEach((row) => { if (row.user_id) ids.add(row.user_id); });
-      (hostsResult.data || []).forEach((row) => { if (row.creator_id) ids.add(row.creator_id); });
-    }
-    ids.delete(userId);
-    if (!memberResult.error && !hostResult.error) cacheRef.current = { userId, at: Date.now(), ids };
-  } catch (companionError) {
-    console.warn('Trip companions could not load for Message requests:', companionError?.message || companionError);
-  }
-  return ids;
 }
 
 // Sends a group message. A location or trip that the database can't take yet (before 20261231020000:
@@ -657,11 +629,16 @@ export default function MessagesSection({
   onMarkChatRead = null,
   // Your saved profile row after a change here (blocking someone).
   onPrivacyUpdated = null,
+  // The ids of the people waiting in Requests once the inbox has loaded, null before that and when
+  // Messages closes. The app leaves their chats out of the dock's Messages badge.
+  onRequestsChange = null,
   // False while another tab is on screen: Android back then leaves this tab's open chat alone.
   isActive = true
 }) {
   const [threads, setThreads] = useState([]);
   const [requests, setRequests] = useState([]);
+  // True once a load has sorted the inbox into chats and requests.
+  const [requestsLoaded, setRequestsLoaded] = useState(false);
   const [groups, setGroups] = useState([]);
   const [messages, setMessages] = useState([]);
   const storyThumbs = useStoryThumbs(supabase, messages);
@@ -844,6 +821,7 @@ export default function MessagesSection({
     if (!userId) {
       setThreads([]);
       setRequests([]);
+      setRequestsLoaded(false);
       setGroups([]);
       setProfiles([]);
       setLoading(false);
@@ -940,10 +918,9 @@ export default function MessagesSection({
       const accepted = new Set([...(Array.isArray(own.privacy_settings?.accepted_requests) ? own.privacy_settings.accepted_requests : []), ...acceptedRef.current]);
       const relationsKnown = !followResult.error && !followerResult.error;
       const companions = await companionsPromise;
-      const isRequestFrom = (message) => !follows.has(message.sender_id) && !followers.has(message.sender_id)
-        && !companions.has(message.sender_id)
-        && !wroteTo.has(message.sender_id) && !accepted.has(message.sender_id)
-        && (message.is_request || relationsKnown);
+      const isRequestFrom = (message) => isRequestSender({
+        senderId: message.sender_id, marked: message.is_request, follows, followers, companions, wroteTo, accepted, relationsKnown
+      });
       for (const message of messageResult.data || []) {
         // "Delete for you" hides a message from previews too; the next one stands in.
         if (hiddenIdsRef.current.has(message.id)) continue;
@@ -976,6 +953,7 @@ export default function MessagesSection({
         ...message,
         profile: profileMap.get(message.partnerId)
       })));
+      setRequestsLoaded(true);
 
       const memberships = membershipResult.data || [];
       const groupIds = memberships.map((membership) => membership.group_id);
@@ -2634,6 +2612,12 @@ export default function MessagesSection({
     `${request.profile?.username || ''} ${request.profile?.full_name || ''}`.toLowerCase().includes(search.toLowerCase())
   )), [pendingRequests, search]);
   const openRequest = !activeGroupId && activeUserId ? pendingRequests.find((request) => request.partnerId === activeUserId) : null;
+  // The dock's Messages badge leaves these people out: the Requests tab counts them.
+  const pendingRequestIds = useMemo(() => pendingRequests.map((request) => request.partnerId), [pendingRequests]);
+  useEffect(() => {
+    onRequestsChange?.(requestsLoaded ? pendingRequestIds : null);
+  }, [onRequestsChange, pendingRequestIds, requestsLoaded]);
+  useEffect(() => () => onRequestsChange?.(null), [onRequestsChange]);
   // New group suggestions: recent chats, then people you follow, then your followers.
   const groupCandidates = useMemo(() => {
     const byId = new Map(profiles.map((profile) => [profile.id, profile]));

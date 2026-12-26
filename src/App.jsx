@@ -51,6 +51,7 @@ import { isNetworkError, userError } from './userMessages';
 import { NETWORK_SETTLE_MS, createRetryPacer, notReadyError, readyToLoad } from './backgroundRetry';
 import LiveBanner from './LiveBanner';
 import { useChatAlerts } from './useChatAlerts';
+import { useRequestChats } from './messages/messageRequests';
 import { useChatInboxPrefs } from './chatInboxPrefs';
 import { playMessageChime, readDevicePrefs, useDevicePrefs } from './devicePrefs';
 import { APP_FRAME, DEVICE_FRAME } from './appFrame';
@@ -3026,7 +3027,7 @@ export default function App() {
 
   // Pinned, muted, marked-unread and deleted chats (this device, this account).
   const chatInbox = useChatInboxPrefs(currentUser?.id || '');
-  const { unreadByChat: newMessagesByChat, markRead: markChatRead } = useChatAlerts({
+  const { unreadByChat: newMessagesByChat, markedChats: markedRequestChats, markRead: markChatRead } = useChatAlerts({
     supabase,
     userId: screen === 'dashboard' ? currentUser?.id || '' : '',
     openChatKey: openChatOnScreen,
@@ -3045,7 +3046,24 @@ export default function App() {
     chatInbox.unread.forEach((chatKey) => { merged[chatKey] = Math.max(1, merged[chatKey] || 0); });
     return merged;
   }, [chatInbox.unread, newMessagesByChat]);
-  const unreadChatCount = Object.keys(unreadByChat).length;
+  // The dock's Messages badge counts Primary and group chats only. Message requests are left out:
+  // the Requests tab inside Messages counts them. Messages reports its own list once its inbox has
+  // loaded; until then each unread sender is checked with the same rule (messageRequests.js).
+  const [inboxRequestIds, setInboxRequestIds] = useState(null);
+  const reportInboxRequests = useCallback((ids) => setInboxRequestIds((previous) => (
+    Array.isArray(ids) && Array.isArray(previous) && previous.length === ids.length && previous.every((id, index) => id === ids[index]) ? previous : ids
+  )), []);
+  const unreadChatKeys = useMemo(() => Object.keys(newMessagesByChat), [newMessagesByChat]);
+  const requestChatKeys = useRequestChats({
+    supabase,
+    userId: screen === 'dashboard' ? currentUser?.id || '' : '',
+    unreadKeys: unreadChatKeys,
+    markedKeys: markedRequestChats,
+    accepted: privacyProfile?.privacy_settings?.accepted_requests,
+    reported: inboxRequestIds,
+    refreshKey: networkRefreshKey
+  });
+  const unreadChatCount = Object.keys(unreadByChat).filter((chatKey) => !requestChatKeys.has(chatKey)).length;
 
   // A chat on screen needs no banner or phone notification of its own, and is no longer unread.
   const { setUnread: setChatUnread } = chatInbox;
@@ -5581,6 +5599,7 @@ export default function App() {
                               chatInbox={chatInbox}
                               onMarkChatRead={markChatRead}
                               onPrivacyUpdated={applyProfileRow}
+                              onRequestsChange={reportInboxRequests}
                               isActive={tab === 'message'}
                             />
                           </Suspense>

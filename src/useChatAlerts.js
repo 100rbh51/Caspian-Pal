@@ -95,7 +95,8 @@ export function useChatAlerts({
     return toMs(row.created_at) > floor;
   }, [chatInView, userId]);
 
-  const slim = (row) => ({ id: row.id, chatKey: chatKeyFor(row), created_at: row.created_at });
+  // `marked`: a direct message the sender's app sent as a message request.
+  const slim = (row) => ({ id: row.id, chatKey: chatKeyFor(row), created_at: row.created_at, marked: !row.group_id && Boolean(row.is_request) });
 
   const refresh = useCallback(async () => {
     const me = userId;
@@ -334,10 +335,17 @@ export function useChatAlerts({
     unreadRows.forEach((row) => { counts[row.chatKey] = (counts[row.chatKey] || 0) + 1; });
     return counts;
   }, [unreadRows]);
+  // Unread direct chats whose sender marked a message as a request (a first guess for the badge).
+  const markedChats = useMemo(() => {
+    const keys = new Set();
+    unreadRows.forEach((row) => { if (row.marked) keys.add(row.chatKey); });
+    return keys;
+  }, [unreadRows]);
 
   return {
     unreadByChat,
     unreadChatCount: Object.keys(unreadByChat).length,
+    markedChats,
     markRead,
     refresh
   };
