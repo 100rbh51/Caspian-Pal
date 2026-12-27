@@ -7,13 +7,14 @@ import { PULL_THRESHOLD } from './usePullToRefresh';
 import { tripCoverFor } from '../trips/tripCovers';
 import { FEATURES } from '../featureFlags';
 
-// The pieces around the Home feed: the For you / Following / Favorites / Trips / Communities switch
+// The pieces around the Home feed: the Travel moments / Trip updates switch
 // with Refresh, the "New posts" pill, the pull-to-refresh spinner, the offline and
 // retry banner, the end of the feed, the card for an open trip, the latest talk in your
 // communities (or, in none yet, suggested communities to join and Create), and the Repost or
 // Quote choice.
 
-const MODES = [['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites'], ['Trips', 'Trips'], FEATURES.communities && ['Communities', 'Communities']].filter(Boolean);
+// Home is about travel: what people share (posts and Reels), and what is happening with trips.
+const MODES = [['Home', 'Travel moments'], ['Trips', 'Trip updates'], FEATURES.communities && ['Communities', 'Communities']].filter(Boolean);
 
 // How far the edge fade reaches (see .cp-edge-fade); a chosen mode is scrolled clear of it.
 const EDGE_FADE = 28;
@@ -361,8 +362,8 @@ export function ModeEmpty({ mode, onCreateTrip }) {
     return (
       <EmptyState
         icon={Route}
-        title="No open trips right now"
-        description="Post your dates and find companions."
+        title="No trip updates yet"
+        description="Open trips and posts from trips show here."
         actionLabel="Host a trip"
         onAction={onCreateTrip}
         className="py-12"

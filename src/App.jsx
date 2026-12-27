@@ -3668,7 +3668,8 @@ export default function App() {
       // Until its own stream is in, Trips keeps only trips and trip posts already loaded.
       if (feedMode === 'Trips') return item.kind === 'trip' || (item.kind === 'post' && Boolean(item.trip_id));
       if (feedMode === 'Communities') return item.rank_stream === 'communities';
-      return true;
+      // Travel moments are what people share; open trips are under Trip updates.
+      return item.kind !== 'trip';
     });
     const newestFirst = (first, second) => new Date(second.created_at).getTime() - new Date(first.created_at).getTime();
     if (feedMode !== 'Home' && feedMode !== 'Trips') return items.sort(newestFirst);
@@ -5471,7 +5472,14 @@ export default function App() {
                 <ErrorBoundary>
                 <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3rem)' }}>
                   <PullIndicator distance={pullDistance} refreshing={pullRefreshing && pullDistance === 0} />
-                  <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5">
+                  {/* The same title block as Trips. */}
+                  <div className="px-4 pb-3 pt-2" data-home-intro="">
+                    <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em] text-cp-ink">Home</h1>
+                    <p className="m-0 mt-1 text-[14px] leading-snug text-cp-sub">Moments and trip updates. A blue badge means ID verified.</p>
+                  </div>
+                  {/* Only when there is a story to show; adding one is also on the + button. */}
+                  {storyGroups.some((group) => group.items.length) && (
+                  <section aria-label="Stories" className="native-scrollbar-hidden flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 pt-0.5">
                     {storyGroups.map((story) => {
                       // Electric blue gradient for unseen stories, muted slate once seen.
                       const ring = story.isOwn
@@ -5484,10 +5492,10 @@ export default function App() {
                             ? 'bg-emerald-500 p-[2.5px]'
                           : 'cp-story-ring p-[2.5px]';
                       return (
-                        <div key={story.isOwn ? 'your-story' : story.user_id} className="w-[66px] shrink-0 snap-start">
+                        <div key={story.isOwn ? 'your-story' : story.user_id} className="w-[56px] shrink-0 snap-start">
                           <div className="relative mx-auto w-fit">
                             <button onClick={() => openStoryGroup(story)} aria-label={story.isOwn ? 'Open your story' : `View ${story.username}'s story`} className="block transition-transform duration-150 active:scale-95">
-                              <span className={`block h-[64px] w-[64px] rounded-full ${ring}`}>
+                              <span className={`block h-[52px] w-[52px] rounded-full ${ring}`}>
                                 <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-cp-raised text-sm font-semibold text-white ring-2 ring-cp-bg">
                                   <AvatarImage
                                     src={story.avatar_url}
@@ -5508,6 +5516,7 @@ export default function App() {
                       );
                     })}
                   </section>
+                  )}
 
                   {showSafetyCheckin && (
                     <section aria-label="Safety check-in" className="border-b border-cp-line px-4 pb-3.5 pt-1">
@@ -5640,7 +5649,7 @@ export default function App() {
                     <ModeEmpty mode={feedMode} onCreateTrip={openCreateTrip} />
                   )}
                   {!feedLoading && !feedError && !feedRefreshing && feed.length === 0 && (hasFeedItems || feedMode !== 'Home') && feedMode !== 'Trips' && feedMode !== 'Communities' && (
-                    <p className="m-0 px-6 py-14 text-center text-[15px] text-cp-sub">{feedMode === 'Home' ? 'Nothing new right now' : feedMode === 'Following' ? 'Nothing from people you follow yet' : 'Nothing from your favorites yet'}</p>
+                    <p className="m-0 px-6 py-14 text-center text-[15px] text-cp-sub">No travel moments yet. Trip updates has the open trips.</p>
                   )}
                   {(feedLoading || (feedRefreshing && feed.length === 0)) && <SkeletonGroup label="Loading posts"><PostSkeleton /><PostSkeleton /></SkeletonGroup>}
                   {feedLoadingMore && <SkeletonGroup label="Loading more posts"><PostSkeleton /></SkeletonGroup>}
