@@ -115,9 +115,10 @@
   }
   [data-device-frame] [data-trip-grid] > * { overflow: hidden; border: 1px solid var(--cp-line); border-radius: 18px; }
 
-  /* Messages: the list stays at 340 px beside the open chat. */
-  [data-device-frame] [data-inbox-pane] { display: flex; width: 340px; flex: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--cp-line); }
+  /* Messages: the list stays about 412 px wide beside the open chat. */
+  [data-device-frame] [data-inbox-pane] { display: flex; width: 412px; min-width: 400px; max-width: 420px; flex: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--cp-line); }
   [data-device-frame] [data-inbox-pane] > aside { flex: 1; }
+  [data-device-frame] [data-inbox-pane] [data-quick-chats] > button { width: auto; min-width: 4rem; max-width: 9rem; }
 
   /* Profile: avatar on the left, everything about the traveller beside it. */
   [data-device-frame] [data-profile-header] {

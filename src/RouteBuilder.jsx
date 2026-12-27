@@ -1,6 +1,7 @@
 // Route & stops for Post a trip / Edit trip: the map, a place search and the list of stops with
 // how you travel between them ("Leg 1: Delhi → Chennai by train").
 import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import CaspianDatePicker from './components/CaspianDatePicker';
 import { ArrowDown, ArrowUp, Loader2, MapPin, Plus, Search, Trash2, X } from 'lucide-react';
 import { MAX_STOPS, TRAVEL_MODES, distanceKm, newStop, travelModeOf } from './tripRoute';
 import { nameForPoint, searchPlacesOnline, suggestPlaces } from './placeSearch';
@@ -221,12 +222,12 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       {!isFirst && (
                         <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wider text-cp-faint">Arrive
-                          <input type="date" disabled={disabled} min={startDate || undefined} max={endDate || undefined} value={stop.arrival_date || ''} onChange={(event) => update(index, { arrival_date: event.target.value })} className={`${ui.input} mt-0.5 h-9 px-2 text-xs normal-case tracking-normal [color-scheme:dark]`} />
+                          <CaspianDatePicker label="Arrival date" disabled={disabled} min={startDate || undefined} max={endDate || undefined} value={stop.arrival_date || ''} onChange={(next) => update(index, { arrival_date: next })} className={`${ui.input} mt-0.5 h-9 px-2 text-xs normal-case tracking-normal`} />
                         </label>
                       )}
                       {!isLast && (
                         <label className={`min-w-0 text-[10px] font-semibold uppercase tracking-wider text-cp-faint ${isFirst ? 'col-span-2' : ''}`}>Leave
-                          <input type="date" disabled={disabled} min={stop.arrival_date || startDate || undefined} max={endDate || undefined} value={stop.departure_date || ''} onChange={(event) => update(index, { departure_date: event.target.value })} className={`${ui.input} mt-0.5 h-9 px-2 text-xs normal-case tracking-normal [color-scheme:dark]`} />
+                          <CaspianDatePicker label="Departure date" disabled={disabled} min={stop.arrival_date || startDate || undefined} max={endDate || undefined} value={stop.departure_date || ''} onChange={(next) => update(index, { departure_date: next })} className={`${ui.input} mt-0.5 h-9 px-2 text-xs normal-case tracking-normal`} />
                         </label>
                       )}
                     </div>

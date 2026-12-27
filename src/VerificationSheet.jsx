@@ -12,6 +12,7 @@
 // digilocker.js; until then a document shared from the DigiLocker app and a selfie, reviewed by the
 // team), and "Upload government ID + selfie".
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import CaspianDatePicker from './components/CaspianDatePicker';
 import {
   BadgeCheck, Camera, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock3, FileCheck, IdCard, ImagePlus, Lock, RotateCcw, ScanFace, ShieldCheck
 } from 'lucide-react';
@@ -588,16 +589,17 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
           </label>
           <label className={ui.label}>
             Date of birth on the ID
-            <input
-              type="date"
+            <CaspianDatePicker
+              label="Date of birth"
               value={form.dob}
               min="1916-01-01"
               max={latestAdultDob()}
-              onChange={(event) => setField('dob', event.target.value)}
+              startInYears
+              onChange={(next) => setField('dob', next)}
               onBlur={() => setTouched((current) => ({ ...current, dob: true }))}
               aria-invalid={Boolean(touched.dob && dobError)}
               data-verify-field="dob"
-              className={`${ui.input} mt-1 [color-scheme:dark]`}
+              className={`${ui.input} mt-1 w-full`}
             />
             <span className={`mt-1 block text-[11px] font-normal ${touched.dob && dobError ? 'text-cp-danger' : 'text-cp-faint'}`}>
               {touched.dob && dobError ? dobError : 'You must be 18 or older.'}

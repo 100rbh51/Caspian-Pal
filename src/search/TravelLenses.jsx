@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CaspianDateRange } from '../components/CaspianDatePicker';
 import { CalendarDays, ChevronDown, MapPin, Plus, Search, ShieldCheck } from 'lucide-react';
 import { EmptyState, ListRowSkeleton, SkeletonGroup, TravellerAvatar, VerifiedBadge } from '../travelUi';
 import { FollowButton } from '../TravelerCards';
@@ -44,7 +45,7 @@ export function LensTabs({ lens, onChange }) {
   );
 }
 
-const dateInput = 'cp-input cp-search h-10 min-w-0 flex-1 rounded-full px-3 text-xs tabular-nums';
+const dateInput = 'cp-input cp-search h-10 rounded-full px-3 text-xs';
 
 /**
  * The section's title, a one-line note and a dates pill. The destination is typed in the search
@@ -76,9 +77,16 @@ export function PartnerFinderBar({ value, onChange, title, note }) {
       {note && <p className="m-0 mt-0.5 text-[13px] leading-snug text-cp-sub">{note}</p>}
       {datesOpen && (
         <div role="group" aria-label="Travel dates" className="mt-2.5 flex min-w-0 items-center gap-1.5">
-          <input type="date" aria-label="Travel dates from" min={today} value={value.from} onChange={(event) => set({ from: event.target.value })} className={dateInput} />
-          <span aria-hidden className="shrink-0 text-xs text-cp-faint">to</span>
-          <input type="date" aria-label="Travel dates to" min={value.from || today} value={value.to} onChange={(event) => set({ to: event.target.value })} className={dateInput} />
+          <CaspianDateRange
+            from={value.from}
+            to={value.to}
+            min={today}
+            onChange={({ from, to }) => set({ from, to })}
+            className={dateInput}
+            wrapperClassName="flex min-w-0 flex-1 items-center gap-1.5"
+            separator={<span aria-hidden className="shrink-0 text-xs text-cp-faint">to</span>}
+            fields={[{ label: 'Travel dates from', placeholder: 'Start' }, { label: 'Travel dates to', placeholder: 'End' }]}
+          />
           {hasDates && (
             <button type="button" onClick={() => set({ from: '', to: '' })} className="shrink-0 px-1 text-[13px] font-semibold text-cp-link cp-hit">Any dates</button>
           )}

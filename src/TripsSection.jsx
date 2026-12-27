@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CaspianDateRange } from './components/CaspianDatePicker';
 import { isWideNow } from './desktop/wide';
 import {
   Bookmark, CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Compass, Flag, Flame, IdCard, Inbox, LogOut, MapPin,
@@ -1092,9 +1093,16 @@ export default function TripsSection({
                 <div className="flex min-w-0 items-center gap-3" role="group" aria-label="Travel dates">
                   <span className="w-[4.5rem] shrink-0 text-[13px] text-cp-sub">Dates</span>
                   <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <input type="date" aria-label="Travelling from" min={todayIST()} value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="cp-input cp-search h-10 min-w-0 flex-1 rounded-full px-3 text-xs [color-scheme:dark]" />
-                    <span aria-hidden className="shrink-0 text-xs text-cp-faint">to</span>
-                    <input type="date" aria-label="Travelling until" min={fromDate || todayIST()} value={toDate} onChange={(event) => setToDate(event.target.value)} className="cp-input cp-search h-10 min-w-0 flex-1 rounded-full px-3 text-xs [color-scheme:dark]" />
+                    <CaspianDateRange
+                      from={fromDate}
+                      to={toDate}
+                      min={todayIST()}
+                      onChange={({ from, to }) => { setFromDate(from); setToDate(to); }}
+                      className="cp-input cp-search h-10 rounded-full px-3 text-xs"
+                      wrapperClassName="flex min-w-0 flex-1 items-center gap-1.5"
+                      separator={<span aria-hidden className="shrink-0 text-xs text-cp-faint">to</span>}
+                      fields={[{ label: 'Travelling from', placeholder: 'Start' }, { label: 'Travelling until', placeholder: 'End' }]}
+                    />
                   </div>
                 </div>
                 <label className="flex min-w-0 items-center gap-3">

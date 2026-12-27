@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CaspianDateRange } from './components/CaspianDatePicker';
 import { CalendarDays, CheckCircle2, ImagePlus, Lock, Minus, PenLine, Plus, Route, ShieldCheck, Sparkles, Users, Wallet, X } from 'lucide-react';
 import {
   COST_SPLIT_OPTIONS, GENDER_PREFERENCES, addDays, coverSupported, formatDateRange, friendlyTripError, hostGenderAllows,
@@ -380,18 +381,21 @@ export default function CreateTripSheet({
           </Section>
 
           <Section number={2} id="trip-dates" icon={CalendarDays} title="Dates and group size">
-            <div className="grid grid-cols-2 gap-3">
-              <label className={`${ui.label} min-w-0`}>
-                Start date
-                <input type="date" min={editing ? undefined : today} value={form.start_date} onChange={(event) => update('start_date', event.target.value)} className={`${ui.input} mt-1 [color-scheme:dark]`} aria-invalid={Boolean(errors.start_date)} />
-                {fieldError(errors.start_date)}
-              </label>
-              <label className={`${ui.label} min-w-0`}>
-                End date
-                <input type="date" min={form.start_date || today} value={form.end_date} onChange={(event) => update('end_date', event.target.value)} className={`${ui.input} mt-1 [color-scheme:dark]`} aria-invalid={Boolean(errors.end_date)} />
-                {fieldError(errors.end_date)}
-              </label>
-            </div>
+            <CaspianDateRange
+              from={form.start_date}
+              to={form.end_date}
+              min={editing ? undefined : today}
+              onChange={({ from, to }) => {
+                if (from !== form.start_date) update('start_date', from);
+                if (to !== form.end_date) update('end_date', to);
+              }}
+              className={`${ui.input} mt-1`}
+              wrapperClassName="grid grid-cols-2 items-start gap-3"
+              fields={[
+                { label: 'Start date', caption: <span className={ui.label}>Start date</span>, placeholder: 'Choose date', error: fieldError(errors.start_date) },
+                { label: 'End date', caption: <span className={ui.label}>End date</span>, placeholder: 'Choose date', error: fieldError(errors.end_date) }
+              ]}
+            />
             {lengthLabel && <p className="mt-1.5 text-xs text-cp-sub">{lengthLabel}</p>}
             <div className="mt-3" data-invalid={Boolean(errors.max_companions)}>
               <p className={ui.label}><span className="flex items-center gap-1"><Users size={12} />Companions you are looking for</span></p>
