@@ -3,6 +3,7 @@
 // text is read by a text reader. Both are loaded from the app's own files (kyc/), only when a
 // member starts an ID check. The rules themselves are in kycChecks.js.
 import { idPhotoVerdict, looksLikeScreen, pixelStats, selfieVerdict } from './kycChecks';
+import { numberBoxes, unturn } from './redactBoxes';
 
 const READ_TIMEOUT_MS = 45_000;
 const FACE_TIMEOUT_MS = 20_000;
@@ -196,6 +197,42 @@ export async function checkBackPhoto(blob) {
   return looksLikeScreen(statsOf(source))
     ? { ok: false, code: 'screen', message: 'This looks like a screenshot, not a photo of the card. Take a photo of the ID itself.', checks: {} }
     : { ok: true, message: 'Photo added', checks: {} };
+}
+
+// ---------- Covering the number ----------
+/** { boxes, found }: where the number is on a card photo. Nothing found means the member covers it. */
+export async function findNumberBoxes(blob, { type, number }) {
+  try {
+    const source = await decode(blob);
+    const worker = await textReader();
+    let extra = [];
+    for (const rotate of [0, 90, 270, 180]) {
+      const canvas = canvasOf(source, 1600, { rotate, gray: true });
+      const { data } = await withTimeout(worker.recognize(canvas, {}, { blocks: true }), READ_TIMEOUT_MS);
+      const lines = (data?.blocks || []).flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines.map((line) => line.words)));
+      const result = numberBoxes(lines, { type, number, width: canvas.width, height: canvas.height });
+      const boxes = result.boxes.map((box) => unturn(box, rotate));
+      if (result.found) return { boxes: [...extra, ...boxes], found: true };
+      extra = [...extra, ...boxes];
+    }
+    return { boxes: extra, found: false };
+  } catch (error) {
+    console.warn('Number covering unavailable:', error?.message || error);
+    return { boxes: [], found: false };
+  }
+}
+
+/** The photo with the boxes painted solid black: the copy that is uploaded. */
+export async function coverBoxes(blob, boxes) {
+  if (!boxes.length) return blob;
+  const canvas = canvasOf(await decode(blob), 1800);
+  const context = canvas.getContext('2d');
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.fillStyle = '#000';
+  boxes.forEach(({ x, y, w, h }) => context.fillRect(Math.floor(x * canvas.width), Math.floor(y * canvas.height), Math.ceil(w * canvas.width), Math.ceil(h * canvas.height)));
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('This photo could not be prepared. Take it again.'))), 'image/jpeg', 0.88);
+  });
 }
 
 /** Frees the text reader (it holds a few megabytes) once the ID check is closed. */

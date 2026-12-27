@@ -51,7 +51,8 @@
     <p>Hosting or joining a trip needs a verified government ID. The check is built to keep as little as possible:</p>
     <ul>
       <li>Before anything is sent, your phone checks the photos itself. It looks for one clear face in a live selfie, reads the text on the ID and compares it with the type, number and name you typed. The text it reads stays on your phone; only the results are sent: which checks passed, how many faces it found and how sure it was.</li>
-      <li>Your full ID number never leaves your phone. Your phone turns it into a one-way fingerprint (a hash), and our server locks that again with a secret key kept in a secure vault. It can’t be turned back into your number and is used only so one ID verifies one account. We keep only the last 4 characters.</li>
+      <li>Before a card photo is uploaded, your phone blacks out the ID number on it, leaving the last 4 characters. If it can’t find the number, you cover it yourself, and you check each photo before sending it. QR codes and barcodes are not found automatically: cover them too. Photos sent before 27 December 2026, or from an older version of the app, were not covered.</li>
+      <li>The number you type is never sent in full. Your phone turns it into a one-way fingerprint (a hash), and our server locks that again with a secret key kept in a secure vault. It can’t be turned back into your number and is used only so one ID verifies one account. We keep only the last 4 characters.</li>
       <li>Our safety team reviews every request before it is verified, usually within 24 hours, and may remove a verification later.</li>
       <li>ID photos and the selfie are kept in private, encrypted storage that only the review team can open, through links that expire after 5 minutes. Other members only ever see the Verified badge.</li>
       <li>Every decision is logged.</li>

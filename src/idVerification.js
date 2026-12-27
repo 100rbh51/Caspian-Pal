@@ -1,16 +1,16 @@
 // Government ID checks that run on the phone before anything is uploaded.
 //
-// The full ID number never leaves the device. The app sends only its last 4 characters and a
+// The typed number is never sent: the app sends only its last 4 characters and a
 // SHA-256 of the cleaned number; the server mixes that with a secret of its own (HMAC) before
 // storing it, so the stored value can't be turned back into the number. The same ID always gives
 // the same hash, which is how one ID is kept to one account.
 
 export const ID_TYPES = [
-  { key: 'aadhaar', label: 'Aadhaar', sides: 2, placeholder: '1234 5678 9012', hint: '12 digits on the front of your Aadhaar card.' },
-  { key: 'pan', label: 'PAN card', sides: 1, placeholder: 'ABCPE1234F', hint: '10 characters: 5 letters, 4 digits, 1 letter.' },
-  { key: 'passport', label: 'Passport', sides: 1, placeholder: 'K1234567', hint: '1 letter and 7 digits, on the photo page.' },
   { key: 'driving_licence', label: 'Driving licence', sides: 2, placeholder: 'MH14 20110062821', hint: 'State code, RTO code, year of issue and 7 digits.' },
-  { key: 'voter_id', label: 'Voter ID', sides: 2, placeholder: 'ABC1234567', hint: '3 letters and 7 digits (EPIC number).' }
+  { key: 'passport', label: 'Passport', sides: 1, placeholder: 'K1234567', hint: '1 letter and 7 digits, on the photo page.' },
+  { key: 'voter_id', label: 'Voter ID', sides: 2, placeholder: 'ABC1234567', hint: '3 letters and 7 digits (EPIC number).' },
+  { key: 'aadhaar', label: 'Aadhaar', sides: 2, placeholder: '1234 5678 9012', hint: '12 digits on the front of your Aadhaar card.' },
+  { key: 'pan', label: 'PAN card', sides: 1, placeholder: 'ABCPE1234F', hint: '10 characters: 5 letters, 4 digits, 1 letter.' }
 ];
 export const idTypeOf = (key) => ID_TYPES.find((type) => type.key === key) || null;
 export const idTypeLabel = (key) => idTypeOf(key)?.label || 'Government ID';

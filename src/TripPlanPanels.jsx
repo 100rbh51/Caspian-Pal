@@ -25,6 +25,7 @@ import { fetchPayeeUpiId, upiNote, upiPayLink } from './trips/upi';
 import UpiIdField from './trips/UpiIdField';
 
 const RouteMap = lazy(() => import('./RouteMap'));
+import { flightOnly } from './trips/international';
 const InAppNavigationSheet = lazy(() => import('./trips/InAppNavigationSheet'));
 
 const placeLabel = (stop) => `${stop.place_name}${stop.country && stop.country !== 'India' ? `, ${stop.country}` : ''}`;
@@ -52,7 +53,9 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
   const inProgress = IN_PROGRESS.includes(trip.status);
   const target = stops[progress.index];
   const [navStop, setNavStop] = useState(null);
-  const directions = target && stopHasPoint(target) ? { onOpen: () => setNavStop(target), label: `Directions to ${target.place_name}` } : null;
+  // No road directions to a stop overseas or too far to drive.
+  const drivable = (stop) => stopHasPoint(stop) && !flightOnly({ lat: Number(stop.lat), lng: Number(stop.lng), name: stop.place_name, country: stop.country });
+  const directions = target && drivable(target) ? { onOpen: () => setNavStop(target), label: `Directions to ${target.place_name}` } : null;
   const firstStop = stops[0] && stopHasPoint(stops[0]) ? stops[0] : null;
   const aside = useSheetAside();
   const mapHeight = aside.wide ? '100%' : 170;
@@ -79,7 +82,7 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
           const Mode = leg ? travelModeOf(leg.mode).icon : null;
           const km = leg ? distanceKm(leg.from, leg.to) : 0;
           const dates = [stop.arrival_date && `Arrive ${formatTripDate(stop.arrival_date)}`, stop.departure_date && `Leave ${formatTripDate(stop.departure_date)}`].filter(Boolean).join(' · ');
-          const canNavigate = stopHasPoint(stop);
+          const canNavigate = drivable(stop);
           const current = inProgress && index === progress.index ? (progress.phase === 'heading' ? 'Next' : 'Now') : '';
           return (
             <li key={stop.key || stop.id || index}>

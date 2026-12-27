@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../tripMap.css';
-import { MapPin, Minus, Navigation, Plus, Search, X } from 'lucide-react';
+import { MapPin, Minus, Navigation, Plane, Plus, Search, X } from 'lucide-react';
 import { APP_FRAME } from '../appFrame';
 import { useBackLayer } from '../backStack';
 import { useSheetDrag } from '../useSheetDrag';
@@ -19,6 +19,7 @@ import { SheetHandle, Skeleton, SkeletonGroup } from '../travelUi';
 import { ui } from '../travelTheme';
 import { removeMap } from '../trips/leafletMap';
 import { fetchRoute, formatDistance, formatDuration, metresBetween } from '../trips/routing';
+import { flightOnly } from '../trips/international';
 import { placeByName, searchPlacesOnline } from '../placeSearch';
 import GoogleRouteMap from '../google/GoogleRouteMap';
 import { googleEnabled } from '../google/googleMaps';
@@ -92,7 +93,10 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
     return () => controller.abort();
   }, [name, pointState]);
 
-  const routeWanted = Boolean(point && hasPoint(origin) && metresBetween([origin.lat, origin.lng], [point.lat, point.lng]) > MIN_ROUTE_METRES);
+  // Overseas and very far places get a flight badge: no road route, no GPS navigation.
+  const flight = point ? flightOnly({ ...point, name }, origin) : null;
+  const apart = Boolean(point && hasPoint(origin) && metresBetween([origin.lat, origin.lng], [point.lat, point.lng]) > MIN_ROUTE_METRES);
+  const routeWanted = apart && !flight;
   const straightMetres = point && hasPoint(origin) ? metresBetween([origin.lat, origin.lng], [point.lat, point.lng]) : 0;
   const route = routeResult?.route || null;
   const routeState = !routeWanted ? 'idle' : routeResult ? routeResult.state : 'loading';
@@ -144,7 +148,7 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
       icon: L.divIcon({ className: 'cp-map-pin is-active', html: '<span></span>', iconSize: [24, 24], iconAnchor: [12, 12] }),
       keyboard: false, title: shortName
     }).addTo(map);
-    if (hasPoint(origin) && routeWanted) {
+    if (hasPoint(origin) && apart) {
       L.marker([origin.lat, origin.lng], {
         icon: L.divIcon({ className: 'cp-map-pin cp-map-pin-start', html: '<span></span>', iconSize: [20, 20], iconAnchor: [10, 10] }),
         keyboard: false, title: placeNameOf(origin.name) || 'Start'
@@ -158,7 +162,7 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
       layersRef.current = {};
       removeMap(map);
     };
-  }, [origin, point, routeWanted, shortName]);
+  }, [apart, origin, point, shortName]);
 
   // The road route replaces the straight guide line once it arrives.
   useEffect(() => {
@@ -245,7 +249,15 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
               </p>
             )}
 
-            <button
+            {flight ? (
+              <p className="m-0 mt-3 flex min-h-12 items-center gap-2.5 rounded-xl bg-[#2563EB]/[0.12] px-3.5 py-2.5" data-location-flight="">
+                <Plane size={18} aria-hidden className="shrink-0 text-cp-link" />
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-bold text-cp-ink">{flight.abroad ? 'International destination' : 'Long distance'}</span>
+                  <span className="block text-[12px] tabular-nums text-cp-sub">~{flight.km.toLocaleString('en-IN')} km{flight.fromName ? ` from ${flight.fromName}` : ''} · Flight route</span>
+                </span>
+              </p>
+            ) : <button
               type="button"
               disabled={!point}
               onClick={() => setNavOpen(true)}
@@ -253,7 +265,7 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
               className={`${ui.primary} mt-3 h-12 w-full text-[15px]`}
             >
               <Navigation size={17} aria-hidden />Start in-app GPS navigation
-            </button>
+            </button>}
           </div>
 
           <section aria-labelledby="cp-location-trips" className="mt-2 border-t border-cp-line pt-3" data-location-trips={results.status}>

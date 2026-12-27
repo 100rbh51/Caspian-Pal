@@ -1,12 +1,14 @@
 // Government ID verification for members: everyone verifies before hosting or joining a trip.
 //   1. Your ID: type, number (checked on the phone), name and date of birth as printed on it.
-//   2. Photos: front, back (two-sided IDs) and a live selfie holding the ID. Each is checked on the
+//   2. Photos: front, back (two-sided IDs) and a live selfie of the face. Each is checked on the
 //      phone as it is added (kyc/): the selfie must show one clear face, and the card must read as
-//      that ID with the number and the name typed in step 1. Screenshots are turned away.
+//      that ID with the number and the name typed in step 1. Screenshots are turned away. The
+//      number is then blacked out, except its last 4, on the copy that is uploaded (kyc/redactBoxes);
+//      where the reader can't find it the member covers it by hand before going on.
 //   3. Confirm: a summary and consent, then the photos go to a private folder with the check
 //      results (submit_govt_id_verification). Every request waits for the safety team, which
 //      approves or rejects it; the phone's results only help the reviewer.
-// The full ID number never leaves the phone: only its last 4 characters and a one-way hash.
+// The typed number is never sent: only its last 4 characters and a one-way hash.
 // VerificationFlow is the content (Settings shows it on its page); the default export is a sheet.
 // Two ways in: "Verify with DigiLocker" (the DigiLocker sign-in once its build settings are in place,
 // digilocker.js; until then a document shared from the DigiLocker app and a selfie, reviewed by the
@@ -23,7 +25,8 @@ import {
 } from './idVerification';
 import { Sheet } from './travelUi';
 import LiveSelfieCamera from './kyc/LiveSelfieCamera';
-import { checkBackPhoto, checkIdPhoto, checkSelfie, liveCameraAvailable, releaseKycEngines } from './kyc/kycEngine';
+import MaskEditor from './kyc/MaskEditor';
+import { checkBackPhoto, checkIdPhoto, checkSelfie, coverBoxes, findNumberBoxes, liveCameraAvailable, releaseKycEngines } from './kyc/kycEngine';
 import { FALLBACK_CODES, combineChecks } from './kyc/kycChecks';
 import { ui } from './travelTheme';
 import { useBackLayer } from './backStack';
@@ -70,7 +73,7 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
   return (
     <div>
       <ul className="space-y-2 text-xs leading-relaxed text-cp-sub">
-        <li className="flex gap-2"><Lock size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Your full ID number stays on this phone. We keep the last 4 characters.</span></li>
+        <li className="flex gap-2"><Lock size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Your phone blacks out the ID number on card photos before they upload, leaving the last 4 characters. If it can’t find the number, you cover it.</span></li>
         <li className="flex gap-2"><ShieldCheck size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Our safety team reviews every ID, and only that team can open your photos.</span></li>
         <li className="flex gap-2"><IdCard size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>One ID per account. You must be 18 or older.</span></li>
       </ul>
@@ -228,7 +231,7 @@ function PhotoTile({ kind, label, hint, capture, live = false, cameraHint, photo
   );
 }
 
-const emptyForm = () => ({ type: 'aadhaar', number: '', name: '', dob: '' });
+const emptyForm = () => ({ type: 'driving_licence', number: '', name: '', dob: '' });
 
 // A unique prefix for one submission's photo names, and the time it was sent.
 const uploadStamp = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -313,7 +316,10 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   const ACCEPTED = ['passed', 'unchecked', 'fallback'];
   const photosMissing = photoKinds.filter((kind) => !photos[kind]?.blob || photos[kind]?.error || photos[kind]?.status === 'failed').length;
   const photosChecking = photoKinds.some((kind) => photos[kind]?.status === 'checking');
-  const photosReady = photosMissing === 0 && photoKinds.every((kind) => ACCEPTED.includes(photos[kind]?.status));
+  // A card photo whose number was not found waits until the member has covered it.
+  const needsCover = (kind) => (kind === 'front' || kind === 'document') && Boolean(photos[kind]?.safe) && !photos[kind].found && !photos[kind].manual?.length;
+  const uncovered = photoKinds.filter(needsCover);
+  const photosReady = photosMissing === 0 && uncovered.length === 0 && photoKinds.every((kind) => ACCEPTED.includes(photos[kind]?.status) && photos[kind]?.safe);
   // What the card check compares against; a change sends the card through the check again.
   const cardKind = digilockerMode ? 'document' : 'front';
   const cardInput = `${form.type}|${number.normalized || ''}|${cleanNameOnId(form.name)}|${profileName}`;
@@ -350,7 +356,18 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
       console.warn('Photo check error:', checkError?.message || checkError);
       verdict = { ok: true, unavailable: true, message: 'We could not check this photo on this phone, so a person will look at it.', checks: {} };
     }
+    // The copy that will be uploaded, with the number covered on anything but the selfie.
+    let cover = { boxes: [], found: false };
+    let safe = null;
+    const manual = photosRef.current[kind]?.blob === blob ? photosRef.current[kind]?.manual || [] : [];
+    try {
+      if (kind !== 'selfie') cover = await findNumberBoxes(blob, { type: form.type, number: number.normalized });
+      safe = await coverBoxes(blob, [...cover.boxes, ...manual]);
+    } catch (coverError) {
+      console.warn('Photo cover error:', coverError?.message || coverError);
+    }
     if (checkRunRef.current[kind] !== run) return;
+    const url = safe ? URL.createObjectURL(safe) : '';
     const fails = verdict.ok ? 0 : (failsRef.current[kind] || 0) + 1;
     failsRef.current[kind] = fails;
     setPhotos((current) => (current[kind]?.blob === blob
@@ -363,6 +380,12 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
           code: verdict.code || '',
           checks: verdict.checks || {},
           input,
+          safe,
+          url: url || current[kind].url,
+          auto: cover.boxes,
+          found: cover.found,
+          manual,
+          error: safe ? '' : 'This photo could not be prepared. Take it again.',
           fallbackOk: !verdict.ok && FALLBACK_CODES.has(verdict.code) && fails >= 2
         }
       }
@@ -377,14 +400,32 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
       blob = prepared.blob;
       setPhotos((current) => {
         if (current[kind]?.url) URL.revokeObjectURL(current[kind].url);
-        return { ...current, [kind]: { blob, url: URL.createObjectURL(blob), error: '', status: 'checking', message: '' } };
+        // Nothing is shown until the number is covered.
+        return { ...current, [kind]: { blob, url: '', error: '', status: 'checking', message: '' } };
       });
     } catch (photoError) {
       setPhotos((current) => ({ ...current, [kind]: { ...current[kind], error: photoError.message || 'This photo could not be used. Take it again.' } }));
     } finally {
       setPreparing('');
     }
-    if (blob) await runCheck(kind, blob, kind === cardKind ? cardInput : '');
+    if (blob) await runCheck(kind, blob, kind === 'selfie' ? '' : cardInput);
+  };
+
+  const [editing, setEditing] = useState('');
+  const saveCover = async (kind, manual) => {
+    setEditing('');
+    const photo = photosRef.current[kind];
+    if (!photo?.blob) return;
+    try {
+      const safe = await coverBoxes(photo.blob, [...(photo.auto || []), ...manual]);
+      setPhotos((current) => {
+        if (current[kind]?.blob !== photo.blob) return current;
+        if (current[kind].url) URL.revokeObjectURL(current[kind].url);
+        return { ...current, [kind]: { ...current[kind], safe, manual, url: URL.createObjectURL(safe) } };
+      });
+    } catch (coverError) {
+      setError(coverError.message);
+    }
   };
 
   // A person checks it instead: the photo goes with the request, which waits for the team.
@@ -395,9 +436,12 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   // Back on the photos step after changing the details: check the card again against them.
   useEffect(() => {
     if (step !== 'photos') return undefined;
-    const card = photos[cardKind];
-    if (!card?.blob || card.status === 'checking' || card.status === 'fallback' || card.input === cardInput) return undefined;
-    const timer = window.setTimeout(() => { void runCheck(cardKind, card.blob, cardInput); }, 0);
+    const kind = photoKinds.find((name) => {
+      const photo = photos[name];
+      return name !== 'selfie' && photo?.blob && photo.status !== 'checking' && photo.status !== 'fallback' && photo.input !== cardInput;
+    });
+    if (!kind) return undefined;
+    const timer = window.setTimeout(() => { void runCheck(kind, photos[kind].blob, cardInput); }, 0);
     return () => window.clearTimeout(timer);
   });
 
@@ -425,7 +469,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
       for (const [index, kind] of photoKinds.entries()) {
         setBusy(`Uploading photo ${index + 1} of ${photoKinds.length}…`);
         const path = `${userId}/${stamp}-${kind}.jpg`;
-        const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, photos[kind].blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '0' });
+        const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, photos[kind].safe, { contentType: 'image/jpeg', upsert: false, cacheControl: '0' });
         if (uploadError) throw Object.assign(uploadError, { photoUpload: true });
         paths[kind] = path;
       }
@@ -552,6 +596,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
               ))}
             </div>
           </fieldset>
+          <p data-verify-recommend="" className="text-[12px] leading-relaxed text-cp-sub">For now we recommend a driving licence, passport or voter ID.</p>
           <label className={ui.label}>
             {typeInfo?.label} number
             <input
@@ -645,24 +690,35 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
             <PhotoTile
               kind="selfie"
               label="Live selfie"
-              hint={digilockerMode ? 'Your face, in good light.' : 'Hold the ID next to your face.'}
+              hint="Just your face. Keep the ID out of the picture."
               capture="user"
               live
-              cameraHint={digilockerMode ? 'Your face inside the oval, in good light.' : 'Your face inside the oval, with your ID beside it.'}
+              cameraHint="Your face inside the oval. Keep the ID out of the picture."
               photo={photos.selfie}
               busy={preparing === 'selfie'}
               onPick={pickPhoto}
               onFallback={sendToPerson}
             />
           </div>
+          {photoKinds.filter((kind) => kind !== 'selfie' && photos[kind]?.safe).map((kind) => (
+            <div key={kind} data-cover-row={kind} data-covered={needsCover(kind) ? 'no' : 'yes'} className="flex items-center justify-between gap-3">
+              <p className={`text-[12px] leading-snug ${needsCover(kind) ? 'text-cp-danger' : 'text-cp-sub'}`}>
+                {kind === 'back' ? 'Back: ' : ''}{needsCover(kind) ? 'We couldn’t find the number. Cover it to continue.' : photos[kind].found || photos[kind].manual?.length ? 'Number covered. Check the photo.' : 'If the number, a QR code or a barcode shows, cover it.'}
+              </p>
+              <button type="button" data-cover-open={kind} onClick={() => setEditing(kind)} className="min-h-11 shrink-0 text-[12px] font-semibold text-cp-link-soft">{needsCover(kind) ? 'Cover number' : 'Cover more'}</button>
+            </div>
+          ))}
+          {editing && photos[editing]?.blob && (
+            <MaskEditor blob={photos[editing].blob} auto={photos[editing].auto || []} initial={photos[editing].manual || []} onCancel={() => setEditing('')} onDone={(manual) => void saveCover(editing, manual)} />
+          )}
           <ul className="space-y-1 text-[12px] leading-relaxed text-cp-sub">
             {(digilockerMode
-              ? ['Show the whole document, with your photo and name easy to read.', 'Your face in the selfie should match the photo on the document.']
-              : ['Use the original card, not a photocopy or a screen.', 'Good light, with the text easy to read.', 'Your face in the selfie should match the photo on the ID.']
+              ? ['Show the whole document, with your photo and name easy to read.', 'Cover the number, any QR code and any barcode.', 'Your face in the selfie should match the photo on the document.']
+              : ['Use the original card, not a photocopy or a screen.', 'Good light, with the text easy to read.', 'Cover any QR code or barcode: they can hold your details.', 'Your face in the selfie should match the photo on the ID.']
             ).map((tip) => <li key={tip}>{tip}</li>)}
           </ul>
           <button type="button" data-verify-photos-next="" disabled={!photosReady || Boolean(preparing) || photosChecking} onClick={() => setStep('confirm')} className={`${ui.primary} h-12 w-full text-[15px]`}>
-            <ImagePlus size={17} />{photosChecking ? 'Checking photos…' : photosReady ? 'Continue' : photosMissing ? `${photoKinds.some((kind) => photos[kind]?.status === 'failed') ? 'Retake' : 'Add'} ${photosMissing} photo${photosMissing === 1 ? '' : 's'}` : 'Continue'}
+            <ImagePlus size={17} />{photosChecking ? 'Checking photos…' : photosReady ? 'Continue' : !photosMissing && uncovered.length ? 'Cover the ID number' : photosMissing ? `${photoKinds.some((kind) => photos[kind]?.status === 'failed') ? 'Retake' : 'Add'} ${photosMissing} photo${photosMissing === 1 ? '' : 's'}` : 'Continue'}
           </button>
         </div>
       )}
@@ -709,8 +765,8 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
             <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} data-verify-consent className="mt-0.5 h-4 w-4 shrink-0 accent-[#2563EB]" />
             <span className="text-xs leading-relaxed text-cp-ink-2">
               {digilockerMode
-                ? 'This is my own document from DigiLocker. I agree that Caspian Pal checks it and my selfie, and that the team may review them.'
-                : 'This is my own government ID. I agree that Caspian Pal checks these photos on this phone and that its safety team reviews them.'}
+                ? 'This is my own document from DigiLocker. I have checked that its number is covered. I agree that Caspian Pal checks it and my selfie, and that the team may review them.'
+                : 'This is my own government ID and I have checked that its number is covered. I agree that Caspian Pal checks these photos on this phone and that its safety team reviews them.'}
             </span>
           </label>
           {error && <p role="alert" className="text-xs text-cp-danger">{error}</p>}

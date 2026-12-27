@@ -196,7 +196,7 @@ const PRIVACY = {
   intro: 'This policy explains what information Caspian Pal collects, why we need it, who can see it, and the choices you have. It covers the app and caspianpal.me.',
   summary: [
     'We don’t sell your data, and we don’t use ad trackers.',
-    'Your full government ID number never leaves your phone. We keep a locked, one-way fingerprint of it and its last 4 characters.',
+    'The ID number you type is never sent in full, and your phone blacks it out on card photos before they upload. We keep a one-way fingerprint and its last 4 characters.',
     'Live location is off until you turn it on, and only your trip group sees it.',
     'You can download your data or delete your account at any time.'
   ],
@@ -254,7 +254,8 @@ const PRIVACY = {
         'Hosting or joining a trip needs a verified ID. We designed the check to keep as little as possible:',
         {
           list: [
-            'Your full ID number never leaves your phone. Before anything is sent, your phone turns it into a one-way fingerprint (a hash).',
+            'The number you type is never sent in full. Your phone turns it into a one-way fingerprint (a hash).',
+            'Before a card photo is uploaded, your phone blacks out the ID number on it, leaving the last 4 characters. If it can’t find the number, you cover it yourself, and you check each photo before sending it. QR codes and barcodes are not found automatically: cover them too. Photos sent before 27 December 2026, or from an older version of the app, were not covered.',
             'Our server locks that fingerprint again with a secret key kept in a secure vault, making it a salted, keyed hash. It can’t be turned back into your number, and we use it only to make sure one ID verifies only one account.',
             'We keep only the last 4 characters of the number, so you and our review team can tell which ID you used. We never store your Aadhaar number, or any other ID number, in plain form.',
             'Before anything is sent, your phone checks the photos itself: it looks for one clear face in a live selfie, reads the text on the ID and compares it with the type, number and name you typed. The text it reads stays on your phone. Only the results go with your request: which checks passed, how many faces it found and how sure it was.',

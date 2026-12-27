@@ -339,7 +339,7 @@ function VerifyToJoin({ onVerify }) {
   return (
     <div data-verify-gate="join" className="rounded-2xl border border-[#2563EB]/35 bg-[#2563EB]/[0.09] p-3.5">
       <p className="flex items-center gap-1.5 text-sm font-bold"><ShieldCheck size={16} className="text-cp-link" />Verify government ID to host or join trips</p>
-      <p className="mt-1 text-xs leading-relaxed text-cp-sub">Every traveller shows a government ID before joining a group. It takes about 2 minutes, and your full ID number never leaves your phone.</p>
+      <p className="mt-1 text-xs leading-relaxed text-cp-sub">Every traveller shows a government ID before joining a group. It takes about 2 minutes, and the ID number is blacked out on your photos before they upload.</p>
       <button type="button" onClick={onVerify} className={`${ui.primary} mt-3 h-10 w-full text-sm`}><IdCard size={16} />Verify my ID</button>
     </div>
   );
