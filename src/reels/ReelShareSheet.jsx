@@ -9,12 +9,13 @@ import { selectGroupChats } from '../groupApi';
 import { listCommunities, sendCommunityMessage } from '../communitiesApi';
 import { emailShareHref, hasWebShare, isNativeApp, shareWithDevice } from '../deviceShare';
 import { recordReelShare, reelLink } from './reelsApi';
+import { FEATURES } from '../featureFlags';
 
 const TABS = [
   { id: 'dm', label: 'Chats' },
   { id: 'group', label: 'Groups' },
-  { id: 'community', label: 'Communities' }
-];
+  FEATURES.communities && { id: 'community', label: 'Communities' }
+].filter(Boolean);
 
 async function loadPeople(userId) {
   const [recent, following] = await Promise.all([

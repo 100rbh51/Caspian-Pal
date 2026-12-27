@@ -41,11 +41,15 @@ import {
 import { usePullToRefresh } from './home/usePullToRefresh';
 import { resetHiddenAuthors, setHiddenAuthors, useHiddenAuthors } from './hiddenAuthors';
 import SideDrawer from './SideDrawer';
+import MenuHub from './drawer/MenuHub';
+import { FEATURES } from './featureFlags';
 import AccountLifecycleGate from './AccountLifecycleGate';
 import { readTravelStyle } from './travelStyle';
 import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digilocker';
 import WelcomeFlow from './WelcomeFlow';
 import ProfileLinkCard from './ProfileLinkCard';
+import TripLinkCard from './TripLinkCard';
+import { appLinkFrom, forgetTripLink, leaveTripLinkAddress, pendingTripLink, rememberTripLink, tripCodeFrom, tripIdForCode } from './tripLink';
 import { forgetProfileLink, leaveProfileLinkAddress, pendingProfileLink, profileHandleFrom, profileIdForHandle, rememberProfileLink } from './profileLink';
 import { APP_PATH, moveOffHomePath, openWebsite } from './website/siteRoute.js';
 import { fetchSafetySettings, istDayKey, saveSafetySettings } from './safetyApi';
@@ -779,6 +783,9 @@ export default function App() {
   const [launchSplash, setLaunchSplash] = useState(bootState.splash);
   // The member whose sign-in is confirmed (or restored at launch), and whether their profile is fresh.
   const signedInUserIdRef = useRef(bootState.user?.id || '');
+  // Set by a tap on the tab bar, so the starting tab is never changed under the member.
+  const navTappedRef = useRef(false);
+  const startTabForRef = useRef('');
   const profileSyncedRef = useRef(false);
   const profileSetupPromises = useRef(new Map());
 
@@ -933,7 +940,11 @@ export default function App() {
   const [selectedProfileId, setSelectedProfileId] = useState('');
   // A profile link (caspianpal.me/@username or ?u=username; profileLink.js). Signed out, its card
   // shows first; signed in, that profile opens, also right after a sign-in started from the card.
-  const [linkFromAddress] = useState(() => (Capacitor.isNativePlatform() ? '' : profileHandleFrom(window.location)));
+  const [linkFromAddress, setLinkFromAddress] = useState(() => (Capacitor.isNativePlatform() ? '' : profileHandleFrom(window.location)));
+  // A trip link: the code whose preview card is up, and the one to open once signed in (tripLink.js).
+  const [tripLinkCode, setTripLinkCode] = useState(() => (Capacitor.isNativePlatform() ? '' : tripCodeFrom(window.location)));
+  const [tripAfterSignIn, setTripAfterSignIn] = useState(() => (Capacitor.isNativePlatform() ? '' : pendingTripLink()));
+  const [tripLinkBusy, setTripLinkBusy] = useState(false);
   const [profileLinkHandle, setProfileLinkHandle] = useState(() => linkFromAddress || (Capacitor.isNativePlatform() ? '' : pendingProfileLink()));
   const [profileCardDone, setProfileCardDone] = useState(false);
   // The step the signed-out screen starts on: 2 (sign-in) after the card's "Sign in to follow & message".
@@ -967,6 +978,8 @@ export default function App() {
   const [savedOpen, setSavedOpen] = useState(false);
   const [earningsOpen, setEarningsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  // The "Help and safety" or "Legal" page from the side menu: '' | 'help' | 'legal'.
+  const [menuHub, setMenuHub] = useState('');
   const [supportFrom, setSupportFrom] = useState('');
   // The drawer's Support rows open Support and feedback at one section.
   const [supportFocus, setSupportFocus] = useState('');
@@ -1736,6 +1749,7 @@ export default function App() {
   // Home's "Create a travel community" and its starter ideas: Create community in the Community
   // tab, filled in from the starter. Cancelling leaves you on your communities.
   const startCommunity = useCallback((starter = null) => {
+    if (!FEATURES.communities) return;
     setJourneyTripId('');
     setSelectedProfileId('');
     setMessageMode('community');
@@ -1824,6 +1838,45 @@ export default function App() {
       // The address stays as it is; the post is open either way.
     }
   }, [postLinkPending]);
+  // Someone who follows nobody yet starts on Explore, where the open trips are, not on an empty
+  // Home. The answer is remembered per account, so the next start opens there at once. A tap on the
+  // tab bar, or a link being opened, keeps them where they are.
+  useEffect(() => {
+    const userId = currentUser?.id;
+    if (screen !== 'dashboard' || !userId || startTabForRef.current === userId) return;
+    startTabForRef.current = userId;
+    const key = `caspian.startExplore.${userId}`;
+    const fromLink = Boolean(pendingProfileLink() || pendingTripLink() || /^\/(@|%40|t\/)/i.test(window.location.pathname) || /[?&](post|reel|u)=/.test(window.location.search));
+    const goExplore = () => {
+      if (!fromLink && !navTappedRef.current && signedInUserIdRef.current === userId) setTab((current) => (current === 'home' ? 'trips' : current));
+    };
+    let remembered = '';
+    try { remembered = window.localStorage.getItem(key) || ''; } catch { /* Storage blocked: ask the server. */ }
+    if (remembered === '1') goExplore();
+    void supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId).eq('status', 'accepted').then(({ count, error }) => {
+      if (error || count === null) return;
+      try { window.localStorage.setItem(key, count === 0 ? '1' : '0'); } catch { /* Asked again next time. */ }
+      if (count === 0) goExplore();
+    });
+  }, [screen, currentUser?.id]);
+
+  // Android App Links (assetlinks.json): a caspianpal.me trip or profile link opened in the app.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    let launched = '';
+    const open = (url) => {
+      const link = appLinkFrom(url);
+      if (!link) return;
+      if (link.tripCode) { setTripLinkCode(link.tripCode); return; }
+      setLinkFromAddress(link.handle);
+      setProfileCardDone(false);
+      setProfileLinkHandle(link.handle);
+    };
+    const listener = CapApp.addListener('appUrlOpen', ({ url }) => { launched = url; open(url); });
+    void CapApp.getLaunchUrl().then((launch) => { if (launch?.url && launch.url !== launched) open(launch.url); }).catch(() => {});
+    return () => { void listener.then((handle) => handle.remove()); };
+  }, []);
+
   // A profile link opens that profile once you are signed in: someone else's over the current tab,
   // your own on the Profile tab. The address then says /app.
   useEffect(() => {
@@ -2827,6 +2880,8 @@ export default function App() {
   // A travel community's chat (a tapped push or banner): the Community tab opens it once its list loads.
   const openCommunityChat = useCallback((communityId) => {
     if (!communityId) return;
+    // Communities are hidden (featureFlags.js): a tapped community notification opens Messages.
+    if (!FEATURES.communities) { setTab('message'); return; }
     communityReturnRef.current = null;
     setJourneyTripId('');
     setSelectedProfileId('');
@@ -2892,6 +2947,7 @@ export default function App() {
     setSavedOpen(false);
     setSupportOpen(false);
     setEarningsOpen(false);
+    setMenuHub('');
   }, []);
 
   const openCreatorStudio = () => {
@@ -2911,6 +2967,46 @@ export default function App() {
     setTripFocusRequest({ id: tripId, key: Date.now() });
     setTab('trips');
   }, [closeDrawerScreens]);
+
+  // Joining from a trip link before signing in: once in, the trip opens.
+  useEffect(() => {
+    if (!tripAfterSignIn || screen !== 'dashboard' || !currentUser?.id) return undefined;
+    let cancelled = false;
+    void tripIdForCode(supabase, tripAfterSignIn).then(({ id, error }) => {
+      if (cancelled) return;
+      forgetTripLink();
+      leaveTripLinkAddress();
+      setTripAfterSignIn('');
+      if (id) openTrip(id);
+      else showToast(error ? 'Couldn’t open that trip. Check your connection and try the link again.' : 'That trip is no longer available.', 'err');
+    });
+    return () => { cancelled = true; };
+  }, [tripAfterSignIn, screen, currentUser?.id, openTrip, showToast]);
+
+  const closeTripLink = useCallback(() => {
+    setTripLinkCode('');
+    leaveTripLinkAddress();
+  }, []);
+  // "Join on Caspian Pal": signed in, open the trip; signed out, sign in first and open it after.
+  const joinFromTripLink = async () => {
+    if (screen !== 'dashboard' || !currentUser?.id) {
+      rememberTripLink(tripLinkCode);
+      setTripAfterSignIn(tripLinkCode);
+      setTripLinkCode('');
+      setWelcomeStart(2);
+      return;
+    }
+    setTripLinkBusy(true);
+    const { id, error } = await tripIdForCode(supabase, tripLinkCode);
+    setTripLinkBusy(false);
+    if (!id) {
+      showToast(error ? 'Couldn’t open that trip. Check your connection and try again.' : 'That trip is no longer available.', 'err');
+      return;
+    }
+    closeTripLink();
+    openTrip(id);
+  };
+
 
   const openTripsView = useCallback((view) => {
     closeDrawerScreens();
@@ -3242,8 +3338,10 @@ export default function App() {
       case 'saved': setSavedOpen(true); break;
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
-      case 'earnings': setEarningsOpen(true); break;
+      case 'earnings': if (FEATURES.creatorMonetization) setEarningsOpen(true); break;
       case 'settings': setSettingsPage('root'); break;
+      case 'help-safety': setMenuHub('help'); break;
+      case 'legal': setMenuHub('legal'); break;
       case 'support': setSupportFrom(tab); setSupportFocus(''); setSupportOpen(true); break;
       case 'support-trips':
       case 'support-feedback':
@@ -3582,6 +3680,8 @@ export default function App() {
       if (shown.has(cardKey)) return false;
       shown.add(cardKey);
       if (hiddenItems.has(item.id) || (item.user_id !== viewerId && hiddenPeople.has(item.user_id))) return false;
+      // Polls and quotes are hidden (featureFlags.js): Home keeps to travel moments and trips.
+      if (!FEATURES.postExtras && (item.has_poll || item.quote_kind)) return false;
       if (feedMode === 'Following') return item.user_id === viewerId || following.has(item.user_id);
       if (feedMode === 'Favorites') return favorites.has(item.user_id);
       // Until its own stream is in, Trips keeps only trips and trip posts already loaded.
@@ -3872,6 +3972,8 @@ export default function App() {
   const openRepostChoice = (item) => {
     if (!currentUser?.id || !item?.id) return;
     setOpenPostMenuId(null);
+    // Without quoting there is nothing to choose: Repost reposts (or undoes it) at once.
+    if (!FEATURES.postExtras) { void togglePostRepost(item.id); return; }
     setRepostChoice(item);
   };
 
@@ -4489,7 +4591,7 @@ export default function App() {
     void (async () => {
       const [memberships, communityResult] = await Promise.all([
         supabase.from('group_members').select('group_id').eq('user_id', currentUser.id).limit(200),
-        listCommunities(supabase, currentUser.id)
+        FEATURES.communities ? listCommunities(supabase, currentUser.id) : Promise.resolve({ communities: [] })
       ]);
       const groupIds = (memberships.data || []).map((row) => row.group_id).filter(Boolean);
       const groupsResult = groupIds.length ? await selectGroupChats(supabase, groupIds) : { data: [], error: null };
@@ -5207,6 +5309,7 @@ export default function App() {
     { key: 'message', label: 'Messages', Icon: MessagesIcon, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
   ];
   const selectNavTab = (key) => {
+    navTappedRef.current = true;
     if (key === 'home') openFeedHome();
     else if (key === 'search' && tab === 'search') setSearchRefreshToken((token) => token + 1);
     else setTab(key);
@@ -5305,7 +5408,15 @@ export default function App() {
         )}
 
         {/* WELCOME: logged-out onboarding, then Google sign-in. A profile link shows its card first. */}
-        {screen === 'welcome' && (linkFromAddress && !profileCardDone ? (
+        {screen === 'welcome' && (tripLinkCode ? (
+          <TripLinkCard
+            supabase={supabase}
+            code={tripLinkCode}
+            onJoin={() => void joinFromTripLink()}
+            onClose={() => { setWelcomeStart(1); closeTripLink(); }}
+            onBackToWebsite={Capacitor.isNativePlatform() ? null : openWebsite}
+          />
+        ) : linkFromAddress && !profileCardDone ? (
           <ProfileLinkCard
             supabase={supabase}
             handle={linkFromAddress}
@@ -5481,7 +5592,7 @@ export default function App() {
                           onToggleFollow={() => void toggleFeedFollow(item.user_id)}
                           joinBusy={tripJoinBusyIds.includes(item.id)}
                           onJoin={() => void requestFeedTripJoin(item)}
-                          onQuote={() => quoteItem('trip', {
+                          onQuote={!FEATURES.postExtras ? null : () => quoteItem('trip', {
                             id: item.id,
                             creator_id: item.user_id,
                             username: item.username,
@@ -5601,7 +5712,7 @@ export default function App() {
                 <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId && !locationSheet} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId && !locationSheet && !tripLinkCode} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -5611,10 +5722,12 @@ export default function App() {
                 <div className={tab === 'message' ? `flex h-full flex-col ${chatFullScreen ? '' : 'pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]'}` : 'hidden'}>
                 <ErrorBoundary>
                 <div className="flex flex-col h-full">
-                  <div className={chatFullScreen || (messageMode === 'community' && openCommunityId) ? 'hidden' : 'mx-4 mb-1 mt-1.5 grid grid-cols-2 rounded-full bg-white/[0.06] p-[3px]'}>
-                    <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`h-8 rounded-full text-[13px] font-semibold transition-colors duration-150 ${messageMode === 'direct' ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub'} cp-hit`}>Trip chats &amp; DMs</button>
-                    <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`h-8 rounded-full text-[13px] font-semibold transition-colors duration-150 ${messageMode === 'community' ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub'} cp-hit`}>Community</button>
-                  </div>
+                  {FEATURES.communities && (
+                    <div className={chatFullScreen || (messageMode === 'community' && openCommunityId) ? 'hidden' : 'mx-4 mb-1 mt-1.5 grid grid-cols-2 rounded-full bg-white/[0.06] p-[3px]'}>
+                      <button type="button" aria-pressed={messageMode === 'direct'} onClick={() => { setDirectMessageTargetId(''); setMessageMode('direct'); }} className={`h-8 rounded-full text-[13px] font-semibold transition-colors duration-150 ${messageMode === 'direct' ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub'} cp-hit`}>Trip chats &amp; DMs</button>
+                      <button type="button" aria-pressed={messageMode === 'community'} onClick={() => setMessageMode('community')} className={`h-8 rounded-full text-[13px] font-semibold transition-colors duration-150 ${messageMode === 'community' ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub'} cp-hit`}>Community</button>
+                    </div>
+                  )}
                   {messageMode === 'direct' ? (
                         <div className="min-h-0 flex-1">
                           <Suspense fallback={TAB_FALLBACK}>
@@ -5736,8 +5849,8 @@ export default function App() {
                         onSignOut={logout}
                         onCreatePost={openPostComposer}
                         onCreateReel={openReelStudio}
-                        onOpenCreatorStudio={openCreatorStudio}
-                        onOpenEarnings={() => setEarningsOpen(true)}
+                        onOpenCreatorStudio={FEATURES.creatorMonetization ? openCreatorStudio : null}
+                        onOpenEarnings={FEATURES.creatorMonetization ? () => setEarningsOpen(true) : null}
                         onCreateStory={() => storyFileRef.current?.click()}
                         onOpenOwnStory={() => { setTab('home'); openStoryGroup(naturalStoryGroups[0]); }}
                         onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
@@ -5904,21 +6017,25 @@ export default function App() {
                   <span className="truncate">{postTrip ? postTrip.title || 'Trip linked' : 'Link a trip'}</span>
                 </button>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={postPollOn}
-                disabled={postBusy}
-                onClick={() => { setPostPollOn((on) => !on); setPostError(''); }}
-                className="flex h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-zinc-800 bg-cp-bg px-3 text-left text-xs font-semibold text-zinc-100 disabled:opacity-50"
-              >
-                <ListChecks size={16} aria-hidden className="shrink-0 text-cp-link" />
-                <span className="min-w-0 flex-1 truncate">Add a poll</span>
-                <span aria-hidden className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${postPollOn ? 'bg-[#2563EB]' : 'bg-white/[0.14]'}`}>
-                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#FFFFFF] shadow transition-[left] ${postPollOn ? 'left-[18px]' : 'left-0.5'}`} />
-                </span>
-              </button>
-              {postPollOn && <PollEditor options={postPollOptions} onChange={setPostPollOptions} disabled={postBusy} />}
+              {FEATURES.postExtras && (
+                <>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={postPollOn}
+                    disabled={postBusy}
+                    onClick={() => { setPostPollOn((on) => !on); setPostError(''); }}
+                    className="flex h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-zinc-800 bg-cp-bg px-3 text-left text-xs font-semibold text-zinc-100 disabled:opacity-50"
+                  >
+                    <ListChecks size={16} aria-hidden className="shrink-0 text-cp-link" />
+                    <span className="min-w-0 flex-1 truncate">Add a poll</span>
+                    <span aria-hidden className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${postPollOn ? 'bg-[#2563EB]' : 'bg-white/[0.14]'}`}>
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#FFFFFF] shadow transition-[left] ${postPollOn ? 'left-[18px]' : 'left-0.5'}`} />
+                    </span>
+                  </button>
+                  {postPollOn && <PollEditor options={postPollOptions} onChange={setPostPollOptions} disabled={postBusy} />}
+                </>
+              )}
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
               <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-[#2563EB] text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
               <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); openCreateTrip(); }} className="w-full py-2 text-xs text-cp-faint">Planning a trip? Post it as a trip instead</button>
@@ -6431,6 +6548,20 @@ export default function App() {
         )}
 
         {/* The place sheet (z-95): over the post viewer, under in-app directions (z-96). */}
+        {tripLinkCode && screen === 'dashboard' && currentUser && (
+          <div className="absolute inset-0 z-[90]">
+            <TripLinkCard
+              key={tripLinkCode}
+              supabase={supabase}
+              code={tripLinkCode}
+              signedIn
+              busy={tripLinkBusy}
+              onJoin={() => void joinFromTripLink()}
+              onClose={closeTripLink}
+            />
+          </div>
+        )}
+
         {locationSheet && screen === 'dashboard' && currentUser && (
           <Suspense fallback={null}>
             <InAppLocationSheet
@@ -6644,6 +6775,11 @@ export default function App() {
               />
             </Suspense>
           </div>
+        )}
+
+        {menuHub && currentUser && (
+          // Before the screens it opens (Support, the Help and Safety centres), so they sit on top.
+          <MenuHub hub={menuHub} onClose={() => setMenuHub('')} onSelect={handleDrawerSelect} />
         )}
 
         {companionsOpen && currentUser && (

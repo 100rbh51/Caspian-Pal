@@ -55,8 +55,8 @@ const TERMS = {
       heading: 'Government ID checks',
       blocks: [
         'To host a trip or join one, you need a verified government ID. The ID must be your own, you must be 18 or older, and one ID can verify only one account.',
-        'Your phone checks the photos first. When every check passes, your ID is verified straight away, and our review team may still look at it later. When a check can’t pass, a person reviews it instead.',
-        'Our review team may approve or reject a check, or remove a verification later, including one that was approved automatically, for example if the photos are unclear, the details don’t match, or the ID is already used on another account.',
+        'Your phone checks the photos first. Our safety team then reviews every request, usually within 24 hours, before an ID is verified.',
+        'Our review team may approve or reject a check, or remove a verification later, for example if the photos are unclear, the details don’t match, or the ID is already used on another account.',
         'A Verified badge means an ID was checked. It is not a promise about how anyone will behave, so keep using your own judgement and the safety tools.',
         'How we protect your ID is explained in the Privacy Policy.'
       ]
@@ -130,7 +130,7 @@ const TERMS = {
             'collect other people’s data, or try to break, overload or get around the app’s security.'
           ]
         },
-        'The full Community & travel safety guidelines are in Settings and privacy, under Additional resources.'
+        'The full Community & travel safety guidelines are in Settings and privacy, under More, then Additional resources.'
       ]
     },
     {
@@ -160,7 +160,7 @@ const TERMS = {
       id: 'ending',
       heading: 'Leaving Caspian Pal',
       blocks: [
-        'You can deactivate or delete your account at any time in Settings and privacy → Your account → Deactivate or delete. A deactivated account is hidden until you sign in again. A deleted account is hidden at once and permanently removed 45 days later, with your profile, posts, Reels, messages, the trips you host and your uploaded files. Sign in before then to keep it. You can download your data first.',
+        'You can deactivate or delete your account at any time in Settings and privacy → Account → Deactivate or delete. A deactivated account is hidden until you sign in again. A deleted account is hidden at once and permanently removed 45 days later, with your profile, posts, Reels, messages, the trips you host and your uploaded files. Sign in before then to keep it. You can download your data first.',
         'We may suspend or close an account that breaks these terms, puts people at risk, or that the law requires us to close.'
       ]
     },
@@ -258,10 +258,10 @@ const PRIVACY = {
             'Our server locks that fingerprint again with a secret key kept in a secure vault, making it a salted, keyed hash. It can’t be turned back into your number, and we use it only to make sure one ID verifies only one account.',
             'We keep only the last 4 characters of the number, so you and our review team can tell which ID you used. We never store your Aadhaar number, or any other ID number, in plain form.',
             'Before anything is sent, your phone checks the photos itself: it looks for one clear face in a live selfie, reads the text on the ID and compares it with the type, number and name you typed. The text it reads stays on your phone. Only the results go with your request: which checks passed, how many faces it found and how sure it was.',
-            'When every check passes and the name matches your profile, your ID is verified straight away. Our review team can still see the photos and the results, and may confirm the verification or remove it.',
+            'Our safety team reviews every request before it is verified, usually within 24 hours. The team sees the photos and your phone’s results.',
             'The ID photos and selfie go into a private, encrypted storage folder that belongs to your account. Only the Caspian Pal review team can open them, through links that expire after 5 minutes.',
             'Other members never see your ID. They only see the Verified badge.',
-            'Every decision, automatic or by a person (approve, reject or remove), is logged.',
+            'Every decision (approve, reject or remove) is logged.',
             'Your ID details and photos are kept while your verification is in use and are deleted when you delete your account. To remove your verification sooner, contact us. Without it, you can’t host or join trips.'
           ]
         }
@@ -294,6 +294,7 @@ const PRIVACY = {
             'With a public account, anyone on Caspian Pal can see your profile, posts and Reels. With a private account, only followers you approve can.',
             'Stories follow your story settings, including Close Friends and Hide your story from.',
             'Trips you host appear in Explore with their plan, dates, budget and cover photo (yours if you add one, otherwise a photo of the place). When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
+            'A trip link (caspianpal.me/t/ and a trip code) works only after the trip’s host or a companion shares it. Then anyone with the link, even without an account, can see the trip’s title, place and start city, dates, budget per person, seats left, cover photo, and the host’s first name and Verified badge, until the trip stops taking companions.',
             'Messages are seen only by the people in the chat.',
             'Communities are seen only by their members. If a community’s admin makes it public, anyone on Caspian Pal can see its name, description, photo and member count and join it. Its chat stays members only.',
             'Your emergency contact is seen only by you. Your ID is seen only by our review team.',
@@ -361,11 +362,11 @@ const PRIVACY = {
       blocks: [
         {
           list: [
-            'See and download your data in Settings and privacy → Your account → Download your data.',
+            'See and download your data in Settings and privacy → Account → Download your data.',
             'Correct it by editing your profile and travel preferences at any time.',
             'Choose who sees you with a private account, story settings, Close Friends, mute, block and restrict.',
             'Choose your notifications and suggestions in Settings and privacy and in Travel preferences.',
-            'Deactivate or delete your account in Settings and privacy → Your account → Deactivate or delete.'
+            'Deactivate or delete your account in Settings and privacy → Account → Deactivate or delete.'
           ]
         },
         'Under India’s Digital Personal Data Protection Act, 2023, you can also ask us to access, correct or erase your data, and raise a grievance with us. Write to us and we will help.'
@@ -423,7 +424,7 @@ const GUIDELINES = {
             'Meet new companions at a café, bus stand or hostel lobby before the trip. Never share your home address in chat.',
             'Prefer verified travellers. Hosting or joining a trip needs a government ID check.',
             'Keep payments, pickup points and changes in the trip chat so everyone sees them.',
-            'Add an emergency contact and turn on Safety check-in in Settings and privacy → Emergency & trip safety.',
+            'Add an emergency contact and turn on Safety check-in in Settings and privacy → Safety.',
             'Share your live location only with your trip, and only when you choose.'
           ]
         }
@@ -437,7 +438,7 @@ const GUIDELINES = {
     {
       id: 'report',
       heading: 'Report what feels wrong',
-      blocks: ['Open the profile, post, Reel or trip and tap Report. Our team reviews every report, and you can follow yours in Settings and privacy → Report history. If something feels wrong on a trip, leave, block the person and report them. In danger, call 112.']
+      blocks: ['Open the profile, post, Reel or trip and tap Report. Our team reviews every report, and you can follow yours in Settings and privacy → Safety → Report history. If something feels wrong on a trip, leave, block the person and report them. In danger, call 112.']
     },
     {
       id: 'enforcement',
@@ -518,7 +519,7 @@ const RETENTION = {
     {
       id: 'copy',
       heading: 'Get a copy first',
-      blocks: ['Settings and privacy → Your account → Download your data gives you a file with your profile, trips, posts and messages, made on your phone.']
+      blocks: ['Settings and privacy → Account → Download your data gives you a file with your profile, trips, posts and messages, made on your phone.']
     }
   ]
 };

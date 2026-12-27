@@ -10,6 +10,7 @@ import {
   LifeBuoy, Lock, Mail, MapPin, Menu, Percent, Phone, ScanFace, ShieldCheck, Smartphone, Trash2, Users, X, Route
 } from 'lucide-react';
 import ReelsIcon from '../ReelsIcon.jsx';
+import { FEATURES as FLAGS } from '../featureFlags.js';
 import { APP_PATH, hasSavedSession, inPlace, openWebApp } from './siteRoute.js';
 
 const EMAIL = 'support@caspianpal.me';
@@ -21,12 +22,14 @@ const CREATOR_TERMS_HREF = '/terms.html#creator-terms';
 const FOOTER_GRADIENT = 'linear-gradient(180deg, #0d2b6b 0%, #103b99 55%, #0a2257 100%)';
 // Darker at the top (under the header) and the bottom (under the copy); the lake shows between.
 const HERO_SHADE = 'linear-gradient(180deg, rgba(4,10,24,0.62) 0%, rgba(4,10,24,0.18) 34%, rgba(4,10,24,0.35) 58%, rgba(4,10,24,0.86) 100%), linear-gradient(90deg, rgba(4,10,24,0.55) 0%, rgba(4,10,24,0) 62%)';
+// What the app hides (featureFlags.js), the website doesn't advertise either.
+const CREATORS = FLAGS.creatorMonetization;
 const NAV = [
   { id: 'features', label: 'Features' },
   { id: 'safety', label: 'Safety & KYC' },
-  { id: 'creators', label: 'Creators' },
+  CREATORS && { id: 'creators', label: 'Creators' },
   { id: 'contact', label: 'Contact' }
-];
+].filter(Boolean);
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -284,8 +287,8 @@ const FEATURES = [
   {
     icon: ScanFace,
     title: 'Verified companions',
-    text: 'Automatic on-phone checks of your government ID and a live selfie before you host or join a trip.',
-    tags: ['Government ID', 'Live selfie', 'On your phone']
+    text: 'Your government ID and a live selfie, reviewed by our safety team before you host or join a trip.',
+    tags: ['Government ID', 'Live selfie', 'Team reviewed']
   },
   {
     icon: Route,
@@ -299,13 +302,13 @@ const FEATURES = [
     text: 'Vertical travel videos of 15 seconds to 3 minutes and 24-hour stories, with one sound playing at a time.',
     tags: ['15 s to 3 min', '24-hour stories', 'One sound']
   },
-  {
+  CREATORS && {
     icon: Coins,
     title: 'Creator Coins wallet',
     text: 'Earn a 35% share of the net revenue your Reels make, counted on unique views of 10 seconds or more.',
     tags: ['35% net share', '10 s views', 'UPI or bank']
   }
-];
+].filter(Boolean);
 
 function Features() {
   return (
@@ -320,7 +323,7 @@ function Features() {
             From finding the right people to reaching the last stop, Caspian Pal keeps the plan, the group and the memories in one place.
           </p>
         </div>
-        <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4 lg:gap-5" data-site-features="">
+        <div className={`mt-12 grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5 ${FEATURES.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`} data-site-features="">
           {FEATURES.map(({ icon: Icon, title, text, tags }, index) => (
             <article
               key={title}
@@ -351,13 +354,13 @@ function Features() {
 // ---------------------------------------------------------------------------
 
 const SAFETY = [
-  { icon: ScanFace, title: 'Automatic ID checks', text: 'Your government ID and a live selfie are checked on your phone. Your full ID number never leaves it.' },
+  { icon: ScanFace, title: 'ID reviewed by our safety team', text: 'Your phone checks the photos, then our safety team reviews them, usually within 24 hours. Your full ID number never leaves your phone.' },
   { icon: Lock, title: 'Private, encrypted verification storage', text: 'We keep a locked fingerprint of your ID number and its last 4 characters. ID photos stay in private storage only our review team can open.' },
   { icon: Trash2, title: '45-day deletion control', text: 'Delete your account at any time. It is hidden at once and erased for good after 45 days, and you can cancel until then.' },
   { icon: HeartPulse, title: 'Live trip check-ins', text: 'A daily safety check-in on your trips, an emergency contact, and live location with your companions while the app is open.' }
 ];
 
-const CHECK_ROWS = ['Government ID read on this phone', 'Live selfie taken', 'Name matches the profile', 'ID number kept only as a fingerprint'];
+const CHECK_ROWS = ['Photos checked on this phone', 'Live selfie taken', 'Reviewed by our safety team', 'ID number kept only as a fingerprint'];
 
 function SafetyVisual() {
   return (
@@ -371,7 +374,7 @@ function SafetyVisual() {
               <p className="m-0 text-[12.5px] text-slate-500">Before hosting or joining</p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[12px] font-semibold text-[#047857]"><CircleCheck size={13} aria-hidden /> Passed</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[12px] font-semibold text-[#047857]"><CircleCheck size={13} aria-hidden /> Approved</span>
         </div>
         <ul className="m-0 mt-5 list-none space-y-2.5 p-0">
           {CHECK_ROWS.map((row) => (
@@ -558,7 +561,7 @@ function ContactRow({ icon: Icon, children }) {
   );
 }
 
-const PILLS = ['Explore trips', 'Travel Reels', 'Travel communities', 'Creator Studio'];
+const PILLS = ['Explore trips', 'Travel Reels', FLAGS.communities && 'Travel communities', CREATORS && 'Creator Studio'].filter(Boolean);
 
 function SiteFooter() {
   const toTop = () => window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -581,10 +584,10 @@ function SiteFooter() {
             <li><a href={APK_HREF} download className={footerLink}>Android app</a></li>
             <li><a href="/sitemap.xml" className={footerLink}>Sitemap</a></li>
           </FooterColumn>
-          <FooterColumn title="Safety & creators">
+          <FooterColumn title={CREATORS ? 'Safety & creators' : 'Safety'}>
             <li><SectionLink id="safety" className={footerLink}>Safety & KYC</SectionLink></li>
-            <li><SectionLink id="creators" className={footerLink}>Creator program</SectionLink></li>
-            <li><a href={CREATOR_TERMS_HREF} className={footerLink}>Caspian Coins terms</a></li>
+            {CREATORS && <li><SectionLink id="creators" className={footerLink}>Creator program</SectionLink></li>}
+            {CREATORS && <li><a href={CREATOR_TERMS_HREF} className={footerLink}>Caspian Coins terms</a></li>}
             <li><a href={HELP_HREF} className={footerLink}>Safety and verification help</a></li>
           </FooterColumn>
           <FooterColumn title="Legal & support">
@@ -675,7 +678,7 @@ export default function LandingPage() {
         <TrustStrip />
         <Features />
         <Safety />
-        <Creators />
+        {CREATORS && <Creators />}
         <ClosingCall signedIn={signedIn} />
       </main>
       <SiteFooter />

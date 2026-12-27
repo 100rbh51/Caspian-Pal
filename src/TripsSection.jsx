@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark, CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Compass, Flag, Flame, IdCard, Inbox, LogOut, MapPin,
-  Pencil, Plus, RefreshCw, Route, Search, Send, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Users, Wallet, X
+  Pencil, Plus, RefreshCw, Route, Search, Send, Share2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Users, Wallet, X
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
 import {
@@ -27,6 +27,8 @@ import { originPattern } from './originFilter';
 import { rankTripsForStyle, tripStyleScore } from './travelStyle';
 import useEdgeFade from './drawer/useEdgeFade';
 import { removeHostCover, tripCoverFor } from './trips/tripCovers';
+import { shareTripLink } from './tripLink';
+import { userError } from './userMessages';
 import { AD_PLACEMENTS, useMonetization, useSponsoredCards, withSponsoredSlots } from './monetization/AdSlotConfig';
 import NativeAdCard from './monetization/NativeAdCard';
 import { hostShareOf } from './monetization/platformFee';
@@ -1341,6 +1343,21 @@ function TripDetail({
   const routeStops = routeForTrip(trip, stops || []).stops;
   const live = useTripLiveTracking({ supabase, trip, viewerId: viewer?.id, enabled: isHost || isMember });
   const monetization = useMonetization();
+  // "Share trip link": opens the trip's public preview (caspianpal.me/t/<code>) and copies the link.
+  const [share, setShare] = useState({ busy: false, link: '', copied: false, error: '' });
+  const canShare = Boolean(supabase) && (isHost || isMember) && trip.status === 'Planning';
+  const copyShareLink = async () => {
+    setShare((current) => ({ ...current, busy: true, error: '' }));
+    const { link, error } = await shareTripLink(supabase, trip.id);
+    if (!link) {
+      const message = isMissingSchemaError(error) ? 'Trip links need the latest database update.' : userError('Could not make the trip link. Try again.', error);
+      setShare({ busy: false, link: '', copied: false, error: message });
+      return;
+    }
+    let copied = false;
+    try { await navigator.clipboard.writeText(link); copied = true; } catch { /* Shown below, to copy by hand. */ }
+    setShare({ busy: false, link, copied, error: '' });
+  };
 
   return (
     <div className="space-y-4 pt-1">
@@ -1395,6 +1412,18 @@ function TripDetail({
           <button type="button" onClick={onOpenJourney} className={`${ui.primary} h-11 text-sm`}><Route size={16} />Journey tracker</button>
           <button type="button" disabled={!trip.group_chat_id} onClick={onOpenChat} className={`${ui.secondary} h-11 text-sm`}><MessagesIcon size={16} />Trip chat</button>
           {!trip.group_chat_id && <p className="col-span-2 text-[11px] text-cp-sub">The trip chat opens automatically when the first companion is accepted.</p>}
+          {canShare && (
+            <button type="button" disabled={share.busy} onClick={() => void copyShareLink()} data-trip-share="" className={`${ui.secondary} col-span-2 h-11 text-sm`}>
+              {share.copied ? <Check size={15} /> : <Share2 size={15} />}{share.busy ? 'Making the link…' : share.copied ? 'Trip link copied' : 'Share trip link'}
+            </button>
+          )}
+          {share.link && (
+            <div className="col-span-2 space-y-1" data-trip-share-link="">
+              <p className="m-0 select-all break-all rounded-xl bg-white/[0.05] px-3 py-2 font-mono text-[12px] text-cp-ink">{share.link}</p>
+              <p className="m-0 text-[11px] leading-relaxed text-cp-sub">{share.copied ? '' : 'Copy the link above. '}Anyone with this link can see the trip’s plan, dates, price, seats and the host’s first name.</p>
+            </div>
+          )}
+          {share.error && <p role="alert" className="col-span-2 text-[11px] text-cp-danger">{share.error}</p>}
           {canEdit && <button type="button" onClick={onEdit} className={`${ui.secondary} col-span-2 h-10 text-sm cp-hit`} data-trip-edit><Pencil size={15} />Edit trip</button>}
         </div>
       )}

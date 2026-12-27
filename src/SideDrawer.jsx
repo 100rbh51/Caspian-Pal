@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen, Bookmark, CircleHelp, Coins, FileText, Lightbulb, LifeBuoy, Lock, LogOut, MapPin, Moon,
-  QrCode, Route, Settings, ShieldCheck, SlidersHorizontal, Sun, UserRound, Users, X
+  Bookmark, Coins, LifeBuoy, LogOut, MapPin, Moon, QrCode, Scale, Settings, SlidersHorizontal, Sun,
+  UserRound, Users, X
 } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { setTheme, useTheme } from './devicePrefs';
@@ -9,32 +9,24 @@ import { useBackLayer } from './backStack';
 import useDrawerStats, { compactStat } from './drawer/useDrawerStats';
 import ProfileShareSheet from './drawer/ProfileShareSheet';
 import { formatCoins } from './creatorEarnings';
+import { FEATURES } from './featureFlags';
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 
 // [key, label, icon, the count shown on the row]. Your trips live in Explore and your Reels on
-// your profile, so the drawer keeps to the rest.
+// your profile, so the drawer keeps to the rest. "Help and safety" and "Legal" open a page of
+// their own (drawer/MenuHub.jsx).
 const NAV_ITEMS = [
   ['profile', 'My profile', UserRound, ''],
   ['companions', 'Companions', Users, 'companions'],
-  ['saved', 'Saved trips and Reels', Bookmark, 'saved'],
+  ['saved', 'Saved', Bookmark, 'saved'],
   ['preferences', 'Travel preferences', SlidersHorizontal, ''],
-  ['earnings', 'Creator studio & earnings', Coins, 'coins']
-];
-// Two small sections under Settings and privacy. Every row opens a screen inside the app.
-const SECTIONS = [
-  ['support', 'Support and feedback', [
-    ['support-trips', 'Trip & verification help', Route],
-    ['support-feedback', 'Bugs and suggestions', Lightbulb],
-    ['support-safety', 'Safety and privacy', ShieldCheck],
-    ['help', 'Help Centre', CircleHelp]
-  ]],
-  ['info', 'More information', [
-    ['privacy', 'Privacy Policy', Lock],
-    ['terms', 'Terms of Service', FileText],
-    ['other-legal', 'Other legal', BookOpen],
-    ['safety', 'Safety Centre', LifeBuoy]
-  ]]
+  FEATURES.creatorMonetization && ['earnings', 'Creator studio & earnings', Coins, 'coins']
+].filter(Boolean);
+const MORE_ITEMS = [
+  ['settings', 'Settings', Settings],
+  ['help-safety', 'Help and safety', LifeBuoy],
+  ['legal', 'Legal', Scale]
 ];
 
 // Your Coins balance as a small pill under the row's label, once it has loaded on this phone.
@@ -50,13 +42,14 @@ const StatValue = ({ value }) => (value === null || value === undefined
   ? <span aria-hidden className="cp-skeleton inline-block h-3.5 w-5 rounded align-[-2px]" />
   : <span className="font-bold tabular-nums text-cp-ink">{compactStat(value)}</span>);
 
-const DrawerRow = ({ open, label, Icon, count = null, status = null, onClick }) => {
+const DrawerRow = ({ open, id, label, Icon, count = null, status = null, onClick }) => {
   const spoken = [label, count ? `${count}` : '', status?.spoken || ''].filter(Boolean).join(', ');
   return (
     <button
       type="button"
       tabIndex={open ? 0 : -1}
       aria-label={spoken}
+      data-drawer-row={id}
       onClick={onClick}
       className="group flex min-h-11 w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
     >
@@ -77,20 +70,6 @@ const DrawerRow = ({ open, label, Icon, count = null, status = null, onClick }) 
     </button>
   );
 };
-
-// A row in the two lower sections: lighter than the main rows, with no trailing arrow.
-const SectionRow = ({ open, id, label, Icon, onClick }) => (
-  <button
-    type="button"
-    tabIndex={open ? 0 : -1}
-    onClick={onClick}
-    data-drawer-row={id}
-    className="flex min-h-11 w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left transition duration-150 hover:bg-white/[0.04] active:bg-[#2563EB]/[0.08]"
-  >
-    <Icon size={18} strokeWidth={1.9} aria-hidden className="shrink-0 text-cp-ink-2" />
-    <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-cp-ink">{label}</span>
-  </button>
-);
 
 // Slide-over menu opened from the profile photo in the top-left of the header. The profile header
 // and the footer stay put; the rows between them scroll.
@@ -181,18 +160,10 @@ function SideDrawer({
 
         <nav ref={navRef} aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1.5 py-1.5">
           {NAV_ITEMS.map(([key, label, Icon, stat]) => (stat === 'coins'
-            ? <DrawerRow key={key} open={open} label={label} Icon={Icon} status={coinsStatus(stats.coins)} onClick={() => onSelect(key)} />
-            : <DrawerRow key={key} open={open} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />))}
+            ? <DrawerRow key={key} open={open} id={key} label={label} Icon={Icon} status={coinsStatus(stats.coins)} onClick={() => onSelect(key)} />
+            : <DrawerRow key={key} open={open} id={key} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />))}
           <div role="separator" className="mx-3 my-1 h-px shrink-0 bg-white/[0.08]" />
-          <DrawerRow open={open} label="Settings and privacy" Icon={Settings} onClick={() => onSelect('settings')} />
-          {SECTIONS.map(([id, heading, rows]) => (
-            <section key={id} aria-labelledby={`cp-drawer-${id}`} data-drawer-section={id} className="mt-1 shrink-0 border-t border-white/[0.06] pt-2">
-              <h2 id={`cp-drawer-${id}`} className="px-3 pb-0.5 pt-1 text-[12px] font-semibold text-cp-sub">{heading}</h2>
-              {rows.map(([key, label, Icon]) => (
-                <SectionRow key={key} open={open} id={key} label={label} Icon={Icon} onClick={() => onSelect(key)} />
-              ))}
-            </section>
-          ))}
+          {MORE_ITEMS.map(([key, label, Icon]) => <DrawerRow key={key} open={open} id={key} label={label} Icon={Icon} onClick={() => onSelect(key)} />)}
         </nav>
 
         <div className="relative shrink-0 border-t border-white/[0.06] px-3 pt-2.5" style={{ paddingBottom: 'max(0.625rem, var(--cp-safe-bottom))' }}>

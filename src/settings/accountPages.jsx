@@ -43,6 +43,7 @@ export function AccountPage() {
     <>
       <LinkRow id="account-info" icon={UserRound} label="Account information" description="Username, email and when you joined." onClick={() => go('account-info')} />
       <LinkRow id="password" icon={KeyRound} label="Password and sign-in" description="Change or add a password, or get a reset link." onClick={() => go('password')} />
+      <LinkRow id="security" icon={ShieldCheck} label="Security and access" description="Verification, this session and connected accounts." onClick={() => go('security')} />
       <LinkRow id="download-archive" icon={Download} label="Download your data" description="A copy of your profile, trips, posts and messages." onClick={() => go('archive')} />
       <SettingsSection title="Your content">
         <LinkRow id="content-archive" icon={Archive} label="Archive" description="Posts you archived and stories that have ended." onClick={() => onOpenProfilePanel('archive')} />

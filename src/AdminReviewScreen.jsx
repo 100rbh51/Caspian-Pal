@@ -2,8 +2,8 @@
 // the photos are in the private verification-docs bucket and open through signed links that last
 // 5 minutes. Approve, reject (with a reason the member sees) or revoke an approved ID. Every
 // decision is recorded in the audit log and the member is notified.
-// Auto: requests the app's automatic checks approved on their own (review_mode 'auto'). Mark each
-// as looked at ("Looks right"), or revoke it.
+// Nothing is approved without an admin (20261231247000); the checks shown with a request ran on the
+// member's phone and only help the review.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Ban, BadgeCheck, ChevronLeft, CircleAlert, IdCard, ImageOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { idTypeLabel, ageOn } from './idVerification';
@@ -14,7 +14,7 @@ import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
 
 const BUCKET = 'verification-docs';
 const LINK_SECONDS = 300;
-const TABS = [['pending', 'Pending'], ['auto', 'Auto'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['revoked', 'Revoked']];
+const TABS = [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['revoked', 'Revoked']];
 const CHECK_LABELS = [['face_verified', 'Face'], ['ocr_doc_matched', 'ID text'], ['id_number_matched', 'Number'], ['name_matched', 'Name'], ['profile_name_matched', 'Profile name']];
 
 // The automatic check results sent with a request, one word each.
@@ -24,7 +24,7 @@ function CheckResults({ row }) {
   return (
     <div data-review-checks={row.review_mode || 'manual'} className="text-[11px]">
       <p className="font-semibold text-cp-ink-3">
-        {row.review_mode === 'auto' ? 'Approved by the automatic checks' : checks.manual_fallback ? 'Sent to a person by the member' : 'Automatic checks'}
+        {checks.manual_fallback ? 'Sent to a person by the member' : 'Photo checks on their phone'}
       </p>
       <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
         {CHECK_LABELS.map(([key, label]) => (

@@ -5,6 +5,7 @@ import RepostIcon from '../RepostIcon';
 import { formatDateRange, perPersonLabel, placeNameOf, seatsLabel, spotsLeft, tripTitleOf } from '../tripUtils';
 import { PULL_THRESHOLD } from './usePullToRefresh';
 import { tripCoverFor } from '../trips/tripCovers';
+import { FEATURES } from '../featureFlags';
 
 // The pieces around the Home feed: the For you / Following / Favorites / Trips / Communities switch
 // with Refresh, the "New posts" pill, the pull-to-refresh spinner, the offline and
@@ -12,7 +13,7 @@ import { tripCoverFor } from '../trips/tripCovers';
 // communities (or, in none yet, suggested communities to join and Create), and the Repost or
 // Quote choice.
 
-const MODES = [['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites'], ['Trips', 'Trips'], ['Communities', 'Communities']];
+const MODES = [['Home', 'For you'], ['Following', 'Following'], ['Favorites', 'Favorites'], ['Trips', 'Trips'], FEATURES.communities && ['Communities', 'Communities']].filter(Boolean);
 
 // How far the edge fade reaches (see .cp-edge-fade); a chosen mode is scrolled clear of it.
 const EDGE_FADE = 28;

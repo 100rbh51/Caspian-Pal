@@ -21,7 +21,7 @@ createRoot(document.getElementById('root')).render(
 // dev server must never be cached, so the service worker is registered for production web only.
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((error) => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error) => {
       console.warn('Offline support is unavailable:', error?.message || error)
     })
   })

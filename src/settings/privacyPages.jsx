@@ -1,8 +1,8 @@
 // Privacy and safety: who sees you and reaches you, mute and block, and emergency safety.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AtSign, Ban, Eye, EyeOff, Flag, Headset, Heart, Lock, Luggage, MapPin, MessageCircle, MessageSquareOff,
-  Phone, Repeat2, ShieldAlert, ShieldCheck, Siren, Star, UserRoundX, Users
+  AtSign, BadgeCheck, Ban, Eye, EyeOff, Flag, Headset, Heart, Lock, Luggage, MapPin, MessageCircle, MessageSquareOff,
+  Phone, Repeat2, ShieldAlert, ShieldCheck, Star, UserRoundX, Users
 } from 'lucide-react';
 import { ui } from '../travelTheme';
 import { StatusPill } from '../travelUi';
@@ -34,16 +34,12 @@ export function PrivacyPage() {
   const { go, onOpenInfoPage, onOpenLegal } = useSettings();
   return (
     <>
-      <Lead>Manage what you share and see, who can reach you, and how to stay safe on trips.</Lead>
+      <Lead>Manage what you share and see, and who can reach you.</Lead>
       <SettingsSection title="Your Caspian Pal activity">
         <LinkRow id="audience" icon={Users} label="Audience and visibility" description="Private profile, online status and who sees your stories." onClick={() => go('audience')} />
         <LinkRow id="trip-dms" icon={Luggage} label="Trip requests and DMs" description="Who can ask to join your trips and who can message you." onClick={() => go('trip-dms')} />
         <LinkRow id="interactions" icon={MessageCircle} label="Interactions" description="Comments, tags, sharing, hidden words and limits." onClick={() => go('interactions')} />
         <LinkRow id="mute-block" icon={Ban} label="Mute and block" description="Manage the accounts and chats you’ve blocked or muted." onClick={() => go('mute-block')} />
-      </SettingsSection>
-      <SettingsSection title="Safety">
-        <LinkRow id="safety" icon={Siren} label="Emergency & trip safety" description="Your emergency contact, safety check-in and location." onClick={() => go('safety')} />
-        <LinkRow id="reports" icon={Flag} label="Report history" description="Reports you’ve sent and their status." onClick={() => go('reports')} />
       </SettingsSection>
       <SettingsSection title="Learn more">
         <LinkRow id="privacy-policy" icon={Lock} label="Privacy Policy" description="How Caspian Pal collects and protects your data." onClick={() => onOpenLegal('privacy')} chevron />
@@ -399,7 +395,7 @@ export function MuteBlockPage() {
 /* ---------------- Emergency & trip safety ---------------- */
 
 export function SafetyPage() {
-  const { supabase, userId, toast, onSafetyChanged, onOpenInfoPage } = useSettings();
+  const { supabase, userId, toast, onSafetyChanged, onOpenInfoPage, go, profile } = useSettings();
   const [state, setState] = useState('loading');
   const [safety, setSafety] = useState(null);
   const [name, setName] = useState('');
@@ -482,6 +478,10 @@ export function SafetyPage() {
           disabled={!ready || busy}
           onChange={() => void save({ location_sharing: !safety?.location_sharing }, safety?.location_sharing ? 'Location sharing turned off.' : 'Location sharing turned on.')}
         />
+      </SettingsSection>
+      <SettingsSection title="Your protection">
+        <LinkRow id="id-verification" icon={BadgeCheck} label="Government ID verification" description={profile?.is_verified ? 'Verified. You can host and join trips.' : 'Needed to host or join trips.'} onClick={() => go('verification')} />
+        <LinkRow id="reports" icon={Flag} label="Report history" description="Reports you’ve sent and their status." onClick={() => go('reports')} />
       </SettingsSection>
       <div className="pt-2"><LinkRow id="safety-tips" icon={ShieldCheck} label="Travel safety tips" description="Meeting companions, verification and reporting." onClick={() => onOpenInfoPage('help')} /></div>
     </>

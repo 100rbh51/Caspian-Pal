@@ -1,17 +1,16 @@
 // Settings and privacy: a full-screen stack of pages, like the phone's own settings.
-// The first page lists nine areas and has a search box that finds any setting inside them; every
+// The first page lists eight areas and has a search box that finds any setting inside them; every
 // other page has a back arrow and its title. Account settings save to the profile row
 // (profiles.privacy_settings and friends); device choices (theme, sound, data saver) stay on the
 // phone. Pages live in ./settings/.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Bell, Compass, Database, Info, KeyRound, Palette, SearchX, ShieldCheck, UserRound
+  ArrowLeft, Bell, Compass, Database, Ellipsis, Lock, SearchX, ShieldCheck, UserRound
 } from 'lucide-react';
 import MessagesIcon from './MessagesIcon';
 import { useNativeBackLayer } from './backStack';
 import { privacySettingsOf } from './privacyDefaults';
 import { userError } from './userMessages';
-import { useTheme } from './devicePrefs';
 import { SETTINGS_BACK_EVENT, SettingsContext } from './settings/settingsContext';
 import { LinkRow, SearchField, SettingsSection } from './settings/settingsKit';
 import {
@@ -23,23 +22,23 @@ import {
   ReportsPage, RestrictedPage, SafetyPage, StoryVisibilityPage, TripDmsPage
 } from './settings/privacyPages';
 import {
-  AppearancePage, ChatPage, FavoritesPage, FeedTopicsPage, GuidelinesPage, NotificationsPage, ResourcesPage,
-  StoragePage, TripsExplorePage
+  AppearancePage, ChatPage, FavoritesPage, FeedTopicsPage, GuidelinesPage, MorePage, NotificationsPage,
+  ResourcesPage, StoragePage, TripsExplorePage
 } from './settings/morePages';
 
 // page: [title, parent page, component]
 const PAGES = {
   root: ['Settings and privacy', '', null],
-  account: ['Your account', 'root', AccountPage],
+  account: ['Account', 'root', AccountPage],
   'account-info': ['Account information', 'account', AccountInfoPage],
   password: ['Password and sign-in', 'account', PasswordPage],
   archive: ['Download your data', 'account', ArchivePage],
   deactivate: ['Deactivate or delete', 'account', DeactivatePage],
-  security: ['Security and access', 'root', SecurityPage],
+  security: ['Security and access', 'account', SecurityPage],
   verification: ['Security', 'security', VerificationPage],
   sessions: ['Apps and sessions', 'security', SessionsPage],
   connected: ['Connected accounts', 'security', ConnectedPage],
-  privacy: ['Privacy and safety', 'root', PrivacyPage],
+  privacy: ['Privacy', 'root', PrivacyPage],
   audience: ['Audience and visibility', 'privacy', AudiencePage],
   'close-friends': ['Close Friends', 'audience', CloseFriendsPage],
   'story-visibility': ['Hide your story from', 'audience', StoryVisibilityPage],
@@ -48,17 +47,18 @@ const PAGES = {
   restricted: ['Restricted accounts', 'interactions', RestrictedPage],
   'trip-dms': ['Trip requests and DMs', 'privacy', TripDmsPage],
   'mute-block': ['Mute and block', 'privacy', MuteBlockPage],
-  safety: ['Emergency & trip safety', 'privacy', SafetyPage],
-  reports: ['Report history', 'privacy', ReportsPage],
+  safety: ['Safety', 'root', SafetyPage],
+  reports: ['Report history', 'safety', ReportsPage],
   notifications: ['Notifications', 'root', NotificationsPage],
-  trips: ['Trips and Explore', 'root', TripsExplorePage],
+  trips: ['Trips', 'root', TripsExplorePage],
   'feed-topics': ['Feed topics', 'trips', FeedTopicsPage],
   favorites: ['Favorites', 'trips', FavoritesPage],
-  chat: ['Chat and messages', 'root', ChatPage],
+  chat: ['Chats', 'root', ChatPage],
   'message-requests': ['Message controls', 'chat', MessageRequestsPage],
-  appearance: ['Appearance', 'root', AppearancePage],
-  storage: ['Storage and data', 'root', StoragePage],
-  resources: ['Additional resources', 'root', ResourcesPage],
+  storage: ['Data & storage', 'root', StoragePage],
+  more: ['More', 'root', MorePage],
+  appearance: ['Appearance', 'more', AppearancePage],
+  resources: ['Additional resources', 'more', ResourcesPage],
   guidelines: ['Community & travel safety guidelines', 'resources', GuidelinesPage]
 };
 const pathTo = (page) => {
@@ -68,22 +68,14 @@ const pathTo = (page) => {
 };
 
 const AREAS = [
-  ['account', UserRound, 'See information about your account, download your data or deactivate it.'],
-  ['security', KeyRound, 'Manage your account’s security and where you’re signed in.'],
-  ['privacy', ShieldCheck, 'Who can see you and reach you, mute and block, and trip safety.'],
+  ['account', UserRound, 'Your details, password, security, your data and deactivation.'],
+  ['privacy', Lock, 'Who can see you and reach you, interactions, mute and block.'],
+  ['safety', ShieldCheck, 'Emergency contact, trip check-ins, ID verification and reports.'],
   ['notifications', Bell, 'Choose the notifications you get about trips, messages and activity.'],
-  ['trips', Compass, 'Travel preferences, new trip defaults and your Home feed.'],
   ['chat', MessagesIcon, 'Message sound, who can message you, read receipts and chat history.'],
-  ['appearance', Palette, 'Dark mode or Light mode.'],
+  ['trips', Compass, 'Travel preferences, new trip defaults and your Home feed.'],
   ['storage', Database, 'See and clear the app cache, and save mobile data.'],
-  ['resources', Info, 'Terms, policies, guidelines and support.']
-];
-// The first page groups the areas so it scans at a glance.
-const AREA_GROUPS = [
-  ['Account', ['account', 'security']],
-  ['Privacy and contact', ['privacy', 'notifications', 'chat']],
-  ['App preferences', ['trips', 'appearance', 'storage']],
-  ['Support', ['resources']]
+  ['more', Ellipsis, 'Appearance, terms, policies, guidelines and support.']
 ];
 
 // Every setting search can find: [label, page, row id on that page, extra words].
@@ -216,7 +208,6 @@ export default function SettingsScreen({
   isAdmin = false, onOpenAdminReview = null, onVerified = null
 }) {
   const userId = currentUser?.id || '';
-  const theme = useTheme();
   const [stack, setStack] = useState(() => (flat && PAGES[initialPage] ? [initialPage] : pathTo(initialPage || 'root')));
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState('');
@@ -372,7 +363,7 @@ export default function SettingsScreen({
   const username = profile?.username || currentUser?.username || '';
   // Where each area stands, shown as a pill on the first page.
   const areaStatus = {
-    security: profile ? (profile.is_verified ? { text: 'ID verified', tone: 'good' } : { text: 'Not verified', tone: 'neutral' }) : null,
+    safety: profile ? (profile.is_verified ? { text: 'ID verified', tone: 'good' } : { text: 'Not verified', tone: 'neutral' }) : null,
     privacy: profile ? (profile.is_private ? { text: 'Private', tone: 'accent' } : { text: 'Public', tone: 'neutral' }) : null,
     notifications: settings.notifications?.paused ? { text: 'Paused', tone: 'neutral' } : { text: 'On', tone: 'good' }
   };
@@ -421,22 +412,20 @@ export default function SettingsScreen({
           {atRoot && !searching && (
             <>
               <nav aria-label="Settings" className="pb-1">
-                {AREA_GROUPS.map(([groupTitle, pages]) => (
-                  <SettingsSection key={groupTitle} title={groupTitle}>
-                    {AREAS.filter(([page]) => pages.includes(page)).map(([page, Icon, description]) => (
-                      <LinkRow
-                        key={page}
-                        id={page}
-                        icon={Icon}
-                        label={PAGES[page][0]}
-                        description={description}
-                        value={page === 'account' && username ? username : page === 'appearance' ? (theme === 'light' ? 'Light' : 'Dark') : ''}
-                        status={areaStatus[page] || null}
-                        onClick={() => go(page)}
-                      />
-                    ))}
-                  </SettingsSection>
-                ))}
+                <SettingsSection>
+                  {AREAS.map(([page, Icon, description]) => (
+                    <LinkRow
+                      key={page}
+                      id={page}
+                      icon={Icon}
+                      label={PAGES[page][0]}
+                      description={description}
+                      value={page === 'account' && username ? username : ''}
+                      status={areaStatus[page] || null}
+                      onClick={() => go(page)}
+                    />
+                  ))}
+                </SettingsSection>
               </nav>
               <p className="px-4 pb-2 pt-6 text-center text-xs text-cp-faint" data-app-version="">Caspian Pal · v{APP_VERSION}</p>
             </>

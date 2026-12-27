@@ -34,6 +34,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="me.caspianpal.app" android:host="digilocker-callback" />
             </intent-filter>
+            <!-- App Links: trip and profile links on caspianpal.me open here once Android has
+                 checked /.well-known/assetlinks.json against the signing certificate. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="caspianpal.me" />
+                <data android:pathPrefix="/t/" />
+                <data android:pathPrefix="/@" />
+            </intent-filter>
 
 
         </activity>

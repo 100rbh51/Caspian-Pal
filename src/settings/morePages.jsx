@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AtSign, Bell, BellOff, BookOpen, CheckCheck, Compass, Database, Download, Eraser, FileText, Gauge, Headset,
-  Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageSquareHeart, Moon, ShieldCheck,
+  Heart, Info, Keyboard, LifeBuoy, Lock, Luggage, MessageSquareHeart, Moon, Palette, ShieldCheck,
   SlidersHorizontal, Star, Sun, UserPlus, Users, Volume2, Wifi
 } from 'lucide-react';
 import MessagesIcon from '../MessagesIcon';
@@ -387,6 +387,19 @@ export function StoragePage() {
           Temporary files are removed and download again when needed. You stay logged in and your settings are kept.
         </ConfirmDialog>
       )}
+    </>
+  );
+}
+
+/* ---------------- More ---------------- */
+
+export function MorePage() {
+  const { go } = useSettings();
+  const theme = useTheme();
+  return (
+    <>
+      <LinkRow id="appearance" icon={Palette} label="Appearance" value={theme === 'light' ? 'Light' : 'Dark'} onClick={() => go('appearance')} />
+      <LinkRow id="resources" icon={Info} label="Additional resources" description="Terms, policies, guidelines and support." onClick={() => go('resources')} />
     </>
   );
 }

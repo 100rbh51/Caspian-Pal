@@ -12,7 +12,7 @@ const SIMD_TEST = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1
 /** Whether this browser can show the in-app front camera (LiveSelfieCamera). */
 export const liveCameraAvailable = () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 
-const assetUrl = (name) => new URL(`kyc/${name}`, document.baseURI).href;
+const assetUrl = (name) => new URL(`${import.meta.env.BASE_URL}kyc/${name}`, document.baseURI).href;
 
 const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
   const timer = window.setTimeout(() => reject(new Error('timeout')), ms);

@@ -107,7 +107,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), kycAssetsPlugin(), siteDownloadsPlugin(), serviceWorkerPlugin()],
-    base: './',
+    // Root paths: a trip link (/t/<code>) is two segments deep, so relative asset paths would miss.
+    // The Android app serves the build from the root of its own origin, where these work too.
+    base: '/',
     define: {
       // Shown at the foot of Settings and privacy.
       __APP_VERSION__: JSON.stringify(APP_VERSION),

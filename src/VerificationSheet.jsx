@@ -4,8 +4,8 @@
 //      phone as it is added (kyc/): the selfie must show one clear face, and the card must read as
 //      that ID with the number and the name typed in step 1. Screenshots are turned away.
 //   3. Confirm: a summary and consent, then the photos go to a private folder with the check
-//      results (submit_govt_id_verification). When every check passed the server verifies the
-//      member straight away (a person may still review it); otherwise the review team decides.
+//      results (submit_govt_id_verification). Every request waits for the safety team, which
+//      approves or rejects it; the phone's results only help the reviewer.
 // The full ID number never leaves the phone: only its last 4 characters and a one-way hash.
 // VerificationFlow is the content (Settings shows it on its page); the default export is a sheet.
 // Two ways in: "Verify with DigiLocker" (the DigiLocker sign-in once its build settings are in place,
@@ -30,7 +30,9 @@ import { isMissingSchemaError } from './tripUtils';
 import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
 
 const BUCKET = 'verification-docs';
-const REQUEST_COLUMNS = 'id,status,created_at,reviewed_at,rejection_reason,id_type,id_last4,review_mode';
+const REQUEST_COLUMNS = 'id,status,created_at,reviewed_at,rejection_reason,id_type,id_last4';
+// What happens to every request, said the same way wherever it comes up.
+const REVIEW_LINE = 'Reviewed by our safety team, usually within 24 hours';
 const STEPS = ['details', 'photos', 'confirm'];
 const STEP_TITLES = { details: 'Your ID', photos: 'Photos', confirm: 'Check and send' };
 const DIGILOCKER_STEP_TITLES = { details: 'Your DigiLocker document', photos: 'Document and selfie', confirm: 'Check and send' };
@@ -68,7 +70,7 @@ function PrivacyPoints({ onOpenPrivacy = null }) {
     <div>
       <ul className="space-y-2 text-xs leading-relaxed text-cp-sub">
         <li className="flex gap-2"><Lock size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Your full ID number stays on this phone. We keep the last 4 characters.</span></li>
-        <li className="flex gap-2"><ShieldCheck size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Photos are checked on this phone. Only the Caspian Pal review team can open them.</span></li>
+        <li className="flex gap-2"><ShieldCheck size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>Our safety team reviews every ID, and only that team can open your photos.</span></li>
         <li className="flex gap-2"><IdCard size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-cp-faint" /><span>One ID per account. You must be 18 or older.</span></li>
       </ul>
       {onOpenPrivacy && (
@@ -315,9 +317,6 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
   const cardKind = digilockerMode ? 'document' : 'front';
   const cardInput = `${form.type}|${number.normalized || ''}|${cleanNameOnId(form.name)}|${profileName}`;
   const autoChecks = combineChecks(photoKinds.map((kind) => photos[kind]?.checks), { manualFallback: photoKinds.some((kind) => photos[kind]?.status === 'fallback') });
-  const allChecksPassed = !digilockerMode && photoKinds.every((kind) => photos[kind]?.status === 'passed')
-    && autoChecks.face_verified && autoChecks.ocr_doc_matched && autoChecks.id_number_matched && autoChecks.name_matched;
-  const autoVerify = allChecksPassed && autoChecks.profile_name_matched;
 
   const stepBack = () => {
     if (busy) return;
@@ -429,7 +428,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         if (uploadError) throw Object.assign(uploadError, { photoUpload: true });
         paths[kind] = path;
       }
-      setBusy(autoVerify ? 'Verifying…' : 'Sending for review…');
+      setBusy('Sending for review…');
       const shared = {
         p_id_type: form.type,
         p_full_name: cleanNameOnId(form.name),
@@ -485,11 +484,10 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
         {verified ? (
           <StatusCard tone="good" icon={BadgeCheck} title="Your government ID is verified">
             You can host trips and ask to join trips. Travellers see the blue badge on your profile.
-            {requests.find((row) => row.status === 'approved')?.review_mode === 'auto' && <span data-verify-auto="" className="mt-1 block">Checked automatically. The team may still review it.</span>}
           </StatusCard>
         ) : pending ? (
           <StatusCard tone="wait" icon={Clock3} title="ID check in progress">
-            {idTypeLabel(pending.id_type)} ending {pending.id_last4}, sent {dateLabel(pending.created_at)}. A person checks it, usually within a day, and you will get a notification.
+            {idTypeLabel(pending.id_type)} ending {pending.id_last4}, sent {dateLabel(pending.created_at)}. {REVIEW_LINE}. You will get a notification.
           </StatusCard>
         ) : (
           <>
@@ -501,7 +499,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
             )}
             {intent !== 'host' && intent !== 'join' && !lastDecision && (
               <StatusCard tone="neutral" icon={ShieldCheck} title="Verify your government ID">
-                Needed to host or join trips. About 2 minutes.
+                Needed to host or join trips. {REVIEW_LINE}.
               </StatusCard>
             )}
             <VerifyOptions userId={userId} retry={Boolean(lastDecision)} onDigilockerDocument={() => start('digilocker')} onIdPhotos={() => start('id')} />
@@ -688,7 +686,8 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
               <img decoding="async" key={kind} src={photos[kind]?.url} alt={kind === 'selfie' ? 'Selfie' : kind === 'document' ? 'DigiLocker document' : `${kind === 'front' ? 'Front' : 'Back'} of ID`} className="aspect-[4/3] w-full rounded-lg object-cover" />
             ))}
           </div>
-          <div data-verify-checks={autoVerify ? 'auto' : 'person'}>
+          <div data-verify-checks="person">
+            <p className="mb-1 text-[12px] font-semibold text-cp-sub">Photo checks on this phone</p>
             <ul className="divide-y divide-white/[0.06] border-y border-white/[0.06] text-[13px]">
               {[
                 ['Selfie', autoChecks.face_verified ? 'One clear face' : photos.selfie?.status === 'fallback' ? 'A person will check' : 'Not checked here', autoChecks.face_verified],
@@ -702,25 +701,19 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[12px] leading-relaxed text-cp-sub">
-              {autoVerify
-                ? 'Every check passed, so you are verified as soon as you send this. The team may still review it.'
-                : allChecksPassed
-                  ? 'The name on your profile is different from the name on your ID, so a person will check it, usually within a day.'
-                  : 'A person will check it, usually within a day.'}
-            </p>
+            <p data-verify-review-line="" className="mt-2 text-[12px] leading-relaxed text-cp-sub">{REVIEW_LINE}. Your profile shows the blue badge once it is approved.</p>
           </div>
           <label className="flex cursor-pointer items-start gap-3 py-1">
             <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} data-verify-consent className="mt-0.5 h-4 w-4 shrink-0 accent-[#2563EB]" />
             <span className="text-xs leading-relaxed text-cp-ink-2">
               {digilockerMode
                 ? 'This is my own document from DigiLocker. I agree that Caspian Pal checks it and my selfie, and that the team may review them.'
-                : 'This is my own government ID. I agree that Caspian Pal checks these photos automatically, and that the team may review them.'}
+                : 'This is my own government ID. I agree that Caspian Pal checks these photos on this phone and that its safety team reviews them.'}
             </span>
           </label>
           {error && <p role="alert" className="text-xs text-cp-danger">{error}</p>}
           <button type="button" data-verify-submit disabled={!consent || Boolean(busy)} onClick={() => void submit()} className={`${ui.primary} h-12 w-full text-[15px]`}>
-            <ShieldCheck size={17} />{busy || (autoVerify ? 'Verify now' : 'Send for review')}
+            <ShieldCheck size={17} />{busy || 'Send for review'}
           </button>
           <PrivacyPoints onOpenPrivacy={onOpenPrivacy} />
         </div>
