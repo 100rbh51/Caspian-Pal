@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Capacitor } from '@capacitor/core'
-import './index.css'
+import './index.css';
+import './desktop/desktop.css';
 import ErrorBoundary from './ErrorBoundary.jsx'
 import Root from './Root.jsx'
 import { applyTheme } from './devicePrefs.js'

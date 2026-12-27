@@ -13,6 +13,10 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
 import { TRAVEL_PROFILE_COLUMNS, formatDateRange, isMissingSchemaError, tripTitleOf } from './tripUtils';
+import SideRail from './desktop/SideRail';
+import HomeRail from './desktop/HomeRail';
+import SignInShowcase from './desktop/SignInShowcase';
+import { useWideLayout } from './desktop/wide';
 import { EmptyState, ListRowSkeleton, PostSkeleton, SkeletonGroup, TripCardSkeleton, VerifiedBadge } from './travelUi';
 import { ExpandableCaption, FeedMedia } from './FeedMedia';
 import { tasteScore } from './travelTopics';
@@ -792,6 +796,7 @@ export default function App() {
 
   // dashboard
   // Trips come first: the app opens on the open trips, not on a feed.
+  const wide = useWideLayout();
   const [tab, setTab] = useState('trips');
   const [mountedTabs, setMountedTabs] = useState({ home: true });
   const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
@@ -5297,7 +5302,8 @@ export default function App() {
   };
   // An open chat (a DM, a group or a travel community) hides the app header, the Messages
   // mode switch and the tab bar, so the conversation has the whole screen.
-  const chatFullScreen = tab === 'message' && (
+  // On a laptop or desktop a chat sits beside the inbox, so nothing needs to make way for it.
+  const chatFullScreen = !wide && tab === 'message' && (
     (messageMode === 'direct' && dmThreadOpen)
     || (messageMode === 'community' && Boolean(openCommunityId))
   );
@@ -5389,7 +5395,11 @@ export default function App() {
         )}
 
         {/* WELCOME: logged-out onboarding, then Google sign-in. A profile link shows its card first. */}
-        {screen === 'welcome' && (tripLinkCode ? (
+        {screen === 'welcome' && (
+          <div data-welcome-layout={wide ? '' : undefined} className="contents">
+          {wide && <SignInShowcase onBackToWebsite={Capacitor.isNativePlatform() ? null : openWebsite} />}
+          <div data-welcome-card={wide ? '' : undefined} className={wide ? 'relative' : 'contents'}>
+          {tripLinkCode ? (
           <TripLinkCard
             supabase={supabase}
             code={tripLinkCode}
@@ -5406,13 +5416,31 @@ export default function App() {
             onBackToWebsite={openWebsite}
           />
         ) : (
-          <WelcomeFlow key={welcomeStart} initialStep={welcomeStart} onGoogleLogin={googleLogin} busy={oauthSignIn} onOpenLegal={openLegal} onBackToWebsite={Capacitor.isNativePlatform() ? null : openWebsite} />
-        ))}
+          <WelcomeFlow key={`${welcomeStart}-${wide}`} initialStep={wide ? 2 : welcomeStart} onGoogleLogin={googleLogin} busy={oauthSignIn} onOpenLegal={openLegal} onBackToWebsite={Capacitor.isNativePlatform() ? null : openWebsite} />
+          )}
+          </div>
+          </div>
+        )}
 
         {/* DASHBOARD */}
         {screen === 'dashboard' && (
-          <div className="cp-ambient relative flex h-full flex-col">
-            {tab !== 'profile' && tab !== 'reels' && !chatFullScreen && (
+          <div data-dashboard="" className="cp-ambient relative flex h-full flex-col">
+            {wide && (
+              <SideRail
+                items={navItems}
+                tab={tab}
+                onSelect={selectNavTab}
+                onHome={openFeedHome}
+                notificationCount={menuBadgeCount}
+                onNotifications={openNotifications}
+                onCreate={() => setCreateChooserOpen(true)}
+                onProfile={() => setTab('profile')}
+                onMenu={() => setDrawerOpen(true)}
+                menuOpen={drawerOpen}
+                avatar={<AvatarImage src={resolvedAvatarUrl} initial={initial} />}
+              />
+            )}
+            {!wide && tab !== 'profile' && tab !== 'reels' && !chatFullScreen && (
               // On Home the frosted header floats over the feed so posts scroll beneath the glass.
               <header className={`cp-glass-header z-30 shrink-0 px-4 pb-1 ${tab === 'home' ? 'absolute inset-x-0 top-0' : 'relative'}`}>
                 {/* Equal side columns keep the title centred; the right one holds two 40px icon buttons. */}
@@ -5470,7 +5498,8 @@ export default function App() {
             <main className="relative flex-1 min-h-0 overflow-hidden">
               <div ref={feedScrollRef} className={tab === 'home' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
                 <ErrorBoundary>
-                <div className="pb-24" style={{ paddingTop: 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3rem)' }}>
+                <div data-home-columns={wide ? '' : undefined}>
+                <div className="min-w-0 pb-24" style={{ paddingTop: wide ? '1rem' : 'calc(max(calc(0.5rem + var(--cp-safe-top)), 12px) + 3rem)' }}>
                   <PullIndicator distance={pullDistance} refreshing={pullRefreshing && pullDistance === 0} />
                   {/* The same title block as Trips. */}
                   <div className="px-4 pb-3 pt-2" data-home-intro="">
@@ -5668,6 +5697,21 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                  {wide && tab === 'home' && currentUser && (
+                    <HomeRail
+                      supabase={supabase}
+                      userId={currentUser.id}
+                      profile={drawerProfile}
+                      refreshKey={networkRefreshKey}
+                      onOpenProfileTab={() => setTab('profile')}
+                      onVerify={() => setVerificationIntent('settings')}
+                      onOpenTrip={openTrip}
+                      onOpenTrips={() => openTripsView('mine')}
+                      onOpenProfile={setSelectedProfileId}
+                      onFindPeople={() => setConnectOpen(true)}
+                    />
+                  )}
+                </div>
                 </ErrorBoundary>
               </div>
 
@@ -5681,7 +5725,7 @@ export default function App() {
                 </div>
               )}
 
-              {tab === 'home' && (
+              {!wide && tab === 'home' && (
                 <button
                   type="button"
                   ref={fabRef}
@@ -5698,7 +5742,7 @@ export default function App() {
               )}
 
               {mountedTabs.reels && (
-                <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
+                <div data-stage="reels" className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId && !locationSheet && !tripLinkCode} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
@@ -5802,7 +5846,7 @@ export default function App() {
               )}
 
               {mountedTabs.search && (
-                <div className={tab === 'search' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
+                <div data-stage="search" className={tab === 'search' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <SearchSection
@@ -5827,7 +5871,7 @@ export default function App() {
               )}
 
               {mountedTabs.profile && (
-                <div className={tab === 'profile' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
+                <div data-stage="profile" className={tab === 'profile' ? 'native-scrollbar-hidden h-full overflow-y-auto overscroll-contain' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
                       <ProfileSection
@@ -5866,7 +5910,7 @@ export default function App() {
               )}
             </main>
 
-            {!chatFullScreen && (
+            {!wide && !chatFullScreen && (
             <nav ref={measureTabBar} aria-label="Main navigation" className="cp-glass-dock fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 overflow-hidden will-change-transform sm:absolute">
               {/* Icons only, 56px tall: the open tab is filled in the accent colour, the others are
                   outlines. Each button keeps its name for screen readers. */}
@@ -6238,7 +6282,7 @@ export default function App() {
         )}
 
         {selectedProfileId && (
-          <div className="fixed inset-0 z-[90] bg-black">
+          <div className="cp-page fixed inset-0 z-[90] bg-black">
             <Suspense fallback={TAB_FALLBACK}>
               <PublicProfileSection
                 key={selectedProfileId}
@@ -6258,7 +6302,7 @@ export default function App() {
         )}
 
         {activeStory && (
-          <div className="cp-keep-dark absolute inset-0 z-[80] flex flex-col bg-black">
+          <div className="cp-page-narrow cp-keep-dark absolute inset-0 z-[80] flex flex-col bg-black">
             <div className="absolute inset-0 overflow-hidden">
               {/* The whole photo or video is shown, over a soft blurred copy of a photo. */}
               {activeStory.image && (activeStory.media_edits?.shared_media_type === 'video'
@@ -6538,7 +6582,7 @@ export default function App() {
 
         {/* The place sheet (z-95): over the post viewer, under in-app directions (z-96). */}
         {tripLinkCode && screen === 'dashboard' && currentUser && (
-          <div className="absolute inset-0 z-[90]">
+          <div className="cp-page absolute inset-0 z-[90]">
             <TripLinkCard
               key={tripLinkCode}
               supabase={supabase}
@@ -6711,7 +6755,7 @@ export default function App() {
         )}
 
         {journeyTripId && currentUser && (
-          <Suspense fallback={<SkeletonGroup label="Loading journey" className="absolute inset-0 z-[88] bg-cp-bg px-4 pt-24"><TripCardSkeleton /></SkeletonGroup>}>
+          <Suspense fallback={<SkeletonGroup label="Loading journey" className="cp-page absolute inset-0 z-[88] bg-cp-bg px-4 pt-24"><TripCardSkeleton /></SkeletonGroup>}>
             <JourneyTracker
               key={journeyTripId}
               tripId={journeyTripId}
@@ -6741,7 +6785,7 @@ export default function App() {
         )}
 
         {connectOpen && currentUser && (
-          <div className="absolute inset-0 z-[87] bg-cp-bg">
+          <div className="cp-page absolute inset-0 z-[87] bg-cp-bg">
             <Suspense fallback={TAB_FALLBACK}>
               <ConnectScreen
                 supabase={supabase}
@@ -6772,7 +6816,7 @@ export default function App() {
         )}
 
         {companionsOpen && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+          <Suspense fallback={<div className="cp-page absolute inset-0 z-[87] bg-cp-bg" />}>
             <CompanionsScreen
               supabase={supabase}
               currentUser={currentUser}
@@ -6787,7 +6831,7 @@ export default function App() {
         )}
 
         {savedOpen && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+          <Suspense fallback={<div className="cp-page absolute inset-0 z-[87] bg-cp-bg" />}>
             <SavedHub
               supabase={supabase}
               currentUser={currentUser}
@@ -6802,7 +6846,7 @@ export default function App() {
         )}
 
         {earningsOpen && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+          <Suspense fallback={<div className="cp-page absolute inset-0 z-[87] bg-cp-bg" />}>
             <CreatorStudioSheet
               supabase={supabase}
               isVerified={drawerVerified}
@@ -6817,7 +6861,7 @@ export default function App() {
         )}
 
         {settingsPage && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+          <Suspense fallback={<div className="cp-page absolute inset-0 z-[87] bg-cp-bg" />}>
             <SettingsScreen
               key={`${currentUser.id}:${settingsMount}`}
               supabase={supabase}
@@ -6849,7 +6893,7 @@ export default function App() {
 
         {supportOpen && currentUser && (
           // After Settings (which opens it too) and before Help and Contact, which open from it.
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+          <Suspense fallback={<div className="cp-page absolute inset-0 z-[87] bg-cp-bg" />}>
             <SupportFeedbackScreen
               supabase={supabase}
               currentUser={currentUser}
@@ -6866,7 +6910,7 @@ export default function App() {
         )}
 
         {infoPage && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[87] bg-cp-bg" />}>
+          <Suspense fallback={<div className="cp-page absolute inset-0 z-[87] bg-cp-bg" />}>
             <InfoScreen
               key={infoPage}
               page={infoPage}
@@ -6884,7 +6928,7 @@ export default function App() {
 
         {preferencesOpen && currentUser && (
           // Above Settings and privacy, which opens it too. A full-screen box: the screen inside fills it.
-          <div className="absolute inset-0 z-[90]">
+          <div className="cp-page absolute inset-0 z-[90]">
           <Suspense fallback={null}>
             <TravelPreferencesScreen
               supabase={supabase}
@@ -6903,7 +6947,7 @@ export default function App() {
         {legalView && (
           // Terms, Privacy and Other legal open here from sign-in, the drawer, Settings, Help, About and
           // the ID check, above all of them, so nobody leaves the app to read them.
-          <div className="absolute inset-0 z-[92]">
+          <div className="cp-page absolute inset-0 z-[92]">
           <Suspense fallback={<div className="absolute inset-0 bg-cp-bg" />}>
             <LegalReaderScreen
               key={legalView.doc}
@@ -6922,7 +6966,7 @@ export default function App() {
         )}
 
         {screen === 'dashboard' && onboardingProfile && currentUser && (
-          <Suspense fallback={<div className="absolute inset-0 z-[95] bg-cp-bg" />}>
+          <Suspense fallback={<div className="cp-page absolute inset-0 z-[95] bg-cp-bg" />}>
             <TravelOnboarding
               currentUser={currentUser}
               supabase={supabase}

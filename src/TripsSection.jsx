@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isWideNow } from './desktop/wide';
 import {
   Bookmark, CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Compass, Flag, Flame, IdCard, Inbox, LogOut, MapPin,
   Pencil, Plus, RefreshCw, Route, Search, Send, Share2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Users, Wallet, X
@@ -416,7 +417,8 @@ export default function TripsSection({
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [region, setRegion] = useState('All');
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Open from the start on a laptop or desktop, where there is room for them.
+  const [filtersOpen, setFiltersOpen] = useState(isWideNow);
   // Where trips start from (originFilter.js): null for Anywhere.
   const [origin, setOrigin] = useState(null);
   const [fromDate, setFromDate] = useState('');
@@ -953,7 +955,7 @@ export default function TripsSection({
       );
     }
     return (
-      <div>
+      <div data-trip-grid="">
         {withSponsoredSlots(rows, sponsored?.every || 0, sponsored?.cards || []).map((slot) => {
           if (slot.kind === 'ad') return <NativeAdCard key={slot.key} card={slot.card} variant="explore" onHide={sponsored.hide} />;
           const trip = slot.item;

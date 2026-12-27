@@ -357,7 +357,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   const title = step === 'pick' ? 'New Reel' : step === 'edit' ? 'Trim and cover' : step === 'details' ? 'Details' : 'Posting';
 
   return (
-    <div className="fixed inset-0 z-[90] flex flex-col bg-cp-bg text-cp-ink" role="dialog" aria-modal="true" aria-label="Create a Reel">
+    <div className="cp-page fixed inset-0 z-[90] flex flex-col bg-cp-bg text-cp-ink" role="dialog" aria-modal="true" aria-label="Create a Reel">
       <header className="flex shrink-0 items-center gap-2 px-3 pb-2" style={{ paddingTop: 'max(calc(0.5rem + var(--cp-safe-top)), 12px)' }}>
         <button type="button" disabled={busy} onClick={step === 'pick' || step === 'uploading' ? onClose : back} aria-label={step === 'pick' || step === 'uploading' ? 'Close' : 'Back'} className="flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition active:scale-90 disabled:opacity-40 cp-hit">
           {step === 'pick' || step === 'uploading' ? <X size={22} /> : <ArrowLeft size={22} />}

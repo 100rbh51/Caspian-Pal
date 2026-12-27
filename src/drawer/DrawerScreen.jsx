@@ -11,7 +11,7 @@ import useEdgeFade from './useEdgeFade';
 export default function DrawerScreen({ title, subtitle = '', label = '', onClose, actions = null, backActive = true, children }) {
   useBackLayer(backActive, onClose);
   return (
-    <div role="dialog" aria-modal="true" aria-label={label || title} data-drawer-screen="" className="cp-fade-in absolute inset-0 z-[87] flex flex-col bg-cp-bg text-cp-ink">
+    <div role="dialog" aria-modal="true" aria-label={label || title} data-drawer-screen="" className="cp-page cp-fade-in absolute inset-0 z-[87] flex flex-col bg-cp-bg text-cp-ink">
       <header className="safe-top-header flex shrink-0 items-center gap-1.5 border-b border-white/[0.06] px-2 pb-2">
         <button
           type="button"

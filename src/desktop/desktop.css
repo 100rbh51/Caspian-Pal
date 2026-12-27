@@ -1,0 +1,150 @@
+/* The laptop and desktop layout (web only, from 1024 px): the app uses the whole window, with a
+   left rail in place of the bottom dock. Everything is keyed on data-device-frame, which App.jsx
+   sets outside the Android app, so phones, narrow windows and the APK never match. */
+@media (min-width: 1024px) {
+  [data-device-frame] > [data-app-frame] {
+    --cp-rail-w: 72px;
+    --cp-nav-h: 0px !important;
+  }
+  [data-device-frame] [data-dashboard] {
+    --cp-nav-h: 0px !important;
+    padding-left: var(--cp-rail-w);
+  }
+
+  .cp-rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    display: flex;
+    width: 72px;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden auto;
+    padding: 14px 12px;
+    border-right: 1px solid var(--cp-line);
+    background: var(--cp-bg);
+    transition: width 0.18s ease;
+  }
+  .cp-rail-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    height: 48px;
+    width: 100%;
+    border-radius: 14px;
+    color: var(--color-cp-ink-3);
+    text-align: left;
+    white-space: nowrap;
+  }
+  .cp-rail-item:hover { background: rgb(148 163 184 / 0.12); color: var(--color-cp-ink); }
+  .cp-rail-item:focus-visible { outline: 2px solid #2563EB; outline-offset: -2px; }
+  .cp-rail-item[aria-current='page'] { color: var(--color-cp-link); background: rgb(37 99 235 / 0.12); }
+  .cp-rail-brand { margin-bottom: 10px; color: var(--color-cp-ink); }
+  .cp-rail-icon { position: relative; display: flex; width: 47px; flex: none; align-items: center; justify-content: center; }
+  .cp-rail-label { font-size: 15px; font-weight: 600; opacity: 0; transition: opacity 0.12s ease; }
+  .cp-rail:is(:hover, :has(:focus-visible)) { width: 232px; box-shadow: 16px 0 40px -20px rgb(0 0 0 / 0.55); }
+  .cp-rail:is(:hover, :has(:focus-visible)) .cp-rail-label { opacity: 1; }
+  .cp-rail-badge {
+    position: absolute;
+    top: -6px;
+    right: 6px;
+    display: flex;
+    height: 16px;
+    min-width: 16px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #2563EB;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .cp-rail-dot { position: absolute; top: -2px; right: 9px; height: 8px; width: 8px; border-radius: 999px; background: #2563EB; }
+
+  /* Screens that cover the app keep their content in a readable column. */
+  [data-device-frame] .cp-page,
+  :root:has([data-device-frame]) body > .cp-page {
+    padding-inline: max(1rem, calc((100% - 760px) / 2));
+  }
+  [data-device-frame] .cp-page-narrow {
+    padding-inline: max(0px, calc((100% - 460px) / 2));
+  }
+  /* Bottom sheets become centred dialogs. */
+  :root:has([data-device-frame]) .cp-sheet-up {
+    margin: auto;
+    width: min(560px, calc(100% - 48px));
+    border-radius: 20px;
+  }
+  [data-device-frame] [data-notifications-drawer] { width: 400px; }
+
+  /* Tabs that read best as one column. */
+  [data-device-frame] [data-stage='reels'] { padding-inline: max(0px, calc((100% - 460px) / 2)); background: #000; }
+  [data-device-frame] [data-stage='search'],
+  [data-device-frame] [data-stage='profile'] > * { max-width: 935px; margin-inline: auto; }
+
+  /* Feed in the middle, companion column beside it. */
+  [data-device-frame] [data-home-columns] {
+    display: grid;
+    grid-template-columns: minmax(0, 600px) 320px;
+    justify-content: center;
+    align-items: start;
+    gap: 32px;
+    padding-inline: 24px;
+  }
+  .cp-home-rail { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; padding-bottom: 24px; }
+
+  /* Trips: several cards side by side under the same title, search and filters. */
+  [data-device-frame] [data-explore-scroller] > * { width: 100%; max-width: 1180px; margin-inline: auto; }
+  /* Kept short, so the trips start on the first screen: actions beside the title, filters in a row. */
+  [data-device-frame] [data-trips-intro] { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: end; column-gap: 24px; }
+  [data-device-frame] [data-trips-intro] > :not(.grid) { grid-column: 1; }
+  [data-device-frame] [data-trips-intro] > .grid { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  [data-device-frame] [data-explore-filters] { display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; row-gap: 6px; }
+  [data-device-frame] [data-explore-filters] > :not(button) { flex: 1 1 230px; margin: 0; }
+  [data-device-frame] [data-explore-filters] > :not(button) > span:first-child { width: auto; }
+  [data-device-frame] [data-explore-filters] > button { margin: 0; }
+  [data-device-frame] section[aria-label='Trending destinations'] button { height: 112px; width: 190px; }
+  [data-device-frame] [data-trip-grid] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    align-items: start;
+    gap: 18px;
+    padding: 18px 16px;
+  }
+  [data-device-frame] [data-trip-grid] > * { overflow: hidden; border: 1px solid var(--cp-line); border-radius: 18px; }
+
+  /* Messages: the list stays at 340 px beside the open chat. */
+  [data-device-frame] [data-inbox-pane] { display: flex; width: 340px; flex: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--cp-line); }
+  [data-device-frame] [data-inbox-pane] > aside { flex: 1; }
+
+  /* Profile: avatar on the left, everything about the traveller beside it. */
+  [data-device-frame] [data-profile-header] {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 32px;
+    padding-top: 2.5rem;
+  }
+  [data-device-frame] [data-profile-header] > :first-child { display: contents; }
+  [data-device-frame] [data-profile-header] > :first-child > :first-child { grid-column: 1; grid-row: 1 / span 3; justify-self: center; }
+  [data-device-frame] [data-profile-header] > :not(:first-child),
+  [data-device-frame] [data-profile-header] > :first-child > :last-child { grid-column: 2; }
+  [data-device-frame] [data-profile-stats] { max-width: 420px; }
+  [data-device-frame] [data-profile-actions] { max-width: 420px; }
+
+  /* Sign-in: the showcase on the left, the sign-in card on the right. */
+  [data-device-frame] [data-welcome-layout] { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 40px; height: 100%; width: 100%; max-width: 1180px; margin-inline: auto; padding: 32px; }
+  [data-device-frame] [data-welcome-card] { align-self: center; height: min(640px, 100%); overflow: hidden; border: 1px solid var(--cp-line); border-radius: 24px; }
+  .cp-showcase { display: flex; min-height: 0; flex-direction: column; justify-content: center; overflow-y: auto; }
+  .cp-showcase-inner { display: flex; flex-direction: column; }
+}
+
+/* On a wide monitor there is room to keep the rail open. */
+@media (min-width: 1440px) {
+  [data-device-frame] > [data-app-frame] { --cp-rail-w: 232px; }
+  .cp-rail { width: 232px; }
+  .cp-rail-label { opacity: 1; }
+  .cp-rail:is(:hover, :has(:focus-visible)) { box-shadow: none; }
+}

@@ -298,7 +298,7 @@
 /* The white Continue with Google button would vanish on the white sign-in screen; give it an edge. */
 :root[data-theme='light'] [data-google-signin] { box-shadow: 0 0 0 1px var(--cp-border-strong), 0 1px 2px rgb(15 23 42 / 0.06); }
 
-/* Desktop preview (web only, from 768 px): the app runs in a phone on a dark canvas, drawn at 90%,
+/* Desktop preview (web only, 768 to 1023 px; wider screens get desktop/desktop.css): the app runs in a phone on a dark canvas, drawn at 90%,
    the proportions of a 90% browser zoom at the default 100%. App.jsx sets data-device-frame on the
    canvas only outside the Android app, so phones, narrow windows and the APK (tablets too) stay
    edge to edge, and the website (no app on the page) is never zoomed.
@@ -309,7 +309,7 @@
    2 px smaller each way with 33px corners. In Light mode only the screen turns light: the canvas
    stays dark, so a bright page never surrounds the app. Colours are set here, not through --cp-bg,
    which the frame inherits. */
-@media (min-width: 768px) {
+@media (min-width: 768px) and (max-width: 1023.98px) {
   :root:has([data-device-frame]) {
     --cp-preview-zoom: 0.9;
   }

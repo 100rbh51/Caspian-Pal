@@ -59,7 +59,7 @@ export default function AccountLifecycleGate({ supabase, userId, onLogout, onToa
 
   const date = deletionDateLabel(pending.deletionScheduledFor);
   return (
-    <div role="alertdialog" aria-modal="true" aria-labelledby="cp-deletion-title" data-deletion-gate="" className="absolute inset-0 z-[96] flex flex-col bg-cp-bg px-6 text-cp-ink" style={{ paddingTop: 'max(3rem, var(--cp-safe-top))', paddingBottom: 'max(1.5rem, var(--cp-safe-bottom))' }}>
+    <div role="alertdialog" aria-modal="true" aria-labelledby="cp-deletion-title" data-deletion-gate="" className="cp-page absolute inset-0 z-[96] flex flex-col bg-cp-bg px-6 text-cp-ink" style={{ paddingTop: 'max(3rem, var(--cp-safe-top))', paddingBottom: 'max(1.5rem, var(--cp-safe-bottom))' }}>
       <div className="flex flex-1 flex-col items-center justify-center text-center">
         <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-500/[0.12] text-rose-300"><CalendarClock size={26} /></span>
         <h1 id="cp-deletion-title" className="mt-5 text-[22px] font-extrabold leading-tight tracking-[-0.02em]">

@@ -371,7 +371,7 @@ export default function SettingsScreen({
 
   return (
     <SettingsContext.Provider value={context}>
-      <div role="dialog" aria-modal="true" aria-label="Settings and privacy" data-settings-screen="" data-settings-page={top} className="absolute inset-0 z-[87] flex flex-col bg-cp-bg text-cp-ink">
+      <div role="dialog" aria-modal="true" aria-label="Settings and privacy" data-settings-screen="" data-settings-page={top} className="cp-page absolute inset-0 z-[87] flex flex-col bg-cp-bg text-cp-ink">
         <header className="safe-top-header shrink-0 border-b border-white/[0.06]">
           <div className="flex items-center gap-2 px-2 pb-2">
             <button type="button" aria-label={atRoot ? 'Close settings' : 'Back'} onClick={back} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition hover:bg-white/[0.06] active:scale-90 active:bg-white/[0.1] cp-hit">

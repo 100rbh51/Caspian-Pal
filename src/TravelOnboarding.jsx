@@ -119,7 +119,7 @@ export default function TravelOnboarding({ currentUser, supabase, initialProfile
   };
 
   return (
-    <div className="cp-ambient absolute inset-0 z-[95] flex flex-col text-cp-ink">
+    <div className="cp-page cp-ambient absolute inset-0 z-[95] flex flex-col text-cp-ink">
       <div className="cp-glass-header relative z-10 flex shrink-0 items-center justify-between px-5 pb-2">
         <span className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-sm font-black text-white">CP</span>

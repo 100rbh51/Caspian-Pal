@@ -36,6 +36,7 @@ import {
 } from './richMessages';
 import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
+import { useWideLayout } from './desktop/wide';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import SwipeReplyIcon from './SwipeReplyIcon';
 import { storyHeaderLabel, storyMessageOf, storyPreview, storySnippet } from './storyReplies';
@@ -660,6 +661,7 @@ export default function MessagesSection({
   // most every few minutes; a failed read just counts nobody.
   const companionsRef = useRef({ userId: '', at: 0, ids: new Set() });
   const [draft, setDraft] = useState('');
+  const wide = useWideLayout();
   const [tab, setTab] = useState('Primary');
   const [loading, setLoading] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -1225,6 +1227,7 @@ export default function MessagesSection({
     setReplyMessage(null);
     setEditingMessageId('');
     setEditDraft('');
+    setMediaFile(null);
   }, []);
 
   const openDirectChat = useCallback((profileId) => {
@@ -2756,8 +2759,92 @@ export default function MessagesSection({
     : replyMessage.sender_id === userId ? 'Replying to yourself'
       : replySender ? `Replying to ${profileLabel(replySender)}` : 'Replying';
 
+  const inboxList = (
+    <aside className="min-h-0 w-full overflow-y-auto">
+      {/* Primary holds only your conversations; waiting requests are counted on the Requests tab. */}
+      {tab === 'Primary' && primaryThreads.map((thread) => {
+        const chatKey = `user:${thread.partnerId}`;
+        return (
+          <InboxThreadRow
+            key={thread.partnerId}
+            thread={thread}
+            online={onlinePals.some((profile) => profile.id === thread.partnerId)}
+            unread={unreadByChat ? unreadByChat[chatKey] > 0 : thread.unread}
+            pinned={Boolean(inbox.pinned[chatKey])}
+            muted={inbox.muted.has(chatKey)}
+            typing={Boolean(typingNow[dmTypingTopic(userId, thread.partnerId)]?.some((typer) => typer.userId === thread.partnerId))}
+            onOpen={openDirectChat}
+            onActions={openChatSheet}
+          />
+        );
+      })}
+      {tab === 'Groups' && (
+        <button type="button" data-new-group="" onClick={() => setGroupComposerOpen(true)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/5 active:bg-white/[0.07]">
+          <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><Plus size={22} strokeWidth={1.75} /></span>
+          <span className="min-w-0 flex-1 text-[15px] font-semibold text-white">New group</span>
+        </button>
+      )}
+      {tab === 'Groups' && visibleGroups.map((group) => (
+        <button key={group.id} data-group-row={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/5 active:bg-white/[0.04]">
+          <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised">{group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={21} strokeWidth={1.75} />}</span>
+          <span className="min-w-0 flex-1"><span className={`block truncate text-[15px] ${unreadByChat?.[`group:${group.id}`] > 0 ? 'font-bold' : 'font-semibold'}`}>{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-[13px] text-cp-sub">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && toMs(group.lastMessage.created_at) > (inbox.cleared[`group:${group.id}`] || 0) && richSnippet(group.lastMessage)) || `${group.members.length} members`}</span></span>
+          {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
+          {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#2563EB]" />}
+        </button>
+      ))}
+      {tab === 'Requests' && visibleRequests.map((request) => (
+        <article key={request.id} data-request-row={request.profile?.username || request.partnerId} className="border-b border-cp-line px-4 py-3">
+          <button type="button" onClick={() => openDirectChat(request.partnerId)} aria-label={`Open request from ${profileLabel(request.profile)}`} className="flex w-full items-center gap-3 text-left">
+            <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{profileLabel(request.profile)}</span><span className="block truncate text-[13px] text-cp-sub">{request.body || 'Sent you a message'}</span></span>
+          </button>
+          <div className="mt-3 flex gap-2">
+            <button onClick={() => void acceptRequest(request)} className="h-9 flex-1 rounded-full bg-[#2563EB] text-[13px] font-semibold text-white">Accept</button>
+            <button onClick={() => deleteRequest(request)} className="h-9 flex-1 rounded-full bg-cp-raised text-[13px] font-semibold">Delete</button>
+            <button onClick={() => void blockChatPartner(request.partnerId, request.profile)} className="h-9 flex-1 rounded-full bg-cp-raised text-[13px] font-semibold text-rose-400">Block</button>
+          </div>
+        </article>
+      ))}
+      {loading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={6} /></SkeletonGroup>}
+      {!loading && inboxError && (tab === 'Primary' ? primaryThreads : tab === 'Groups' ? visibleGroups : visibleRequests).length === 0 && (
+        <EmptyState
+          icon={MessagesIcon}
+          title="Couldn't load messages"
+          description={inboxError}
+          actionLabel="Try again"
+          onAction={() => void loadInbox({ mode: 'explicit' })}
+        />
+      )}
+      {!loading && !inboxError && inboxWaiting && (
+        <EmptyState
+          icon={WifiOff}
+          title="Still connecting…"
+          description="Your chats appear once you're back online."
+          actionLabel="Try again"
+          onAction={() => void loadInbox({ mode: 'explicit' })}
+        />
+      )}
+      {!loading && !inboxError && !inboxWaiting && tab === 'Primary' && primaryThreads.length === 0 && (
+        <EmptyState
+          icon={MessagesIcon}
+          title="No messages yet"
+          description="Search for a traveller to start a conversation."
+          actionLabel="Find people"
+          onAction={() => document.getElementById('cp-inbox-search')?.focus()}
+        />
+      )}
+      {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && (
+        <div className="px-6 py-10 text-center">
+          <p className="text-sm text-cp-faint">{search ? 'No groups match.' : 'No group chats yet.'}</p>
+          <button type="button" onClick={() => setGroupComposerOpen(true)} className="mt-4 rounded-full bg-[#2563EB] px-5 py-2.5 text-xs font-bold text-white transition active:scale-95">Create group</button>
+        </div>
+      )}
+      {!loading && !inboxError && !inboxWaiting && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-cp-faint">No message requests.</p>}
+    </aside>
+  );
+
   return (
-    <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-black text-white">
+    <section className={`relative flex h-full min-h-0 overflow-hidden bg-black text-white ${wide ? 'flex-row' : 'flex-col'}`}>
       {activeCall && (
         <div className="cp-keep-dark fixed inset-0 z-[120] flex flex-col bg-zinc-950">
           <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
@@ -2812,13 +2899,14 @@ export default function MessagesSection({
         </div>
       )}
 
-      {!conversationOpen && (
+      <div data-inbox-pane={wide ? '' : undefined} className={wide ? undefined : 'contents'}>
+      {(wide || !conversationOpen) && (
         <header className="flex h-14 shrink-0 items-center justify-between px-4">
           <h1 className="m-0 min-w-0 truncate text-xl font-bold tracking-[-0.02em]">{currentUsername || 'Messages'}</h1>
         </header>
       )}
 
-      {!activeUserId && !activeGroupId && (
+      {(wide || !conversationOpen) && (
         <>
           {quickChats.length > 0 && (
             <div data-quick-chats="" role="group" aria-label="Your chats" className="no-scrollbar flex shrink-0 items-start gap-4 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
@@ -2866,89 +2954,16 @@ export default function MessagesSection({
         </>
       )}
 
+        {wide && inboxList}
+      </div>
+
       <div className="flex min-h-0 flex-1">
-        {(!activeUserId && !activeGroupId) && (
-          <aside className="min-h-0 w-full overflow-y-auto">
-            {/* Primary holds only your conversations; waiting requests are counted on the Requests tab. */}
-            {tab === 'Primary' && primaryThreads.map((thread) => {
-              const chatKey = `user:${thread.partnerId}`;
-              return (
-                <InboxThreadRow
-                  key={thread.partnerId}
-                  thread={thread}
-                  online={onlinePals.some((profile) => profile.id === thread.partnerId)}
-                  unread={unreadByChat ? unreadByChat[chatKey] > 0 : thread.unread}
-                  pinned={Boolean(inbox.pinned[chatKey])}
-                  muted={inbox.muted.has(chatKey)}
-                  typing={Boolean(typingNow[dmTypingTopic(userId, thread.partnerId)]?.some((typer) => typer.userId === thread.partnerId))}
-                  onOpen={openDirectChat}
-                  onActions={openChatSheet}
-                />
-              );
-            })}
-            {tab === 'Groups' && (
-              <button type="button" data-new-group="" onClick={() => setGroupComposerOpen(true)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/5 active:bg-white/[0.07]">
-                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink"><Plus size={22} strokeWidth={1.75} /></span>
-                <span className="min-w-0 flex-1 text-[15px] font-semibold text-white">New group</span>
-              </button>
-            )}
-            {tab === 'Groups' && visibleGroups.map((group) => (
-              <button key={group.id} data-group-row={group.id} onClick={() => openGroupChat(group.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/5 active:bg-white/[0.04]">
-                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised">{group.avatar_url ? <img src={group.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <Users size={21} strokeWidth={1.75} />}</span>
-                <span className="min-w-0 flex-1"><span className={`block truncate text-[15px] ${unreadByChat?.[`group:${group.id}`] > 0 ? 'font-bold' : 'font-semibold'}`}>{group.name || group.members.map((member) => member.profile?.username).filter(Boolean).join(', ')}</span><span className="block truncate text-[13px] text-cp-sub">{(group.lastMessage && !hiddenIds.has(group.lastMessage.id) && toMs(group.lastMessage.created_at) > (inbox.cleared[`group:${group.id}`] || 0) && richSnippet(group.lastMessage)) || `${group.members.length} members`}</span></span>
-                {inbox.muted.has(`group:${group.id}`) && <BellOff size={14} strokeWidth={2} role="img" aria-label="Muted" className="shrink-0 text-zinc-500" />}
-                {unreadByChat?.[`group:${group.id}`] > 0 && <span aria-label="Unread" className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#2563EB]" />}
-              </button>
-            ))}
-            {tab === 'Requests' && visibleRequests.map((request) => (
-              <article key={request.id} data-request-row={request.profile?.username || request.partnerId} className="border-b border-cp-line px-4 py-3">
-                <button type="button" onClick={() => openDirectChat(request.partnerId)} aria-label={`Open request from ${profileLabel(request.profile)}`} className="flex w-full items-center gap-3 text-left">
-                  <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-cp-raised">{request.profile?.avatar_url ? <img src={request.profile.avatar_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : request.profile?.username?.slice(0, 1).toUpperCase()}</span>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{profileLabel(request.profile)}</span><span className="block truncate text-[13px] text-cp-sub">{request.body || 'Sent you a message'}</span></span>
-                </button>
-                <div className="mt-3 flex gap-2">
-                  <button onClick={() => void acceptRequest(request)} className="h-9 flex-1 rounded-full bg-[#2563EB] text-[13px] font-semibold text-white">Accept</button>
-                  <button onClick={() => deleteRequest(request)} className="h-9 flex-1 rounded-full bg-cp-raised text-[13px] font-semibold">Delete</button>
-                  <button onClick={() => void blockChatPartner(request.partnerId, request.profile)} className="h-9 flex-1 rounded-full bg-cp-raised text-[13px] font-semibold text-rose-400">Block</button>
-                </div>
-              </article>
-            ))}
-            {loading && <SkeletonGroup label="Loading messages"><ListRowSkeleton rows={6} /></SkeletonGroup>}
-            {!loading && inboxError && (tab === 'Primary' ? primaryThreads : tab === 'Groups' ? visibleGroups : visibleRequests).length === 0 && (
-              <EmptyState
-                icon={MessagesIcon}
-                title="Couldn't load messages"
-                description={inboxError}
-                actionLabel="Try again"
-                onAction={() => void loadInbox({ mode: 'explicit' })}
-              />
-            )}
-            {!loading && !inboxError && inboxWaiting && (
-              <EmptyState
-                icon={WifiOff}
-                title="Still connecting…"
-                description="Your chats appear once you're back online."
-                actionLabel="Try again"
-                onAction={() => void loadInbox({ mode: 'explicit' })}
-              />
-            )}
-            {!loading && !inboxError && !inboxWaiting && tab === 'Primary' && primaryThreads.length === 0 && (
-              <EmptyState
-                icon={MessagesIcon}
-                title="No messages yet"
-                description="Search for a traveller to start a conversation."
-                actionLabel="Find people"
-                onAction={() => document.getElementById('cp-inbox-search')?.focus()}
-              />
-            )}
-            {!loading && !inboxError && !inboxWaiting && tab === 'Groups' && visibleGroups.length === 0 && (
-              <div className="px-6 py-10 text-center">
-                <p className="text-sm text-cp-faint">{search ? 'No groups match.' : 'No group chats yet.'}</p>
-                <button type="button" onClick={() => setGroupComposerOpen(true)} className="mt-4 rounded-full bg-[#2563EB] px-5 py-2.5 text-xs font-bold text-white transition active:scale-95">Create group</button>
-              </div>
-            )}
-            {!loading && !inboxError && !inboxWaiting && tab === 'Requests' && visibleRequests.length === 0 && <p className="px-6 py-12 text-center text-sm text-cp-faint">No message requests.</p>}
-          </aside>
+        {!wide && !conversationOpen && inboxList}
+        {wide && !conversationOpen && (
+          <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 px-8 text-center text-cp-sub" data-no-chat="">
+            <MessagesIcon size={40} />
+            <p className="m-0 text-[15px]">Choose a chat to read it here.</p>
+          </div>
         )}
 
         {conversationOpen && (
@@ -3161,6 +3176,7 @@ export default function MessagesSection({
                 </p>
               ) : (
                 <ChatComposer
+                  key={activeChatKey}
                   ref={composerRef}
                   inputRef={composerInputRef}
                   value={editingMessage ? editDraft : draft}

@@ -169,7 +169,7 @@ export default function JourneyTracker({ tripId, currentUser, supabase, onClose,
   };
 
   return (
-    <div className="cp-ambient absolute inset-0 z-[88] flex flex-col text-cp-ink">
+    <div className="cp-page cp-ambient absolute inset-0 z-[88] flex flex-col text-cp-ink">
       <header className="cp-glass-header relative z-10 flex shrink-0 items-center gap-3 px-3 pb-3">
         <button type="button" aria-label="Close journey tracker" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-ink transition-transform duration-150 hover:bg-white/[0.1] active:scale-90 cp-hit"><ArrowLeft size={20} /></button>
         <div className="min-w-0 flex-1">

@@ -698,7 +698,7 @@ const PublicProfileSection = ({
       )}
 
       {viewer && (
-        <div role="dialog" aria-modal="true" aria-label={viewer.type === 'reel' ? `Reel by ${handle}` : `Post by ${handle}`} className="fixed inset-0 z-[60] flex flex-col bg-black">
+        <div role="dialog" aria-modal="true" aria-label={viewer.type === 'reel' ? `Reel by ${handle}` : `Post by ${handle}`} className="cp-page fixed inset-0 z-[60] flex flex-col bg-black">
           <header className="cp-glass-header flex shrink-0 items-center gap-3 px-4 pb-3">
             <button type="button" aria-label="Close" onClick={() => setViewer(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] transition active:scale-90 cp-hit"><X size={18} /></button>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{handle}</span>

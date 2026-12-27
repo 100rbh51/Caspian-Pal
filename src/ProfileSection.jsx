@@ -1566,7 +1566,7 @@ const ProfileSection = ({
         <SkeletonGroup label="Loading profile"><ProfileSkeleton /></SkeletonGroup>
       ) : (
         <>
-          <section className="px-4 pb-4 pt-9">
+          <section className="px-4 pb-4 pt-9" data-profile-header="">
             <div className="flex items-center gap-4">
               <div className="relative shrink-0">
                 <button onClick={() => {
