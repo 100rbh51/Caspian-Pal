@@ -1,11 +1,12 @@
 // Route & stops for Post a trip / Edit trip: the map, a place search and the list of stops with
 // how you travel between them ("Leg 1: Delhi → Chennai by train").
-import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import CaspianDatePicker from './components/CaspianDatePicker';
 import { ArrowDown, ArrowUp, Loader2, MapPin, Plus, Search, Trash2, X } from 'lucide-react';
 import { MAX_STOPS, TRAVEL_MODES, distanceKm, newStop, travelModeOf } from './tripRoute';
 import { nameForPoint, searchPlacesOnline, suggestPlaces } from './placeSearch';
 import { fullPlaceLabel, placeDetailLine } from './placeLabels';
+import { samePlace, searchPlacesLive } from './liveSearch';
 import { ui } from './travelTheme';
 
 const TripRouteMap = lazy(() => import('./TripRouteMap'));
@@ -14,16 +15,50 @@ export const MapFallback = ({ height }) => (
   <div aria-hidden className="cp-skeleton w-full rounded-2xl" style={{ height }} />
 );
 
-/** A place box: suggestions from the built-in list as you type, a map search on Enter or the button. */
+/**
+ * A place box: suggestions as you type (the built-in list at once, then places across India), and a
+ * wider map search on Enter or the button.
+ */
 export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a city, town or trek', autoFocus = false }) {
   const [text, setText] = useState('');
   const [online, setOnline] = useState({ status: 'idle', term: '', results: [], error: '' });
+  const [live, setLive] = useState({ status: 'idle', term: '', results: [] });
+  const [adding, setAdding] = useState(false);
   const requestRef = useRef(0);
   const suggestions = useMemo(() => suggestPlaces(text), [text]);
   const term = text.trim();
+  // The latest onPick: a pick that waits for its district must add to the stops as they are by then.
+  const onPickRef = useRef(onPick);
+  useEffect(() => { onPickRef.current = onPick; }, [onPick]);
 
-  const pick = (place) => {
-    onPick(place);
+  useEffect(() => {
+    if (disabled || term.length < 3) return undefined;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchPlacesLive(term, { signal: controller.signal })
+        .then((results) => { if (!controller.signal.aborted) setLive({ status: 'done', term, results }); })
+        .catch(() => { if (!controller.signal.aborted) setLive({ status: 'failed', term, results: [] }); });
+    }, 300);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [disabled, term]);
+  // While the next letters load, the last answer stays on screen.
+  const liveRows = term.length >= 3 && live.term && term.startsWith(live.term) ? live.results : [];
+  const found = [...suggestions, ...liveRows.filter((place) => !suggestions.some((listed) => samePlace(listed, place)))].slice(0, 8);
+
+  const pick = async (place) => {
+    let chosen = place;
+    if (place.provider === 'photon') {
+      // This service doesn't give the district, so it is looked up once for the chosen point.
+      setAdding(true);
+      try {
+        const around = await nameForPoint(place.lat, place.lng, { signal: AbortSignal.timeout?.(5000) });
+        chosen = { ...place, district: around.district || '', state: place.state || around.state || '' };
+      } catch {
+        // Saved with its state only.
+      }
+      setAdding(false);
+    }
+    onPickRef.current(chosen);
     setText('');
     setOnline({ status: 'idle', term: '', results: [], error: '' });
   };
@@ -33,7 +68,9 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
     requestRef.current = request;
     setOnline({ status: 'loading', term, results: [], error: '' });
     try {
-      const results = await searchPlacesOnline(term);
+      // India first. With Indian matches already on screen, the button is for places elsewhere.
+      let results = liveRows.length ? [] : await searchPlacesOnline(term, { country: 'in' });
+      if (!results.length) results = await searchPlacesOnline(term);
       if (requestRef.current !== request) return;
       setOnline({ status: 'done', term, results, error: results.length ? '' : `No places found for “${term}”. Try another spelling.` });
     } catch (error) {
@@ -51,7 +88,7 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
           <Search size={15} aria-hidden className="pointer-events-none absolute left-3 top-3.5 text-cp-faint" />
           <input
             value={text}
-            disabled={disabled}
+            disabled={disabled || adding}
             autoFocus={autoFocus}
             maxLength={120}
             enterKeyHint="search"
@@ -59,7 +96,7 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return;
               event.preventDefault();
-              if (suggestions.length === 1 && !showOnline) pick(suggestions[0]);
+              if (found.length === 1 && !showOnline) void pick(found[0]);
               else void searchOnline();
             }}
             placeholder={placeholder}
@@ -72,19 +109,20 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
           {online.status === 'loading' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}Search
         </button>
       </div>
-      {(suggestions.length > 0 || showOnline || term.length >= 2) && term && (
+      {adding && <p role="status" className="text-xs text-cp-sub">Adding the place…</p>}
+      {(found.length > 0 || showOnline || term.length >= 2) && term && !adding && (
         <div role="listbox" aria-label="Places" className="overflow-hidden rounded-xl border border-white/[0.08] bg-cp-input">
-          {suggestions.map((place) => (
-            <button key={`list-${place.place_name}`} type="button" role="option" aria-selected="false" onClick={() => pick(place)} className={rowClass}>
+          {!showOnline && found.map((place) => (
+            <button key={`${place.source}-${place.place_name}-${place.lat},${place.lng}`} type="button" role="option" aria-selected="false" onClick={() => void pick(place)} className={rowClass}>
               <MapPin size={14} className="shrink-0 text-cp-link" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-cp-ink">{place.place_name}</span>
-                <span className="block truncate text-[11px] text-cp-sub">{placeDetailLine(place) || place.country}</span>
+                <span className="block truncate text-[11px] text-cp-sub">{place.line || placeDetailLine(place) || place.country}</span>
               </span>
             </button>
           ))}
           {showOnline && online.results.map((place, index) => (
-            <button key={`map-${index}-${place.lat},${place.lng}`} type="button" role="option" aria-selected="false" onClick={() => pick(place)} className={`${rowClass} border-t border-white/[0.06]`}>
+            <button key={`map-${index}-${place.lat},${place.lng}`} type="button" role="option" aria-selected="false" onClick={() => void pick(place)} className={`${rowClass} border-t border-white/[0.06]`}>
               <Search size={13} className="shrink-0 text-cp-sub" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-cp-ink">{place.place_name}</span>
@@ -96,8 +134,13 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
           {showOnline && online.error && <p className="border-t border-white/[0.06] px-3 py-2.5 text-xs text-cp-sub">{online.error}</p>}
           {!showOnline && term.length >= 2 && (
             <button type="button" onClick={() => void searchOnline()} className={`${rowClass} border-t border-white/[0.06] text-cp-link`}>
-              <Search size={13} className="shrink-0" />Search the map for “{term}”
+              <Search size={13} className="shrink-0" />{liveRows.length ? 'Not listed? Search the map, including abroad' : `Search the map for “${term}”`}
             </button>
+          )}
+          {!showOnline && liveRows.some((place) => place.provider === 'geonames') && (
+            <p className="border-t border-white/[0.06] px-3 py-1.5 text-[10px] text-cp-faint">
+              Place names: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>, GeoNames and OpenStreetMap
+            </p>
           )}
         </div>
       )}

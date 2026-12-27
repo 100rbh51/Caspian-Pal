@@ -277,7 +277,7 @@ const PRIVACY = {
             'Only the host and members of that trip can see it. It never appears on your profile or to anyone else.',
             'Sharing works while Caspian Pal is open. It stops when you turn it off, leave the trip or the trip is completed, and your last location is then cleared. We don’t keep a history of where you have been.',
             'Caspian Pal doesn’t track your location in the background.',
-            'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map, search for a place, or open a place that isn’t in the app’s own list of places (to find it on the map).',
+            'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map, search for a place, or open a place that isn’t in the app’s own list of places (to find it on the map). While you type a stop for a trip, what you have typed is also sent to two place search services, Open-Meteo and Photon, to suggest places. The same happens when a place you open isn’t found on the map.',
             'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Maps and directions stay inside the app. The trip status message you can share includes a map link to your last shared location, so the person you send it to can find you.',
             'Your home city is only what you type in your profile.'
           ]
@@ -663,7 +663,7 @@ const OPEN_SOURCE = {
         {
           list: [
             'Map tiles and map data © OpenStreetMap contributors, under the Open Database Licence (ODbL).',
-            'Place search uses Nominatim, with OpenStreetMap data.',
+            'Place search uses Nominatim and Photon, with OpenStreetMap data, and Open-Meteo, with GeoNames data (CC BY 4.0).',
             'Directions use OSRM (BSD 2-Clause License), with OpenStreetMap data.'
           ]
         }

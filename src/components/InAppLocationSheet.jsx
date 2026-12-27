@@ -20,6 +20,7 @@ import { ui } from '../travelTheme';
 import { removeMap } from '../trips/leafletMap';
 import { fetchRoute, formatDistance, formatDuration, metresBetween } from '../trips/routing';
 import { placeByName, searchPlacesOnline } from '../placeSearch';
+import { foldPlace, searchPlacesLive } from '../liveSearch';
 import { placeDetailLine } from '../placeLabels';
 import { cleanSearchTerm, placeNameOf } from '../tripUtils';
 import { searchCaspian } from '../searchApi';
@@ -75,9 +76,13 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
   useEffect(() => {
     if (pointState !== 'looking') return undefined;
     const controller = new AbortController();
+    const [first] = name.split(',');
     searchPlacesOnline(name, { signal: controller.signal })
-      .then((rows) => {
-        const found = (rows || []).find(hasPoint);
+      .catch(() => [])
+      .then(async (rows) => {
+        // Villages the map search doesn't know are looked up by name, district and state.
+        const found = (rows || []).find(hasPoint)
+          || (await searchPlacesLive(name, { signal: controller.signal })).find((place) => foldPlace(place.place_name) === foldPlace(first));
         if (found) setPoint({ lat: found.lat, lng: found.lng });
         setPointState(found ? 'ready' : 'none');
       })

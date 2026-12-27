@@ -326,13 +326,13 @@ const fromResult = (result) => {
   };
 };
 
-/** Places matching `query` from OpenStreetMap (up to 6). */
-export const searchPlacesOnline = async (query, { signal } = {}) => {
+/** Places matching `query` from OpenStreetMap (up to 6). `country` ("in") keeps to one country. */
+export const searchPlacesOnline = async (query, { signal, country = '' } = {}) => {
   const term = String(query || '').trim().slice(0, 120);
   if (term.length < 2) return [];
-  const key = `s:${fold(term)}`;
+  const key = `s:${country}:${fold(term)}`;
   if (cache.has(key)) return cache.get(key);
-  const url = `${NOMINATIM}/search?format=jsonv2&addressdetails=1&limit=6&accept-language=en&q=${encodeURIComponent(term)}`;
+  const url = `${NOMINATIM}/search?format=jsonv2&addressdetails=1&limit=6&accept-language=en${country ? `&countrycodes=${country}` : ''}&q=${encodeURIComponent(term)}`;
   const rows = await politely(() => getJson(url, signal));
   const places = (Array.isArray(rows) ? rows : []).map(fromResult).filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
   cache.set(key, places);
