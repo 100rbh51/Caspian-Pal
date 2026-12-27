@@ -78,6 +78,12 @@
     border-radius: 20px;
   }
   [data-device-frame] [data-notifications-drawer] { width: 400px; }
+  /* The shared sheet: its backdrop covers the whole window and the card has room to breathe. */
+  [data-device-frame] [data-cp-sheet],
+  :root:has([data-device-frame]) body > [data-cp-sheet] { max-width: none; margin: 0; }
+  :root:has([data-device-frame]) [data-cp-sheet] > .cp-sheet-up { max-height: 85vh; }
+  /* ID review and the full-screen route map are whole screens too. */
+  [data-device-frame] [data-admin-review] { max-width: none; }
 
   /* Tabs that read best as one column. */
   [data-device-frame] [data-stage='reels'] { padding-inline: max(0px, calc((100% - 460px) / 2)); background: #000; }

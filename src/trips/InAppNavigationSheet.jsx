@@ -11,12 +11,12 @@ import 'leaflet/dist/leaflet.css';
 import '../tripMap.css';
 import { Capacitor } from '@capacitor/core';
 import {
-  ArrowLeft, ArrowUp, ArrowUpLeft, ArrowUpRight, CornerUpLeft, CornerUpRight, ExternalLink, Flag, LocateFixed, Navigation, RotateCw, Undo2
+  ArrowLeft, ArrowUp, ArrowUpLeft, ArrowUpRight, CornerUpLeft, CornerUpRight, Flag, LocateFixed, Navigation, RotateCw, Undo2
 } from 'lucide-react';
 import { APP_FRAME } from '../appFrame';
 import { useBackLayer } from '../backStack';
 import { removeMap } from './leafletMap';
-import { fetchRoute, formatDistance, formatDuration, geoUri, metresBetween, metresFromLine, webDirectionsUrl } from './routing';
+import { fetchRoute, formatDistance, formatDuration, metresBetween, metresFromLine } from './routing';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors · Route: <a href="https://project-osrm.org" target="_blank" rel="noreferrer">OSRM</a>';
@@ -245,8 +245,6 @@ export default function InAppNavigationSheet({ destination, fallbackStart = null
     ? toNext + steps.slice(nextIndex).reduce((sum, step) => sum + step.distance, 0)
     : route.distance) : 0;
   const remainingTime = route && route.distance ? route.duration * Math.min(1, remaining / route.distance) : 0;
-  const native = Capacitor.isNativePlatform();
-  const externalHref = native ? geoUri(target[0], target[1], destination.name) : webDirectionsUrl(target[0], target[1], profile);
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`Directions to ${destination.name}`} data-nav-sheet={routeState} className={`${APP_FRAME} z-[96] flex flex-col bg-cp-bg text-cp-ink`}>
@@ -317,14 +315,6 @@ export default function InAppNavigationSheet({ destination, fallbackStart = null
         ) : (
           <p className="py-2 text-[14px] text-cp-sub">{routeState === 'locating' ? (locationNote || 'Finding your location…') : 'Finding the route…'}</p>
         )}
-        <a
-          href={externalHref}
-          {...(native ? {} : { target: '_blank', rel: 'noreferrer' })}
-          data-nav-external=""
-          className="mt-2 flex h-11 items-center justify-center gap-2 rounded-full border-[0.5px] border-white/[0.14] text-[13px] font-semibold text-cp-ink-2 active:bg-white/[0.06]"
-        >
-          <ExternalLink size={15} aria-hidden />Open in external maps app
-        </a>
       </section>
     </div>,
     document.body

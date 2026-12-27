@@ -72,7 +72,7 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
           {online.status === 'loading' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}Search
         </button>
       </div>
-      {term && (suggestions.length > 0 || showOnline) && (
+      {(suggestions.length > 0 || showOnline || term.length >= 2) && term && (
         <div role="listbox" aria-label="Places" className="overflow-hidden rounded-xl border border-white/[0.08] bg-cp-input">
           {suggestions.map((place) => (
             <button key={`list-${place.place_name}`} type="button" role="option" aria-selected="false" onClick={() => pick(place)} className={rowClass}>

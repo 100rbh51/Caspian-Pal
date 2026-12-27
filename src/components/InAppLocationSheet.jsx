@@ -11,15 +11,14 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../tripMap.css';
-import { Capacitor } from '@capacitor/core';
-import { ExternalLink, MapPin, Minus, Navigation, Plus, Search, X } from 'lucide-react';
+import { MapPin, Minus, Navigation, Plus, Search, X } from 'lucide-react';
 import { APP_FRAME } from '../appFrame';
 import { useBackLayer } from '../backStack';
 import { useSheetDrag } from '../useSheetDrag';
 import { SheetHandle, Skeleton, SkeletonGroup } from '../travelUi';
 import { ui } from '../travelTheme';
 import { removeMap } from '../trips/leafletMap';
-import { externalPlaceHref, fetchRoute, formatDistance, formatDuration, metresBetween } from '../trips/routing';
+import { fetchRoute, formatDistance, formatDuration, metresBetween } from '../trips/routing';
 import { placeByName, searchPlacesOnline } from '../placeSearch';
 import { placeDetailLine } from '../placeLabels';
 import { cleanSearchTerm, placeNameOf } from '../tripUtils';
@@ -166,8 +165,6 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
   }, [route]);
 
   const zoom = (step) => mapRef.current?.setZoom(mapRef.current.getZoom() + step);
-  const native = Capacitor.isNativePlatform();
-  const externalHref = externalPlaceHref({ lat: point?.lat, lng: point?.lng, label: name, query: place.query }, native);
   const trips = results.trips;
   const posts = results.posts;
   const seeAllLine = countLine([[trips.length, 'open trip'], [results.counts.reels || 0, 'Reel'], [posts.length, 'post']]);
@@ -247,14 +244,6 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
             >
               <Navigation size={17} aria-hidden />Start in-app GPS navigation
             </button>
-            <a
-              href={externalHref}
-              {...(native ? {} : { target: '_blank', rel: 'noreferrer' })}
-              data-location-external=""
-              className="mx-auto mt-1 flex h-11 w-fit items-center justify-center gap-1.5 px-2 text-[13px] font-medium text-cp-sub"
-            >
-              <ExternalLink size={13} aria-hidden />{place.queryLabel ? `${place.queryLabel} in external maps app` : 'Open in external maps app'}
-            </a>
           </div>
 
           <section aria-labelledby="cp-location-trips" className="mt-2 border-t border-cp-line pt-3" data-location-trips={results.status}>

@@ -3,6 +3,7 @@
 // state and union territory, cities and travel hubs, and countries abroad. Typing filters all of
 // them at once; the map search (OpenStreetMap) runs only when asked, as its usage policy requires.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Compass, Globe, Loader2, LocateFixed, Map as MapIcon, MapPin, Search, Type, X } from 'lucide-react';
 import { Sheet } from './travelUi';
 import { ui } from './travelTheme';
@@ -67,7 +68,7 @@ function buildOptions(groups) {
     id: `p:${item.name}`, kind: 'city', icon: MapPin, label: item.name, detail, count: countFor(groups, { place: item }),
     names: namesOf(item), key: choiceKey('place', item.name), choose: () => placeChoice(item, groups)
   });
-  const cities = INDIA_PLACES.map((item) => place(item, stateOf(item)?.name || 'India'));
+  const cities = INDIA_PLACES.map((item) => place(item, [item.district !== item.name && item.district, stateOf(item)?.name || 'India'].filter(Boolean).join(', ')));
   const abroad = ABROAD_PLACES.map((item) => place(item, item.country));
   const countries = COUNTRIES.map((country) => ({
     id: `c:${country.name}`, kind: 'country', icon: Globe, label: country.name, detail: KIND_LABEL.country,
@@ -230,6 +231,8 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
       </div>
 
       {open && (
+        // Outside the frosted filter bar: its blur would trap the sheet's backdrop inside the bar.
+        createPortal((
         <Sheet title="Trips starting from" onClose={close}>
           <div data-origin-picker="" className="min-w-0">
             <div className="sticky top-0 z-10 bg-cp-card pb-2 pt-0.5">
@@ -315,6 +318,7 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
             </div>
           </div>
         </Sheet>
+        ), document.querySelector('[data-app-frame]') || document.body)
       )}
     </>
   );

@@ -12,6 +12,7 @@ import { TripCostBreakdown } from './trips/TripBookingSheet';
 import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
 import RouteBuilder from './RouteBuilder';
+import { clearTripDraft, readDraftCover, readTripDraft, writeDraftCover, writeTripDraft } from './trips/tripDraft';
 import { STOP_COLUMNS, mainDestinationOf, newStop, normalizeStops, stopsPayload } from './tripRoute';
 import { placeByName } from './placeSearch';
 import { ESTIMATE_FIELDS, equalShare, equalShareRupees, formatMoney } from './tripMoney';
@@ -82,12 +83,21 @@ function Section({ number, icon: Icon, title, hint, children, id }) {
  */
 export default function CreateTripSheet({
   currentUser, supabase, travellerProfile, tripDefaults = null, editTrip = null,
-  onClose, onCreated, onSaved, onOpenTracker
+  onClose, onCreated, onSaved, onOpenTracker, onNeedVerification
 }) {
   const editing = Boolean(editTrip);
   const hostGender = travellerProfile?.gender || '';
-  const [form, setForm] = useState(() => initialForm(tripDefaults || {}, hostGender, editTrip));
-  const [stops, setStops] = useState([]);
+  // A draft from before the ID check comes back; dates that have passed are chosen again.
+  const [draft] = useState(() => (editing ? null : readTripDraft(currentUser?.id)));
+  const [form, setForm] = useState(() => {
+    const fresh = initialForm(tripDefaults || {}, hostGender, editTrip);
+    if (!draft) return fresh;
+    const restored = { ...fresh, ...draft.form };
+    return restored.start_date && restored.start_date < todayIST() ? { ...restored, start_date: fresh.start_date, end_date: fresh.end_date } : restored;
+  });
+  const [stops, setStops] = useState(() => draft?.stops || []);
+  const [keepDraft, setKeepDraft] = useState(Boolean(draft));
+  const [draftNote, setDraftNote] = useState(draft ? 'Your saved draft is back.' : '');
   const [stopsState, setStopsState] = useState(editing ? 'loading' : 'ready');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -99,6 +109,26 @@ export default function CreateTripSheet({
   const [cover, setCover] = useState(() => ({ url: isHostCover(editTrip?.cover_url) ? editTrip.cover_url : '', file: null, preview: '' }));
   const [coverNote, setCoverNote] = useState('');
   useEffect(() => () => { if (cover.preview) URL.revokeObjectURL(cover.preview); }, [cover.preview]);
+  useEffect(() => {
+    if (!draft) return undefined;
+    let active = true;
+    void readDraftCover(currentUser.id).then((file) => {
+      if (active && file) setCover((now) => (now.file ? now : { url: '', file, preview: URL.createObjectURL(file) }));
+    });
+    return () => { active = false; };
+  }, [currentUser?.id, draft]);
+  // Once there is a draft, it follows every change.
+  useEffect(() => { if (keepDraft) writeTripDraft(currentUser.id, form, stops); }, [currentUser?.id, form, keepDraft, stops]);
+  useEffect(() => { if (keepDraft && cover.file) void writeDraftCover(currentUser.id, cover.file); }, [cover.file, currentUser?.id, keepDraft]);
+  const startFresh = () => {
+    clearTripDraft(currentUser.id);
+    setKeepDraft(false);
+    setDraftNote('');
+    setForm(initialForm(tripDefaults || {}, hostGender, null));
+    setStops([]);
+    setErrors({});
+    setCover({ url: '', file: null, preview: '' });
+  };
   const pickCover = (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -248,6 +278,16 @@ export default function CreateTripSheet({
   const submit = async (event) => {
     event.preventDefault();
     if (busy || locked || !currentUser?.id || !validate()) return;
+    if (!editing && !travellerProfile?.is_verified) {
+      const saved = writeTripDraft(currentUser.id, form, stops);
+      if (cover.file) void writeDraftCover(currentUser.id, cover.file);
+      setKeepDraft(saved);
+      setDraftNote(saved
+        ? 'Draft saved on this device. Verify your ID, then publish.'
+        : 'Verify your ID to publish. Keep this open: the draft could not be saved.');
+      onNeedVerification?.();
+      return;
+    }
     setBusy(true);
     setServerError('');
     setCoverNote('');
@@ -287,13 +327,15 @@ export default function CreateTripSheet({
       onClose();
       return;
     }
+    setKeepDraft(false);
+    clearTripDraft(currentUser.id);
     setCreatedTrip({ ...data, routeSaved: !stopsError });
     onCreated?.(data);
   };
 
   if (createdTrip) {
     return (
-      <Sheet title="Trip posted" onClose={onClose}>
+      <Sheet title="Trip published" onClose={onClose}>
         <div className="flex flex-col items-center py-4 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.05] text-cp-good">
             <CheckCircle2 size={26} strokeWidth={1.75} />
@@ -333,12 +375,21 @@ export default function CreateTripSheet({
             </p>
           )}
           <button type="submit" form="cp-create-trip" disabled={busy || locked || stopsState === 'loading'} className={`${ui.primary} mb-1 h-12 w-full text-[15px]`} data-trip-submit>
-            {busy ? (editing ? 'Saving…' : 'Posting…') : editing ? 'Save changes' : 'Post trip'}
+            {busy ? (editing ? 'Saving…' : 'Publishing…') : editing ? 'Save changes' : 'Publish trip'}
           </button>
         </>
       )}
     >
       <form id="cp-create-trip" data-trip-form="" onSubmit={submit} noValidate className="space-y-3 pt-1">
+        {draftNote && (
+          <p role="status" data-trip-draft="" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[0.05] px-3 py-2.5 text-xs text-cp-ink">
+            <span className="min-w-0">{draftNote}</span>
+            <button type="button" onClick={startFresh} className="shrink-0 font-semibold text-cp-link cp-hit">Start fresh</button>
+          </p>
+        )}
+        {!editing && !travellerProfile?.is_verified && !draftNote && (
+          <p data-trip-verify-note="" className="m-0 text-xs text-cp-sub">Fill in your trip first. You verify your ID when you publish.</p>
+        )}
         {locked && (
           <p className="flex items-start gap-2 py-1 text-xs text-cp-sub">
             <Lock size={14} className="mt-px shrink-0" />Trip details are locked once companions are locked.

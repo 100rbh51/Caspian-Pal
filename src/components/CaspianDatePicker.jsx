@@ -254,6 +254,13 @@ export function CaspianDateRange({ from = '', to = '', onChange, min, max, field
     onChange({ from: first, to: end < first ? first : end });
     close();
   };
+  // A length counts from the start already picked, else from today.
+  const stay = (days) => {
+    const start = from || today;
+    const end = addDays(start, days - 1);
+    preset(start, max && end > max ? max : end);
+  };
+  const lasts = (days) => Boolean(from && to) && addDays(from, days - 1) === to;
   // This weekend is the coming Saturday and Sunday; on a Sunday, just today.
   const day = weekdayOf(today);
   const saturday = day === 0 ? today : addDays(today, 6 - day);
@@ -302,8 +309,11 @@ export function CaspianDateRange({ from = '', to = '', onChange, min, max, field
           onPick={pick}
           chips={(
             <div className="flex flex-wrap gap-1.5 border-t border-cp-line pt-2" data-calendar-chips="">
+              {[1, 2, 3, 4, 5, 7].map((days) => (
+                <button key={days} type="button" data-days={days} aria-pressed={lasts(days)} onClick={() => stay(days)} className={lasts(days) ? 'h-9 rounded-full bg-[#2563EB] px-3 text-[12.5px] font-semibold text-white' : chip}>{days === 1 ? '1 day' : `${days} days`}</button>
+              ))}
               <button type="button" onClick={() => preset(saturday, sunday)} className={chip}>This weekend</button>
-              <button type="button" onClick={() => preset(today, addDays(today, 6))} className={chip}>Next 7 days</button>
+
               <button type="button" onClick={() => { onChange({ from: '', to: '' }); close(); }} className={chip}>Clear</button>
             </div>
           )}

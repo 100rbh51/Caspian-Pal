@@ -133,21 +133,3 @@ export async function fetchRoute(from, to, profile = 'driving', { destination = 
   routeCache.set(key, result);
   return result;
 }
-
-/** The phone's own maps app (Android geo: link) for a point, with a label. */
-export const geoUri = (lat, lng, label = '') => `geo:${lat},${lng}?q=${lat},${lng}${label ? `(${encodeURIComponent(label)})` : ''}`;
-
-/** Directions on the Maps website, for a browser (no maps app to hand off to). */
-export const webDirectionsUrl = (lat, lng, profile = 'driving') => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=${profile === 'walking' ? 'walking' : 'driving'}`;
-
-/**
- * A place in the phone's own maps app on Android, or the Maps website in a browser: by point when
- * we have one, else by what to look for ("hostels and homestays in Sahson"). Only for an explicit
- * "Open in external maps app" tap; everything else stays in the app.
- */
-export const externalPlaceHref = ({ lat, lng, label = '', query = '' }, native) => {
-  const hasPoint = Number.isFinite(lat) && Number.isFinite(lng);
-  if (native) return hasPoint && !query ? geoUri(lat, lng, label) : `geo:0,0?q=${encodeURIComponent(query || label)}`;
-  const target = hasPoint && !query ? `${lat},${lng}` : encodeURIComponent(query || label);
-  return `https://www.google.com/maps/search/?api=1&query=${target}`;
-};

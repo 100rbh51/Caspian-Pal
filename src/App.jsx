@@ -2906,11 +2906,7 @@ export default function App() {
 
   const openCreateTrip = () => {
     setCreateChooserOpen(false);
-    // Hosting needs a verified government ID; the sheet explains why and starts the check.
-    if (!travellerProfile?.is_verified) {
-      setVerificationIntent('host');
-      return;
-    }
+    // Anyone can write a trip; publishing it needs a verified government ID.
     setCreateTripOpen(true);
   };
 
@@ -6719,6 +6715,7 @@ export default function App() {
                 setTab('trips');
               }}
               onOpenTracker={(tripId) => setJourneyTripId(tripId)}
+              onNeedVerification={() => setVerificationIntent('host')}
             />
           </Suspense>
         )}

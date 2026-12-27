@@ -278,7 +278,7 @@ const PRIVACY = {
             'Sharing works while Caspian Pal is open. It stops when you turn it off, leave the trip or the trip is completed, and your last location is then cleared. We don’t keep a history of where you have been.',
             'Caspian Pal doesn’t track your location in the background.',
             'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map, search for a place, or open a place that isn’t in the app’s own list of places (to find it on the map).',
-            'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Open in external maps app hands the place or destination to your maps app, and only when you tap it.',
+            'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Maps and directions stay inside the app. The trip status message you can share includes a map link to your last shared location, so the person you send it to can find you.',
             'Your home city is only what you type in your profile.'
           ]
         }
