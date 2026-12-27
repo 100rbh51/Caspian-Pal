@@ -1,7 +1,8 @@
 // Explore's "From" filter: a button showing where trips should start from, and a sheet to choose it.
 // The sheet lists Anywhere and Near me, where open trips start from right now, Delhi NCR with every
 // state and union territory, cities and travel hubs, and countries abroad. Typing filters all of
-// them at once; the map search (OpenStreetMap) runs only when asked, as its usage policy requires.
+// them at once, and places across India (villages, towns, landmarks) join as you type (liveSearch).
+// The map search (OpenStreetMap) runs only when asked, as its usage policy requires.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Compass, Globe, Loader2, LocateFixed, Map as MapIcon, MapPin, Search, Type, X } from 'lucide-react';
@@ -9,7 +10,9 @@ import { Sheet } from './travelUi';
 import { ui } from './travelTheme';
 import { useBackLayer } from './backStack';
 import { todayIST } from './tripUtils';
-import { searchPlacesOnline } from './placeSearch';
+import { placeByName, searchPlacesOnline } from './placeSearch';
+import { samePlace, useLivePlaces } from './liveSearch';
+import PlaceCredit from './components/PlaceCredit';
 import { getDevicePosition } from './devicePosition';
 import {
   ABROAD_PLACES, COUNTRIES, INDIA_PLACES, KIND_LABEL, REGIONS, choiceKey, countFor, countryChoice, fold, groupChoice,
@@ -155,6 +158,20 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
       .map((entry) => entry.option);
   }, [options, term]);
 
+  // Places from the live search that the list above doesn't already show, one row for each name.
+  const liveRows = useLivePlaces(term, !open);
+  const livePlaces = useMemo(() => {
+    const seen = new Set();
+    return liveRows.filter((place) => {
+      const listed = placeByName(place.place_name);
+      return !(listed && samePlace(listed, place) && matches.some((option) => fold(option.label) === fold(listed.place_name)));
+    }).map((place) => {
+      const made = onlineChoice(place, groups);
+      // A place off the built-in list says which district it is in.
+      return { place, choice: made && made.detail === [place.state, place.country].filter(Boolean).join(', ') ? { ...made, detail: place.line } : made };
+    }).filter(({ choice }) => choice && !seen.has(choice.key) && seen.add(choice.key));
+  }, [groups, liveRows, matches]);
+
   const pick = (choice) => {
     if (!choice) return;
     onChange(choice);
@@ -247,10 +264,12 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
                     if (event.key !== 'Enter') return;
                     event.preventDefault();
                     const top = matches[0];
+                    const exact = livePlaces.find(({ place }) => fold(place.place_name) === fold(term));
                     if (top && matchScore(top.names, term) >= 90) pick(top.choose());
+                    else if (exact) pick(exact.choice);
                     else void searchOnline();
                   }}
-                  placeholder="City, state or country"
+                  placeholder="City, town or village"
                   aria-label="Search places"
                   className={`${ui.input} pl-9 pr-9`}
                 />
@@ -296,6 +315,15 @@ export default function OriginPicker({ supabase, userId, value, onChange, blocke
                         selected={selectedKey === choiceKey('text', term)} onClick={() => pick(textChoice(term))} />
                     )}
                   </Section>
+                  {livePlaces.length > 0 && (
+                    <Section title="Places in India">
+                      {livePlaces.map(({ place, choice }) => (
+                        <OptionRow key={`live-${place.lat},${place.lng}`} icon={MapPin} kind="live" label={place.place_name} detail={place.line}
+                          selected={selectedKey === choice.key} onClick={() => pick(choice)} />
+                      ))}
+                      <PlaceCredit className="px-2.5 pt-1" />
+                    </Section>
+                  )}
                   {term.length >= 2 && (
                     <Section title="On the map">
                       {showOnline && online.results.map(({ result, choice }, index) => (

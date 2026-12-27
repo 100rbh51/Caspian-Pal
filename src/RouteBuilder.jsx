@@ -6,7 +6,8 @@ import { ArrowDown, ArrowUp, Loader2, MapPin, Plus, Search, Trash2, X } from 'lu
 import { MAX_STOPS, TRAVEL_MODES, distanceKm, newStop, travelModeOf } from './tripRoute';
 import { nameForPoint, searchPlacesOnline, suggestPlaces } from './placeSearch';
 import { fullPlaceLabel, placeDetailLine } from './placeLabels';
-import { samePlace, searchPlacesLive } from './liveSearch';
+import { samePlace, useLivePlaces } from './liveSearch';
+import PlaceCredit from './components/PlaceCredit';
 import { ui } from './travelTheme';
 
 const TripRouteMap = lazy(() => import('./TripRouteMap'));
@@ -22,7 +23,6 @@ export const MapFallback = ({ height }) => (
 export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a city, town or trek', autoFocus = false }) {
   const [text, setText] = useState('');
   const [online, setOnline] = useState({ status: 'idle', term: '', results: [], error: '' });
-  const [live, setLive] = useState({ status: 'idle', term: '', results: [] });
   const [adding, setAdding] = useState(false);
   const requestRef = useRef(0);
   const suggestions = useMemo(() => suggestPlaces(text), [text]);
@@ -30,19 +30,7 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
   // The latest onPick: a pick that waits for its district must add to the stops as they are by then.
   const onPickRef = useRef(onPick);
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
-
-  useEffect(() => {
-    if (disabled || term.length < 3) return undefined;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      searchPlacesLive(term, { signal: controller.signal })
-        .then((results) => { if (!controller.signal.aborted) setLive({ status: 'done', term, results }); })
-        .catch(() => { if (!controller.signal.aborted) setLive({ status: 'failed', term, results: [] }); });
-    }, 300);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [disabled, term]);
-  // While the next letters load, the last answer stays on screen.
-  const liveRows = term.length >= 3 && live.term && term.startsWith(live.term) ? live.results : [];
+  const liveRows = useLivePlaces(term, disabled);
   const found = [...suggestions, ...liveRows.filter((place) => !suggestions.some((listed) => samePlace(listed, place)))].slice(0, 8);
 
   const pick = async (place) => {
@@ -138,9 +126,7 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
             </button>
           )}
           {!showOnline && liveRows.some((place) => place.provider === 'geonames') && (
-            <p className="border-t border-white/[0.06] px-3 py-1.5 text-[10px] text-cp-faint">
-              Place names: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>, GeoNames and OpenStreetMap
-            </p>
+            <PlaceCredit className="border-t border-white/[0.06] px-3 py-1.5" />
           )}
         </div>
       )}

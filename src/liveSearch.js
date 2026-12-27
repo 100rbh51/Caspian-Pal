@@ -1,6 +1,7 @@
 // Places in India as you type. Two services built for that: Open-Meteo's place search (GeoNames data,
 // knows villages and their districts) and Photon (OpenStreetMap data, knows landmarks, colonies and
 // stations). The OpenStreetMap search in placeSearch.js is not used here: its rules forbid typeahead.
+import { useEffect, useState } from 'react';
 import { distanceKm } from './tripRoute';
 
 const OPEN_METEO = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -87,3 +88,19 @@ export const searchPlacesLive = async (query, { signal } = {}) => {
   if (answers.every((answer) => answer.status === 'fulfilled')) cache.set(key, places);
   return places;
 };
+
+/** Live places for a search box: asks 300 ms after typing stops, and keeps the last answer while the next loads. */
+export function useLivePlaces(term, disabled = false) {
+  const [live, setLive] = useState({ term: '', results: [] });
+  useEffect(() => {
+    if (disabled || term.length < 3) return undefined;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchPlacesLive(term, { signal: controller.signal })
+        .then((results) => { if (!controller.signal.aborted) setLive({ term, results }); })
+        .catch(() => { if (!controller.signal.aborted) setLive({ term, results: [] }); });
+    }, 300);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [disabled, term]);
+  return term.length >= 3 && live.term && term.startsWith(live.term) ? live.results : [];
+}
