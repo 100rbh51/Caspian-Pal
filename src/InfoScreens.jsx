@@ -311,7 +311,7 @@ function HelpPage({ supabase, currentUser, onOpenPage, onOpenLegal }) {
   const faqs = [
     ['How do I find travel companions?', 'Open Trips, filter by destination, dates and budget, then send a join request with a short intro.'],
     ['What is a CP-TRIP ID?', 'Every trip gets a unique ID like CP-TRIP-001. Search it to find that exact trip.'],
-    ['How do I get verified?', 'Open the Safety Centre and tap Verify ID, then take photos of your government ID and a live selfie, or use a DigiLocker document. Your phone checks the photos, then our safety team reviews every request, usually within 24 hours. Your phone blacks out the ID number on card photos before they upload, leaving the last 4 characters.'],
+    ['How do I get verified?', 'Open the Safety Centre and tap Verify ID, then take photos of your government ID and a live selfie. Your phone checks the photos, then our safety team reviews every request, usually within 24 hours. Your phone blacks out the ID number on card photos before they upload, leaving the last 4 characters.'],
     ['Does Caspian Pal track my live location?', 'Only when you choose, on a trip, while the app is open. It stops when you turn it off, leave or the trip ends.'],
     ['How do I take a break or delete my account?', 'Settings and privacy → Account → Deactivate or delete. Deleting takes effect after 45 days, and signing in before then keeps your account.']
   ];

@@ -377,6 +377,21 @@ const PRIVACY = {
       ]
     },
     {
+      id: 'grievance',
+      heading: 'Grievance Officer (India IT Rules)',
+      blocks: [
+        'For complaints about content, conduct, your data or your account under India’s IT Rules, contact our Grievance Officer.',
+        {
+          list: [
+            'Name: Saurabh Pal',
+            'Email: support@caspianpal.me',
+            'Address: Ghaziabad, Uttar Pradesh, India',
+            'Response timeline: within 24 hours'
+          ]
+        }
+      ]
+    },
+    {
       id: 'children',
       heading: 'Children',
       blocks: [
@@ -498,7 +513,7 @@ const RETENTION = {
     {
       id: 'id-check',
       heading: 'Your ID check',
-      blocks: ['We keep the last 4 characters of your ID number, a locked one-way fingerprint of it so one ID can verify only one account, the name and date of birth on it, and the photos or DigiLocker document you sent. They are kept while your verification is in use and deleted with your account.']
+      blocks: ['We keep the last 4 characters of your ID number, a locked one-way fingerprint of it so one ID can verify only one account, the name and date of birth on it, and the photos or document you sent. They are kept while your verification is in use and deleted with your account.']
     },
     {
       id: 'earnings',

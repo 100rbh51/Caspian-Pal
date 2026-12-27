@@ -10,9 +10,8 @@
 //      approves or rejects it; the phone's results only help the reviewer.
 // The typed number is never sent: only its last 4 characters and a one-way hash.
 // VerificationFlow is the content (Settings shows it on its page); the default export is a sheet.
-// Two ways in: "Verify with DigiLocker" (the DigiLocker sign-in once its build settings are in place,
-// digilocker.js; until then a document shared from the DigiLocker app and a selfie, reviewed by the
-// team), and "Upload government ID + selfie".
+// One way in: "Upload Govt ID + selfie". A DigiLocker sign-in (digilocker.js) is offered too only
+// when its build settings are in place.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import CaspianDatePicker from './components/CaspianDatePicker';
 import {
@@ -99,17 +98,13 @@ function OptionRow({ id, icon: Icon, title, detail, onClick, disabled = false })
   );
 }
 
-// The two ways to verify. DigiLocker opens its sign-in once API Setu access is set up; until then it
-// takes a document shared from the DigiLocker app, reviewed by the team like the ID check.
-function VerifyOptions({ userId, retry = false, onDigilockerDocument, onIdPhotos }) {
+// Upload Govt ID + selfie, reviewed by the team. The DigiLocker sign-in appears beside it only once
+// API Setu access is set up (digilockerReady).
+function VerifyOptions({ userId, retry = false, onIdPhotos }) {
   const ready = digilockerReady();
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState('');
   const digilocker = async () => {
-    if (!ready) {
-      onDigilockerDocument();
-      return;
-    }
     if (opening) return;
     setOpening(true);
     setProblem('');
@@ -124,15 +119,18 @@ function VerifyOptions({ userId, retry = false, onDigilockerDocument, onIdPhotos
   return (
     <div data-digilocker={ready ? 'ready' : 'document'}>
       <div className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
-        <OptionRow
-          id="digilocker"
-          icon={FileCheck}
-          title={opening ? 'Opening DigiLocker…' : 'Verify with DigiLocker'}
-          detail={ready ? 'Sign in to DigiLocker and share your ID.' : 'Share an Aadhaar, PAN or driving licence from the DigiLocker app.'}
-          disabled={opening}
-          onClick={() => void digilocker()}
-        />
-        <OptionRow id="id-photos" icon={IdCard} title={retry ? 'Try again with your ID + selfie' : 'Upload government ID + selfie'} detail="Photos of your ID and a live selfie." onClick={onIdPhotos} />
+        {/* Offered only when the real DigiLocker sign-in is set up in this build. */}
+        {ready && (
+          <OptionRow
+            id="digilocker"
+            icon={FileCheck}
+            title={opening ? 'Opening…' : 'Verify Govt ID'}
+            detail="Sign in to DigiLocker and share your ID."
+            disabled={opening}
+            onClick={() => void digilocker()}
+          />
+        )}
+        <OptionRow id="id-photos" icon={IdCard} title={retry ? 'Try again with your ID + selfie' : 'Upload Govt ID + selfie'} detail="Photos of your ID and a live selfie." onClick={onIdPhotos} />
       </div>
       {problem && <p role="alert" className="mt-2 text-xs text-cp-danger">{problem}</p>}
     </div>
@@ -547,7 +545,7 @@ export function VerificationFlow({ supabase, userId, intent = 'settings', onVeri
                 Needed to host or join trips. {REVIEW_LINE}.
               </StatusCard>
             )}
-            <VerifyOptions userId={userId} retry={Boolean(lastDecision)} onDigilockerDocument={() => start('digilocker')} onIdPhotos={() => start('id')} />
+            <VerifyOptions userId={userId} retry={Boolean(lastDecision)} onIdPhotos={() => start('id')} />
             <PrivacyPoints onOpenPrivacy={onOpenPrivacy} />
           </>
         )}
