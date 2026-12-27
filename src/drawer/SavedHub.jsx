@@ -188,7 +188,7 @@ export default function SavedHub({ supabase, currentUser, initialTab = 'all', on
             icon={Bookmark}
             title="Nothing saved yet"
             description="Tap the save button on a post, Reel or trip to keep it here for later."
-            actionLabel="Explore trips"
+            actionLabel="See trips"
             onAction={onExplore}
             className="py-16"
           />
@@ -218,7 +218,7 @@ export default function SavedHub({ supabase, currentUser, initialTab = 'all', on
     if (tab === 'trips') {
       return trips.length
         ? <div className="pt-1">{tripList(trips)}</div>
-        : <EmptyState icon={MapPin} title="No saved trips" description="Save a trip from Explore to compare plans and come back to it." actionLabel="Explore trips" onAction={onExplore} className="py-16" />;
+        : <EmptyState icon={MapPin} title="No saved trips" description="Save a trip from Trips to compare plans and come back to it." actionLabel="See trips" onAction={onExplore} className="py-16" />;
     }
     return collections.length
       ? (

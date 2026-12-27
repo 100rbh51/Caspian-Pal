@@ -784,13 +784,12 @@ export default function App() {
   // The member whose sign-in is confirmed (or restored at launch), and whether their profile is fresh.
   const signedInUserIdRef = useRef(bootState.user?.id || '');
   // Set by a tap on the tab bar, so the starting tab is never changed under the member.
-  const navTappedRef = useRef(false);
-  const startTabForRef = useRef('');
   const profileSyncedRef = useRef(false);
   const profileSetupPromises = useRef(new Map());
 
   // dashboard
-  const [tab, setTab] = useState('home');
+  // Trips come first: the app opens on the open trips, not on a feed.
+  const [tab, setTab] = useState('trips');
   const [mountedTabs, setMountedTabs] = useState({ home: true });
   const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   const [networkRefreshKey, setNetworkRefreshKey] = useState(0);
@@ -1838,28 +1837,6 @@ export default function App() {
       // The address stays as it is; the post is open either way.
     }
   }, [postLinkPending]);
-  // Someone who follows nobody yet starts on Explore, where the open trips are, not on an empty
-  // Home. The answer is remembered per account, so the next start opens there at once. A tap on the
-  // tab bar, or a link being opened, keeps them where they are.
-  useEffect(() => {
-    const userId = currentUser?.id;
-    if (screen !== 'dashboard' || !userId || startTabForRef.current === userId) return;
-    startTabForRef.current = userId;
-    const key = `caspian.startExplore.${userId}`;
-    const fromLink = Boolean(pendingProfileLink() || pendingTripLink() || /^\/(@|%40|t\/)/i.test(window.location.pathname) || /[?&](post|reel|u)=/.test(window.location.search));
-    const goExplore = () => {
-      if (!fromLink && !navTappedRef.current && signedInUserIdRef.current === userId) setTab((current) => (current === 'home' ? 'trips' : current));
-    };
-    let remembered = '';
-    try { remembered = window.localStorage.getItem(key) || ''; } catch { /* Storage blocked: ask the server. */ }
-    if (remembered === '1') goExplore();
-    void supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId).eq('status', 'accepted').then(({ count, error }) => {
-      if (error || count === null) return;
-      try { window.localStorage.setItem(key, count === 0 ? '1' : '0'); } catch { /* Asked again next time. */ }
-      if (count === 0) goExplore();
-    });
-  }, [screen, currentUser?.id]);
-
   // Android App Links (assetlinks.json): a caspianpal.me trip or profile link opened in the app.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return undefined;
@@ -2480,7 +2457,7 @@ export default function App() {
     setOauthSignIn(false);
     setLaunchSplash(false);
     setCurrentUser(null);
-    setTab('home');
+    setTab('trips');
     setScreen('welcome');
   }, []);
 
@@ -2532,7 +2509,7 @@ export default function App() {
       signedInUserIdRef.current = user.id;
       setCurrentUser((previous) => (previous?.id === user.id ? { ...previous, ...user } : user));
       if (isNewSignIn) {
-        setTab('home');
+        setTab('trips');
         setScreen('dashboard');
       }
       setOauthSignIn(false);
@@ -5300,16 +5277,15 @@ export default function App() {
   const openPreferences = useCallback(() => setPreferencesOpen(true), []);
   // Bottom navigation tabs.
   const navItems = [
+    // Trip requests waiting for an answer show as a dot; the label carries the count.
+    { key: 'trips', label: 'Trips', Icon: ExploreIcon, badge: visibleTripPendingCount, dot: true, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
     { key: 'home', label: 'Home', Icon: HomeIcon },
     { key: 'search', label: 'Search', Icon: SearchIcon },
-    // Trip requests waiting for an answer show as a dot; the label carries the count.
-    { key: 'trips', label: 'Explore', Icon: ExploreIcon, badge: visibleTripPendingCount, dot: true, badgeLabel: (count) => `${count} trip request${count === 1 ? '' : 's'} waiting` },
     { key: 'reels', label: 'Reels', Icon: ReelsIcon },
     // Chats with unread messages, not single messages: a chatty friend counts once.
     { key: 'message', label: 'Messages', Icon: MessagesIcon, badge: unreadChatCount, badgeLabel: (count) => `${count} unread chat${count === 1 ? '' : 's'}` }
   ];
   const selectNavTab = (key) => {
-    navTappedRef.current = true;
     if (key === 'home') openFeedHome();
     else if (key === 'search' && tab === 'search') setSearchRefreshToken((token) => token + 1);
     else setTab(key);
@@ -5649,7 +5625,7 @@ export default function App() {
                         icon={Route}
                         title="Your feed is empty"
                         description="Follow travellers or post a trip."
-                        actionLabel="Post a trip"
+                        actionLabel="Host a trip"
                         onAction={openCreateTrip}
                         className="pb-3"
                       />
@@ -6651,7 +6627,7 @@ export default function App() {
                 <button type="button" aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:text-cp-ink active:scale-90 cp-hit"><X size={17} /></button>
               </header>
               {[
-                [Route, 'Post a trip', 'Add your dates and budget, and see who wants to come along', openCreateTrip, true],
+                [Route, 'Host a trip', 'Add your dates and budget, and see who wants to come along', openCreateTrip, true],
                 [ReelsIcon, 'Post a Reel', 'A short clip of the place, the stay or the food', openReelStudio, false],
                 [ImagePlus, 'Share a post', 'Photos from your trip, with a caption', () => { setCreateChooserOpen(false); openPostComposer(); }, false],
                 [CircleFadingPlus, 'Add a story', 'Share a 24-hour moment from your day', 'story', false]

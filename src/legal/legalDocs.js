@@ -81,7 +81,7 @@ const TERMS = {
       heading: 'Fees, sponsored cards and partner links',
       blocks: [
         'Caspian Pal only takes a fee on a trip when the trip’s cost breakdown shows one. The breakdown shows the host’s share, Caspian Pal’s fee and the total per traveller before you ask to join.',
-        'We may show a few cards marked Sponsored between Reels and between trips in Explore. They never appear in messages, group chats, navigation or ID checks, we don’t use your activity to choose them, and you can hide any of them. Before sponsored cards first appear, we’ll tell you in the app.',
+        'We may show a few cards marked Sponsored between Reels and between trips in the Trips tab. They never appear in messages, group chats, navigation or ID checks, we don’t use your activity to choose them, and you can hide any of them. Before sponsored cards first appear, we’ll tell you in the app.',
         'Trip pages can list stays, rentals or trip insurance marked Partner. Partners are added by our team, and we may earn a commission when you book with them. The booking is between you and the partner, so check their terms before you pay.'
       ]
     },
@@ -210,7 +210,7 @@ const PRIVACY = {
           list: [
             'Account details: the email address from your sign-in, your name, username, profile photo, bio, home city, website and interests.',
             'Travel preferences: your pace, budget, trip types, how you like to travel and places you’ve visited.',
-            'What you create: posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip cover photos, trip chats and expense records.',
+            'What you create: posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip cover photos, trip chats, expense records and an optional UPI ID.',
             'Government ID check: the ID type, the name and date of birth on it, the last 4 characters of the number, a one-way fingerprint of the number, and photos of the ID and a selfie.',
             'Safety details: your emergency contact’s name and phone number, your safety check-in setting, reports you send and messages to our support team.',
             'Creator earnings: your Caspian Coins balance and Coin history, your withdrawals, and the payout details you save: a UPI ID, or a bank account’s full number, IFSC and the name on it. The full account number is stored encrypted; the app shows only its last 4 digits.'
@@ -293,8 +293,10 @@ const PRIVACY = {
             'Your name, username and profile photo can always be seen, so people can find you. That includes anyone who opens a link to your profile (caspianpal.me/@username), even without an account.',
             'With a public account, anyone on Caspian Pal can see your profile, posts and Reels. With a private account, only followers you approve can.',
             'Stories follow your story settings, including Close Friends and Hide your story from.',
-            'Trips you host appear in Explore with their plan, dates, budget and cover photo (yours if you add one, otherwise a photo of the place). When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
+            'Trips you host appear in the Trips tab with their plan, dates, budget and cover photo (yours if you add one, otherwise a photo of the place). When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
             'A trip link (caspianpal.me/t/ and a trip code) works only after the trip’s host or a companion shares it. Then anyone with the link, even without an account, can see the trip’s title, place and start city, dates, budget per person, seats left, cover photo, and the host’s first name and Verified badge, until the trip stops taking companions.',
+            'When you ask to join a trip, its host also sees whether your government ID is verified, how many trips you have completed, your average companion rating and how many ratings it comes from, and people you have both finished trips with.',
+            'If you add a UPI ID, it is shown only to a trip member who owes you money on that trip, so their UPI app can pay you. Payments happen between your banks: Caspian Pal never receives, holds or sees the money, and “received” means the person paid said so.',
             'Messages are seen only by the people in the chat.',
             'Communities are seen only by their members. If a community’s admin makes it public, anyone on Caspian Pal can see its name, description, photo and member count and join it. Its chat stays members only.',
             'Your emergency contact is seen only by you. Your ID is seen only by our review team.',

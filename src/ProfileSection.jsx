@@ -1731,7 +1731,7 @@ const ProfileSection = ({
                 <EmptyState
                   icon={Luggage}
                   title="No upcoming trips yet"
-                  description="Host one, or join one in Explore."
+                  description="Host one, or join one in Trips."
                   actionLabel={typeof onCreateTrip === 'function' ? 'Create a trip' : ''}
                   onAction={onCreateTrip}
                   className="py-8"

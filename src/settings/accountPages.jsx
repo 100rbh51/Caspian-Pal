@@ -337,10 +337,12 @@ async function collectArchive(supabase, userId) {
     optional('user_safety_settings')
   ]);
   if (profileResult.error) throw profileResult.error;
+  const { data: upiId } = await supabase.rpc('caspian_my_upi_id');
   return {
     exported_at: new Date().toISOString(),
     app: 'Caspian Pal',
     account: profileResult.data,
+    upi_id: upiId || null,
     trips: { hosted: hostedTrips, memberships, join_requests: joinRequests, saved: savedTrips },
     posts,
     reels,

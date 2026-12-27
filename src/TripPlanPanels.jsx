@@ -19,6 +19,8 @@ import { MapFallback } from './RouteBuilder';
 import { shareWithDevice } from './deviceShare';
 import { WEBSITE_URL } from './privacyDefaults';
 import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
+import { fetchPayeeUpiId, upiNote, upiPayLink } from './trips/upi';
+import UpiIdField from './trips/UpiIdField';
 
 const TripRouteMap = lazy(() => import('./TripRouteMap'));
 const InAppNavigationSheet = lazy(() => import('./trips/InAppNavigationSheet'));
@@ -319,6 +321,27 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
   }, [load]);
 
   const balances = useMemo(() => tripBalances(expenses, shares), [expenses, shares]);
+  // UPI IDs of the people you owe, and whether you have saved your own.
+  const [payees, setPayees] = useState({});
+  const [copied, setCopied] = useState('');
+  const owedTo = balances.debts.filter((debt) => debt.from === userId).map((debt) => debt.to).join(',');
+  useEffect(() => {
+    let active = true;
+    const ids = owedTo ? owedTo.split(',') : [];
+    void Promise.all(ids.map(async (id) => [id, (await fetchPayeeUpiId(supabase, trip.id, id)).upiId])).then((rows) => {
+      if (active) setPayees(Object.fromEntries(rows));
+    });
+    return () => { active = false; };
+  }, [supabase, trip.id, owedTo]);
+  const copyPayment = async (debt) => {
+    const text = `${formatMoney(debt.amount)} to ${nameOf(profiles, debt.to, userId)} for ${upiNote(trip.title)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(debt.to);
+    } catch {
+      setError('Could not copy. The amount is shown above.');
+    }
+  };
   const mine = balances.people.get(userId) || { paid: 0, share: 0, owes: 0, owed: 0 };
   const myShares = useMemo(() => new Map(shares.filter((share) => share.user_id === userId).map((share) => [share.expense_id, share])), [shares, userId]);
 
@@ -408,17 +431,34 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
                   const canSettle = debt.to === userId || isHost;
                   const key = `settle-${debt.from}-${debt.to}`;
                   return (
-                    <li key={`${debt.from}-${debt.to}`} className="flex items-center gap-2 py-2">
+                    <li key={`${debt.from}-${debt.to}`} className="py-2">
+                      <div className="flex items-center gap-2">
                       <TravellerAvatar profile={profiles[debt.from]} size="h-7 w-7" />
                       <p className="min-w-0 flex-1 text-[12px] leading-snug text-cp-ink">
                         <span className="font-semibold">{nameOf(profiles, debt.from, userId)}</span> {debt.from === userId ? 'owe' : 'owes'} <span className="font-semibold">{debt.to === userId ? 'you' : nameOf(profiles, debt.to, userId)}</span>
                         <span className="block text-[13px] font-bold tabular-nums text-cp-link">{formatMoney(debt.amount)}</span>
                       </p>
                       {canSettle ? (
-                        <button type="button" disabled={Boolean(busy)} onClick={() => void settle(debt)} className={`${ui.secondary} h-8 shrink-0 px-2.5 text-[11px] cp-hit`}>{busy === key ? 'Saving…' : 'Mark paid'}</button>
+                        <button type="button" disabled={Boolean(busy)} onClick={() => void settle(debt)} className={`${ui.secondary} h-8 shrink-0 px-2.5 text-[11px] cp-hit`}>{busy === key ? 'Saving…' : debt.to === userId ? 'Mark received' : 'Mark settled'}</button>
                       ) : debt.from === userId ? (
-                        <span className="shrink-0 text-[10px] text-cp-faint">They mark it paid</span>
+                        <span className="shrink-0 text-[10px] text-cp-faint">They mark it received</span>
                       ) : null}
+                      </div>
+                      {debt.from === userId && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 pl-9" data-upi-pay="">
+                          {payees[debt.to] && (
+                            <a href={upiPayLink({ upiId: payees[debt.to], name: nameOf(profiles, debt.to, userId), amount: debt.amount, note: upiNote(trip.title) })} className={`${ui.primary} h-9 px-3.5 text-[12px] no-underline`} data-upi-link="">
+                              Pay via UPI
+                            </a>
+                          )}
+                          <button type="button" onClick={() => void copyPayment(debt)} className={`${ui.secondary} h-9 px-3 text-[12px]`} data-upi-copy="">
+                            {copied === debt.to ? <><Check size={13} />Copied</> : 'Copy amount and note'}
+                          </button>
+                          <p className="m-0 w-full break-all text-[11px] text-cp-faint">
+                            {payees[debt.to] ? <>UPI ID <span className="select-all font-mono text-cp-sub">{payees[debt.to]}</span></> : 'They haven’t added a UPI ID. Ask them for it, or pay in cash.'}
+                          </p>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -426,11 +466,13 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
             )}
             {lastSettled && (
               <p className="mt-1.5 flex items-center gap-2 text-[11px] text-cp-sub">
-                Marked as paid.
+                Marked as received.
                 <button type="button" disabled={Boolean(busy)} onClick={() => void settle(lastSettled, false)} className="inline-flex items-center gap-1 font-semibold text-cp-link"><Undo2 size={12} />Undo</button>
               </p>
             )}
           </div>
+
+          {balances.debts.some((debt) => debt.to === userId) && <UpiIdField supabase={supabase} />}
 
           {expenses.length > 0 && (
             <div>
@@ -465,7 +507,7 @@ export function ExpenseSplitter({ supabase, trip, userId, isHost }) {
           {balances.byCategory.length > 1 && (
             <p className="text-[11px] tabular-nums text-cp-faint">{balances.byCategory.map((row) => `${row.label} ${formatMoney(row.amount)}`).join(' · ')}</p>
           )}
-          <p className="text-[11px] text-cp-faint">{completed ? 'The trip is completed, so expenses are final. You can still mark debts as paid.' : 'Only people on this trip can see these expenses. Pay each other directly, then mark it paid here.'}</p>
+          <p className="text-[11px] text-cp-faint">{completed ? 'The trip is completed, so expenses are final. You can still mark debts as received.' : 'Only people on this trip can see these expenses. Pay each other directly, then the person paid marks it received.'}</p>
         </>
       )}
     </section>

@@ -17,6 +17,7 @@ import {
 } from './settingsKit';
 import { messageRuleLabel, saveJsonFile, todayStamp, useSettings } from './settingsContext';
 import { usePeople } from './settingsHooks';
+import UpiIdField from '../trips/UpiIdField';
 
 /* ---------------- Notifications ---------------- */
 
@@ -60,7 +61,7 @@ export function NotificationsPage() {
 /* ---------------- Trips and Explore ---------------- */
 
 export function TripsExplorePage() {
-  const { profile, settings, savePrivacy, onOpenPreferences, go } = useSettings();
+  const { supabase, profile, settings, savePrivacy, onOpenPreferences, go } = useSettings();
   const defaults = settings.trip_defaults;
   const hostGender = profile?.gender || '';
   const topics = settings.feed_topics?.length || 0;
@@ -81,6 +82,9 @@ export function TripsExplorePage() {
           ])}
         />
         <ToggleRow id="default-trusted" icon={ShieldCheck} label="Extra trusted travellers only" description="New trips accept requests only from people who have completed a Caspian Pal trip. Everyone already needs a verified government ID." checked={Boolean(defaults.trusted_only)} onChange={() => void savePrivacy('trip_defaults', { ...defaults, trusted_only: !defaults.trusted_only })} />
+      </SettingsSection>
+      <SettingsSection id="upi" title="Trip payments" footer="Used only to open the payer's UPI app when you settle trip expenses.">
+        <div className="px-4 py-1.5"><UpiIdField supabase={supabase} /></div>
       </SettingsSection>
       <SettingsSection title="Trip requests">
         <LinkRow id="trip-requests-link" icon={Luggage} label="Who can request to join your trips" value="Verified ID" onClick={() => go('trip-dms')} />

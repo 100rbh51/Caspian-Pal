@@ -73,7 +73,7 @@ const AREAS = [
   ['safety', ShieldCheck, 'Emergency contact, trip check-ins, ID verification and reports.'],
   ['notifications', Bell, 'Choose the notifications you get about trips, messages and activity.'],
   ['chat', MessagesIcon, 'Message sound, who can message you, read receipts and chat history.'],
-  ['trips', Compass, 'Travel preferences, new trip defaults and your Home feed.'],
+  ['trips', Compass, 'Travel preferences, your UPI ID, new trip defaults and your Home feed.'],
   ['storage', Database, 'See and clear the app cache, and save mobile data.'],
   ['more', Ellipsis, 'Appearance, terms, policies, guidelines and support.']
 ];
@@ -134,6 +134,7 @@ const SEARCH_ENTRIES = [
   ['New follower notifications', 'notifications', 'notify-followers', 'followers follow'],
   ['Daily time reminder', 'notifications', 'daily-reminder', 'screen time usage limit'],
   ['Travel preferences', 'trips', 'travel-preferences', 'budget pace interests regions'],
+  ['UPI ID for trip payments', 'trips', 'upi', 'upi payment pay settle expense money bank'],
   ['Who can join new trips', 'trips', 'default-gender', 'girls only boys only gender default'],
   ['Extra trusted travellers only for new trips', 'trips', 'default-trusted', 'default trusted completed trips'],
   ['Feed topics', 'feed-topics', '', 'home recommendations interests'],

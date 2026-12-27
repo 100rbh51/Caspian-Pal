@@ -28,6 +28,7 @@ import { rankTripsForStyle, tripStyleScore } from './travelStyle';
 import useEdgeFade from './drawer/useEdgeFade';
 import { removeHostCover, tripCoverFor } from './trips/tripCovers';
 import { shareTripLink } from './tripLink';
+import ApplicantTrustCard from './trips/ApplicantTrustCard';
 import { userError } from './userMessages';
 import { AD_PLACEMENTS, useMonetization, useSponsoredCards, withSponsoredSlots } from './monetization/AdSlotConfig';
 import NativeAdCard from './monetization/NativeAdCard';
@@ -39,7 +40,7 @@ import DestinationPartnersCard from './trips/DestinationPartnersCard';
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
 
 const VIEWS = [
-  ['explore', 'Explore'],
+  ['explore', 'Open trips'],
   ['mine', 'My trips'],
   ['requests', 'Requests']
 ];
@@ -248,7 +249,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
   );
 }
 
-function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenProfile }) {
+function RequestRow({ supabase, request, requester, trip, busy, onRespond, onOpenProfile }) {
   return (
     <article className="border-b border-cp-line px-4 py-3.5">
       {trip && (
@@ -264,13 +265,11 @@ function RequestRow({ request, requester, stats, trip, busy, onRespond, onOpenPr
           <button type="button" onClick={() => onOpenProfile?.(request.requester_id)} className="flex max-w-full items-center gap-1 text-left text-sm font-semibold text-cp-ink">
             <span className="truncate">{requester?.username || 'traveller'}</span><VerifiedBadge verified={requester?.is_verified} />
           </button>
-          <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-cp-sub">
-            {requester?.gender && <span>{requester.gender}</span>}
-            <RatingSummary stats={stats} />
-          </p>
+          {requester?.gender && <p className="m-0 text-[11px] text-cp-sub">{requester.gender}</p>}
           {request.intro_note && <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-cp-ink">“{request.intro_note}”</p>}
         </div>
       </div>
+      <ApplicantTrustCard supabase={supabase} requestId={request.id} />
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button type="button" disabled={busy} onClick={() => onRespond(request, false)} className={`${ui.secondary} h-9 rounded-full text-[13px] cp-hit`}>Decline</button>
         <button type="button" disabled={busy} onClick={() => onRespond(request, true)} className={`${ui.primary} h-9 rounded-full text-[13px] cp-hit`}>{busy ? 'Saving…' : 'Accept'}</button>
@@ -408,6 +407,12 @@ export default function TripsSection({
   const blockedKey = (travellerProfile?.blocked_users || []).join(',');
   const blockedUsers = useMemo(() => new Set(blockedKey ? blockedKey.split(',') : []), [blockedKey]);
   const [view, setView] = useState('explore');
+  // "Join a trip": the open trips, with the list brought up to the top of the screen.
+  const viewsBarRef = useRef(null);
+  const joinATrip = () => {
+    setView('explore');
+    viewsBarRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [region, setRegion] = useState('All');
@@ -1032,18 +1037,22 @@ export default function TripsSection({
   return (
     <section className="relative flex h-full min-h-0 flex-col bg-transparent text-cp-ink">
       <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8" data-explore-scroller="">
-      {/* The title, the views and the search and filters stay at the top on frosted glass while the
-          trips scroll under them. */}
-      <div className="cp-glass-bar sticky top-0 z-20 shadow-[0_var(--cp-hair)_0_var(--cp-line)]">
-        <div className="flex items-center justify-between gap-3 px-4 pt-2">
-          <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Explore</h1>
-          <div className="flex shrink-0 items-center gap-2">
-            {isAdmin && onOpenAdminReview && (
-              <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink transition active:scale-90 cp-hit" data-admin-review-open><ShieldCheck size={17} /></button>
-            )}
-            <button type="button" onClick={onCreateTrip} className={`${ui.primary} h-9 shrink-0 rounded-full px-3.5 text-[13px] cp-hit`}><Plus size={16} />Post a trip</button>
-          </div>
+      {/* What the app is for, and its two actions, before anything else. It scrolls away; the views,
+          search and filters below stay at the top on frosted glass. */}
+      <div className="px-4 pb-3 pt-2" data-trips-intro="">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Trips</h1>
+          {isAdmin && onOpenAdminReview && (
+            <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink transition active:scale-90 cp-hit" data-admin-review-open><ShieldCheck size={17} /></button>
+          )}
         </div>
+        <p className="m-0 mt-1 text-[14px] leading-snug text-cp-sub">Verified travel companions. Split expenses. Travel together.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={joinATrip} className={`${ui.primary} h-11 rounded-full text-[14px]`} data-trips-join=""><Search size={16} />Join a trip</button>
+          <button type="button" onClick={onCreateTrip} className={`${ui.secondary} h-11 rounded-full text-[14px]`} data-trips-host=""><Plus size={16} />Host a trip</button>
+        </div>
+      </div>
+      <div ref={viewsBarRef} className="cp-glass-bar sticky top-0 z-20 shadow-[0_var(--cp-hair)_0_var(--cp-line)]">
         <div role="tablist" aria-label="Trips views" className="mt-1 grid grid-cols-3 px-2">
           {VIEWS.map(([key, label]) => (
             <button
@@ -1158,7 +1167,7 @@ export default function TripsSection({
               icon={Compass}
               title={debouncedQuery || region !== 'All' || activeFilterCount ? 'No trips on this route yet' : 'No trips posted yet'}
               description="Post your dates and find companions."
-              actionLabel="Post a trip"
+              actionLabel="Host a trip"
               onAction={onCreateTrip}
             />
           )
@@ -1169,7 +1178,7 @@ export default function TripsSection({
             <div className="px-4"><MineTabs value={mineSelected} counts={mineCounts} onChange={setMineTab} /></div>
             {mineSelected === 'hosted' && renderTrips(mineGroups.hosted, 'You are not hosting any upcoming trips.', {
               editable: true,
-              emptyAction: <button type="button" onClick={onCreateTrip} className={`${ui.primary} mt-3 h-10 rounded-full px-5 text-sm cp-hit`}><Plus size={16} />Post a trip</button>
+              emptyAction: <button type="button" onClick={onCreateTrip} className={`${ui.primary} mt-3 h-10 rounded-full px-5 text-sm cp-hit`}><Plus size={16} />Host a trip</button>
             })}
             {mineSelected === 'joined' && renderTrips(mineGroups.joined, 'Upcoming trips you join show up here.', {
               emptyAction: <button type="button" onClick={() => setView('explore')} className={`${ui.secondary} mt-3 h-10 rounded-full px-5 text-sm cp-hit`}><Compass size={16} />Explore trips</button>
@@ -1199,9 +1208,9 @@ export default function TripsSection({
               {incoming.map((request) => (
                 <RequestRow
                   key={request.id}
+                  supabase={supabase}
                   request={request}
                   requester={profiles[request.requester_id]}
-                  stats={stats.get(request.requester_id)}
                   trip={tripsById[request.trip_id]}
                   busy={actionBusy === `respond-${request.id}`}
                   onRespond={respond}
@@ -1231,7 +1240,6 @@ export default function TripsSection({
             myRequest={myRequests[detailTrip.id]}
             requests={detailRequests}
             profiles={profiles}
-            stats={stats}
             introNote={introNote}
             onIntroChange={setIntroNote}
             actionBusy={actionBusy}
@@ -1327,7 +1335,7 @@ export default function TripsSection({
 }
 
 function TripDetail({
-  trip, host, hostStats, viewer, role, isHost, myRequest, requests, profiles, stats,
+  trip, host, hostStats, viewer, role, isHost, myRequest, requests, profiles,
   introNote, onIntroChange, actionBusy, actionError, actionNeedsVerify = false, confirmAction,
   onRequest, onWithdraw, onVerify, onRespond, onCancel, onLeave, onOpenJourney, onOpenChat, onOpenProfile,
   saved = false, onToggleSave = null, onReport = null,
@@ -1439,9 +1447,9 @@ function TripDetail({
               {requests.map((request) => (
                 <RequestRow
                   key={request.id}
+                  supabase={supabase}
                   request={request}
                   requester={profiles[request.requester_id]}
-                  stats={stats.get(request.requester_id)}
                   busy={actionBusy === `respond-${request.id}`}
                   onRespond={onRespond}
                   onOpenProfile={onOpenProfile}

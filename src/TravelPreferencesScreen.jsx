@@ -277,7 +277,7 @@ export default function TravelPreferencesScreen({ supabase, currentUser, onClose
               <input type="checkbox" checked={form.personalise} onChange={(event) => set('personalise')(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#2563EB]" />
               <span className="min-w-0">
                 <span className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles size={14} aria-hidden className="text-cp-link" />Personalise my suggestions</span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-cp-sub">Show matching trips first in Explore, explain matches in Connect and put posts about your trip types first on Home.</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-cp-sub">Show matching trips first in Trips, explain matches in Connect and put posts about your trip types first on Home.</span>
               </span>
             </label>
             {error && <p role="alert" className="m-0 px-1 text-xs text-rose-300">{error}</p>}

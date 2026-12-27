@@ -363,7 +363,7 @@ export function ModeEmpty({ mode, onCreateTrip }) {
         icon={Route}
         title="No open trips right now"
         description="Post your dates and find companions."
-        actionLabel="Post a trip"
+        actionLabel="Host a trip"
         onAction={onCreateTrip}
         className="py-12"
       />
