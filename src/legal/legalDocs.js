@@ -386,7 +386,7 @@ const PRIVACY = {
             'Name: Saurabh Pal',
             'Email: support@caspianpal.me',
             'Address: Ghaziabad, Uttar Pradesh, India',
-            'Response timeline: within 24 hours'
+            'Response timeline: Acknowledged within 24 hours and resolved within 15 days'
           ]
         }
       ]

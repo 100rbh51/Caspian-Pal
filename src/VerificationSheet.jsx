@@ -782,7 +782,7 @@ export default function VerificationSheet({ supabase, userId, intent = 'settings
   const [busy, setBusy] = useState(false);
   const title = intent === 'join' ? 'Verify to join trips' : intent === 'host' ? 'Verify to host trips' : 'ID verification';
   return (
-    <Sheet title={title} onClose={onClose} busy={busy}>
+    <Sheet full title={title} onClose={onClose} busy={busy}>
       <div className="pt-1">
         <VerificationFlow
           supabase={supabase}

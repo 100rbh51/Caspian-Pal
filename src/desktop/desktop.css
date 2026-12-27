@@ -82,17 +82,27 @@
   [data-device-frame] [data-cp-sheet],
   :root:has([data-device-frame]) body > [data-cp-sheet] { max-width: none; margin: 0; }
   :root:has([data-device-frame]) [data-cp-sheet] > .cp-sheet-up { max-height: 85vh; }
-  /* Wide workspaces (Host a trip, trip details): the form or details left, the map right. */
-  :root:has([data-device-frame]) [data-cp-sheet] > .cp-sheet-up[data-cp-wide] { width: min(1200px, calc(100% - 48px)); height: 92vh; max-height: 92vh; }
-  [data-cp-wide] [data-sheet-grab] > div:first-child { visibility: hidden; height: 8px; overflow: hidden; }
-  .cp-wide-body { display: grid; min-height: 0; flex: 1; grid-template-columns: minmax(440px, 5fr) 7fr; grid-template-rows: minmax(0, 1fr); }
-  .cp-wide-aside { min-height: 0; min-width: 0; padding: 0 20px 4px 4px; }
+  /* Full workspaces (Host a trip, trip details, ID check): the whole window, nothing behind showing.
+     Wide ones put the form or details left and the map right. */
+  :root:has([data-device-frame]) [data-cp-sheet] > .cp-sheet-up[data-cp-full] { width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
+  [data-cp-full] [data-sheet-grab] { border-bottom: 1px solid var(--cp-line); margin-bottom: 12px; }
+  [data-cp-full] [data-sheet-grab] > div:first-child { display: none; }
+  [data-cp-full] [data-sheet-grab] > header { padding-block: 12px; }
+  [data-cp-full]:not([data-cp-wide]) [data-sheet-body],
+  [data-cp-full]:not([data-cp-wide]) [data-sheet-footer] { padding-inline: max(20px, calc((100% - 560px) / 2)); }
+  /* Header across the top; the form and its footer on the left; the map all the way down the right. */
+  :root:has([data-device-frame]) [data-cp-sheet] > .cp-sheet-up[data-cp-wide] { display: grid; grid-template-columns: max(440px, calc(100% * 5 / 12)) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 0 !important; }
+  [data-cp-wide] > [data-sheet-grab] { grid-column: 1 / -1; }
+  .cp-wide-body { display: contents; }
+  [data-cp-wide] [data-sheet-body] { grid-column: 1; grid-row: 2; }
+  [data-cp-wide] > [data-sheet-footer] { grid-column: 1; grid-row: 3; padding-bottom: 12px; }
+  .cp-wide-aside { grid-column: 2; grid-row: 2 / 4; min-height: 0; min-width: 0; padding: 0 20px 16px 4px; }
   /* The place sheet: details left, the map filling the right. */
-  :root:has([data-device-frame]) [data-location-panel] { position: relative; width: min(1100px, calc(100% - 48px)); height: 86vh; max-height: 86vh; }
+  :root:has([data-device-frame]) [data-location-panel] { position: relative; width: 100%; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
   :root:has([data-device-frame]) [data-location-panel] > [data-sheet-grab],
-  :root:has([data-device-frame]) [data-location-panel] > [data-location-body] { width: 420px; }
+  :root:has([data-device-frame]) [data-location-panel] > [data-location-body] { width: 480px; }
   :root:has([data-device-frame]) [data-location-panel] > [data-sheet-grab] > div:first-child { visibility: hidden; }
-  :root:has([data-device-frame]) [data-location-panel] [data-location-map] { position: absolute; inset: 16px 16px 16px 432px; height: auto; }
+  :root:has([data-device-frame]) [data-location-panel] [data-location-map] { position: absolute; inset: 16px 16px 16px 492px; height: auto; }
   /* ID review and the full-screen route map are whole screens too. */
   [data-device-frame] [data-admin-review] { max-width: none; }
 

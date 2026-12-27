@@ -11,10 +11,11 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../tripMap.css';
-import { MapPin, Minus, Navigation, Plane, Plus, Search, X } from 'lucide-react';
+import { ArrowLeft, MapPin, Minus, Navigation, Plane, Plus, Search, X } from 'lucide-react';
 import { APP_FRAME } from '../appFrame';
 import { useBackLayer } from '../backStack';
 import { useSheetDrag } from '../useSheetDrag';
+import { useWideLayout } from '../desktop/wide';
 import { SheetHandle, Skeleton, SkeletonGroup } from '../travelUi';
 import { ui } from '../travelTheme';
 import { removeMap } from '../trips/leafletMap';
@@ -71,7 +72,9 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layersRef = useRef({});
-  const handleProps = useSheetDrag(panelRef, { onClose });
+  // The whole window on a laptop, with a Back button in place of drag to close.
+  const wide = useWideLayout();
+  const handleProps = useSheetDrag(panelRef, { onClose, disabled: wide });
   // Directions open over this sheet with their own back layer, so Back closes them first.
   useBackLayer(true, onClose);
 
@@ -204,6 +207,11 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
       >
         <div data-sheet-grab="" {...handleProps} className="shrink-0 touch-none select-none">
           <div className="pb-1 pt-2"><SheetHandle /></div>
+          {wide && (
+            <button type="button" data-sheet-back="" onClick={onClose} className="mx-4 mb-2 mt-1 flex h-10 items-center gap-1.5 rounded-full bg-white/[0.07] pl-3 pr-4 text-[13px] font-semibold text-cp-ink hover:bg-white/10">
+              <ArrowLeft size={16} aria-hidden />Back
+            </button>
+          )}
           <header className="flex items-start gap-3 px-4 pb-3 pt-1.5">
             <span aria-hidden className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/[0.14] text-cp-link">
               <MapPin size={18} strokeWidth={2} />

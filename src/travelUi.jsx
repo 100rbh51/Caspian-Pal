@@ -1,7 +1,7 @@
 // Small shared UI pieces for trips, the journey tracker and travel profiles.
 // Colours follow the Caspian dark theme tokens defined in index.css.
 import React, { useRef, useState } from 'react';
-import { BadgeCheck, Ban, BedDouble, Car, Mountain, Plus, Search, Star, Utensils, X } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Ban, BedDouble, Car, Mountain, Plus, Search, Star, Utensils, X } from 'lucide-react';
 import { mergeClasses, ui } from './travelTheme';
 import { useSheetDrag } from './useSheetDrag';
 import { useWideLayout } from './desktop/wide';
@@ -299,11 +299,14 @@ export const SheetHandle = ({ className = '' }) => <div aria-hidden className={m
 // handle or header. It always stays inside the phone frame: the backdrop is never wider than the
 // frame (430px at most), the panel is at most 82% of the screen tall, and only the body scrolls, so
 // the header and footer stay put.
-export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy, wide = false }) => {
+export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy, wide = false, full = false }) => {
   const panelRef = useRef(null);
-  const handleProps = useSheetDrag(panelRef, { onClose, disabled: busy });
-  // wide: on a laptop the sheet is a two-column workspace with its map on the right.
-  const isWide = useWideLayout() && wide;
+  // On a laptop, wide and full sheets take the whole window: wide with its map on the right, full
+  // with one centred column. Neither drags closed there; Back and Close do that.
+  const desktop = useWideLayout();
+  const isWide = desktop && wide;
+  const isFull = desktop && (wide || full);
+  const handleProps = useSheetDrag(panelRef, { onClose, disabled: busy || isFull });
   const [aside, setAside] = useState(null);
   return (
     <div data-cp-sheet="" className="cp-fade-in fixed inset-0 z-[85] mx-auto box-border flex w-full max-w-[min(100vw,430px)] items-end justify-center overflow-hidden bg-black/60" onClick={() => !busy && onClose()}>
@@ -315,23 +318,29 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
         aria-labelledby={labelledBy}
         onClick={(event) => event.stopPropagation()}
         data-cp-wide={isWide ? '' : undefined}
+        data-cp-full={isFull ? '' : undefined}
         className="cp-sheet-up box-border flex max-h-[min(82dvh,82%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[22px] bg-cp-card text-cp-ink shadow-[0_-1px_0_var(--cp-line),0_-12px_32px_rgba(0,0,0,0.35)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
         <div data-sheet-grab="" {...handleProps} className="shrink-0 touch-none select-none">
           <div className="pb-1 pt-2"><SheetHandle /></div>
           <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-1.5">
-            <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 break-words text-[17px] font-bold leading-snug tracking-[-0.02em]">{title}</h2>
+            {isFull && (
+              <button type="button" data-sheet-back="" disabled={busy} onClick={onClose} className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] pl-3 pr-4 text-[13px] font-semibold text-cp-ink hover:bg-white/10 disabled:opacity-40">
+                <ArrowLeft size={16} aria-hidden />{wide ? 'Back to Trips' : 'Back'}
+              </button>
+            )}
+            <h2 id={labelledBy} className="m-0 line-clamp-2 min-w-0 flex-1 break-words text-[17px] font-bold leading-snug tracking-[-0.02em]">{title}</h2>
             <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40 cp-hit"><X size={17} /></button>
           </header>
         </div>
         <SheetAside.Provider value={{ wide: isWide, node: isWide ? aside : null }}>
           <div className={isWide ? 'cp-wide-body' : 'contents'}>
-            <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
+            <div data-sheet-body="" className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
             {isWide && <div ref={setAside} data-sheet-aside="" className="cp-wide-aside" />}
           </div>
         </SheetAside.Provider>
-        {footer && <div className="shrink-0 border-t border-cp-line px-5 pt-3">{footer}</div>}
+        {footer && <div data-sheet-footer="" className="shrink-0 border-t border-cp-line px-5 pt-3">{footer}</div>}
       </section>
     </div>
   );
