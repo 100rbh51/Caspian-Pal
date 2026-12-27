@@ -191,7 +191,7 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
                   <div className="ml-[13px] border-l-2 border-dashed border-white/[0.12] py-2 pl-5">
                     <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-cp-sub">
                       <Mode size={12} className="text-cp-link" />
-                      <span className="truncate">{legLabel}</span>
+                      <span className="line-clamp-2 min-w-0 whitespace-normal">{legLabel}</span>
                       {km > 0 && <span className="shrink-0 font-normal tabular-nums text-cp-faint">· {km.toLocaleString('en-IN')} km</span>}
                     </p>
                     <ModePicker value={stop.travel_mode || 'road'} onChange={(mode) => update(index, { travel_mode: mode })} legLabel={legLabel} />
@@ -201,15 +201,22 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
                   <span className={`mt-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold tabular-nums text-white ${isFirst ? 'bg-[#1D4ED8] ring-2 ring-[#2563EB]/30' : 'bg-[#2563EB]'}`}>{index + 1}</span>
                   <div className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5">
                     <div className="flex items-center gap-1.5">
-                      <input
-                        value={stop.place_name}
-                        maxLength={120}
-                        disabled={disabled}
-                        onChange={(event) => update(index, { place_name: event.target.value })}
-                        aria-label={`Stop ${index + 1} name`}
-                        className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-cp-ink outline-none placeholder:text-cp-faint"
-                        placeholder="Place name"
-                      />
+                      {/* Long names wrap to two lines: the hidden copy sets the height of the box. */}
+                      <span className="grid min-w-0 flex-1 text-[14px] font-semibold leading-5">
+                        <span aria-hidden className="invisible col-start-1 row-start-1 line-clamp-2 whitespace-pre-wrap break-words">{stop.place_name || ' '}</span>
+                        <textarea
+                          rows={1}
+                          value={stop.place_name}
+                          maxLength={120}
+                          disabled={disabled}
+                          onChange={(event) => update(index, { place_name: event.target.value.replace(/[\r\n]+/g, ' ') })}
+                          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
+                          aria-label={`Stop ${index + 1} name`}
+                          data-stop-name
+                          className="col-start-1 row-start-1 h-full w-full min-w-0 resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent text-cp-ink outline-none placeholder:text-cp-faint"
+                          placeholder="Place name"
+                        />
+                      </span>
                       <button type="button" aria-label={`Move stop ${index + 1} up`} disabled={disabled || isFirst} onClick={() => move(index, -1)} className="rounded-full p-1 text-cp-sub disabled:opacity-25"><ArrowUp size={14} /></button>
                       <button type="button" aria-label={`Move stop ${index + 1} down`} disabled={disabled || isLast} onClick={() => move(index, 1)} className="rounded-full p-1 text-cp-sub disabled:opacity-25"><ArrowDown size={14} /></button>
                       <button type="button" aria-label={`Remove stop ${index + 1}`} disabled={disabled} onClick={() => remove(index)} className="rounded-full p-1 text-cp-sub hover:text-cp-danger disabled:opacity-25"><Trash2 size={14} /></button>
