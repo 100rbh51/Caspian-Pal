@@ -20,6 +20,8 @@ import { ui } from '../travelTheme';
 import { removeMap } from '../trips/leafletMap';
 import { fetchRoute, formatDistance, formatDuration, metresBetween } from '../trips/routing';
 import { placeByName, searchPlacesOnline } from '../placeSearch';
+import GoogleRouteMap from '../google/GoogleRouteMap';
+import { googleEnabled } from '../google/googleMaps';
 import { foldPlace, searchPlacesLive } from '../liveSearch';
 import { placeDetailLine } from '../placeLabels';
 import { cleanSearchTerm, placeNameOf } from '../tripUtils';
@@ -192,6 +194,7 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
         aria-modal="true"
         aria-labelledby="cp-location-title"
         onClick={(event) => event.stopPropagation()}
+        data-location-panel=""
         className="cp-sheet-up box-border flex max-h-[min(86dvh,86%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[22px] bg-cp-card text-cp-ink shadow-[0_-1px_0_var(--cp-line),0_-12px_32px_rgba(0,0,0,0.35)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
@@ -209,10 +212,12 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
           </header>
         </div>
 
-        <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-2">
+        <div data-location-body="" className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-2">
           <div className="px-4">
             <div className="relative h-[190px] overflow-hidden rounded-2xl" data-location-map={pointState}>
-              {point ? (
+              {point && googleEnabled() ? (
+                <GoogleRouteMap stops={[...(hasPoint(origin) ? [{ ...origin, place_name: origin.name }] : []), { ...point, place_name: shortName }]} height="100%" label={`Map of ${shortName}`} />
+              ) : point ? (
                 <>
                   <div ref={containerRef} role="region" aria-label={`Map of ${shortName}`} className="cp-map h-full w-full" />
                   <div className="absolute right-2 top-2 z-[500] flex flex-col gap-2">
@@ -228,7 +233,7 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
                 <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-cp-raised px-6 text-center">
                   <MapPin size={20} aria-hidden className="text-cp-faint" />
                   <p className="m-0 text-[14px] font-semibold text-cp-ink">{shortName} isn’t on the map yet</p>
-                  <p className="m-0 text-[12px] text-cp-sub">You can still look it up in your maps app.</p>
+                  <p className="m-0 text-[12px] text-cp-sub">Trips and posts from there are listed here.</p>
                 </div>
               )}
             </div>

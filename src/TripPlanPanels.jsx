@@ -17,12 +17,14 @@ import {
 } from './tripMoney';
 import { MapFallback } from './RouteBuilder';
 import { shareWithDevice } from './deviceShare';
+import { createPortal } from 'react-dom';
+import { useSheetAside } from './components/sheetAside';
 import { WEBSITE_URL } from './privacyDefaults';
 import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
 import { fetchPayeeUpiId, upiNote, upiPayLink } from './trips/upi';
 import UpiIdField from './trips/UpiIdField';
 
-const TripRouteMap = lazy(() => import('./TripRouteMap'));
+const RouteMap = lazy(() => import('./RouteMap'));
 const InAppNavigationSheet = lazy(() => import('./trips/InAppNavigationSheet'));
 
 const placeLabel = (stop) => `${stop.place_name}${stop.country && stop.country !== 'India' ? `, ${stop.country}` : ''}`;
@@ -52,22 +54,25 @@ export function TripRouteSection({ trip, stops: rows, loading = false, livePins 
   const [navStop, setNavStop] = useState(null);
   const directions = target && stopHasPoint(target) ? { onOpen: () => setNavStop(target), label: `Directions to ${target.place_name}` } : null;
   const firstStop = stops[0] && stopHasPoint(stops[0]) ? stops[0] : null;
+  const aside = useSheetAside();
+  const mapHeight = aside.wide ? '100%' : 170;
+  const map = loading ? <MapFallback height={mapHeight} /> : (onMap || livePins.length > 0) ? (
+    <Suspense fallback={<MapFallback height={mapHeight} />}>
+      <RouteMap
+        stops={stops}
+        height={mapHeight}
+        title={routeSummary(stops) || trip.destination}
+        label={`Map of the route: ${routeSummary(stops)}${livePins.length ? `, with ${livePins.length} live location${livePins.length === 1 ? '' : 's'}` : ''}`}
+        activeIndex={inProgress ? progress.index : -1}
+        live={livePins}
+        directions={directions}
+      />
+    </Suspense>
+  ) : aside.wide ? <p className="flex h-full items-center justify-center rounded-2xl bg-cp-raised px-6 text-center text-[13px] text-cp-sub">This trip’s places aren’t on the map yet.</p> : null;
   return (
     <section aria-label="Route" data-trip-route="">
       <SectionTitle icon={Route}>Route{stops.length > 1 ? ` · ${stops.length} stops` : ''}</SectionTitle>
-      {loading ? <MapFallback height={170} /> : (onMap || livePins.length > 0) && (
-        <Suspense fallback={<MapFallback height={170} />}>
-          <TripRouteMap
-            stops={stops}
-            height={170}
-            title={routeSummary(stops) || trip.destination}
-            label={`Map of the route: ${routeSummary(stops)}${livePins.length ? `, with ${livePins.length} live location${livePins.length === 1 ? '' : 's'}` : ''}`}
-            activeIndex={inProgress ? progress.index : -1}
-            live={livePins}
-            directions={directions}
-          />
-        </Suspense>
-      )}
+      {aside.wide ? aside.node && createPortal(map, aside.node) : map}
       <ol className="mt-3 space-y-0">
         {stops.map((stop, index) => {
           const leg = index ? legsOf(stops)[index - 1] : null;

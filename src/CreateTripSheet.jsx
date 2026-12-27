@@ -362,6 +362,7 @@ export default function CreateTripSheet({
 
   return (
     <Sheet
+      wide
       title={editing ? 'Edit trip' : 'Host a trip'}
       onClose={onClose}
       busy={busy}

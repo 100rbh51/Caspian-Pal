@@ -415,7 +415,11 @@ export default function TripsSection({
     setView('explore');
     viewsBarRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
-  const [query, setQuery] = useState('');
+  // A destination picked on the website ("Find people for Kasol") starts in the search box.
+  const [query, setQuery] = useState(() => {
+    try { return String(window.sessionStorage.getItem('caspian.site-search') || '').slice(0, 60); } catch { return ''; }
+  });
+  useEffect(() => { try { window.sessionStorage.removeItem('caspian.site-search'); } catch { /* Storage is off. */ } }, []);
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [region, setRegion] = useState('All');
   // Open from the start on a laptop or desktop, where there is room for them.
@@ -1239,7 +1243,7 @@ export default function TripsSection({
       </div>
 
       {detailTrip && (
-        <Sheet title={detailTrip.title} onClose={closeDetail} busy={Boolean(actionBusy)}>
+        <Sheet wide title={detailTrip.title} onClose={closeDetail} busy={Boolean(actionBusy)}>
           <TripDetail
             trip={detailTrip}
             host={profiles[detailTrip.creator_id]}

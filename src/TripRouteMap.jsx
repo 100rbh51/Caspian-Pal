@@ -74,7 +74,7 @@ const nearLng = (lng, around) => {
 
 export default function TripRouteMap({
   stops = [], height = 190, onPick = null, activeIndex = -1, label = 'Trip route map', title = 'Route',
-  live = [], directions = null
+  live = [], directions = null, focus = null
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -217,6 +217,9 @@ export default function TripRouteMap({
   // With no stops on the map, frame the companions once they appear.
   const liveOnly = !points.length && livePoints.length > 0;
   useEffect(() => { if (liveOnly) fitRef.current(false); }, [liveOnly]);
+
+  // A place to look at before it has a pin.
+  useEffect(() => { if (focus && mapRef.current) mapRef.current.setView([focus.lat, focus.lng], focus.zoom || 13, { animate: false }); }, [focus]);
 
   // Full screen: pan and pinch; small: still, so the page scrolls.
   useEffect(() => {

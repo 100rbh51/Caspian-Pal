@@ -4,6 +4,8 @@ import React, { useRef, useState } from 'react';
 import { BadgeCheck, Ban, BedDouble, Car, Mountain, Plus, Search, Star, Utensils, X } from 'lucide-react';
 import { mergeClasses, ui } from './travelTheme';
 import { useSheetDrag } from './useSheetDrag';
+import { useWideLayout } from './desktop/wide';
+import { SheetAside } from './components/sheetAside';
 import { TRIP_TYPE_CATALOG, TRIP_TYPE_LENGTH, TRIP_TYPE_MAX, cleanTripType, costSplitOf } from './tripUtils';
 
 export const VerifiedBadge = ({ verified, size = 14, className = '' }) => (verified ? (
@@ -297,9 +299,12 @@ export const SheetHandle = ({ className = '' }) => <div aria-hidden className={m
 // handle or header. It always stays inside the phone frame: the backdrop is never wider than the
 // frame (430px at most), the panel is at most 82% of the screen tall, and only the body scrolls, so
 // the header and footer stay put.
-export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy }) => {
+export const Sheet = ({ title, onClose, busy = false, children, footer = null, labelledBy, wide = false }) => {
   const panelRef = useRef(null);
   const handleProps = useSheetDrag(panelRef, { onClose, disabled: busy });
+  // wide: on a laptop the sheet is a two-column workspace with its map on the right.
+  const isWide = useWideLayout() && wide;
+  const [aside, setAside] = useState(null);
   return (
     <div data-cp-sheet="" className="cp-fade-in fixed inset-0 z-[85] mx-auto box-border flex w-full max-w-[min(100vw,430px)] items-end justify-center overflow-hidden bg-black/60" onClick={() => !busy && onClose()}>
       <section
@@ -309,6 +314,7 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
         aria-label={labelledBy ? undefined : title}
         aria-labelledby={labelledBy}
         onClick={(event) => event.stopPropagation()}
+        data-cp-wide={isWide ? '' : undefined}
         className="cp-sheet-up box-border flex max-h-[min(82dvh,82%)] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-t-[22px] bg-cp-card text-cp-ink shadow-[0_-1px_0_var(--cp-line),0_-12px_32px_rgba(0,0,0,0.35)]"
         style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}
       >
@@ -319,7 +325,12 @@ export const Sheet = ({ title, onClose, busy = false, children, footer = null, l
             <button type="button" aria-label="Close" disabled={busy} onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-cp-sub transition hover:bg-white/10 hover:text-cp-ink active:scale-90 disabled:opacity-40 cp-hit"><X size={17} /></button>
           </header>
         </div>
-        <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
+        <SheetAside.Provider value={{ wide: isWide, node: isWide ? aside : null }}>
+          <div className={isWide ? 'cp-wide-body' : 'contents'}>
+            <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-3">{children}</div>
+            {isWide && <div ref={setAside} data-sheet-aside="" className="cp-wide-aside" />}
+          </div>
+        </SheetAside.Provider>
         {footer && <div className="shrink-0 border-t border-cp-line px-5 pt-3">{footer}</div>}
       </section>
     </div>

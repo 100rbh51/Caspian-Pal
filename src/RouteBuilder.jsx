@@ -6,11 +6,14 @@ import { ArrowDown, ArrowUp, Loader2, MapPin, Plus, Search, Trash2, X } from 'lu
 import { MAX_STOPS, TRAVEL_MODES, distanceKm, newStop, travelModeOf } from './tripRoute';
 import { nameForPoint, searchPlacesOnline, suggestPlaces } from './placeSearch';
 import { fullPlaceLabel, placeDetailLine } from './placeLabels';
-import { samePlace, useLivePlaces } from './liveSearch';
+import { samePlace, searchPlacesLive, useLivePlaces } from './liveSearch';
+import { resolveGoogle } from './google/googleMaps';
+import { useSheetAside } from './components/sheetAside';
+import { createPortal } from 'react-dom';
 import PlaceCredit from './components/PlaceCredit';
 import { ui } from './travelTheme';
 
-const TripRouteMap = lazy(() => import('./TripRouteMap'));
+const RouteMap = lazy(() => import('./RouteMap'));
 
 export const MapFallback = ({ height }) => (
   <div aria-hidden className="cp-skeleton w-full rounded-2xl" style={{ height }} />
@@ -20,7 +23,7 @@ export const MapFallback = ({ height }) => (
  * A place box: suggestions as you type (the built-in list at once, then places across India), and a
  * wider map search on Enter or the button.
  */
-export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a city, town or trek', autoFocus = false }) {
+export function PlaceSearch({ onPick, onPinName = null, disabled = false, placeholder = 'Search a city, town or trek', autoFocus = false }) {
   const [text, setText] = useState('');
   const [online, setOnline] = useState({ status: 'idle', term: '', results: [], error: '' });
   const [adding, setAdding] = useState(false);
@@ -30,12 +33,22 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
   // The latest onPick: a pick that waits for its district must add to the stops as they are by then.
   const onPickRef = useRef(onPick);
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
-  const liveRows = useLivePlaces(term, disabled);
+  const liveRows = useLivePlaces(term, disabled, { google: true });
   const found = [...suggestions, ...liveRows.filter((place) => !suggestions.some((listed) => samePlace(listed, place)))].slice(0, 8);
 
   const pick = async (place) => {
     let chosen = place;
-    if (place.provider === 'photon') {
+    if (place.provider === 'google') {
+      setAdding(true);
+      try {
+        chosen = await resolveGoogle(place);
+      } catch {
+        setAdding(false);
+        setOnline({ status: 'done', term, results: [], error: 'That place could not be opened. Try another, or drop a pin.' });
+        return;
+      }
+      setAdding(false);
+    } else if (place.provider === 'photon') {
       // This service doesn't give the district, so it is looked up once for the chosen point.
       setAdding(true);
       try {
@@ -125,6 +138,13 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
               <Search size={13} className="shrink-0" />{liveRows.length ? 'Not listed? Search the map, including abroad' : `Search the map for “${term}”`}
             </button>
           )}
+          {onPinName && !disabled && term.length >= 3 && (
+            <button type="button" data-pin-typed="" onClick={() => { onPinName(term); setText(''); setOnline({ status: 'idle', term: '', results: [], error: '' }); }} className={`${rowClass} border-t border-white/[0.06] bg-[#2563EB]/10 font-semibold text-cp-ink`}>
+              <MapPin size={15} className="shrink-0 text-cp-link" />
+              <span className="min-w-0 flex-1 break-words">Use “{term}” and drop a pin on the map</span>
+            </button>
+          )}
+          {!showOnline && liveRows.some((place) => place.provider === 'google') && <p className="border-t border-white/[0.06] px-3 py-1.5 text-[10px] text-cp-faint">Suggestions from Google</p>}
           {!showOnline && liveRows.some((place) => place.provider === 'geonames') && (
             <PlaceCredit className="border-t border-white/[0.06] px-3 py-1.5" />
           )}
@@ -165,6 +185,13 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
   const [pinning, setPinning] = useState(false);
   const [pinError, setPinError] = useState('');
   const full = stops.length >= MAX_STOPS;
+  // A name the member typed that no search knows: they show where it is with a tap on the map.
+  const [pinName, setPinName] = useState('');
+  const [focus, setFocus] = useState(null);
+  const pinRef = useRef('');
+  const mapBoxRef = useRef(null);
+  const aside = useSheetAside();
+  const cancelPin = () => { pinRef.current = ''; setPinName(''); setFocus(null); };
 
   const update = (index, patch) => onChange(stops.map((stop, at) => (at === index ? { ...stop, ...patch } : stop)));
   const remove = (index) => onChange(stops.filter((_, at) => at !== index).map((stop, at) => (at === 0 ? { ...stop, travel_mode: null } : stop)));
@@ -183,10 +210,43 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
     // Stored with its district and state ("Sahson, Prayagraj, Uttar Pradesh"), so trips say where they are.
     onChange([...stops, { ...newStop({ ...place, place_name: fullPlaceLabel(place) || place.place_name }, stops.length ? mode : null) }]);
   };
+  // Words half the villages share would send the map somewhere unrelated.
+  const GENERIC_WORDS = /^(mohalla|colony|nagar|vihar|chhota|chota|bada|purwa|gali|ward|road|near|village|gaon|chowk|market|bazar|bazaar|phase|sector|block)$/i;
+  const startPin = async (typed) => {
+    const name = typed.replace(/\s*,\s*/g, ' ').trim().slice(0, 80);
+    pinRef.current = name;
+    setPinName(name);
+    setFocus(null);
+    setPinError('');
+    mapBoxRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // Start the map near a place in the name that is known ("Kotari Hetapatti" opens at Hetapatti).
+    for (const query of [name, ...name.split(/\s+/).filter((word) => word.length >= 4 && !GENERIC_WORDS.test(word)).reverse()]) {
+      try {
+        const [hit] = await searchPlacesLive(query);
+        if (pinRef.current !== name) return;
+        if (hit) { setFocus({ lat: hit.lat, lng: hit.lng, zoom: 13 }); return; }
+      } catch {
+        return;
+      }
+    }
+  };
+  const pinWithoutPoint = () => {
+    add({ place_name: pinName, country: 'India', lat: null, lng: null, source: 'map' });
+    cancelPin();
+  };
   const pickOnMap = async ({ lat, lng }) => {
     if (disabled || pinning || full) return;
     setPinning(true);
     setPinError('');
+    if (pinRef.current) {
+      const name = pinRef.current;
+      let around = {};
+      try { around = await nameForPoint(lat, lng); } catch { /* Saved with its name alone. */ }
+      add({ place_name: name, country: around.country || 'India', district: around.district || '', state: around.state || '', lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)), source: 'map' });
+      cancelPin();
+      setPinning(false);
+      return;
+    }
     try {
       add(await nameForPoint(lat, lng));
     } catch {
@@ -197,14 +257,29 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
     }
   };
 
+  const mapHeight = aside.wide ? '100%' : 180;
+  const map = (
+    <Suspense fallback={<MapFallback height={mapHeight} />}>
+      <RouteMap stops={stops} height={mapHeight} focus={focus} onPick={disabled || full ? null : pickOnMap} title="Route" label="Route map. Tap to drop a pin for the next stop." />
+    </Suspense>
+  );
+
   return (
     <div className="space-y-3">
-      <Suspense fallback={<MapFallback height={180} />}>
-        <TripRouteMap stops={stops} height={180} onPick={disabled || full ? null : pickOnMap} title="Route" label="Route map. Tap to drop a pin for the next stop." />
-      </Suspense>
-      <p className="-mt-1 text-[11px] text-cp-faint">
-        {pinning ? 'Finding the place you tapped…' : pinError || 'Tap the map to drop a pin, or search below. Lines join the stops directly.'}
-      </p>
+      <div ref={mapBoxRef}>{aside.wide ? aside.node && createPortal(map, aside.node) : map}</div>
+      {pinName ? (
+        <div role="status" data-pin-pending="" className="rounded-xl border border-[#2563EB]/40 bg-[#2563EB]/10 px-3 py-2.5">
+          <p className="m-0 text-[13px] font-semibold text-cp-ink">Tap the map {aside.wide ? 'on the right' : 'above'} where “{pinName}” is.</p>
+          <div className="mt-1.5 flex gap-4 text-xs font-semibold">
+            <button type="button" onClick={pinWithoutPoint} data-pin-skip="" className="text-cp-link cp-hit">Add without a pin</button>
+            <button type="button" onClick={cancelPin} className="text-cp-sub cp-hit">Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <p className="-mt-1 text-[11px] text-cp-faint">
+          {pinning ? 'Finding the place you tapped…' : pinError || 'Tap the map to drop a pin, or search below. Lines join the stops directly.'}
+        </p>
+      )}
 
       {stops.length > 0 && (
         <ol className="space-y-0" aria-label="Stops">
@@ -278,7 +353,7 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
       {!full ? (
         <div className={stops.length ? 'border-t border-white/[0.06] pt-3' : ''}>
           <p className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-cp-sub"><Plus size={13} />{stops.length ? 'Add next stop' : 'Where does the trip start?'}</p>
-          <PlaceSearch onPick={add} disabled={disabled} placeholder={stops.length ? 'Next stop, like Chennai or New York' : 'Starting city, like Delhi'} />
+          <PlaceSearch onPick={add} onPinName={startPin} disabled={disabled} placeholder={stops.length ? 'Next stop, like Chennai or New York' : 'Starting city, like Delhi'} />
         </div>
       ) : (
         <p className="text-[11px] text-cp-sub">A route can have up to {MAX_STOPS} stops.</p>

@@ -3,6 +3,7 @@
 // stations). The OpenStreetMap search in placeSearch.js is not used here: its rules forbid typeahead.
 import { useEffect, useState } from 'react';
 import { distanceKm } from './tripRoute';
+import { googleEnabled, searchGoogle } from './google/googleMaps';
 
 const OPEN_METEO = 'https://geocoding-api.open-meteo.com/v1/search';
 const PHOTON = 'https://photon.komoot.io/api/';
@@ -15,7 +16,9 @@ const cache = new Map();
 export const foldPlace = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const plainName = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').trim();
 
-export const samePlace = (first, second) => foldPlace(first.place_name) === foldPlace(second.place_name) && distanceKm(first, second) < SAME_PLACE_KM;
+// A Google suggestion has no point until it is picked, so its name alone decides.
+export const samePlace = (first, second) => foldPlace(first.place_name) === foldPlace(second.place_name)
+  && (first.lat === null || second.lat === null || distanceKm(first, second) < SAME_PLACE_KM);
 
 const joined = (name, parts) => {
   const seen = new Set([foldPlace(name)]);
@@ -90,17 +93,19 @@ export const searchPlacesLive = async (query, { signal } = {}) => {
 };
 
 /** Live places for a search box: asks 300 ms after typing stops, and keeps the last answer while the next loads. */
-export function useLivePlaces(term, disabled = false) {
+export function useLivePlaces(term, disabled = false, { google = false } = {}) {
   const [live, setLive] = useState({ term: '', results: [] });
   useEffect(() => {
     if (disabled || term.length < 3) return undefined;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchPlacesLive(term, { signal: controller.signal })
+      const open = () => searchPlacesLive(term, { signal: controller.signal });
+      // With a Google key the route builder asks Google first, and falls back if that fails.
+      (google && googleEnabled() ? searchGoogle(term).then((rows) => (rows.length ? rows : open()), open) : open())
         .then((results) => { if (!controller.signal.aborted) setLive({ term, results }); })
         .catch(() => { if (!controller.signal.aborted) setLive({ term, results: [] }); });
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [disabled, term]);
+  }, [disabled, google, term]);
   return term.length >= 3 && live.term && term.startsWith(live.term) ? live.results : [];
 }

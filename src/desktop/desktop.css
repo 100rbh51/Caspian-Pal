@@ -82,6 +82,17 @@
   [data-device-frame] [data-cp-sheet],
   :root:has([data-device-frame]) body > [data-cp-sheet] { max-width: none; margin: 0; }
   :root:has([data-device-frame]) [data-cp-sheet] > .cp-sheet-up { max-height: 85vh; }
+  /* Wide workspaces (Host a trip, trip details): the form or details left, the map right. */
+  :root:has([data-device-frame]) [data-cp-sheet] > .cp-sheet-up[data-cp-wide] { width: min(1200px, calc(100% - 48px)); height: 92vh; max-height: 92vh; }
+  [data-cp-wide] [data-sheet-grab] > div:first-child { visibility: hidden; height: 8px; overflow: hidden; }
+  .cp-wide-body { display: grid; min-height: 0; flex: 1; grid-template-columns: minmax(440px, 5fr) 7fr; grid-template-rows: minmax(0, 1fr); }
+  .cp-wide-aside { min-height: 0; min-width: 0; padding: 0 20px 4px 4px; }
+  /* The place sheet: details left, the map filling the right. */
+  :root:has([data-device-frame]) [data-location-panel] { position: relative; width: min(1100px, calc(100% - 48px)); height: 86vh; max-height: 86vh; }
+  :root:has([data-device-frame]) [data-location-panel] > [data-sheet-grab],
+  :root:has([data-device-frame]) [data-location-panel] > [data-location-body] { width: 420px; }
+  :root:has([data-device-frame]) [data-location-panel] > [data-sheet-grab] > div:first-child { visibility: hidden; }
+  :root:has([data-device-frame]) [data-location-panel] [data-location-map] { position: absolute; inset: 16px 16px 16px 432px; height: auto; }
   /* ID review and the full-screen route map are whole screens too. */
   [data-device-frame] [data-admin-review] { max-width: none; }
 
