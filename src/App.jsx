@@ -363,7 +363,8 @@ const STORY_LIKE_EMOJI = '\u2764\uFE0F';
 const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted', 'trip_request_declined']);
 // Government ID check results (20261231160000). Like trip notices they read on their own, and a tap
 // opens the ID verification sheet.
-const VERIFICATION_NOTIFICATION_TYPES = new Set(['verification_approved', 'verification_rejected', 'verification_revoked']);
+// verification_submitted goes to admins only (20261231250000): a tap opens ID review.
+const VERIFICATION_NOTIFICATION_TYPES = new Set(['verification_approved', 'verification_rejected', 'verification_revoked', 'verification_submitted']);
 const NOTIFICATION_PREF_KEYS = {
   like: 'likes', story_like: 'likes', comment_like: 'likes', comment: 'comments', post_reply: 'comments',
   post_mention: 'mentions', post_tag: 'mentions', follow: 'new_followers',
@@ -380,7 +381,8 @@ const ACTIVITY_BADGE_ICONS = {
   like: Heart, story_like: Heart, comment_like: Heart, comment: MessageCircle, post_reply: MessageCircle,
   post_mention: AtSign, post_tag: UserPlus,
   reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: ReelsIcon,
-  verification_approved: ShieldCheck, verification_rejected: ShieldAlert, verification_revoked: ShieldAlert
+  verification_approved: ShieldCheck, verification_rejected: ShieldAlert, verification_revoked: ShieldAlert,
+  verification_submitted: ShieldCheck
 };
 // Titles for activity on the phone's notification shade and the in-app banner.
 const ACTIVITY_TITLES = {
@@ -402,7 +404,8 @@ const ACTIVITY_TITLES = {
   reel_new: 'New Reel',
   verification_approved: 'ID verification',
   verification_rejected: 'ID verification',
-  verification_revoked: 'ID verification'
+  verification_revoked: 'ID verification',
+  verification_submitted: 'ID verification'
 };
 // Repeats from one person read as one row in the panel: their likes within a day become
 // "liked 4 of your posts" (or Reels), new Reels from one person "posted 3 new Reels", a follow
@@ -3060,7 +3063,8 @@ export default function App() {
       setSelectedProfileId('');
       setTab('reels');
       setReelLinkTarget({ id: notification.reel_id, token: Date.now(), opened: true, comments: Boolean(commentId), commentId });
-    } else if (VERIFICATION_NOTIFICATION_TYPES.has(type)) setVerificationIntent('notice');
+    } else if (type === 'verification_submitted') setAdminReviewOpen(true);
+    else if (VERIFICATION_NOTIFICATION_TYPES.has(type)) setVerificationIntent('notice');
     else if (type === 'trip_request') openTripsView('requests');
     else if (TRIP_NOTIFICATION_TYPES.has(type)) {
       if (notification.trip_id) openTrip(notification.trip_id);
@@ -6813,7 +6817,7 @@ export default function App() {
               initialPage={settingsPage}
               flat={settingsFlat}
               chatInbox={chatInbox}
-              covered={Boolean(infoPage) || preferencesOpen || Boolean(legalView) || supportOpen}
+              covered={Boolean(infoPage) || preferencesOpen || Boolean(legalView) || supportOpen || adminReviewOpen}
               onClose={closeSettings}
               onToast={showToast}
               onProfileUpdated={applySettingsProfileRow}

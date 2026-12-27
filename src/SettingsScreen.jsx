@@ -91,7 +91,7 @@ const SEARCH_ENTRIES = [
   ['Deactivate or delete', 'deactivate', '', 'deactivate delete account close remove leave break'],
   ['Security', 'verification', '', 'verification verified badge blue tick password protection'],
   ['Verify your government ID', 'verification', 'request-verification', 'verified badge blue tick get verified aadhaar pan passport driving licence voter id kyc'],
-  ['ID review', 'verification', 'admin-id-review', 'admin review verification approve reject revoke'],
+  ['ID review', 'more', 'admin-id-review', 'admin approve reject revoke government id verification queue'],
   ['Apps and sessions', 'sessions', '', 'devices logged in phone browser session'],
   ['Sign out of all other sessions', 'sessions', 'sign-out-others', 'log out other devices'],
   ['Connected accounts', 'connected', '', 'google email sign in login provider linked'],

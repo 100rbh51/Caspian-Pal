@@ -398,12 +398,17 @@ export function StoragePage() {
 /* ---------------- More ---------------- */
 
 export function MorePage() {
-  const { go } = useSettings();
+  const { go, isAdmin, onOpenAdminReview } = useSettings();
   const theme = useTheme();
   return (
     <>
       <LinkRow id="appearance" icon={Palette} label="Appearance" value={theme === 'light' ? 'Light' : 'Dark'} onClick={() => go('appearance')} />
       <LinkRow id="resources" icon={Info} label="Additional resources" description="Terms, policies, guidelines and support." onClick={() => go('resources')} />
+      {isAdmin && (
+        <SettingsSection title="Admin">
+          <LinkRow id="admin-id-review" icon={ShieldCheck} label="ID review" description="Approve, reject or revoke members' government ID checks." onClick={onOpenAdminReview} />
+        </SettingsSection>
+      )}
     </>
   );
 }
