@@ -4,6 +4,7 @@ import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Loader2, MapPin, Plus, Search, Trash2, X } from 'lucide-react';
 import { MAX_STOPS, TRAVEL_MODES, distanceKm, newStop, travelModeOf } from './tripRoute';
 import { nameForPoint, searchPlacesOnline, suggestPlaces } from './placeSearch';
+import { fullPlaceLabel, placeDetailLine } from './placeLabels';
 import { ui } from './travelTheme';
 
 const TripRouteMap = lazy(() => import('./TripRouteMap'));
@@ -75,7 +76,10 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
           {suggestions.map((place) => (
             <button key={`list-${place.place_name}`} type="button" role="option" aria-selected="false" onClick={() => pick(place)} className={rowClass}>
               <MapPin size={14} className="shrink-0 text-cp-link" />
-              <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-cp-ink">{place.place_name}</span><span className="text-cp-sub"> · {place.country}</span></span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold text-cp-ink">{place.place_name}</span>
+                <span className="block truncate text-[11px] text-cp-sub">{placeDetailLine(place) || place.country}</span>
+              </span>
             </button>
           ))}
           {showOnline && online.results.map((place, index) => (
@@ -83,7 +87,7 @@ export function PlaceSearch({ onPick, disabled = false, placeholder = 'Search a 
               <Search size={13} className="shrink-0 text-cp-sub" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-cp-ink">{place.place_name}</span>
-                <span className="block truncate text-[11px] text-cp-sub">{[place.detail, place.country].filter(Boolean).join(' · ')}</span>
+                <span className="block truncate text-[11px] text-cp-sub">{placeDetailLine(place) || [place.detail, place.country].filter(Boolean).join(', ')}</span>
               </span>
             </button>
           ))}
@@ -146,7 +150,8 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
     // A far-away next stop suggests a flight; a nearby one the road.
     const last = stops.at(-1);
     const mode = last && distanceKm(last, place) > 900 ? 'flight' : 'road';
-    onChange([...stops, { ...newStop(place, stops.length ? mode : null) }]);
+    // Stored with its district and state ("Sahson, Prayagraj, Uttar Pradesh"), so trips say where they are.
+    onChange([...stops, { ...newStop({ ...place, place_name: fullPlaceLabel(place) || place.place_name }, stops.length ? mode : null) }]);
   };
   const pickOnMap = async ({ lat, lng }) => {
     if (disabled || pinning || full) return;

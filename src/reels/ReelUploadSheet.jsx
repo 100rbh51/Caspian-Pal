@@ -7,6 +7,7 @@ import {
   categoryLabel, formatClock, insertReel, isCategory, parseHashtags, reelAuthor, reelMediaUrl, removeReelFiles, uploadReelFile
 } from './reelsApi';
 import { deleteDraft, newDraftId, saveDraft } from './reelDrafts';
+import PlaceInput from '../components/PlaceInput';
 import MentionInput from './MentionInput';
 import ReelCategoryPicker from './ReelCategoryPicker';
 import { Choice } from './ReelTiles';
@@ -67,6 +68,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [caption, setCaption] = useState(draft?.caption || '');
   const [tags, setTags] = useState(draft?.tags || '');
+  const [location, setLocation] = useState(typeof draft?.location === 'string' ? draft.location : '');
   const [category, setCategory] = useState(isCategory(draft?.category) ? draft.category : DEFAULT_CATEGORY);
   const [originalAudio, setOriginalAudio] = useState(() => (presetAudio?.name ? false : draft ? draft.audio?.original !== false : true));
   const [audioName, setAudioName] = useState(presetAudio?.name || draft?.audio?.name || '');
@@ -264,6 +266,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
         topic: categoryLabel(category),
         category,
         hashtags: parsedTags,
+        location: location.trim().slice(0, 120) || null,
         duration_sec: Math.min(Math.max(selected, 0.1), REEL_MAX_SECONDS),
         trim_start_sec: whole ? 0 : trim.start,
         trim_end_sec: whole ? null : trim.end,
@@ -328,6 +331,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
         length,
         caption,
         tags,
+        location,
         category,
         audio: { original: originalAudio, name: audioName, artist: audioArtist },
         visibility
@@ -483,6 +487,11 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
                 </span>
               )}
             </label>
+
+            <div>
+              <span className={ui.label} aria-hidden>Place</span>
+              <PlaceInput value={location} onChange={setLocation} label="Place" placeholder="Where was this? e.g. Sahson, Prayagraj" className={`${ui.input} mt-1.5`} />
+            </div>
 
             <ReelCategoryPicker value={category} onChange={setCategory} />
 

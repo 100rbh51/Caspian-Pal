@@ -195,7 +195,7 @@ function PartnerRow({ partner, viewerId, followingUserIds, pendingFollowUserIds,
         aria-label={`Open trip: ${tripTitleOf(first)}`}
         className="mt-2.5 flex w-full min-w-0 items-center gap-3 rounded-xl bg-cp-raised p-2 pr-3 text-left transition active:scale-[0.98]"
       >
-        <img src={tripCoverFor(first.destination, first.origin_city)} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+        <img src={tripCoverFor(first.destination, first.origin_city, first.cover_url)} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-cp-ink">{tripTitleOf(first)}</span>
           <span className="block truncate text-[13px] tabular-nums text-cp-sub">

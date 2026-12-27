@@ -1,8 +1,10 @@
-// Landmark cover photos for trips, places and destination tiles. Trips don't carry a photo of their
-// own, so each place gets a photo of its best known landmark: Sukhna Lake for Chandigarh, Christ
-// Church for Shimla, the Taj Mahal for Agra. A place we don't know falls back to a photo of its
-// region, and a place outside every region gets one of a few landscapes, picked from its name so
-// the same place always shows the same photo and different places usually differ.
+// Landmark cover photos for trips, places and destination tiles, used when a host hasn't added a
+// photo of their own. Each place gets a photo of its best known landmark: Sukhna Lake for
+// Chandigarh, Christ Church for Shimla, the Taj Mahal for Agra, the Sangam for Prayagraj and its
+// towns. A place we don't know falls back to a photo that fits its ground: its region's, its
+// state's (from the built-in place list), or the plains. Snow and mountain photos are only for hill
+// places, so a town on the Gangetic plain like Sahson never gets a Himalayan peak. The photo is
+// picked from the name, so the same place always shows the same one.
 //
 // Every picture ships with the app (800x500 WebP) and loads only when a card scrolls near the
 // screen. Photos from Pexels, free to use under the Pexels licence (pexels.com/photo/<id>):
@@ -16,7 +18,8 @@
 //   mussoorie 35187291 · mysore 5480518 · nainital 16829036 · ooty 16442049 · paris 1461974
 //   pondicherry 33836391 · rajasthan 33689320 · rishikesh 36123978 · road 38315404
 //   shimla 5238342 · singapore 777059 · spiti 31346709 · srilanka 13391116 · srinagar 41016017
-//   switzerland 14699769 · udaipur 15828300 · varanasi 34741303
+//   switzerland 14699769 · udaipur 15828300 · varanasi 34741303 · prayagraj 30218191
+//   plains-mustard 40436652 · plains-fields 30328188
 import agra from '../assets/covers/agra.webp';
 import amritsar from '../assets/covers/amritsar.webp';
 import andaman from '../assets/covers/andaman.webp';
@@ -57,7 +60,10 @@ import mysore from '../assets/covers/mysore.webp';
 import nainital from '../assets/covers/nainital.webp';
 import ooty from '../assets/covers/ooty.webp';
 import paris from '../assets/covers/paris.webp';
+import plainsFields from '../assets/covers/plains-fields.webp';
+import plainsMustard from '../assets/covers/plains-mustard.webp';
 import pondicherry from '../assets/covers/pondicherry.webp';
+import prayagraj from '../assets/covers/prayagraj.webp';
 import rajasthan from '../assets/covers/rajasthan.webp';
 import rishikesh from '../assets/covers/rishikesh.webp';
 import road from '../assets/covers/road.webp';
@@ -69,6 +75,8 @@ import srinagar from '../assets/covers/srinagar.webp';
 import switzerland from '../assets/covers/switzerland.webp';
 import udaipur from '../assets/covers/udaipur.webp';
 import varanasi from '../assets/covers/varanasi.webp';
+import { placeByName } from '../placeSearch';
+import { stateOf } from '../originFilter';
 
 // Places with a landmark of their own. Checked against the place name (before the first comma)
 // first, then against the whole destination, so "Manali, Himachal Pradesh" is Manali.
@@ -93,6 +101,7 @@ const LANDMARKS = [
   ['udaipur', udaipur, ['udaipur', 'pichola', 'उदयपुर']],
   ['jaisalmer', jaisalmer, ['jaisalmer', 'sam sand dunes', 'जैसलमेर']],
   ['varanasi', varanasi, ['varanasi', 'banaras', 'benaras', 'kashi', 'वाराणसी', 'बनारस']],
+  ['prayagraj', prayagraj, ['prayagraj', 'allahabad', 'sangam', 'triveni', 'jhusi', 'naini', 'phaphamau', 'प्रयागराज', 'इलाहाबाद']],
   ['amritsar', amritsar, ['amritsar', 'golden temple', 'wagah', 'अमृतसर']],
   ['mumbai', mumbai, ['mumbai', 'bombay', 'marine drive', 'मुंबई']],
   ['goa', goa, ['goa', 'palolem', 'baga', 'anjuna', 'calangute', 'vagator', 'arambol', 'morjim', 'panaji', 'गोवा']],
@@ -128,7 +137,9 @@ const LANDMARKS = [
 // a place always gets the same one.
 const REGIONS = [
   [['himachal', 'kullu', 'kinnaur', 'chitkul', 'sangla', 'kalpa', 'bir', 'billing', 'dalhousie', 'kasauli', 'jibhi', 'dharamshala', 'mcleod', 'dharamkot', 'triund', 'palampur', 'lahaul', 'keylong', 'sissu', 'mandi', 'chamba'], [himachal, manali]],
-  [['uttarakhand', 'dehradun', 'haridwar', 'lansdowne', 'corbett', 'almora', 'ranikhet', 'munsiyari', 'gangotri', 'yamunotri', 'harsil', 'binsar', 'kausani', 'chakrata', 'uttarkashi'], [chopta, mussoorie]],
+  // Uttarakhand's towns on the plains come before the hills.
+  [['haridwar', 'roorkee', 'haldwani', 'rudrapur', 'kashipur'], [rishikesh, plainsFields]],
+  [['uttarakhand', 'dehradun', 'lansdowne', 'corbett', 'almora', 'ranikhet', 'munsiyari', 'gangotri', 'yamunotri', 'harsil', 'binsar', 'kausani', 'chakrata', 'uttarkashi'], [chopta, mussoorie]],
   [['kashmir', 'jammu', 'doodhpathri', 'yusmarg', 'gurez', 'kishtwar'], [srinagar, gulmarg]],
   [['rajasthan', 'jodhpur', 'pushkar', 'bikaner', 'mount abu', 'chittorgarh', 'ranthambore', 'ajmer', 'bundi', 'kumbhalgarh'], [rajasthan, jaisalmer]],
   [['kochi', 'cochin', 'varkala', 'kovalam', 'wayanad', 'thekkady', 'trivandrum', 'thiruvananthapuram', 'kozhikode', 'vagamon'], [kerala, munnar]],
@@ -136,13 +147,35 @@ const REGIONS = [
   [['karnataka', 'bengaluru', 'bangalore', 'gokarna', 'udupi', 'badami'], [coorg, hampi]],
   [['assam', 'guwahati', 'kaziranga', 'arunachal', 'tawang', 'ziro', 'nagaland', 'manipur', 'mizoram', 'tripura'], [meghalaya, gangtok, darjeeling]],
   [['beach', 'island', 'coast', 'puri', 'digha', 'diu', 'daman', 'lakshadweep', 'alibaug'], [goa, andaman]],
-  [['uttar pradesh', 'mathura', 'vrindavan', 'prayagraj', 'allahabad', 'ayodhya', 'lucknow'], [varanasi, agra]],
+  [['uttar pradesh', 'mathura', 'vrindavan', 'ayodhya', 'lucknow', 'kanpur', 'gorakhpur', 'meerut', 'bareilly', 'aligarh', 'jhansi', 'bihar', 'patna', 'gaya'], [plainsMustard, plainsFields, varanasi]],
   [['gujarat', 'ahmedabad', 'dwarka', 'somnath', 'gir', 'statue of unity'], [kutch]],
   [['punjab', 'ludhiana', 'jalandhar', 'patiala'], [amritsar]]
 ];
 
-// Landscapes for places outside every list above.
-const LANDSCAPES = [road, chopta, coorg, himachal, manali, mussoorie, ooty, kutch];
+// The plains: fields and the riverside, for places in plains states and places we know nothing about.
+const PLAINS = [plainsMustard, plainsFields, varanasi];
+
+// A state's photos, for listed places that have no landmark or region words of their own. Hill
+// states get hills; everything else gets its own region's photos or the plains, never snow.
+const STATE_POOLS = {
+  'Himachal Pradesh': [himachal, manali],
+  Uttarakhand: [chopta, mussoorie, rishikesh],
+  'Jammu and Kashmir': [srinagar, gulmarg],
+  Ladakh: [ladakh, road],
+  Sikkim: [gangtok],
+  'Arunachal Pradesh': [meghalaya, gangtok],
+  Meghalaya: [meghalaya],
+  Rajasthan: [rajasthan, jaisalmer],
+  Gujarat: [kutch],
+  Punjab: [amritsar],
+  Kerala: [kerala, munnar],
+  'Tamil Nadu': [madurai],
+  Karnataka: [hampi, coorg],
+  Goa: [goa],
+  Maharashtra: [mumbai],
+  'West Bengal': [kolkata],
+  'Andaman and Nicobar Islands': [andaman]
+};
 
 const normalise = (value) => String(value || '').toLowerCase().normalize('NFKC').replace(/\s+/g, ' ').trim();
 
@@ -177,12 +210,16 @@ const landmarkIn = (text) => LANDMARKS.find(([, , words]) => words.some((word) =
  */
 export function getDestinationCoverUrl(destination, origin = '') {
   const full = normalise(destination) || normalise(origin);
-  if (!full) return LANDSCAPES[0];
+  if (!full) return PLAINS[0];
   const place = full.split(',')[0].trim();
-  const landmark = landmarkIn(place) || landmarkIn(full);
+  // A listed town counts as its district too: Sahson is in Prayagraj.
+  const listed = placeByName(place);
+  const district = normalise(listed?.district);
+  const landmark = landmarkIn(place) || landmarkIn(full) || (district ? landmarkIn(district) : null);
   if (landmark) return landmark[1];
   const region = REGIONS.find(([words]) => words.some((word) => hasWord(full, word)));
-  const pool = region ? region[1] : LANDSCAPES;
+  const state = listed ? stateOf({ name: listed.place_name })?.name : '';
+  const pool = region ? region[1] : (STATE_POOLS[state] || PLAINS);
   return pool[hashOf(place || full) % pool.length];
 }
 
@@ -191,5 +228,6 @@ export function destinationLandmarkKey(destination) {
   const full = normalise(destination);
   if (!full) return '';
   const place = full.split(',')[0].trim();
-  return (landmarkIn(place) || landmarkIn(full))?.[0] || '';
+  const district = normalise(placeByName(place)?.district);
+  return (landmarkIn(place) || landmarkIn(full) || (district ? landmarkIn(district) : null))?.[0] || '';
 }

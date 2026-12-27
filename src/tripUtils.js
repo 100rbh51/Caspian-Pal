@@ -80,12 +80,22 @@ export const costSplitSupported = () => costSplitColumn;
 export const isMissingCostSplit = (error) => isMissingSchemaError(error)
   && /cost_split/i.test(`${error.message || ''} ${error.details || ''} ${error.hint || ''}`);
 export const markCostSplitMissing = () => { costSplitColumn = false; };
-/** Runs `build(columns)`, a trips query, with the cost-split column when the database has it. */
+// trips.cover_url (the host's own cover photo) comes with 20261231245000, the same way: until it is
+// applied, reads leave it out and Post a trip offers the place photo only.
+let coverColumn = true;
+export const coverSupported = () => coverColumn;
+export const isMissingCover = (error) => isMissingSchemaError(error)
+  && /cover_url/i.test(`${error.message || ''} ${error.details || ''} ${error.hint || ''}`);
+export const markCoverMissing = () => { coverColumn = false; };
+/** The trip columns plus the newer ones the database has: cost_split and cover_url. */
+export const tripColumnsWithExtras = () => [TRIP_COLUMNS, costSplitColumn && 'cost_split', coverColumn && 'cover_url'].filter(Boolean).join(',');
+/** Runs `build(columns)`, a trips query, with the cost-split and cover columns when the database has them. */
 export const selectTripsWithCostSplit = async (build) => {
-  if (costSplitColumn) {
-    const result = await build(`${TRIP_COLUMNS},cost_split`);
-    if (!isMissingCostSplit(result.error)) return result;
-    costSplitColumn = false;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = await build(tripColumnsWithExtras());
+    if (isMissingCover(result.error) && coverColumn) { coverColumn = false; continue; }
+    if (isMissingCostSplit(result.error) && costSplitColumn) { costSplitColumn = false; continue; }
+    return result;
   }
   return build(TRIP_COLUMNS);
 };

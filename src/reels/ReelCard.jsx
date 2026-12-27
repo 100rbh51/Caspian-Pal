@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Bookmark, Heart, MessageCircle, MoreVertical, Music2, Pause, Play, RotateCcw, Share2, Volume2, VolumeX } from 'lucide-react';
+import { Bookmark, Heart, MapPin, MessageCircle, MoreVertical, Music2, Pause, Play, RotateCcw, Share2, Volume2, VolumeX } from 'lucide-react';
+import { openLocationSheet } from '../components/locationSheet';
 import { VerifiedBadge } from '../travelUi';
 import RepostIcon from '../RepostIcon';
 import { QUALIFIED_VIEW_SECONDS, captionParts, categoryLabel, compactCount, formatClock } from './reelsApi';
@@ -431,6 +432,10 @@ function ReelCard({
         </div>
       ))}
 
+      {/* A soft scrim under the text, so the caption and pills stay readable over a bright frame and
+          never sit on top of captions or timestamps burned into the video. */}
+      <div aria-hidden data-reel-scrim="" className="pointer-events-none absolute inset-x-0 bottom-0 z-[15] h-[46%] bg-[linear-gradient(to_top,rgba(0,0,0,0.66)_0%,rgba(0,0,0,0.38)_38%,rgba(0,0,0,0.12)_70%,transparent_100%)]" />
+
       {/* Right action rail */}
       {/* Like, comment, repost, share, save and more, stacked tight so all six clear the caption. */}
       <div className="pointer-events-none absolute bottom-6 right-1.5 z-20 flex flex-col items-center gap-2">
@@ -470,7 +475,9 @@ function ReelCard({
       </div>
 
       {/* Creator, caption, category and audio */}
-      <div data-reel-overlay="" className="pointer-events-none absolute bottom-8 left-3 right-16 z-20 text-white">
+      {/* Bottom-10 keeps the pills a clear 20px above the seek strip; while scrubbing the text steps
+          aside for the time label. */}
+      <div data-reel-overlay="" className={`pointer-events-none absolute bottom-10 left-3 right-16 z-20 text-white transition-opacity duration-150 ${scrub ? 'opacity-0' : ''}`}>
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -502,6 +509,18 @@ function ReelCard({
           )}
         </div>
 
+        {reel.location && (
+          <button
+            type="button"
+            onClick={() => openLocationSheet(reel.location)}
+            aria-label={`Place: ${reel.location}. Open the place`}
+            data-reel-place=""
+            className={`pointer-events-auto mt-1.5 flex max-w-full items-center gap-1 text-left text-[12px] font-semibold text-white/90 ${SHADOW_TEXT} cp-hit`}
+          >
+            <MapPin size={12} aria-hidden className="shrink-0" /><span className="truncate">{reel.location}</span>
+          </button>
+        )}
+
         {reel.caption && (expanded ? (
           <div data-reel-caption="open" className={`pointer-events-auto native-scrollbar-hidden mt-1 max-h-[38dvh] overflow-y-auto py-2.5 text-sm leading-relaxed ${SHADOW_TEXT}`}>
             <p className="m-0 whitespace-pre-line break-words">{captionText(true)}</p>
@@ -522,7 +541,7 @@ function ReelCard({
           <p data-reel-caption="plain" className={`pointer-events-auto m-0 mt-2 whitespace-pre-line break-words text-sm leading-snug ${SHADOW_TEXT}`}>{captionText(false)}</p>
         ))}
 
-        <div className="mt-2.5 flex min-w-0 items-center gap-2">
+        <div className="mt-3 flex min-w-0 items-center gap-2" data-reel-pills="">
           <button type="button" onClick={() => onCategory(reel.category)} className="pointer-events-auto h-6 shrink-0 rounded-full bg-white/20 px-2.5 text-[11px] font-semibold text-white cp-hit">
             {categoryLabel(reel.category)}
           </button>
@@ -559,7 +578,7 @@ function ReelCard({
         </div>
       </div>
       {scrub && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-10 z-30 flex justify-center">
+        <div className="pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center">
           <span className="rounded-full bg-black/60 px-3 py-1 text-sm font-semibold tabular-nums text-white">
             {formatClock(scrub.ratio * span)} / {formatClock(span)}
           </span>

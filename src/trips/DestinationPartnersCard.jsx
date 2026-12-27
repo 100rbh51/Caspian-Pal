@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { BedDouble, Bike, ExternalLink, MapPin, ShieldPlus } from 'lucide-react';
 import { supabase } from '../supabase';
 import { useMonetization } from '../monetization/AdSlotConfig';
 import { destinationLandmarkKey } from '../data/destinationCovers';
 import { placeNameOf } from '../tripUtils';
+import { openTripPlace } from '../components/locationSheet';
 
 // "Destination essentials" on a trip: stays, bike and cab rentals and trip insurance for the trip's
 // place. Picks the Caspian Pal team has added (destination_partners) are marked Partner; where there
-// are none, stays and rentals fall back to a plain map search for the place. Insurance only ever
-// shows a partner the team has added.
+// are none, stays and rentals open the place sheet in the app, whose small "Find stays in external
+// maps app" link runs the map search only if someone asks for it. Insurance only ever shows a
+// partner the team has added.
 
 const KINDS = [
-  { key: 'stay', label: 'Stays and hostels', icon: BedDouble, search: (place) => `hostels and homestays in ${place}`, find: (place) => `Find stays near ${place}` },
-  { key: 'rental', label: 'Bike and cab rentals', icon: Bike, search: (place) => `bike and cab rental in ${place}`, find: (place) => `Find rentals in ${place}` },
+  { key: 'stay', label: 'Stays and hostels', icon: BedDouble, search: (place) => `hostels and homestays in ${place}`, find: (place) => `Find stays near ${place}`, external: 'Find stays' },
+  { key: 'rental', label: 'Bike and cab rentals', icon: Bike, search: (place) => `bike and cab rental in ${place}`, find: (place) => `Find rentals in ${place}`, external: 'Find rentals' },
   { key: 'insurance', label: 'Trip insurance', icon: ShieldPlus, partnerOnly: true }
 ];
 
@@ -25,10 +26,6 @@ function partnerPlaceKeys(destination) {
   return [...new Set([destinationLandmarkKey(destination), name, 'any'])].filter((key) => KEY_PATTERN.test(key));
 }
 
-// The phone's own maps app on Android, a map search in the browser elsewhere.
-const mapSearchHref = (query) => (Capacitor.isNativePlatform()
-  ? `geo:0,0?q=${encodeURIComponent(query)}`
-  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`);
 
 function usePartners(destination, enabled) {
   const keys = enabled ? partnerPlaceKeys(destination) : [];
@@ -52,7 +49,7 @@ function usePartners(destination, enabled) {
   return state.key === keyText ? state.rows : [];
 }
 
-export default function DestinationPartnersCard({ trip }) {
+export default function DestinationPartnersCard({ trip, stops = [] }) {
   const settings = useMonetization();
   const place = placeNameOf(trip?.destination);
   const partners = usePartners(trip?.destination || '', settings.partnersEnabled && Boolean(place));
@@ -95,16 +92,15 @@ export default function DestinationPartnersCard({ trip }) {
                   ))}
                 </ul>
               ) : (
-                <a
-                  href={mapSearchHref(kind.search(place))}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => openTripPlace(trip, stops, { query: kind.search(place), queryLabel: kind.external })}
                   data-essential-search=""
-                  className="mt-1 inline-flex min-h-[32px] max-w-full items-center gap-1.5 text-[13px] font-medium text-cp-link transition active:scale-[0.98] cp-hit"
+                  className="mt-1 inline-flex min-h-[32px] max-w-full items-center gap-1.5 text-left text-[13px] font-medium text-cp-link transition active:scale-[0.98] cp-hit"
                 >
                   <MapPin size={13} aria-hidden className="shrink-0" />
                   <span className="truncate">{kind.find(place)}</span>
-                </a>
+                </button>
               )}
             </li>
           );

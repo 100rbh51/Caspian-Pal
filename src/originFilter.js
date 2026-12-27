@@ -44,7 +44,7 @@ const REGION_DATA = [
   ['Tamil Nadu', 'state', ['TN'], ['Chennai', 'Madurai', 'Ooty', 'Kodaikanal', 'Rameswaram', 'Kanyakumari', 'Coimbatore', 'Tiruchirappalli', 'Salem', 'Vellore']],
   ['Telangana', 'state', [], ['Hyderabad', 'Warangal']],
   ['Tripura', 'state', [], ['Agartala']],
-  ['Uttar Pradesh', 'state', ['UP'], ['Lucknow', 'Noida', 'Greater Noida', 'Ghaziabad', 'Varanasi', 'Agra', 'Prayagraj', 'Ayodhya', 'Mathura', 'Vrindavan', 'Kanpur', 'Meerut', 'Bareilly', 'Aligarh', 'Gorakhpur', 'Jhansi']],
+  ['Uttar Pradesh', 'state', ['UP'], ['Lucknow', 'Noida', 'Greater Noida', 'Ghaziabad', 'Varanasi', 'Agra', 'Prayagraj', 'Ayodhya', 'Mathura', 'Vrindavan', 'Kanpur', 'Meerut', 'Bareilly', 'Aligarh', 'Gorakhpur', 'Jhansi', 'Sahson', 'Jhusi', 'Naini', 'Phaphamau', 'Phulpur', 'Handia']],
   ['Uttarakhand', 'state', ['Uttaranchal'], ['Dehradun', 'Rishikesh', 'Haridwar', 'Mussoorie', 'Nainital', 'Auli', 'Kedarnath', 'Badrinath', 'Chopta', 'Valley of Flowers', 'Kedarkantha', 'Jim Corbett', 'Lansdowne', 'Haldwani', 'Roorkee']],
   ['West Bengal', 'state', ['WB', 'Bengal'], ['Kolkata', 'Darjeeling', 'Siliguri']],
   ['Andaman and Nicobar Islands', 'ut', ['Andaman', 'Andamans', 'Andaman and Nicobar'], ['Port Blair', 'Havelock Island']],

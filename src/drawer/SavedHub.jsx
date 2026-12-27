@@ -4,7 +4,7 @@ import ReelsIcon from '../ReelsIcon';
 import { useBackLayer } from '../backStack';
 import { EmptyState, Skeleton, SkeletonGroup, StatusPill } from '../travelUi';
 import { ui } from '../travelTheme';
-import { formatDateRange, spotsLeft, todayIST, TRIP_COLUMNS } from '../tripUtils';
+import { formatDateRange, selectTripsWithCostSplit, spotsLeft, todayIST } from '../tripUtils';
 import { userError } from '../userMessages';
 import { fetchSavedReels, listCollections } from '../reels/reelsApi';
 import { ReelPoster, ReelTile } from '../reels/ReelTiles';
@@ -51,7 +51,7 @@ async function loadSaved(db, userId) {
   if (posts.error) return { error: posts.error };
   // Saved trips are optional: an account without them (or an older database) still sees the rest.
   const tripIds = tripsResult.error ? [] : (tripsResult.data || []).map((row) => row.trip_id);
-  const trips = tripIds.length ? await loadByIds(db, 'trips', TRIP_COLUMNS, tripIds) : { rows: [] };
+  const trips = tripIds.length ? await selectTripsWithCostSplit((columns) => loadByIds(db, 'trips', columns, tripIds)) : { rows: [] };
   return {
     error: null,
     posts: posts.rows.map((row) => ({ ...row, media_urls: (row.media_paths || []).map((path) => mediaUrl(db, path)) })),

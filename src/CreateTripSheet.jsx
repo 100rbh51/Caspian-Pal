@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CheckCircle2, Lock, Minus, PenLine, Plus, Route, ShieldCheck, Sparkles, Users, Wallet } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ImagePlus, Lock, Minus, PenLine, Plus, Route, ShieldCheck, Sparkles, Users, Wallet, X } from 'lucide-react';
 import {
-  COST_SPLIT_OPTIONS, GENDER_PREFERENCES, TRIP_COLUMNS, addDays, formatDateRange, friendlyTripError, hostGenderAllows,
-  isNamedTitle, perPersonLabel, todayIST, tripLengthDays, tripTitleOf
+  COST_SPLIT_OPTIONS, GENDER_PREFERENCES, addDays, coverSupported, formatDateRange, friendlyTripError, hostGenderAllows,
+  isMissingCover, isNamedTitle, markCoverMissing, perPersonLabel, placeNameOf, todayIST, tripColumnsWithExtras, tripLengthDays, tripTitleOf
 } from './tripUtils';
-import { tripCoverFor } from './trips/tripCovers';
+import { hostCoverPath, isHostCover, tripCoverFor } from './trips/tripCovers';
+import { compressImageFile } from './mediaUploadUtils';
 import { useMonetization } from './monetization/AdSlotConfig';
 import { TripCostBreakdown } from './trips/TripBookingSheet';
 import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
@@ -16,6 +17,7 @@ import { ESTIMATE_FIELDS, equalShare, equalShareRupees, formatMoney } from './tr
 import { useBackLayer } from './backStack';
 
 const MAX_ESTIMATE = 10000000;
+const MEDIA_BUCKET = 'social-media';
 const digits = (value, max = 8) => String(value || '').replace(/\D/g, '').slice(0, max);
 const fieldError = (text) => text && <span className="mt-1 block text-[11px] font-normal text-cp-danger">{text}</span>;
 
@@ -92,6 +94,22 @@ export default function CreateTripSheet({
   useBackLayer(true, () => { if (!busy) onClose?.(); });
   const [serverError, setServerError] = useState('');
   const [createdTrip, setCreatedTrip] = useState(null);
+  // The cover: the host's own photo (a saved link, or a new file to upload on Post), else the place photo.
+  const [cover, setCover] = useState(() => ({ url: isHostCover(editTrip?.cover_url) ? editTrip.cover_url : '', file: null, preview: '' }));
+  const [coverNote, setCoverNote] = useState('');
+  useEffect(() => () => { if (cover.preview) URL.revokeObjectURL(cover.preview); }, [cover.preview]);
+  const pickCover = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type || '')) {
+      setCoverNote('Pick a JPG, PNG or WebP photo.');
+      return;
+    }
+    setCoverNote('');
+    setCover({ url: '', file, preview: URL.createObjectURL(file) });
+  };
+  const clearCover = () => { setCoverNote(''); setCover({ url: '', file: null, preview: '' }); };
   const today = todayIST();
   const locked = editing && editTrip.status !== 'Planning';
   const joined = editing ? Number(editTrip.companions_count) || 0 : 0;
@@ -142,9 +160,13 @@ export default function CreateTripSheet({
     const days = tripLengthDays(form);
     return `${days} day${days === 1 ? '' : 's'}${days > 1 ? ` · ${days - 1} night${days === 2 ? '' : 's'}` : ''}`;
   }, [form]);
+  // Short names read better in a title: "Delhi to Sahson, 3 days", not every district and state.
+  const originName = placeNameOf(origin);
+  const destinationName = placeNameOf(destination);
   const titleIdea = destination
-    ? `${origin && origin.toLowerCase() !== destination.toLowerCase() ? `${origin} to ` : ''}${destination}${lengthLabel ? `, ${lengthLabel.split(' · ')[0]}` : ''}`.slice(0, 80)
+    ? `${originName && originName.toLowerCase() !== destinationName.toLowerCase() ? `${originName} to ` : ''}${destinationName}${lengthLabel ? `, ${lengthLabel.split(' · ')[0]}` : ''}`.slice(0, 80)
     : '';
+  const coverSrc = cover.preview || cover.url || (destination ? tripCoverFor(destination, origin) : '');
 
   const validate = () => {
     const next = {};
@@ -204,20 +226,54 @@ export default function CreateTripSheet({
     return error;
   };
 
+  // A new cover photo goes up first (compressed, into <your id>/trip-covers/). If it can't, the trip
+  // still saves with the place photo and says so.
+  const uploadCover = async () => {
+    if (!cover.file || !coverSupported()) return { url: cover.url || null, path: '' };
+    try {
+      const file = await compressImageFile(cover.file);
+      const extension = file.type === 'image/png' ? 'png' : file.type === 'image/jpeg' ? 'jpg' : 'webp';
+      const path = `${currentUser.id}/trip-covers/${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, file, { contentType: file.type || 'image/webp', upsert: false });
+      if (error) throw error;
+      return { url: supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl, path };
+    } catch (error) {
+      console.error('Trip cover upload error:', error?.message || error);
+      setCoverNote('Your photo could not be uploaded, so the trip uses the place photo for now. You can add it again from Edit trip.');
+      return { url: editing && isHostCover(editTrip?.cover_url) ? editTrip.cover_url : null, path: '' };
+    }
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     if (busy || locked || !currentUser?.id || !validate()) return;
     setBusy(true);
     setServerError('');
-    const columns = `${TRIP_COLUMNS},cost_split`;
-    const { data, error } = editing
-      ? await supabase.from('trips').update(tripFields()).eq('id', editTrip.id).select(columns).single()
-      : await supabase.from('trips').insert({ ...tripFields(), creator_id: currentUser.id, verified_only: true }).select(columns).single();
+    setCoverNote('');
+    const uploaded = await uploadCover();
+    const save = (withCover) => {
+      const fields = withCover ? { ...tripFields(), cover_url: uploaded.url } : tripFields();
+      const columns = tripColumnsWithExtras();
+      return editing
+        ? supabase.from('trips').update(fields).eq('id', editTrip.id).select(columns).single()
+        : supabase.from('trips').insert({ ...fields, creator_id: currentUser.id, verified_only: true }).select(columns).single();
+    };
+    let { data, error } = await save(coverSupported());
+    if (error && isMissingCover(error)) {
+      // The database doesn't have trip covers yet: save without one.
+      markCoverMissing();
+      if (uploaded.path) void supabase.storage.from(MEDIA_BUCKET).remove([uploaded.path]);
+      ({ data, error } = await save(false));
+    }
     if (error) {
+      if (uploaded.path) void supabase.storage.from(MEDIA_BUCKET).remove([uploaded.path]);
       setBusy(false);
       setServerError(friendlyTripError(error, editing ? 'Could not save your changes. Try again.' : 'Could not create the trip. Try again.'));
       return;
     }
+    // A photo the host replaced or removed is deleted from storage.
+    const oldPath = editing ? hostCoverPath(editTrip?.cover_url) : '';
+    if (oldPath && oldPath !== hostCoverPath(data.cover_url || '')) void supabase.storage.from(MEDIA_BUCKET).remove([oldPath]);
     const stopsError = await saveStops(data.id);
     setBusy(false);
     if (editing) {
@@ -243,6 +299,7 @@ export default function CreateTripSheet({
           </span>
           <p className="mt-4 max-w-full break-words text-xl font-bold leading-tight tracking-[-0.02em] text-cp-ink">{tripTitleOf(createdTrip)}</p>
           <p className="mt-1 text-xs tabular-nums text-cp-sub">{createdTrip.destination} · {formatDateRange(createdTrip)} · {perPersonLabel(createdTrip.budget_per_person)}</p>
+          {coverNote && <p className="mt-2 max-w-xs text-xs text-cp-sub" data-cover-note="">{coverNote}</p>}
           {createdTrip.cost_split?.length > 0 && <div className="mt-2 flex flex-wrap justify-center gap-1.5"><CostSplitTags trip={createdTrip} /></div>}
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#2563EB]/30 bg-[#2563EB]/[0.08] px-3 py-1 text-xs text-cp-sub" data-created-trip-id="">
             Trip ID <span className="font-mono font-semibold tracking-wide text-cp-link-soft">{createdTrip.trip_code}</span>
@@ -270,7 +327,7 @@ export default function CreateTripSheet({
           {serverError && <p role="alert" className="mb-2 text-xs text-cp-danger">{serverError}</p>}
           {!locked && (estimate > 0 || destination) && (
             <p className="mb-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-sub">
-              <span className="truncate">{destination ? `${origin ? `${origin} → ` : ''}${destination}` : 'Add your route'}{lengthLabel ? ` · ${lengthLabel.split(' · ')[0]}` : ''}</span>
+              <span className="truncate">{destination ? `${originName ? `${originName} → ` : ''}${destinationName}` : 'Add your route'}{lengthLabel ? ` · ${lengthLabel.split(' · ')[0]}` : ''}</span>
               <span className="shrink-0 font-semibold text-cp-ink">{estimate > 0 ? `${formatMoney(perPerson)} / person` : form.budget_per_person ? perPersonLabel(budget) : ''}</span>
             </p>
           )}
@@ -293,13 +350,31 @@ export default function CreateTripSheet({
                 ? <div role="status" aria-label="Loading the route" className="space-y-2.5"><span className="cp-skeleton block h-11 rounded-xl" /><span className="cp-skeleton block h-11 rounded-xl" /></div>
                 : <RouteBuilder stops={stops} onChange={updateStops} startDate={form.start_date} endDate={form.end_date} error={errors.stops} disabled={locked || busy} />}
             </div>
-            {destination && (
-              <div className="mt-3 flex min-w-0 items-center gap-3" data-cover-preview="">
-                <img src={tripCoverFor(destination, origin)} alt="" decoding="async" className="h-14 w-20 shrink-0 rounded-xl object-cover" />
-                <p className="m-0 min-w-0 text-[13px] leading-snug text-cp-sub">
-                  <span className="block truncate font-semibold text-cp-ink">{destination}</span>
-                  {origin ? <span className="block truncate">from {origin}</span> : <span className="block">Cover photo for your trip card</span>}
-                </p>
+            {(destination || cover.preview || cover.url) && (
+              <div className="mt-3" data-cover-preview={cover.preview || cover.url ? 'host' : 'place'}>
+                <div className="flex min-w-0 items-center gap-3">
+                  {coverSrc
+                    ? <img src={coverSrc} alt="" decoding="async" className="h-16 w-24 shrink-0 rounded-xl object-cover" />
+                    : <span aria-hidden className="h-16 w-24 shrink-0 rounded-xl bg-cp-raised" />}
+                  <p className="m-0 min-w-0 flex-1 text-[13px] leading-snug text-cp-sub">
+                    <span className="block truncate font-semibold text-cp-ink">{destination || 'Your trip'}</span>
+                    <span className="block">{cover.preview || cover.url ? 'Your cover photo' : 'Place photo. Add your own for a truer cover.'}</span>
+                  </p>
+                </div>
+                {coverSupported() && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <label className="relative inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-cp-line px-4 text-[13px] font-semibold text-cp-ink transition active:scale-[0.98]" data-cover-pick="">
+                      <ImagePlus size={15} aria-hidden />{cover.preview || cover.url ? 'Change photo' : 'Add your own photo'}
+                      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={pickCover} className="sr-only" />
+                    </label>
+                    {(cover.preview || cover.url) && (
+                      <button type="button" onClick={clearCover} className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-cp-sub transition active:scale-[0.98]" data-cover-clear="">
+                        <X size={15} aria-hidden />Use the place photo
+                      </button>
+                    )}
+                  </div>
+                )}
+                {coverNote && <p className="mt-1.5 text-[12px] text-cp-sub" role="status" data-cover-note="">{coverNote}</p>}
               </div>
             )}
           </Section>

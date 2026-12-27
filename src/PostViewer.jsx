@@ -11,6 +11,7 @@ import { useHiddenAuthors } from './hiddenAuthors';
 import { PostPoll, QuoteEmbed } from './home/PostExtras';
 import { usePostExtras } from './home/usePostExtras';
 import { recordPostView } from './home/socialApi';
+import { openLocationSheet } from './components/locationSheet';
 import PostInsightsSheet from './home/PostInsightsSheet';
 
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
@@ -219,13 +220,20 @@ export default function PostViewer({
           <ArrowLeft size={21} aria-hidden />
         </button>
         {showPost ? (
-          <button type="button" onClick={() => onOpenProfile(post.user_id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-            <TravellerAvatar profile={post} size="h-9 w-9" className="ring-1 ring-white/10" />
+          // The author opens their profile; the place under the name opens the place sheet.
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <button type="button" tabIndex={-1} aria-hidden onClick={() => onOpenProfile(post.user_id)} className="shrink-0 rounded-full">
+              <TravellerAvatar profile={post} size="h-9 w-9" className="ring-1 ring-white/10" />
+            </button>
             <span className="min-w-0">
-              <span className="flex min-w-0 items-center gap-1 text-[13px] font-bold"><span className="truncate">{username}</span><VerifiedBadge verified={post.is_verified} size={13} /></span>
-              {post.location && <span className="flex min-w-0 items-center gap-1 text-[11px] text-zinc-400"><MapPin size={11} aria-hidden className="shrink-0" /><span className="truncate">{post.location}</span></span>}
+              <button type="button" onClick={() => onOpenProfile(post.user_id)} className="flex min-w-0 max-w-full items-center gap-1 text-left text-[13px] font-bold"><span className="truncate">{username}</span><VerifiedBadge verified={post.is_verified} size={13} /></button>
+              {post.location && (
+                <button type="button" onClick={() => openLocationSheet(post.location)} aria-label={`Place: ${post.location}. Open the place`} data-viewer-place="" className="flex min-w-0 max-w-full items-center gap-1 py-0.5 text-left text-[11px] text-zinc-400">
+                  <MapPin size={11} aria-hidden className="shrink-0" /><span className="truncate">{post.location}</span>
+                </button>
+              )}
             </span>
-          </button>
+          </div>
         ) : <span className="min-w-0 flex-1 text-[15px] font-bold">Post</span>}
         {showPost && !isOwn && userId && (
           <button

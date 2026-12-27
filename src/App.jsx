@@ -6,7 +6,7 @@ import {
   ChevronLeft, MessageCircle, Search, Plus, Send, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
   Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus,
-  CircleFadingPlus, ListChecks, MapPin, Play, ShieldAlert
+  CircleFadingPlus, ListChecks, MapPin, Play, ShieldAlert, CalendarDays
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -22,6 +22,8 @@ import { STORY_REACTIONS, storyReactionBody, storyReplyBody } from './storyRepli
 import { selectGroupChats } from './groupApi';
 import { listCommunities, sendCommunityMessage } from './communitiesApi';
 import { backLayerCount, subscribeBackLayers, useBackLayer } from './backStack';
+import { LOCATION_SHEET_EVENT, openLocationSheet } from './components/locationSheet';
+import PlaceInput from './components/PlaceInput';
 import { installAudioPlaybackManager, pauseAllMedia } from './audio/AudioPlaybackManager';
 import MentionInput from './reels/MentionInput';
 import { compactCount, profileIdByUsername, recordQualifiedReelView, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
@@ -92,6 +94,7 @@ const LegalReaderScreen = lazy(() => import('./legal/LegalReaderScreen'));
 const LEGAL_READER_DOCS = new Set(['terms', 'privacy', 'other', 'guidelines', 'retention', 'open-source', 'creator-terms']);
 const SettingsScreen = lazy(() => import('./SettingsScreen'));
 const PostViewer = lazy(() => import('./PostViewer'));
+const InAppLocationSheet = lazy(() => import('./components/InAppLocationSheet'));
 const PostCommentsSheet = lazy(() => import('./home/PostCommentsSheet'));
 const PostInsightsSheet = lazy(() => import('./home/PostInsightsSheet'));
 const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
@@ -593,8 +596,8 @@ const FeedCard = React.memo(function FeedCard({
             )}
           </div>
           {headerPlace && (
-            <button type="button" onClick={() => actions.openPlace(headerPlace)} aria-label={`Place: ${headerPlace}. Open in Search`} data-post-place="" className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-[13px] leading-tight text-cp-sub cp-hit">
-              <MapPin size={12} aria-hidden className="shrink-0" /><span className="truncate">{headerPlace}</span>
+            <button type="button" onClick={() => actions.openPlace(headerPlace)} aria-label={`Place: ${headerPlace}. Open the place`} data-post-place="" className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-[13px] font-medium leading-tight text-cp-ink-3 cp-hit">
+              <MapPin size={13} strokeWidth={2.25} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{headerPlace}</span>
             </button>
           )}
           {subtitle && <p className="m-0 truncate text-xs leading-tight text-cp-sub">{subtitle}</p>}
@@ -735,9 +738,14 @@ const FeedCard = React.memo(function FeedCard({
           </p>
         )}
         {!isReel && item.trip && (
-          <button type="button" onClick={() => actions.openTrip(item.trip.id)} aria-label={`Open trip: ${tripTitleOf(item.trip)}`} data-post-trip="" className="mt-2 flex h-8 max-w-full items-center gap-1.5 rounded-full bg-cp-raised px-3 text-left text-[13px] leading-none text-cp-sub transition active:scale-[0.98] cp-hit">
+          <button type="button" onClick={() => actions.openTrip(item.trip.id)} aria-label={`Open trip: ${tripTitleOf(item.trip)}`} data-post-trip="" className="mt-2.5 flex h-9 max-w-full items-center gap-2 rounded-full bg-cp-raised py-1 pl-3 pr-1 text-left text-[13px] leading-none transition active:scale-[0.98] cp-hit">
             <Route size={14} aria-hidden className="shrink-0 text-cp-link" />
-            <span className="min-w-0 truncate"><span className="font-semibold text-cp-ink">{tripTitleOf(item.trip)}</span>{tripDates && <span className="tabular-nums"> · {tripDates}</span>}</span>
+            <span className="min-w-0 truncate font-semibold text-cp-ink">{tripTitleOf(item.trip)}</span>
+            {tripDates && (
+              <span data-post-trip-dates="" className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-[#2563EB]/[0.12] px-2.5 text-[12px] font-semibold tabular-nums text-cp-link">
+                <CalendarDays size={12} aria-hidden />{tripDates}
+              </span>
+            )}
           </button>
         )}
       </div>
@@ -874,6 +882,13 @@ export default function App() {
   });
   const [editingPost, setEditingPost] = useState(null);
   const [reportTarget, setReportTarget] = useState(null);
+  // The place sheet a location tag opens (src/components/locationSheet.js sends the event).
+  const [locationSheet, setLocationSheet] = useState(null);
+  useEffect(() => {
+    const onOpen = (event) => { if (event.detail?.name) setLocationSheet({ ...event.detail, key: Date.now() }); };
+    window.addEventListener(LOCATION_SHEET_EVENT, onOpen);
+    return () => window.removeEventListener(LOCATION_SHEET_EVENT, onOpen);
+  }, []);
   const [searchTagRequest, setSearchTagRequest] = useState(null);
   const [shareGroups, setShareGroups] = useState([]);
   const [postTags, setPostTags] = useState([]);
@@ -4060,8 +4075,10 @@ export default function App() {
     setSearchTagRequest({ tag, key: Date.now() });
     setTab('search');
   }, [closeDrawerScreens]);
-  // A place on a post: Search opens on it, with its destination hub.
-  const openPlace = useCallback((place) => {
+  // A place on a post opens the place sheet, over whatever is open. Its "See all in Search" opens
+  // Search on the place, with its destination hub.
+  const openPlace = useCallback((place) => openLocationSheet(String(place || '').trim()), []);
+  const openPlaceInSearch = useCallback((place) => {
     const name = String(place || '').split(',')[0].trim();
     if (!name) return;
     closeDrawerScreens();
@@ -5584,7 +5601,7 @@ export default function App() {
                 <div className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId && !locationSheet} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -5876,7 +5893,7 @@ export default function App() {
                 placeholder={postPollOn ? 'Ask your question. Use @ to mention someone.' : postQuote ? 'Add your thoughts. Use @ to mention someone.' : 'Write a caption. Use @ to mention someone.'}
                 className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-cp-bg p-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600"
               />
-              <input value={postLocation} maxLength={120} onChange={(event) => setPostLocation(event.target.value)} placeholder="Where was this? e.g. Triund, Himachal" className="h-11 w-full rounded-xl border border-zinc-800 bg-cp-bg px-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600" />
+              <PlaceInput value={postLocation} maxLength={120} onChange={setPostLocation} label="Place" placeholder="Where was this? e.g. Triund, Himachal" className="h-11 w-full rounded-xl border border-zinc-800 bg-cp-bg px-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600" />
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" disabled={postBusy} onClick={() => setComposerPicker('tags')} className="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-zinc-800 bg-cp-bg px-3 text-left text-xs font-semibold text-zinc-100 disabled:opacity-50">
                   <UserPlus size={16} aria-hidden className="shrink-0 text-cp-link" />
@@ -6398,7 +6415,7 @@ export default function App() {
               openComments={Boolean(postViewer.comments)}
               supabase={supabase}
               currentUser={currentUser}
-              isActive={!editingPost && !reportTarget}
+              isActive={!editingPost && !reportTarget && !locationSheet}
               layer="z-[93]"
               followStateFor={(authorId) => (followingUserIds.includes(authorId) ? 'following' : pendingFollowUserIds.includes(authorId) ? 'requested' : 'follow')}
               followBusyFor={(authorId) => feedFollowBusyIds.has(authorId)}
@@ -6409,6 +6426,21 @@ export default function App() {
               onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
               onPostChanged={applyPostChange}
               onClose={() => setPostViewer(null)}
+            />
+          </Suspense>
+        )}
+
+        {/* The place sheet (z-95): over the post viewer, under in-app directions (z-96). */}
+        {locationSheet && screen === 'dashboard' && currentUser && (
+          <Suspense fallback={null}>
+            <InAppLocationSheet
+              key={locationSheet.key}
+              place={locationSheet}
+              supabase={supabase}
+              onClose={() => setLocationSheet(null)}
+              onOpenTrip={(tripId) => { setLocationSheet(null); setPostViewer(null); openTrip(tripId); }}
+              onOpenPost={(postId) => { setLocationSheet(null); setPostViewer({ id: postId, commentId: '', key: Date.now() }); }}
+              onSeeAll={(name) => { setLocationSheet(null); openPlaceInSearch(name); }}
             />
           </Suspense>
         )}

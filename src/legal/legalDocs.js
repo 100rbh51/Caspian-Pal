@@ -4,7 +4,7 @@
 // Keep these in step with how the app really works (ID checks, live location, deletion), and change
 // LEGAL_UPDATED whenever the wording changes.
 
-export const LEGAL_UPDATED = '26 December 2026';
+export const LEGAL_UPDATED = '27 December 2026';
 
 const TERMS = {
   id: 'terms',
@@ -210,7 +210,7 @@ const PRIVACY = {
           list: [
             'Account details: the email address from your sign-in, your name, username, profile photo, bio, home city, website and interests.',
             'Travel preferences: your pace, budget, trip types, how you like to travel and places you’ve visited.',
-            'What you create: posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip chats and expense records.',
+            'What you create: posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip cover photos, trip chats and expense records.',
             'Government ID check: the ID type, the name and date of birth on it, the last 4 characters of the number, a one-way fingerprint of the number, and photos of the ID and a selfie.',
             'Safety details: your emergency contact’s name and phone number, your safety check-in setting, reports you send and messages to our support team.',
             'Creator earnings: your Caspian Coins balance and Coin history, your withdrawals, and the payout details you save: a UPI ID, or a bank account’s full number, IFSC and the name on it. The full account number is stored encrypted; the app shows only its last 4 digits.'
@@ -277,8 +277,8 @@ const PRIVACY = {
             'Only the host and members of that trip can see it. It never appears on your profile or to anyone else.',
             'Sharing works while Caspian Pal is open. It stops when you turn it off, leave the trip or the trip is completed, and your last location is then cleared. We don’t keep a history of where you have been.',
             'Caspian Pal doesn’t track your location in the background.',
-            'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map or search for a place.',
-            'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Open in phone maps app hands the destination to your maps app.',
+            'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map, search for a place, or open a place that isn’t in the app’s own list of places (to find it on the map).',
+            'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Open in external maps app hands the place or destination to your maps app, and only when you tap it.',
             'Your home city is only what you type in your profile.'
           ]
         }
@@ -293,7 +293,7 @@ const PRIVACY = {
             'Your name, username and profile photo can always be seen, so people can find you. That includes anyone who opens a link to your profile (caspianpal.me/@username), even without an account.',
             'With a public account, anyone on Caspian Pal can see your profile, posts and Reels. With a private account, only followers you approve can.',
             'Stories follow your story settings, including Close Friends and Hide your story from.',
-            'Trips you host appear in Explore with their plan, dates and budget. When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
+            'Trips you host appear in Explore with their plan, dates, budget and cover photo (yours if you add one, otherwise a photo of the place). When you ask to join a trip, its host sees your profile. Trip members see each other and the trip chat.',
             'Messages are seen only by the people in the chat.',
             'Communities are seen only by their members. If a community’s admin makes it public, anyone on Caspian Pal can see its name, description, photo and member count and join it. Its chat stays members only.',
             'Your emergency contact is seen only by you. Your ID is seen only by our review team.',

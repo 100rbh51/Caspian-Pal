@@ -2,7 +2,7 @@
 // to a trip stop or a shared place, drawn on the OpenStreetMap map with your position as a live
 // dot, the distance, the time and each turn. Your position updates while this is open; the next
 // turn moves on as you pass each one, and "Recalculate" offers a new route if you leave this one.
-// Without your location it shows the way from the trip's start instead. "Open in phone maps app"
+// Without your location it shows the way from the trip's start instead. "Open in external maps app"
 // hands over to the phone's own maps app (Android geo: link) only when someone taps it.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -323,7 +323,7 @@ export default function InAppNavigationSheet({ destination, fallbackStart = null
           data-nav-external=""
           className="mt-2 flex h-11 items-center justify-center gap-2 rounded-full border-[0.5px] border-white/[0.14] text-[13px] font-semibold text-cp-ink-2 active:bg-white/[0.06]"
         >
-          <ExternalLink size={15} aria-hidden />Open in phone maps app
+          <ExternalLink size={15} aria-hidden />Open in external maps app
         </a>
       </section>
     </div>,

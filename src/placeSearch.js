@@ -27,7 +27,7 @@ export const PLACES = [
   india('Amritsar', 31.634, 74.8723),
   india('Varanasi', 25.3176, 82.9739, { aliases: ['Banaras', 'Kashi'] }),
   india('Agra', 27.1767, 78.0081),
-  india('Prayagraj', 25.4358, 81.8463, { aliases: ['Allahabad'] }),
+  india('Prayagraj', 25.4358, 81.8463, { aliases: ['Allahabad', 'Sangam', 'Triveni Sangam'] }),
   india('Ayodhya', 26.7922, 82.1998),
   india('Mathura', 27.4924, 77.6737),
   india('Vrindavan', 27.565, 77.6593),
@@ -48,6 +48,13 @@ export const PLACES = [
   india('Visakhapatnam', 17.6868, 83.2185, { aliases: ['Vizag'] }),
   india('Madurai', 9.9252, 78.1198),
   india('Tirupati', 13.6288, 79.4192),
+  // Towns and localities, with their district so trips can say "Sahson, Prayagraj, Uttar Pradesh"
+  india('Sahson', 25.4884, 81.9838, { district: 'Prayagraj' }),
+  india('Jhusi', 25.4281, 81.9138, { district: 'Prayagraj' }),
+  india('Naini', 25.3927, 81.8591, { district: 'Prayagraj' }),
+  india('Phaphamau', 25.5288, 81.8563, { district: 'Prayagraj' }),
+  india('Phulpur', 25.5341, 82.0213, { district: 'Prayagraj' }),
+  india('Handia', 25.4353, 82.1891, { district: 'Prayagraj' }),
   // More cities and travel hubs (Explore's "From" filter lists these too)
   india('Ghaziabad', 28.6692, 77.4538),
   india('Faridabad', 28.4089, 77.3178),
@@ -257,15 +264,20 @@ export const suggestPlaces = (query, limit = 6) => {
   return scored
     .sort((first, second) => second.score - first.score || first.place.name.localeCompare(second.place.name))
     .slice(0, limit)
-    .map(({ place }) => ({ place_name: place.name, country: place.country, lat: place.lat, lng: place.lng, source: 'list' }));
+    .map(({ place }) => ({ place_name: place.name, country: place.country, district: place.district || '', lat: place.lat, lng: place.lng, source: 'list' }));
 };
 
-/** The list entry for an exact name (or alias), so typed places get a pin without a search. */
+/**
+ * The list entry for an exact name (or alias), so typed places get a pin without a search. A full
+ * name ("Sahson, Prayagraj, Uttar Pradesh") is looked up by its first part.
+ */
 export const placeByName = (name) => {
-  const term = fold(name);
-  if (!term) return null;
-  const hit = INDEX.find(({ keys }) => keys.includes(term));
-  return hit ? { place_name: hit.place.name, country: hit.place.country, lat: hit.place.lat, lng: hit.place.lng, source: 'list' } : null;
+  const find = (value) => {
+    const term = fold(value);
+    return term ? INDEX.find(({ keys }) => keys.includes(term)) : null;
+  };
+  const hit = find(name) || (String(name || '').includes(',') ? find(String(name).split(',')[0]) : null);
+  return hit ? { place_name: hit.place.name, country: hit.place.country, district: hit.place.district || '', lat: hit.place.lat, lng: hit.place.lng, source: 'list' } : null;
 };
 
 // ---------- Nominatim ----------
@@ -305,8 +317,10 @@ const fromResult = (result) => {
     lat: Number(Number(result.lat).toFixed(5)),
     lng: Number(Number(result.lon).toFixed(5)),
     detail: String(result.display_name || '').split(',').slice(1, 3).join(',').trim(),
-    // What sort of place it is (city, town, state, country...) and its state, for the "From" filter.
+    // What sort of place it is (city, town, state, country...) and its district and state, for the
+    // "From" filter and full trip places.
     kind: String(result.addresstype || result.type || ''),
+    district: String(result.address?.state_district || result.address?.county || '').replace(/\s+(district|tahsil|tehsil)$/i, '').slice(0, 60),
     state: String(result.address?.state || ''),
     source: 'map'
   };

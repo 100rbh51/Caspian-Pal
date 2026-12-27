@@ -17,7 +17,7 @@ export default function TripRow({ trip, onOpen }) {
   return (
     <li>
       <button type="button" onClick={() => onOpen(trip)} data-trip-row="" className="flex w-full min-w-0 items-start gap-3 px-4 py-3 text-left transition active:scale-[0.98] active:bg-white/[0.04]">
-        <img src={tripCoverFor(trip.destination, trip.origin_city)} alt="" loading="lazy" decoding="async" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
+        <img src={tripCoverFor(trip.destination, trip.origin_city, trip.cover_url)} alt="" loading="lazy" decoding="async" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-lg font-bold leading-snug tracking-[-0.01em] text-cp-ink">{tripTitleOf(trip)}</span>
           <span className="flex min-w-0 items-center gap-1 text-[13px] tabular-nums text-cp-sub">

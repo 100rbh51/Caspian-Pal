@@ -13,7 +13,7 @@ import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
 import {
-  TRIP_COLUMNS, TRIP_STAGES, formatDateRange, isMissingSchemaError, perPersonLabel, stageIndex, tripTiming, tripTitleOf
+  TRIP_STAGES, formatDateRange, isMissingSchemaError, perPersonLabel, selectTripsWithCostSplit, stageIndex, tripTiming, tripTitleOf
 } from './tripUtils';
 import { EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripTypePicker, VerifiedBadge } from './travelUi';
 import { errorReason, userError } from './userMessages';
@@ -903,7 +903,7 @@ const ProfileSection = ({
       setSavedTripsState('ready');
       return;
     }
-    const { data: tripRows, error: tripError } = await db.from('trips').select(TRIP_COLUMNS).in('id', ids);
+    const { data: tripRows, error: tripError } = await selectTripsWithCostSplit((columns) => db.from('trips').select(columns).in('id', ids));
     if (!mountedRef.current) return;
     if (tripError) {
       setSavedTripsState('error');
@@ -1307,8 +1307,8 @@ const ProfileSection = ({
       setJourneysState('ready');
       return;
     }
-    const { data: tripRows, error: tripError } = await db.from('trips')
-      .select(TRIP_COLUMNS).in('id', [...roles.keys()]);
+    const { data: tripRows, error: tripError } = await selectTripsWithCostSplit((columns) => db.from('trips')
+      .select(columns).in('id', [...roles.keys()]));
     if (!mountedRef.current) return;
     if (tripError) {
       setJourneysState('error');
@@ -1526,7 +1526,7 @@ const ProfileSection = ({
         }}
         className="flex w-full items-center gap-3 border-b border-cp-line px-4 py-3 text-left transition active:bg-white/[0.04]"
       >
-        <img src={tripCoverFor(trip.destination, trip.origin_city)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+        <img src={tripCoverFor(trip.destination, trip.origin_city, trip.cover_url)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold text-white">{tripTitleOf(trip)}</span>
           <span className="block truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</span>

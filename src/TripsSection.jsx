@@ -18,6 +18,7 @@ import ReportSheet from './ReportSheet';
 import { useBackLayer } from './backStack';
 import { CostBreakdown, ExpenseSplitter, SafetyCard, TripRouteSection } from './TripPlanPanels';
 import { STOP_COLUMNS, routeForTrip } from './tripRoute';
+import { openTripPlace } from './components/locationSheet';
 import { useTripLiveTracking } from './useTripLiveTracking';
 import { stopLiveShare } from './tripLiveShare';
 import { equalShare, estimateTotalOf, formatMoney, groupSizeOf } from './tripMoney';
@@ -25,7 +26,7 @@ import OriginPicker from './OriginPicker';
 import { originPattern } from './originFilter';
 import { rankTripsForStyle, tripStyleScore } from './travelStyle';
 import useEdgeFade from './drawer/useEdgeFade';
-import { tripCoverFor } from './trips/tripCovers';
+import { removeHostCover, tripCoverFor } from './trips/tripCovers';
 import { AD_PLACEMENTS, useMonetization, useSponsoredCards, withSponsoredSlots } from './monetization/AdSlotConfig';
 import NativeAdCard from './monetization/NativeAdCard';
 import { hostShareOf } from './monetization/platformFee';
@@ -89,13 +90,24 @@ const durationLabel = (trip) => {
   return `${days} day${days === 1 ? '' : 's'}${days > 1 ? ` · ${days - 1}N` : ''}`;
 };
 
-// Region and route under the trip title, the same on the card and in the trip sheet.
-function TripRoute({ trip, className = '' }) {
+// Region and route under the trip title, the same on the card and in the trip sheet. With onOpen
+// (the trip sheet) it is a button that opens the place on the map.
+function TripRoute({ trip, className = '', onOpen = null }) {
   const region = tripRegion(trip.destination);
+  const text = <span className="truncate"><span className="text-cp-ink-3">{routeLabel(trip)}</span>{region ? ` · ${region}` : ''}</span>;
+  if (onOpen) {
+    return (
+      <button type="button" onClick={onOpen} aria-label={`${routeLabel(trip)}. Open on the map`} data-trip-place="" className={`flex min-h-8 max-w-full min-w-0 items-center gap-1 text-left text-[13px] text-cp-sub ${className}`}>
+        <MapPin size={13} aria-hidden className="shrink-0 text-cp-link" />
+        {text}
+        <span className="ml-1 shrink-0 rounded-full bg-[#2563EB]/[0.12] px-2 py-0.5 text-[11px] font-semibold text-cp-link">Map</span>
+      </button>
+    );
+  }
   return (
     <p className={`flex min-w-0 items-center gap-1 text-[13px] text-cp-sub ${className}`}>
       <MapPin size={13} aria-hidden className="shrink-0 text-cp-faint" />
-      <span className="truncate"><span className="text-cp-ink-3">{routeLabel(trip)}</span>{region ? ` · ${region}` : ''}</span>
+      {text}
     </p>
   );
 }
@@ -170,7 +182,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
       <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${title}`} className="peer absolute inset-0 z-0 focus-visible:outline-2 focus-visible:outline-[#2563EB]" />
       <div className="pointer-events-none relative z-[1] origin-center transition-transform duration-150 peer-active:scale-[0.98]">
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-900">
-          <img src={tripCoverFor(trip.destination, trip.origin_city)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+          <img src={tripCoverFor(trip.destination, trip.origin_city, trip.cover_url)} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
           <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-wrap gap-1.5">
               {timing.phase !== 'ended' && (
@@ -888,6 +900,8 @@ export default function TripsSection({
       return;
     }
     const removedId = detailTrip.id;
+    // Its cover photo goes with it.
+    removeHostCover(supabase, detailTrip.cover_url);
     setDetailId('');
     setExploreIds((previous) => previous.filter((id) => id !== removedId));
     setMine((previous) => ({ ...previous, hosting: previous.hosting.filter((id) => id !== removedId) }));
@@ -1333,7 +1347,7 @@ function TripDetail({
       {/* Same order as the trip card: title (sheet header), route, then who can join and what's shared. */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-2">
-          <TripRoute trip={trip} />
+          <TripRoute trip={trip} onOpen={() => openTripPlace(trip, routeStops)} />
           {hasTripTags(trip) && <div className="flex flex-wrap items-center gap-1.5"><TripTags trip={trip} /></div>}
         </div>
         {onToggleSave && (
@@ -1427,7 +1441,7 @@ function TripDetail({
         </section>
       )}
 
-      {trip.status !== 'Trip Completed' && <DestinationPartnersCard trip={trip} />}
+      {trip.status !== 'Trip Completed' && <DestinationPartnersCard trip={trip} stops={routeStops} />}
 
       {(canCancel || (isMember && !isHost && trip.status !== 'Trip Completed')) && (
         <div className="border-t border-white/[0.08] pt-3">
