@@ -23,6 +23,7 @@ import { STOP_COLUMNS, routeForTrip } from './tripRoute';
 import { openTripPlace } from './components/locationSheet';
 import { useTripLiveTracking } from './useTripLiveTracking';
 import { stopLiveShare } from './tripLiveShare';
+import { TripPartyNote } from './trips/HostParty';
 import { equalShare, estimateTotalOf, formatMoney, groupSizeOf } from './tripMoney';
 import OriginPicker from './OriginPicker';
 import { originPattern } from './originFilter';
@@ -1416,6 +1417,7 @@ function TripDetail({
 
       <TripRouteSection trip={trip} stops={stops} loading={stops === undefined} livePins={live.pins} />
       <CostBreakdown trip={trip} />
+      <TripPartyNote supabase={supabase} trip={trip} />
 
       <button type="button" onClick={() => onOpenProfile?.(trip.creator_id)} className={`${ui.card} flex w-full items-center gap-3 p-3 text-left`}>
         <TravellerAvatar profile={host} size="h-11 w-11" />

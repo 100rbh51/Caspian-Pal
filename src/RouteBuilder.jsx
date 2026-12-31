@@ -353,7 +353,7 @@ export default function RouteBuilder({ stops, onChange, startDate, endDate, erro
       {!full ? (
         <div className={stops.length ? 'border-t border-white/[0.06] pt-3' : ''}>
           <p className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-cp-sub"><Plus size={13} />{stops.length ? 'Add next stop' : 'Where does the trip start?'}</p>
-          <PlaceSearch onPick={add} onPinName={startPin} disabled={disabled} placeholder={stops.length ? 'Next stop, like Chennai or New York' : 'Starting city, like Delhi'} />
+          <PlaceSearch onPick={add} onPinName={startPin} disabled={disabled} placeholder="Search city, town, or landmark" />
         </div>
       ) : (
         <p className="text-[11px] text-cp-sub">A route can have up to {MAX_STOPS} stops.</p>

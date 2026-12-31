@@ -87,12 +87,19 @@ export const coverSupported = () => coverColumn;
 export const isMissingCover = (error) => isMissingSchemaError(error)
   && /cover_url/i.test(`${error.message || ''} ${error.details || ''} ${error.hint || ''}`);
 export const markCoverMissing = () => { coverColumn = false; };
-/** The trip columns plus the newer ones the database has: cost_split and cover_url. */
-export const tripColumnsWithExtras = () => [TRIP_COLUMNS, costSplitColumn && 'cost_split', coverColumn && 'cover_url'].filter(Boolean).join(',');
+// trips.party_size (the host plus co-travellers) comes with 20261231260000.
+let partyColumn = true;
+export const partySupported = () => partyColumn;
+export const isMissingParty = (error) => isMissingSchemaError(error)
+  && /party_size/i.test(`${error.message || ''} ${error.details || ''} ${error.hint || ''}`);
+export const markPartyMissing = () => { partyColumn = false; };
+/** The trip columns plus the newer ones the database has: cost_split, cover_url and party_size. */
+export const tripColumnsWithExtras = () => [TRIP_COLUMNS, costSplitColumn && 'cost_split', coverColumn && 'cover_url', partyColumn && 'party_size'].filter(Boolean).join(',');
 /** Runs `build(columns)`, a trips query, with the cost-split and cover columns when the database has them. */
 export const selectTripsWithCostSplit = async (build) => {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     const result = await build(tripColumnsWithExtras());
+    if (isMissingParty(result.error) && partyColumn) { partyColumn = false; continue; }
     if (isMissingCover(result.error) && coverColumn) { coverColumn = false; continue; }
     if (isMissingCostSplit(result.error) && costSplitColumn) { costSplitColumn = false; continue; }
     return result;

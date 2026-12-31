@@ -12,6 +12,7 @@
 // button that opens turn-by-turn directions inside the app.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { addBaseLayer } from './mapTiles';
 import 'leaflet/dist/leaflet.css';
 import './tripMap.css';
 import { LocateFixed, Maximize2, Minimize2, Minus, Navigation, Plus, Users } from 'lucide-react';
@@ -27,8 +28,6 @@ const MODE_STYLES = {
   sea: { color: '#06B6D4', weight: 3, dashArray: '14 8' }
 };
 const INDIA = { center: [22.6, 79.2], zoom: 4 };
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
 const GESTURES = ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'];
 
 // Each stop's longitude moved by a whole turn when that makes the leg from the stop before it
@@ -133,7 +132,7 @@ export default function TripRouteMap({
       ...Object.fromEntries(GESTURES.map((gesture) => [gesture, false]))
     });
     map.attributionControl.setPrefix(false);
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map);
+    addBaseLayer(map, { maxZoom: 19 });
     layerRef.current = L.featureGroup().addTo(map);
     liveLayerRef.current = L.layerGroup().addTo(map);
     map.setView(INDIA.center, INDIA.zoom);

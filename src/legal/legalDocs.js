@@ -211,6 +211,7 @@ const PRIVACY = {
             'Account details: the email address from your sign-in, your name, username, profile photo, bio, home city, website and interests.',
             'Travel preferences: your pace, budget, trip types, how you like to travel and places you’ve visited.',
             'What you create: posts, Reels, stories, comments, likes, saves, collections, messages, communities, trip plans, trip cover photos, trip chats, expense records and an optional UPI ID.',
+            'Trips you host: your full name, an optional contact number, and the name, relation and gender of anyone travelling with you. Accepted companions can see them; other members see only how many are coming with you and their genders.',
             'Government ID check: the ID type, the name and date of birth on it, the last 4 characters of the number, a one-way fingerprint of the number, and photos of the ID and a selfie.',
             'Safety details: your emergency contact’s name and phone number, your safety check-in setting, reports you send and messages to our support team.',
             'Creator earnings: your Caspian Coins balance and Coin history, your withdrawals, and the payout details you save: a UPI ID, or a bank account’s full number, IFSC and the name on it. The full account number is stored encrypted; the app shows only its last 4 digits.'

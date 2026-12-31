@@ -153,3 +153,6 @@
     opacity: 0.5;
   }
 }
+
+/* CARTO's Dark Matter tiles are already dark. */
+:root:not([data-theme='light']) .cp-map-carto.leaflet-container .leaflet-tile-pane { filter: none; }

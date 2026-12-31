@@ -47,7 +47,7 @@ export const formatMoney = (rupees) => {
 };
 
 /** Everyone on the trip when it is full: the host plus the companions they are looking for. */
-export const groupSizeOf = (trip) => 1 + Math.max(0, Math.round(Number(trip?.max_companions) || 0));
+export const groupSizeOf = (trip) => Math.max(1, Math.round(Number(trip?.party_size) || 1)) + Math.max(0, Math.round(Number(trip?.max_companions) || 0));
 
 /** Sum of the host's estimates for the whole group, in rupees. */
 export const estimateTotalOf = (trip) => ESTIMATE_FIELDS.reduce((sum, field) => sum + Math.max(0, Math.round(Number(trip?.[field.key]) || 0)), 0);

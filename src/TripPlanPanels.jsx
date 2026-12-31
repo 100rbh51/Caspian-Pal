@@ -162,7 +162,7 @@ export function CostBreakdown({ trip }) {
           <p className="text-[17px] font-extrabold tabular-nums text-cp-link" data-trip-per-person>{formatMoney(equalShare(total, people))}</p>
         </div>
       </div>
-      <p className="mt-1.5 text-[11px] text-cp-faint">Split equally between {people} people: the host and {people - 1} companion{people === 2 ? '' : 's'}.</p>
+      <p className="mt-1.5 text-[11px] text-cp-faint">Split equally between {people} people, the host included.</p>
     </section>
   );
 }

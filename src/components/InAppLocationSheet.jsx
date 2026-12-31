@@ -9,6 +9,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
+import { addBaseLayer } from '../mapTiles';
 import 'leaflet/dist/leaflet.css';
 import '../tripMap.css';
 import { ArrowLeft, MapPin, Minus, Navigation, Plane, Plus, Search, X } from 'lucide-react';
@@ -32,8 +33,6 @@ import TripRow from '../search/TripRow';
 
 const InAppNavigationSheet = lazy(() => import('../trips/InAppNavigationSheet'));
 
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
 const ROUTE_ATTRIBUTION = ' · Route: <a href="https://project-osrm.org" target="_blank" rel="noreferrer">OSRM</a>';
 const MAX_TRIPS = 4;
 const MAX_POSTS = 6;
@@ -146,7 +145,7 @@ export default function InAppLocationSheet({ place, supabase, onClose, onOpenTri
     const map = L.map(node, {
       zoomControl: false, attributionControl: true, scrollWheelZoom: false, minZoom: 3, maxZoom: 18, worldCopyJump: true
     }).setView([point.lat, point.lng], 11);
-    L.tileLayer(TILE_URL, { maxZoom: 18, attribution: ATTRIBUTION }).addTo(map);
+    addBaseLayer(map, { maxZoom: 18 });
     L.marker([point.lat, point.lng], {
       icon: L.divIcon({ className: 'cp-map-pin is-active', html: '<span></span>', iconSize: [24, 24], iconAnchor: [12, 12] }),
       keyboard: false, title: shortName

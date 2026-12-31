@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
+import { addBaseLayer } from '../mapTiles';
 import 'leaflet/dist/leaflet.css';
 import '../tripMap.css';
 import { Capacitor } from '@capacitor/core';
@@ -18,8 +19,6 @@ import { useBackLayer } from '../backStack';
 import { removeMap } from './leafletMap';
 import { fetchRoute, formatDistance, formatDuration, metresBetween, metresFromLine } from './routing';
 
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors · Route: <a href="https://project-osrm.org" target="_blank" rel="noreferrer">OSRM</a>';
 const PASS_METRES = 30;
 const OFF_ROUTE_METRES = 90;
 const FIRST_FIX_MS = 12_000;
@@ -178,7 +177,7 @@ export default function InAppNavigationSheet({ destination, fallbackStart = null
     const node = containerRef.current;
     if (!node) return undefined;
     const map = L.map(node, { zoomControl: false, attributionControl: true, minZoom: 2, maxZoom: 19, worldCopyJump: true }).setView(target, 13);
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map);
+    addBaseLayer(map, { maxZoom: 19 });
     map.attributionControl.setPrefix(false);
     layersRef.current.destination = L.marker(target, {
       icon: L.divIcon({ className: 'cp-map-pin is-active', html: '<span></span>', iconSize: [24, 24], iconAnchor: [12, 12] }),
