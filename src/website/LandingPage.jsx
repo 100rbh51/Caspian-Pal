@@ -34,6 +34,8 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.
 function goToSection(id) {
   const target = document.getElementById(id);
   if (!target) return;
+  // Sections far down are only estimated until drawn; lay them out first so the jump lands exactly.
+  for (const part of document.querySelectorAll('.cp-sheet > section, .cp-site footer')) part.style.contentVisibility = 'visible';
   const behavior = reducedMotion() ? 'auto' : 'smooth';
   // The first screen stays put while the page slides over it, so "top" means the top of the page.
   if (id === 'top') window.scrollTo({ top: 0, behavior });
@@ -154,47 +156,45 @@ const SAFETY = [
   ['Your data', 'No ad trackers, and we never sell your data. Delete your account and it is hidden at once and erased after 45 days.']
 ];
 
+// How a trip works and what keeps it safe, in one band: three steps across the top, safety beneath.
 function HowAndSafety() {
+  const heading = 'cp-display m-0 text-2xl font-bold leading-tight tracking-tight text-[#090D16] sm:text-3xl lg:text-[34px]';
+  const card = 'h-full rounded-3xl border border-black/[0.07] bg-white/90 p-4 shadow-[0_20px_40px_-28px_rgba(15,23,42,0.35)] sm:p-5';
   return (
-    <>
-      <section aria-labelledby="cp-site-how" className="relative isolate px-5 py-16 sm:px-8 sm:py-20">
-        <Terrain />
-        <div className="mx-auto max-w-[1200px]">
-          <h2 id="cp-site-how" data-reveal="" className={h2}>How a trip comes together</h2>
-          <ol className="m-0 mt-8 grid list-none gap-6 p-0 md:grid-cols-3">
-            {STEPS.map(([title, text], index) => (
-              <li key={title} data-reveal="">
-                <div data-tilt="5" className="h-full rounded-3xl border border-black/[0.07] border-t-4 border-t-[#D97706] bg-white/85 p-6 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
-                <p className="cp-display m-0 text-[15px] font-bold text-[#B45309]">{index + 1}</p>
-                <h3 className="cp-display m-0 mt-2 text-[24px] font-bold text-[#060911]">{title}</h3>
-                <p className="m-0 mt-2 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-      <section id="safety" aria-labelledby="cp-site-safety" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-16 sm:px-8 sm:py-20">
-        <Terrain />
-        <div className="mx-auto max-w-[1200px] grid gap-10 lg:grid-cols-12 lg:gap-12">
+    <section id="safety" aria-labelledby="cp-site-how" className="relative isolate scroll-mt-8 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-12 sm:px-8 sm:py-14">
+      <Terrain />
+      <div className="mx-auto max-w-[1200px]">
+        <h2 id="cp-site-how" data-reveal="" className={heading}>How a trip comes together</h2>
+        <ol className="m-0 mt-5 grid list-none gap-4 p-0 md:grid-cols-3" data-site-steps="">
+          {STEPS.map(([title, text], index) => (
+            <li key={title} data-reveal="">
+              <div data-tilt="5" className={card}>
+                <h3 className="cp-display m-0 text-[17px] font-bold leading-snug text-[#060911]"><span className="text-[#B45309]">{index + 1} ·</span> {title}</h3>
+                <p className="m-0 mt-1.5 text-[14px] leading-relaxed text-[#4A4F5A]">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-8 grid gap-6 border-t border-[#E4E1D8] pt-8 lg:grid-cols-12 lg:items-center lg:gap-10">
           <div className="lg:col-span-5">
-            <h2 id="cp-site-safety" data-reveal="" className={h2}>Know who’s in the seat next to you.</h2>
-            <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A4F5A]">A verified ID tells you who someone is, not how they will behave. Meet in a public place first and tell your family the plan.</p>
-            <div className="mt-6"><SafetyShield /></div>
+            <h3 id="cp-site-safety" data-reveal="" className={heading}>Know who’s in the seat next to you.</h3>
+            <p className="m-0 mt-3 text-[14.5px] leading-relaxed text-[#4A4F5A]">A verified ID tells you who someone is, not how they will behave. Meet in a public place first and tell your family the plan.</p>
+            <div className="mt-2 [&_.cp-3d-stage]:h-[230px]"><SafetyShield /></div>
           </div>
           <dl className="m-0 grid gap-4 sm:grid-cols-2 lg:col-span-7" data-site-safety="">
             {SAFETY.map(([title, text]) => (
               <div key={title} data-reveal="">
-                <div data-tilt="6" className="h-full rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
-                  <dt className="cp-display text-[19px] font-bold text-[#060911]">{title}</dt>
-                  <dd className="m-0 mt-2 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</dd>
+                <div data-tilt="6" className={card}>
+                  <dt className="cp-display text-[17px] font-bold text-[#060911]">{title}</dt>
+                  <dd className="m-0 mt-1.5 text-[14px] leading-relaxed text-[#4A4F5A]">{text}</dd>
                 </div>
               </div>
             ))}
           </dl>
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 
