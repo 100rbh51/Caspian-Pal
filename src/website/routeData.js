@@ -57,8 +57,9 @@ export const ROUTES = [
 export const driveHours = ({ km, hill }) => Math.max(1, Math.round((km / (hill ? 45 : 55)) * 2) / 2);
 
 export const MAX_PEOPLE = 8;
-// A rough group estimate, not a quote. The page shows these assumptions next to the number.
-export const RATES = { car: 14, bigCar: 19, van: 26, room: 1600, food: 500 };
+// A rough budget estimate, not a quote: fuel for a shared car, a homestay or hostel twin room per
+// night, and dhaba meals per person per day. The page shows these assumptions next to the number.
+export const RATES = { car: 7, bigCar: 9.5, van: 13, room: 800, food: 235 };
 export const perKm = (people) => (people > 6 ? RATES.van : people > 4 ? RATES.bigCar : RATES.car);
 export const vehicleFor = (people) => (people > 6 ? 'traveller van' : people > 4 ? 'big car' : 'car');
 const rupees = (value) => Math.round(value / 100) * 100;

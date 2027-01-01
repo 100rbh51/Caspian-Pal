@@ -72,10 +72,10 @@ function ChatAndSplit() {
         <p className="m-0 max-w-[85%] self-start rounded-2xl rounded-bl-md bg-white/10 px-3 py-2">I’ll book the cab tonight</p>
       </div>
       <div className="space-y-1.5 rounded-2xl bg-white/[0.07] px-4 py-3 text-[13.5px]">
-        <p className="m-0 flex justify-between"><span>Cab, paid by Riya</span><span className="tabular-nums">₹14,400</span></p>
-        <p className="m-0 flex justify-between text-white/70"><span>Your share of 4</span><span className="tabular-nums">₹3,600</span></p>
+        <p className="m-0 flex justify-between"><span>Cab, paid by Riya</span><span className="tabular-nums">₹7,200</span></p>
+        <p className="m-0 flex justify-between text-white/70"><span>Your share of 4</span><span className="tabular-nums">₹1,800</span></p>
       </div>
-      <button type="button" disabled={paid} onClick={() => setPaid(true)} data-site-pay="" className={action}>{paid ? <><Check size={16} aria-hidden />Waiting for Riya to confirm</> : 'Pay ₹3,600 by UPI'}</button>
+      <button type="button" disabled={paid} onClick={() => setPaid(true)} data-site-pay="" className={action}>{paid ? <><Check size={16} aria-hidden />Waiting for Riya to confirm</> : 'Pay ₹1,800 by UPI'}</button>
       <p className="m-0 text-center text-[12px] text-white/55">Money moves between your banks, never through Caspian Pal.</p>
     </>
   );

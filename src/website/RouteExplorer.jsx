@@ -23,9 +23,9 @@ export default function RouteExplorer({ onExplore, aside }) {
   const step = 'flex size-10 shrink-0 items-center justify-center rounded-full text-[#090D16] transition hover:bg-white active:scale-90 disabled:opacity-35';
   const label = 'm-0 text-[13px] font-semibold text-[#5B616D]';
   const cost = [
-    [`Road both ways, ₹${perKm(people)}/km for a ${vehicleFor(people)}`, split.travel],
-    [`Stay, ₹${RATES.room.toLocaleString('en-IN')} a room for two`, split.stay],
-    ['Food', split.food]
+    [`Fuel both ways, ₹${perKm(people)}/km for a shared ${vehicleFor(people)}`, split.travel],
+    [`Stay, ₹${RATES.room.toLocaleString('en-IN')} a twin room a night`, split.stay],
+    ['Dhaba and local meals', split.food]
   ];
 
   return (
@@ -110,7 +110,7 @@ export default function RouteExplorer({ onExplore, aside }) {
                     </div>
                   ))}
                 </dl>
-                <p className="m-0 mt-0.5 text-[11px] text-[#6B7280]">Tolls and tickets are extra.</p>
+                <p className="m-0 mt-0.5 text-[11px] text-[#6B7280]">A hired cab, tolls and tickets cost more.</p>
 
                 <button type="button" onClick={() => onExplore(route.to)} data-site-explore="" className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-5 py-2.5 text-[14px] font-semibold text-white transition hover:bg-[#1D4ED8] active:scale-[0.98]">
                   Register to join or host <ArrowRight size={16} aria-hidden />
