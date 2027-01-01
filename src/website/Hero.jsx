@@ -43,7 +43,7 @@ const load = (slide) => new Promise((resolve) => {
   image.src = slide.src || `/website/scene-${slide.local}-${window.innerWidth < 700 ? 900 : 1920}.webp`;
 });
 
-const glass = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 text-[15px] font-semibold text-white backdrop-blur-xl transition-colors hover:bg-white/20';
+const glass = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-8 py-4 text-[17px] font-semibold text-white backdrop-blur-xl transition-colors hover:bg-white/20 sm:text-[18px]';
 
 export default function Hero() {
   const [deck, setDeck] = useState(LOCAL);
@@ -110,16 +110,16 @@ export default function Hero() {
           <span className="sm:block">Never cancel a road trip </span>
           <span className="sm:block">because no one’s free.</span>
         </h1>
-        <p className="m-0 mt-5 max-w-2xl text-pretty text-[16px] leading-relaxed text-white/90 sm:text-[19px]">
+        <p className="m-0 mt-5 max-w-4xl text-balance text-[19px] font-medium leading-[1.55] text-white/95 sm:text-[21px] lg:text-[23px]">
           Find ID-verified travel companions for weekend road trips across India. Plan every stop together, chat as a group, and split costs transparently by UPI.
         </p>
         <div className="mt-7 flex w-full max-w-sm flex-col gap-2.5 sm:max-w-none sm:flex-row sm:justify-center">
-          <AppLink to={REGISTER_PATH} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-7 text-[15px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]" data-hero-register="">
+          <AppLink to={REGISTER_PATH} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-8 py-4 text-[17px] font-semibold sm:text-[18px] text-white transition-colors hover:bg-[#1D4ED8]" data-hero-register="">
             Create free account <ArrowRight size={18} aria-hidden />
           </AppLink>
           <AppLink to={LOGIN_PATH} className={glass} data-hero-login="">Log in</AppLink>
         </div>
-        <a href={APK_HREF} download className="mt-2 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-white underline-offset-4 hover:underline"><Download size={16} aria-hidden /> Download Android App</a>
+        <a href={APK_HREF} download className="mt-3 inline-flex min-h-11 items-center gap-2 text-[15px] font-semibold text-white/90 underline-offset-4 hover:text-white hover:underline sm:text-[16px]"><Download size={19} aria-hidden /> Download Android App</a>
       </div>
 
       <div className="relative z-10 flex px-3 pb-5 sm:px-6 sm:pb-6">

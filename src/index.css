@@ -877,10 +877,10 @@ html[data-site] .cp-launch-logo { display: none; }
 .cp-sheet > section,
 .cp-site footer { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 
-/* The website's first screen: it stays while the page slides over it (not on very short screens,
-   where its lower half could never be reached). */
-.cp-hero { height: 100vh; height: 100svh; }
-@media (min-height: 640px) { .cp-hero { position: sticky; top: 0; } }
+/* The website's first screen: at least one screen tall, and it grows if its text needs more. It
+   stays while the page slides over it only where all of it fits, or its foot could never be seen. */
+.cp-hero { min-height: max(640px, 100vh); min-height: max(640px, 100svh); }
+@media (min-width: 700px) and (min-height: 680px), (max-width: 699px) and (min-height: 800px) { .cp-hero { position: sticky; top: 0; } }
 .cp-scene { position: absolute; inset: 0; }
 .cp-scene[data-fade] { animation: cp-fade 0.8s ease both; }
 .cp-scene img { animation: cp-zoom 4.5s linear both; }
