@@ -81,16 +81,16 @@ function SiteHeader() {
   }, [menuOpen]);
 
   const close = () => setMenuOpen(false);
-  const navLink = 'inline-flex h-11 items-center rounded-full px-4 text-[14.5px] font-semibold text-[#3F4652] transition-colors hover:bg-[#F1F3F7] hover:text-[#0B1220]';
-  const primary = 'inline-flex h-10 items-center gap-1 rounded-full bg-[#2563EB] px-3.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#1D4ED8] sm:px-5';
+  const navLink = 'inline-flex h-11 items-center rounded-full px-4 text-[15px] font-semibold tracking-[-0.01em] text-[#090D16] transition-colors hover:bg-[#EDF0F5]';
+  const primary = 'inline-flex items-center gap-1 rounded-full bg-[#2563EB] px-3.5 py-2.5 text-[15px] font-semibold leading-[22px] text-white transition-colors hover:bg-[#1D4ED8] sm:px-6';
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-6 sm:pt-4" data-site-header="pill">
-      <div ref={menuRef} className="relative mx-auto max-w-5xl">
-        <div className="flex h-14 items-center gap-1 rounded-full border border-black/[0.06] bg-white pl-2 pr-2 text-[#0B1220] shadow-[0_14px_40px_-14px_rgba(11,18,32,0.35)]">
+    <header className="fixed inset-x-0 top-0 z-50 pt-3 sm:pt-4" data-site-header="pill">
+      <div ref={menuRef} className="relative mx-auto w-[94%] max-w-[1240px]">
+        <div className="flex h-[66px] items-center gap-1 rounded-full border border-black/[0.06] bg-white/95 px-2.5 text-[#090D16] shadow-[0_14px_40px_-10px_rgba(0,0,0,0.28)] backdrop-blur-xl sm:px-8">
           <SectionLink id="top" onNavigate={close} className="flex min-h-11 min-w-0 items-center gap-2 rounded-full pr-1">
             <Logo />
-            <span className="cp-display truncate max-[339px]:sr-only text-[14px] min-[380px]:text-[15px] font-extrabold tracking-[-0.01em] sm:text-[18px]">Caspian Pal</span>
+            <span className="cp-display truncate max-[349px]:sr-only text-[14px] min-[380px]:text-[15px] font-extrabold tracking-[-0.01em] sm:text-[18px]">Caspian Pal</span>
           </SectionLink>
 
           <nav aria-label="Website" className="mx-auto hidden items-center lg:flex">
@@ -98,7 +98,7 @@ function SiteHeader() {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:ml-0">
-            <AppLink to={LOGIN_PATH} className="inline-flex h-10 items-center whitespace-nowrap rounded-full px-2 text-[14px] font-semibold text-[#0B1220] hover:bg-[#F1F3F7] sm:px-4" data-nav-login="">Log in</AppLink>
+            <AppLink to={LOGIN_PATH} className="inline-flex h-11 items-center whitespace-nowrap rounded-full px-2 text-[15px] font-semibold tracking-[-0.01em] text-[#090D16] hover:bg-[#EDF0F5] sm:px-4" data-nav-login="">Log in</AppLink>
             <AppLink to={REGISTER_PATH} className={primary} data-nav-register="">Register</AppLink>
             <button
               type="button"
@@ -248,9 +248,8 @@ function ClosingCall() {
         <img src="/website/scene-manali-1920.webp" alt="" width="1920" height="1200" loading="lazy" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
       </picture>
       {/* A flat dusk tint over the mountains, with contour lines above it. */}
-      <div aria-hidden className="absolute inset-0 -z-10 bg-[#0A1430]/65" />
-      <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
-      <div data-tilt="3" className="mx-auto max-w-3xl rounded-[32px] border border-white/20 bg-[#0B1220]/55 px-5 py-12 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:px-10 sm:py-14">
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[#0A1430]/35" />
+      <div data-site-stage="" className="mx-auto max-w-5xl rounded-[28px] border border-white/15 bg-[#070B14]/60 px-6 py-14 shadow-2xl backdrop-blur-2xl sm:px-16">
         <h2 id="cp-site-start" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
         <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-white/85">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
         <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
@@ -263,12 +262,12 @@ function ClosingCall() {
   );
 }
 
-const footerLink = 'inline-flex min-h-11 items-center gap-2 text-[14.5px] text-white/80 hover:text-white';
+const footerLink = 'inline-flex min-h-11 items-center gap-2.5 text-[15px] text-white/80 hover:text-white';
 
 function SiteFooter() {
   const columns = [
-    ['Caspian Pal', [
-      <SectionLink key="routes" id="routes" className={footerLink}>Weekend routes</SectionLink>,
+    ['Explore', [
+      ...NAV.filter((item) => item.id !== 'contact').map((item) => <SectionLink key={item.id} id={item.id} className={footerLink}>{item.label}</SectionLink>),
       <AppLink key="login" to={LOGIN_PATH} className={footerLink}>Log in</AppLink>,
       <AppLink key="register" to={REGISTER_PATH} className={footerLink}>Register</AppLink>,
       <a key="apk" href={APK_HREF} download className={footerLink}>Download Android app</a>,
@@ -281,24 +280,31 @@ function SiteFooter() {
       <a key="s" href="/sitemap.xml" className={footerLink}>Sitemap</a>
     ]],
     ['Talk to us', [
-      <a key="m" href={`mailto:${EMAIL}`} className={footerLink} data-site-email=""><Mail size={15} aria-hidden />{EMAIL}</a>,
-      <a key="ph" href={PHONE_HREF} className={footerLink} data-site-phone=""><Phone size={15} aria-hidden />{PHONE_DISPLAY}</a>,
-      <span key="a" className={footerLink}><MapPin size={15} aria-hidden />Ghaziabad, Uttar Pradesh</span>
+      <a key="m" href={`mailto:${EMAIL}`} className={`${footerLink} break-all`} data-site-email=""><Mail size={16} aria-hidden className="shrink-0" />{EMAIL}</a>,
+      <a key="ph" href={PHONE_HREF} className={footerLink} data-site-phone=""><Phone size={16} aria-hidden className="shrink-0" />{PHONE_DISPLAY}</a>,
+      <span key="a" className={footerLink}><MapPin size={16} aria-hidden className="shrink-0" />Ghaziabad, Uttar Pradesh</span>
     ]]
   ];
   return (
-    <footer className="relative isolate overflow-hidden border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
+    <footer className="relative isolate overflow-hidden border-t border-white/10 bg-[#060911] text-white" data-site-footer="">
       <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
-      <div className="mx-auto max-w-6xl">
-        <div className="grid gap-10 sm:grid-cols-3">
+      <div className="mx-auto max-w-[1240px] px-6 py-16">
+        <div className="grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
+          <div data-site-brand="">
+            <div className="flex items-center gap-3">
+              <Logo size={40} />
+              <span className="cp-display text-[22px] font-extrabold tracking-[-0.01em]">Caspian Pal</span>
+            </div>
+            <p className="m-0 mt-4 max-w-xs text-[15px] leading-relaxed text-white/70">ID-verified travel companions for weekend road trips across India. Plan together, chat as a group and split costs by UPI.</p>
+          </div>
           {columns.map(([title, items]) => (
-            <div key={title}>
+            <div key={title} className="min-w-0">
               <h3 className="cp-display m-0 text-[17px] font-bold text-white">{title}</h3>
               <ul className="m-0 mt-3 list-none p-0">{items.filter(Boolean).map((item) => <li key={item.key}>{item}</li>)}</ul>
             </div>
           ))}
         </div>
-        <p className="m-0 mt-10 border-t border-white/10 pt-6 text-[13px] text-white/60">© 2027 Caspian Pal. 18+ only. Caspian Pal is not a travel agent or tour operator.</p>
+        <p className="m-0 mt-12 border-t border-white/10 pt-6 text-sm text-white/65">© 2027 Caspian Pal. 18+ only. Caspian Pal is not a travel agent or tour operator.</p>
       </div>
     </footer>
   );
