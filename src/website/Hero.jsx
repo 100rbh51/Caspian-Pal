@@ -45,7 +45,7 @@ const load = (slide) => new Promise((resolve) => {
 
 const glass = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 text-[15px] font-semibold text-white backdrop-blur-xl transition-colors hover:bg-white/20';
 
-export default function Hero({ signedIn }) {
+export default function Hero() {
   const [deck, setDeck] = useState(LOCAL);
   // The photo on screen and the one it is fading in over.
   const [shown, setShown] = useState({ index: 0, slide: LOCAL[0], previous: null });
@@ -114,10 +114,10 @@ export default function Hero({ signedIn }) {
           Find ID-verified travel companions for weekend road trips across India. Plan every stop together, chat as a group, and split costs transparently by UPI.
         </p>
         <div className="mt-7 flex w-full max-w-sm flex-col gap-2.5 sm:max-w-none sm:flex-row sm:justify-center">
-          <AppLink to={signedIn ? undefined : REGISTER_PATH} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-7 text-[15px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]" data-hero-register="">
-            {signedIn ? 'Open web app' : 'Create free account'} <ArrowRight size={18} aria-hidden />
+          <AppLink to={REGISTER_PATH} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-7 text-[15px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]" data-hero-register="">
+            Create free account <ArrowRight size={18} aria-hidden />
           </AppLink>
-          {!signedIn && <AppLink to={LOGIN_PATH} className={glass} data-hero-login="">Log in</AppLink>}
+          <AppLink to={LOGIN_PATH} className={glass} data-hero-login="">Log in</AppLink>
         </div>
         <a href={APK_HREF} download className="mt-2 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-white underline-offset-4 hover:underline"><Download size={16} aria-hidden /> Download Android App</a>
       </div>

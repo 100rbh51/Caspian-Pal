@@ -2,7 +2,7 @@
 //
 // - The Android app always opens the app.
 // - caspianpal.me/ and caspianpal.me/home always show the website, signed in or not. The website
-//   reads the saved sign-in only to offer "Open web app" in place of "Log in" (hasSavedSession).
+//   reads the saved sign-in only to decide where a picked route opens (hasSavedSession).
 // - caspianpal.me/app and every other path open the app. Once the app is on screen its address
 //   says /app (moveOffHomePath), so a reload or a bookmark stays in the app.
 // - The home page also opens the app when the address carries something for it: a sign-in

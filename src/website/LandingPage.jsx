@@ -29,7 +29,7 @@ const NAV = [
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Scrolls to a section and puts its #id in the address, so the link can be shared. */
+/** Scrolls to a section and leaves the address alone, so a refresh starts at the top again. */
 function goToSection(id) {
   const target = document.getElementById(id);
   if (!target) return;
@@ -37,7 +37,6 @@ function goToSection(id) {
   // The first screen stays put while the page slides over it, so "top" means the top of the page.
   if (id === 'top') window.scrollTo({ top: 0, behavior });
   else target.scrollIntoView({ behavior, block: 'start' });
-  window.history.replaceState(window.history.state, '', id === 'top' ? window.location.pathname : `#${id}`);
 }
 
 function SectionLink({ id, className, children, onNavigate }) {
@@ -65,8 +64,7 @@ const Logo = ({ size = 34 }) => (
 // Header
 // ---------------------------------------------------------------------------
 
-// A signed-in visitor gets a way back into the app in place of "Log in" and "Register".
-function SiteHeader({ signedIn }) {
+function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -100,14 +98,8 @@ function SiteHeader({ signedIn }) {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:ml-0">
-            {signedIn ? (
-              <AppLink className={primary}>Open app <ChevronRight size={16} strokeWidth={2.4} aria-hidden data-site-chevron="" /></AppLink>
-            ) : (
-              <>
-                <AppLink to={LOGIN_PATH} className="inline-flex h-10 items-center whitespace-nowrap rounded-full px-2 text-[14px] font-semibold text-[#0B1220] hover:bg-[#F1F3F7] sm:px-4" data-nav-login="">Log in</AppLink>
-                <AppLink to={REGISTER_PATH} className={primary} data-nav-register="">Register</AppLink>
-              </>
-            )}
+            <AppLink to={LOGIN_PATH} className="inline-flex h-10 items-center whitespace-nowrap rounded-full px-2 text-[14px] font-semibold text-[#0B1220] hover:bg-[#F1F3F7] sm:px-4" data-nav-login="">Log in</AppLink>
+            <AppLink to={REGISTER_PATH} className={primary} data-nav-register="">Register</AppLink>
             <button
               type="button"
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -247,12 +239,15 @@ function Contact() {
   );
 }
 
-function ClosingCall({ signedIn }) {
+function ClosingCall() {
   return (
     <section aria-labelledby="cp-site-start" className="cp-stage px-5 py-24 text-center text-white sm:px-8 sm:py-28">
       <h2 id="cp-site-start" data-reveal="" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
       <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-white/65">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
-      <AppLink to={signedIn ? undefined : REGISTER_PATH} className={`${primary} mt-8`}>{signedIn ? 'Open web app' : 'Create free account'} <ArrowRight size={17} aria-hidden /></AppLink>
+      <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <AppLink to={REGISTER_PATH} className={primary} data-cta-register="">Create free account <ArrowRight size={17} aria-hidden /></AppLink>
+        <AppLink to={LOGIN_PATH} className="inline-flex min-h-14 items-center justify-center rounded-full border border-white/30 px-8 text-[16px] font-semibold text-white hover:bg-white/10" data-cta-login="">Log in</AppLink>
+      </div>
     </section>
   );
 }
@@ -263,7 +258,8 @@ function SiteFooter() {
   const columns = [
     ['Caspian Pal', [
       <SectionLink key="routes" id="routes" className={footerLink}>Weekend routes</SectionLink>,
-      <AppLink key="app" className={footerLink}>Open web app</AppLink>,
+      <AppLink key="login" to={LOGIN_PATH} className={footerLink}>Log in</AppLink>,
+      <AppLink key="register" to={REGISTER_PATH} className={footerLink}>Register</AppLink>,
       <a key="apk" href={APK_HREF} download className={footerLink}>Download Android app</a>,
       FLAGS.creatorMonetization && <a key="creators" href="/terms.html#creator-terms" className={footerLink}>Creator terms</a>
     ]],
@@ -304,12 +300,13 @@ export default function LandingPage() {
     const timer = window.setTimeout(() => setSignedIn(hasSavedSession()), 0);
     return () => window.clearTimeout(timer);
   }, []);
-  // Opening the page at #routes (a shared link) lands on that section once it has painted.
+  // Every visit and refresh starts at the top: no #section left in the address, no restored scroll.
   useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (!id || !/^[a-z-]+$/.test(id)) return undefined;
-    const timer = window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 60);
-    return () => window.clearTimeout(timer);
+    const before = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    window.scrollTo(0, 0);
+    return () => { window.history.scrollRestoration = before; };
   }, []);
   useReveal();
   useTilt();
@@ -321,12 +318,12 @@ export default function LandingPage() {
 
   return (
     <div className="cp-site min-h-[100svh] bg-[#0B1220]" data-site-root="">
-      <a href="#routes" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-[#15181D]">
+      <a href="#routes" onClick={(event) => { event.preventDefault(); goToSection('routes'); }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-[#15181D]">
         Skip to content
       </a>
-      <SiteHeader signedIn={signedIn} />
+      <SiteHeader />
       <main>
-        <Hero signedIn={signedIn} />
+        <Hero />
         {/* The page slides up over the first screen like a sheet. */}
         <div className="cp-sheet relative z-10 overflow-hidden rounded-t-[32px] border-t border-white/60 bg-[#FAF9F6] shadow-[0_-30px_60px_-20px_rgba(6,9,17,0.55)]" data-site-sheet="">
           <RouteExplorer onExplore={explore} />
@@ -334,7 +331,7 @@ export default function LandingPage() {
           <HowAndSafety />
           <Questions />
           <Contact />
-          <ClosingCall signedIn={signedIn} />
+          <ClosingCall />
         </div>
       </main>
       <div className="relative z-10"><SiteFooter /></div>
