@@ -5,7 +5,6 @@ import {
   ImagePlus, Info, Maximize2, Mic, MoreHorizontal, Palette, Pencil, Phone, Pin, PinOff, Plus, Search, Trash2, UserRound,
   Users, Video, WifiOff, X
 } from 'lucide-react';
-import MessagesIcon from './MessagesIcon';
 import { isRequestSender, loadCompanionIds } from './messages/messageRequests';
 import { MAX_VIDEO_UPLOAD_BYTES, prepareMediaForUpload } from './mediaUploadUtils';
 import { FEATURES } from './featureFlags';
@@ -37,6 +36,9 @@ import {
 import ChatComposer from './ChatComposer';
 import { startVoiceRecording } from './voiceRecorder';
 import { useWideLayout } from './desktop/wide';
+import MessagesIcon from './MessagesIcon';
+import TripQuickBar from './messages/TripQuickBar';
+import ChatLauncher from './messages/ChatLauncher';
 import { keepEndInView, useSwipeToReply } from './swipeToReply';
 import SwipeReplyIcon from './SwipeReplyIcon';
 import { storyHeaderLabel, storyMessageOf, storyPreview, storySnippet } from './storyReplies';
@@ -2960,10 +2962,14 @@ export default function MessagesSection({
       <div className="flex min-h-0 flex-1">
         {!wide && !conversationOpen && inboxList}
         {wide && !conversationOpen && (
-          <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 px-8 text-center text-cp-sub" data-no-chat="">
-            <MessagesIcon size={40} />
-            <p className="m-0 text-[15px]">Choose a chat to read it here.</p>
-          </div>
+          <ChatLauncher
+            supabase={supabase}
+            groups={groups}
+            people={quickChats}
+            onOpenGroup={openGroupChat}
+            onOpenPerson={openDirectChat}
+            onFind={() => document.getElementById('cp-inbox-search')?.focus()}
+          />
         )}
 
         {conversationOpen && (
@@ -3053,6 +3059,7 @@ export default function MessagesSection({
                 )}
               </div>
             </header>
+            {isGroupChat && typeof onOpenTrip === 'function' && <TripQuickBar supabase={supabase} groupId={activeGroupId} onOpenTrip={onOpenTrip} />}
             {chatSearch !== null && (
               <div data-chat-search="" className="flex shrink-0 items-center gap-1 border-b border-white/[0.06] bg-black py-1.5 pl-3.5 pr-1.5">
                 <Search size={16} aria-hidden className="shrink-0 text-zinc-500" />

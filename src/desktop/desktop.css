@@ -77,7 +77,22 @@
     width: min(560px, calc(100% - 48px));
     border-radius: 20px;
   }
-  [data-device-frame] [data-notifications-drawer] { width: 400px; }
+  /* Notifications open beside the rail, not across the window. */
+  [data-device-frame] [data-notifications-drawer] {
+    width: 400px;
+    max-width: calc(100% - var(--cp-rail-w));
+    margin-left: var(--cp-rail-w);
+    margin-right: auto;
+    border-left: 0;
+    border-right: 1px solid var(--cp-line);
+    border-radius: 0 24px 24px 0;
+    background: color-mix(in srgb, var(--color-cp-card) 92%, transparent);
+    backdrop-filter: blur(22px);
+    box-shadow: 24px 0 60px -24px rgb(0 0 0 / 0.6);
+    animation: cp-drawer-from-rail 0.22s ease-out;
+  }
+  @keyframes cp-drawer-from-rail { from { opacity: 0; transform: translateX(-24px); } }
+  @media (prefers-reduced-motion: reduce) { [data-device-frame] [data-notifications-drawer] { animation: none; } }
   /* The shared sheet: its backdrop covers the whole window and the card has room to breathe. */
   [data-device-frame] [data-cp-sheet],
   :root:has([data-device-frame]) body > [data-cp-sheet] { max-width: none; margin: 0; }
@@ -163,8 +178,8 @@
   [data-device-frame] [data-trip-grid] > * { overflow: hidden; border: 1px solid var(--cp-line); border-radius: 22px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
   [data-device-frame] [data-trip-grid] > :is(:hover, :focus-within) { border-color: rgb(37 99 235 / 0.7); box-shadow: 0 22px 40px -30px rgb(37 99 235 / 0.8); }
 
-  /* Messages: the list stays about 412 px wide beside the open chat. */
-  [data-device-frame] [data-inbox-pane] { display: flex; width: 412px; min-width: 400px; max-width: 420px; flex: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--cp-line); }
+  /* Messages: the list is 415 px wide beside the open chat. */
+  [data-device-frame] [data-inbox-pane] { display: flex; width: 415px; flex: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--cp-line); }
   [data-device-frame] [data-inbox-pane] > aside { flex: 1; }
   [data-device-frame] [data-inbox-pane] [data-quick-chats] > button { width: auto; min-width: 4rem; max-width: 9rem; }
 

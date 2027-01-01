@@ -31,6 +31,7 @@ import PlaceInput from './components/PlaceInput';
 import { installAudioPlaybackManager, pauseAllMedia } from './audio/AudioPlaybackManager';
 import MentionInput from './reels/MentionInput';
 import TopicPicker from './components/TopicPicker';
+import NotificationQuickActions from './NotificationQuickActions';
 import { compactCount, profileIdByUsername, recordQualifiedReelView, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
 import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
@@ -819,6 +820,7 @@ export default function App() {
   const [networkRefreshKey, setNetworkRefreshKey] = useState(0);
   const [feedMode, setFeedMode] = useState('Home');
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationFilter, setNotificationFilter] = useState('all');
   const [notifications, setNotifications] = useState([]);
   const [notificationLoading, setNotificationLoading] = useState(false);
   const [notificationError, setNotificationError] = useState('');
@@ -2955,13 +2957,13 @@ export default function App() {
   };
 
   // Cross-screen navigation. Requests carry a fresh key so repeating the same request works.
-  const openTrip = useCallback((tripId) => {
+  const openTrip = useCallback((tripId, section = '') => {
     if (!tripId) return;
     closeDrawerScreens();
     setConnectOpen(false);
     setSelectedProfileId('');
     setJourneyTripId('');
-    setTripFocusRequest({ id: tripId, key: Date.now() });
+    setTripFocusRequest({ id: tripId, key: Date.now(), section });
     setTab('trips');
   }, [closeDrawerScreens]);
 
@@ -3420,6 +3422,12 @@ export default function App() {
     setSettingsPage(page);
     setSettingsMount((value) => value + 1);
   }, [settingsPage]);
+  const openSettingsFromDrawer = useCallback((page) => {
+    settingsReturnRef.current = '';
+    setSettingsFlat(true);
+    setSettingsPage(page);
+    setSettingsMount((value) => value + 1);
+  }, []);
   const openSupportFromSettings = useCallback(() => {
     setSupportFrom('settings');
     setSupportOpen(true);
@@ -3616,6 +3624,11 @@ export default function App() {
   }, [notificationAudience, notifications, privacyProfile]);
   const visibleFollowRequests = notificationPrefs.paused || notificationPrefs.new_followers === false
     ? [] : incomingFollowRequests;
+  // The drawer's filter pills.
+  const inNotificationFilter = (type) => notificationFilter === 'all'
+    || (notificationFilter === 'trips' ? TRIP_NOTIFICATION_TYPES : VERIFICATION_NOTIFICATION_TYPES).has(type);
+  const shownNotificationGroups = notificationGroups.filter((group) => inNotificationFilter(group.latest.type));
+  const shownFollowRequests = notificationFilter === 'safety' ? [] : visibleFollowRequests;
   // Unread join-request notifications and the live pending-request count describe the same
   // requests, so the badge takes whichever is larger instead of adding them.
   const unreadTripRequestCount = notificationGroups.filter((group) => (
@@ -3625,6 +3638,7 @@ export default function App() {
     group.unread && group.latest.type !== 'trip_request'
   )).length + visibleFollowRequests.length;
   const visibleTripPendingCount = notificationPrefs.paused || notificationPrefs.trip_requests === false ? 0 : tripPendingCount;
+  const shownTripPendingCount = notificationFilter === 'safety' ? 0 : visibleTripPendingCount;
   const menuBadgeCount = unreadNotificationCount + Math.max(visibleTripPendingCount, unreadTripRequestCount);
   const showSafetyCheckin = Boolean(
     safetySettings?.safety_checkin && activeSafetyTrip
@@ -6183,7 +6197,7 @@ export default function App() {
               <header className="safe-top-header flex items-center justify-between gap-2 border-b border-zinc-800 pb-3 pl-4 pr-1.5">
                 <h2 className="m-0 min-w-0 truncate text-[17px] font-bold text-white">Notifications</h2>
                 <div className="flex shrink-0 items-center gap-1">
-                  {notificationGroups.length > 0 && (
+                  {notificationGroups.length > 0 && notificationFilter === 'all' && (
                     <button
                       type="button"
                       onClick={() => void deleteNotifications([], { clearAll: true })}
@@ -6195,10 +6209,15 @@ export default function App() {
                   <button type="button" aria-label="Close notifications" onClick={() => setNotificationOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-300 transition-colors hover:bg-white/[0.06] active:bg-white/[0.1] cp-hit"><X size={20} /></button>
                 </div>
               </header>
+              <div role="group" aria-label="Filter notifications" data-notification-filters="" className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-3 py-2.5">
+                {[['all', 'All'], ['trips', 'Trips & Requests'], ['safety', 'Safety & ID']].map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={notificationFilter === id} onClick={() => setNotificationFilter(id)} className={`cp-hit h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold ${notificationFilter === id ? 'bg-[#2563EB] text-white' : 'bg-cp-raised text-cp-ink-2'}`}>{label}</button>
+                ))}
+              </div>
               <div className="flex-1 overflow-y-auto">
                 {notificationLoading && <SkeletonGroup label="Loading notifications"><ListRowSkeleton rows={5} /></SkeletonGroup>}
                 {notificationError && <p role="alert" className="px-5 py-4 text-sm text-rose-300">{notificationError}</p>}
-                {visibleTripPendingCount > 0 && (
+                {shownTripPendingCount > 0 && (
                   <button
                     type="button"
                     onClick={() => { setNotificationOpen(false); openTripsView('requests'); }}
@@ -6211,14 +6230,16 @@ export default function App() {
                     <ChevronLeft size={16} className="rotate-180 text-cp-faint" />
                   </button>
                 )}
-                {!notificationLoading && !notificationError && notificationGroups.length === 0 && visibleFollowRequests.length === 0 && visibleTripPendingCount === 0 && (
-                  <div className="flex h-full flex-col items-center justify-center px-8 text-center">
-                    <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-zinc-700 text-white"><Heart size={28} /></span>
-                    <p className="text-sm font-semibold text-white">No notifications yet</p>
-                    <p className="mt-1 text-xs text-cp-faint">Trip requests, likes, comments, mentions and new followers show up here.</p>
-                  </div>
+                {!notificationLoading && !notificationError && shownNotificationGroups.length === 0 && shownFollowRequests.length === 0 && shownTripPendingCount === 0 && (
+                  <NotificationQuickActions
+                    filter={notificationFilter}
+                    verified={privacyProfile?.is_verified === true}
+                    onExplore={() => { setNotificationOpen(false); openTripsView('explore'); }}
+                    onVerify={() => { setNotificationOpen(false); setVerificationIntent('settings'); }}
+                    onAlerts={() => { setNotificationOpen(false); openSettingsFromDrawer('notifications'); }}
+                  />
                 )}
-                {visibleFollowRequests.map((request) => (
+                {shownFollowRequests.map((request) => (
                   <div key={`follow-${request.follower_id}`} data-follow-request="" className="flex items-start gap-3 border-b border-zinc-900 px-4 py-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-700 text-sm font-bold text-white">
                       <AvatarImage src={request.profile?.avatar_url} initial={(request.profile?.username || 'M').slice(0, 1).toUpperCase()} />
@@ -6233,7 +6254,7 @@ export default function App() {
                     </div>
                   </div>
                 ))}
-                {!notificationLoading && notificationGroups.map((group) => {
+                {!notificationLoading && shownNotificationGroups.map((group) => {
                   const notification = group.latest;
                   const isTrip = TRIP_NOTIFICATION_TYPES.has(notification.type);
                   const isVerification = VERIFICATION_NOTIFICATION_TYPES.has(notification.type);

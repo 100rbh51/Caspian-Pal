@@ -816,6 +816,17 @@ export default function TripsSection({
   useEffect(() => {
     if (!focusTripRequest?.id || !focusTripRequest.key || focusRequestKey.current === focusTripRequest.key) return;
     focusRequestKey.current = focusTripRequest.key;
+    // A trip chat can ask for one part of the trip: wait for it to appear, then scroll to it.
+    const { section } = focusTripRequest;
+    if (section === 'route' || section === 'expenses') {
+      let tries = 0;
+      const look = () => {
+        const node = document.querySelector(`[data-trip-section="${section}"]`);
+        if (node) window.setTimeout(() => node.scrollIntoView({ block: 'start' }), 300);
+        else if ((tries += 1) < 30) window.setTimeout(look, 150);
+      };
+      look();
+    }
     void refreshTrip(focusTripRequest.id).then((trip) => {
       if (trip) openDetailRef.current(trip.id, trip);
       else setError('This trip is no longer available.');
@@ -1490,7 +1501,9 @@ function TripDetail({
 
       {trip.description && <p className="whitespace-pre-wrap text-sm leading-relaxed text-cp-ink">{trip.description}</p>}
 
+      <div data-trip-section="route">
       <TripRouteSection trip={trip} stops={stops} loading={stops === undefined} livePins={live.pins} />
+      </div>
       <CostBreakdown trip={trip} />
       <TripPartyNote supabase={supabase} trip={trip} />
 
@@ -1527,7 +1540,7 @@ function TripDetail({
         </div>
       )}
 
-      {(isHost || isMember) && supabase && <ExpenseSplitter supabase={supabase} trip={trip} userId={viewer.id} isHost={isHost} />}
+      {(isHost || isMember) && supabase && <div data-trip-section="expenses"><ExpenseSplitter supabase={supabase} trip={trip} userId={viewer.id} isHost={isHost} /></div>}
       {(isHost || isMember) && <SafetyCard trip={trip} stops={routeStops} safetySettings={safetySettings} onOpenSafetySettings={onOpenSafetySettings} live={live} host={host} />}
 
       {isHost && trip.status === 'Planning' && (
