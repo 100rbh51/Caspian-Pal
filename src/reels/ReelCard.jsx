@@ -57,7 +57,7 @@ const RailButton = ({ label, count, pressed, onClick, children }) => (
 function ReelCard({
   reel, playing, paused, loadVideo, nearby, dataSaver, muted,
   onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onRepost, onShare, onSave, onMore,
-  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onQualifiedWatch = null, onAudio, onMention, onOpenProfile, followBusy = false, theater = false, onExploreTrips
+  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onQualifiedWatch = null, onAudio, onMention, onOpenProfile, followBusy = false, theater = false, onExploreTrips, onOpenTrip
 }) {
   const articleRef = useRef(null);
   const videoRef = useRef(null);
@@ -526,6 +526,19 @@ function ReelCard({
           </button>
         )}
 
+        {reel.tagged?.length > 0 && (
+          <p data-reel-tagged="" className={`m-0 mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-white/90 ${SHADOW_TEXT}`}>
+            With
+            {reel.tagged.map((person) => (
+              <button key={person.id} type="button" onClick={() => onOpenProfile?.(person.id)} className="cp-hit pointer-events-auto font-semibold">{person.username}</button>
+            ))}
+          </p>
+        )}
+        {reel.trip && onOpenTrip && (
+          <button type="button" data-reel-trip="" onClick={() => onOpenTrip(reel.trip.id)} className="cp-hit pointer-events-auto mt-2 flex h-7 max-w-full items-center rounded-full bg-black/55 px-3 text-[11.5px] font-semibold text-white">
+            <span className="truncate">Trip: {reel.trip.title || reel.trip.destination}</span>
+          </button>
+        )}
         {reel.location && onExploreTrips && (
           <button type="button" onClick={() => onExploreTrips(placeNameOf(reel.location))} data-reel-explore="" className="cp-hit pointer-events-auto mt-2 flex h-7 max-w-full items-center rounded-full bg-[#2563EB] px-3 text-[11.5px] font-semibold text-white">
             <span className="truncate">Explore trips to this place</span>

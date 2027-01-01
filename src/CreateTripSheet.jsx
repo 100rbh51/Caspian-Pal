@@ -686,7 +686,7 @@ export default function CreateTripSheet({
           </>)}
         </fieldset>
         <p className="text-[11px] leading-relaxed text-cp-faint">
-          Your trip is shown with your profile. Live location is never shared; only you update the journey stages.
+          Your trip is shown with your profile. Optional live location is shared only with approved trip members while active.
         </p>
       </form>
     </Sheet>

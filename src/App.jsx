@@ -5,8 +5,8 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import {
   ChevronLeft, MessageCircle, Search, Plus, Send, X, Check,
   CheckCircle2, AlertCircle, Heart, Bookmark, Music2, Star, MoreHorizontal,
-  Download, Share2, Route, ImagePlus, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus,
-  CircleFadingPlus, ListChecks, MapPin, Play, ShieldAlert, CalendarDays
+  Download, Share2, Route, Users, ShieldCheck, Phone, AtSign, Eye, Link2, UserPlus,
+  ListChecks, MapPin, Play, ShieldAlert, CalendarDays, ChevronRight
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
@@ -55,6 +55,7 @@ import { digilockerReady, finishDigilocker, isDigilockerReturn } from './digiloc
 import WelcomeFlow from './WelcomeFlow';
 import ProfileLinkCard from './ProfileLinkCard';
 import TripLinkCard from './TripLinkCard';
+import StudioPage from './create/StudioPage';
 import { appLinkFrom, forgetTripLink, leaveTripLinkAddress, pendingTripLink, rememberTripLink, tripCodeFrom, tripIdForCode } from './tripLink';
 import { forgetProfileLink, leaveProfileLinkAddress, pendingProfileLink, profileHandleFrom, profileIdForHandle, rememberProfileLink } from './profileLink';
 import { APP_PATH, moveOffHomePath, openWebsite } from './website/siteRoute.js';
@@ -86,6 +87,7 @@ const CommunitiesSection = lazy(() => import('./CommunitiesSection'));
 const PublicProfileSection = lazy(() => import('./PublicProfileSection'));
 const SearchSection = lazy(() => import('./SearchSection'));
 const MediaEditorStudio = lazy(() => import('./MediaEditorStudio'));
+const CreationStudio = lazy(() => import('./create/CreationStudio'));
 const TripsSection = lazy(() => import('./TripsSection'));
 const JourneyTracker = lazy(() => import('./JourneyTracker'));
 const CreateTripSheet = lazy(() => import('./CreateTripSheet'));
@@ -373,7 +375,7 @@ const TRIP_NOTIFICATION_TYPES = new Set(['trip_request', 'trip_request_accepted'
 const VERIFICATION_NOTIFICATION_TYPES = new Set(['verification_approved', 'verification_rejected', 'verification_revoked', 'verification_submitted']);
 const NOTIFICATION_PREF_KEYS = {
   like: 'likes', story_like: 'likes', comment_like: 'likes', comment: 'comments', post_reply: 'comments',
-  post_mention: 'mentions', post_tag: 'mentions', follow: 'new_followers',
+  post_mention: 'mentions', post_tag: 'mentions', reel_tag: 'mentions', follow: 'new_followers',
   trip_request: 'trip_requests', trip_request_accepted: 'trip_requests', trip_request_declined: 'trip_requests',
   reel_like: 'likes', reel_comment: 'comments', reel_reply: 'comments', reel_mention: 'mentions', reel_new: 'new_reels'
 };
@@ -382,10 +384,10 @@ const NOTIFICATION_PREF_KEYS = {
 const POST_COMMENT_NOTIFICATION_TYPES = new Set(['comment', 'post_reply', 'comment_like']);
 // Reel activity, written by the database (20261231090000_reels_phase3.sql). A tap opens the Reel,
 // with its comments when the notice is about one; phones also get these as server pushes.
-const REEL_NOTIFICATION_TYPES = new Set(['reel_like', 'reel_comment', 'reel_reply', 'reel_mention', 'reel_new']);
+const REEL_NOTIFICATION_TYPES = new Set(['reel_like', 'reel_comment', 'reel_reply', 'reel_mention', 'reel_new', 'reel_tag']);
 const ACTIVITY_BADGE_ICONS = {
   like: Heart, story_like: Heart, comment_like: Heart, comment: MessageCircle, post_reply: MessageCircle,
-  post_mention: AtSign, post_tag: UserPlus,
+  post_mention: AtSign, post_tag: UserPlus, reel_tag: UserPlus,
   reel_like: Heart, reel_comment: MessageCircle, reel_reply: MessageCircle, reel_mention: AtSign, reel_new: ReelsIcon,
   verification_approved: ShieldCheck, verification_rejected: ShieldAlert, verification_revoked: ShieldAlert,
   verification_submitted: ShieldCheck
@@ -403,6 +405,7 @@ const ACTIVITY_TITLES = {
   post_reply: 'New reply',
   post_mention: 'New mention',
   post_tag: 'New tag',
+  reel_tag: 'New tag',
   reel_like: 'New like',
   reel_comment: 'New comment',
   reel_reply: 'New reply',
@@ -468,7 +471,7 @@ const activityText = (notification) => (
 // Reels only come from people you follow.
 const FILTERABLE_NOTIFICATION_TYPES = new Set([
   'like', 'comment', 'comment_like', 'post_reply', 'post_mention', 'post_tag', 'follow', 'story_like',
-  'reel_like', 'reel_comment', 'reel_reply', 'reel_mention'
+  'reel_like', 'reel_comment', 'reel_reply', 'reel_mention', 'reel_tag'
 ]);
 // audience: { following: Set, verified: Set } of user ids.
 const notificationAllowed = (notification, prefs, audience = null) => {
@@ -5924,6 +5927,7 @@ export default function App() {
                         onCreateStory={() => storyFileRef.current?.click()}
                         onOpenOwnStory={() => { setTab('home'); openStoryGroup(naturalStoryGroups[0]); }}
                         onOpenPost={(postId) => setPostViewer({ id: postId, commentId: '', key: Date.now() })}
+                        onOpenReel={(id) => { setReelLinkTarget({ id, token: Date.now(), opened: true, comments: false, commentId: '' }); setTab('reels'); }}
                         onOpenJourney={setJourneyTripId}
                         onOpenTrip={openTrip}
                         onOpenTrips={() => openTripsView('mine')}
@@ -5995,14 +5999,15 @@ export default function App() {
         )}
 
         {postComposerOpen && (
-          <div className="cp-fade-in absolute inset-0 z-[60] flex items-end bg-black/60" onClick={() => !postBusy && setPostComposerOpen(false)}>
-            <section role="dialog" aria-modal="true" aria-label="Create a post" className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5" style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }} onClick={(event) => event.stopPropagation()}>
-              {/* Sticks at the section's top edge (above its 1.25rem padding), so it never covers the photo picker. */}
-              <header className="sticky top-[-1.25rem] z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
-                <div aria-hidden className="pointer-events-none absolute left-1/2 top-2 h-1.5 w-10 -translate-x-1/2 rounded-full bg-white/20" />
-                <h2 className="m-0 text-lg font-bold text-white">{postQuote ? 'Quote' : 'New post'}</h2>
-                <button aria-label="Close post composer" disabled={postBusy} onClick={() => setPostComposerOpen(false)} className="text-zinc-400"><X size={20} /></button>
-              </header>
+          <StudioPage
+            label="New post"
+            title={postQuote ? 'Quote' : 'New post'}
+            closeLabel="Close post composer"
+            busy={postBusy}
+            wide={wide}
+            onClose={() => setPostComposerOpen(false)}
+            stage={(
+              <>
               {postQuote && (
                 <div data-composer-quote className="relative">
                   <QuoteEmbed kind={postQuote.kind} original={postQuote.item} />
@@ -6045,27 +6050,32 @@ export default function App() {
                 <span className="text-xs text-cp-faint">{postPollOn || postQuote ? 'Optional · ' : ''}JPG, PNG, WebP or GIF · Up to 10 photos</span>
               </button>
               {postFiles.length > 0 && (
-                <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
+                <>
+                {wide && postPreviewUrls[0] && <img src={postPreviewUrls[0]} alt="First photo" decoding="async" data-post-hero="" className="mx-auto max-h-[58vh] w-auto max-w-full rounded-xl object-contain" />}
+                <div className="grid grid-cols-4 gap-2">
                   {postFiles.map((file, index) => (
                     <div key={`${file.name}-${index}`} className="relative aspect-square overflow-hidden rounded-lg bg-zinc-900">
-                      {postPreviewUrls.length === postFiles.length && <img src={postPreviewUrls[index]} alt={`Preview of ${file.name}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />}
+                      {postPreviewUrls.length === postFiles.length && <img src={postPreviewUrls[index]} alt={`Photo ${index + 1}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                       <button
                         type="button"
-                        aria-label={`Remove ${file.name}`}
+                        aria-label={`Remove photo ${index + 1}`}
                         disabled={postBusy}
                         onClick={() => replacePostFiles(postFiles.filter((_, fileIndex) => fileIndex !== index))}
                         className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white disabled:opacity-50 cp-hit"
                       >
                         <X size={15} />
                       </button>
-                      <span className="absolute inset-x-0 bottom-0 truncate bg-[linear-gradient(to_top,rgba(0,0,0,0.8),transparent)] px-2 pb-1.5 pt-4 text-[10px] text-white">{file.name}</span>
                     </div>
                   ))}
                 </div>
+                </>
               )}
               <button type="button" disabled={!postFiles.length || postBusy} onClick={() => setMediaEditorMode('post')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 py-3 text-xs font-semibold text-zinc-100 disabled:opacity-40">
                 <Music2 size={16} />{postMusic?.title ? `Edit · ${postMusic.title}` : 'Edit photos & add music'}
               </button>
+              </>
+            )}
+          >
               <MentionInput
                 multiline
                 userId={currentUser?.id || ''}
@@ -6110,48 +6120,26 @@ export default function App() {
               {postError && <p role="alert" className="text-sm text-rose-300">{postError}</p>}
               <button disabled={postBusy} onClick={createPost} className="h-11 w-full rounded-xl bg-[#2563EB] text-sm font-bold text-white disabled:opacity-50">{postBusy ? 'Sharing…' : 'Share post'}</button>
               <button disabled={postBusy} onClick={() => { setPostComposerOpen(false); openCreateTrip(); }} className="w-full py-2 text-xs text-cp-faint">Planning a trip? Post it as a trip instead</button>
-            </section>
-          </div>
+          </StudioPage>
         )}
 
         {storyComposerOpen && (
-          <div
-            className="cp-fade-in absolute inset-0 z-[65] flex items-end bg-black/60"
-            onClick={() => {
-              if (!storyBusy) {
-                setStoryComposerOpen(false);
-                replaceStoryFiles([]);
-                setStoryError('');
-              }
+          <StudioPage
+            label="Create a story"
+            title="New story"
+            closeLabel="Close story composer"
+            busy={storyBusy}
+            wide={wide}
+            z="z-[65]"
+            onClose={() => {
+              setStoryComposerOpen(false);
+              replaceStoryFiles([]);
+              setStoryError('');
             }}
-          >
-            <section
-              role="dialog"
-              aria-modal="true"
-              aria-label="Create a story"
-              className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5"
-              style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <header className="sticky top-[-1.25rem] z-10 -mx-5 -mt-5 flex items-center justify-between bg-cp-card px-5 pb-2 pt-5">
-                <div aria-hidden className="pointer-events-none absolute left-1/2 top-2 h-1.5 w-10 -translate-x-1/2 rounded-full bg-white/20" />
-                <h2 className="m-0 text-lg font-bold text-white">New story</h2>
-                <button
-                  type="button"
-                  aria-label="Close story composer"
-                  disabled={storyBusy}
-                  onClick={() => {
-                    setStoryComposerOpen(false);
-                    replaceStoryFiles([]);
-                    setStoryError('');
-                  }}
-                  className="text-zinc-400 disabled:opacity-50"
-                >
-                  <X size={20} />
-                </button>
-              </header>
+            stage={(
+              <>
               {storyFiles.length > 0 && storyPreviewUrls.length === 1 ? (
-                <div className="relative mx-auto aspect-[9/16] max-h-[52vh] overflow-hidden rounded-xl bg-zinc-900">
+                <div className="relative mx-auto aspect-[9/16] max-h-[calc(100vh-180px)] w-full max-w-[min(100%,420px)] overflow-hidden rounded-xl bg-zinc-900">
                   <img src={storyPreviewUrls[0]} alt="Story photo preview" decoding="async" className="h-full w-full object-contain" />
                   <button
                     type="button"
@@ -6174,6 +6162,9 @@ export default function App() {
                   <span className="text-xs text-cp-faint">JPG, PNG, WebP or GIF · Up to 10 MB</span>
                 </button>
               )}
+              </>
+            )}
+          >
               <button type="button" disabled={!storyFiles.length || storyBusy} onClick={() => setMediaEditorMode('story')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 py-3 text-xs font-semibold text-zinc-100 disabled:opacity-40">
                 <Music2 size={16} />{storyMusic?.title ? `Edit · ${storyMusic.title}` : 'Edit photo & add music'}
               </button>
@@ -6192,8 +6183,7 @@ export default function App() {
               >
                 {storyBusy ? 'Sharing…' : 'Share story'}
               </button>
-            </section>
-          </div>
+          </StudioPage>
         )}
 
         {notificationOpen && (
@@ -6348,7 +6338,8 @@ export default function App() {
 
         {activeStory && (
           <div className="cp-page-narrow cp-keep-dark absolute inset-0 z-[80] flex flex-col bg-black">
-            <div className="absolute inset-0 overflow-hidden">
+            {/* Beside the story: the left half goes back, the right half on. Only Close closes. */}
+            <div data-story-backdrop="" className="absolute inset-0 overflow-hidden" onClick={(event) => (event.clientX < window.innerWidth / 2 ? previousStory() : advanceStory())}>
               {/* The whole photo or video is shown, over a soft blurred copy of a photo. */}
               {activeStory.image && (activeStory.media_edits?.shared_media_type === 'video'
                 ? <video src={activeStory.image} autoPlay playsInline muted data-story-media="video" className="h-full w-full object-contain" />
@@ -6360,6 +6351,12 @@ export default function App() {
                 ))}
               <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.6),transparent,rgba(0,0,0,0.65))]" />
             </div>
+            {wide && (
+              <>
+                <button type="button" data-story-prev="" aria-label="Previous story" onClick={previousStory} className="absolute left-[calc(50%-290px)] top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"><ChevronLeft size={24} /></button>
+                <button type="button" data-story-next="" aria-label="Next story" onClick={advanceStory} className="absolute right-[calc(50%-290px)] top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"><ChevronRight size={24} /></button>
+              </>
+            )}
             <div className="relative z-10 flex h-full flex-col px-3 pb-5 pt-4" style={{ paddingTop: 'max(1rem, var(--cp-safe-top))', paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}>
               {/* One bar per story of this person. */}
               <div className="flex gap-1">
@@ -6712,43 +6709,17 @@ export default function App() {
           </Suspense>
         )}
 
-        {/* CREATE (+) CHOOSER */}
+        {/* CREATE (+): one full screen for a trip, Reel, post or story */}
         {createChooserOpen && (
-          <div className="cp-fade-in absolute inset-0 z-[60] flex items-end bg-black/60" onClick={() => setCreateChooserOpen(false)}>
-            <section
-              role="dialog"
-              aria-modal="true"
-              aria-label="Create"
-              className="cp-sheet-up box-border max-h-[min(82dvh,82%)] w-full space-y-2 overflow-y-auto overscroll-contain rounded-t-[20px] border-t border-white/[0.08] bg-cp-card p-5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
-              style={{ paddingBottom: 'max(1.25rem, var(--cp-safe-bottom))' }}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-white/20" />
-              <header className="mb-1 flex items-center justify-between">
-                <h2 className="m-0 text-lg font-bold text-cp-ink">Create</h2>
-                <button type="button" aria-label="Close" onClick={() => setCreateChooserOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:text-cp-ink active:scale-90 cp-hit"><X size={17} /></button>
-              </header>
-              {[
-                [Route, 'Host a trip', 'Add your dates and budget, and see who wants to come along', openCreateTrip, true],
-                [ReelsIcon, 'Post a Reel', 'A short clip of the place, the stay or the food', openReelStudio, false],
-                [ImagePlus, 'Share a post', 'Photos from your trip, with a caption', () => { setCreateChooserOpen(false); openPostComposer(); }, false],
-                [CircleFadingPlus, 'Add a story', 'Share a 24-hour moment from your day', 'story', false]
-              ].map(([Icon, title, description, action, primary]) => (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => (action === 'story' ? openStoryFromCreate() : action())}
-                  className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${primary ? 'border-[#2563EB]/50 bg-[#2563EB]/10' : 'border-white/[0.08] bg-cp-card'}`}
-                >
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? 'bg-[#2563EB] text-white' : 'bg-cp-raised text-cp-ink'}`}><Icon size={21} aria-hidden /></span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-bold text-cp-ink">{title}</span>
-                    <span className="block text-xs text-cp-sub">{description}</span>
-                  </span>
-                </button>
-              ))}
-            </section>
-          </div>
+          <Suspense fallback={null}>
+            <CreationStudio
+              onClose={() => setCreateChooserOpen(false)}
+              onTrip={openCreateTrip}
+              onReel={openReelStudio}
+              onPost={() => { setCreateChooserOpen(false); openPostComposer(); }}
+              onStory={openStoryFromCreate}
+            />
+          </Suspense>
         )}
 
         {createTripOpen && currentUser && (

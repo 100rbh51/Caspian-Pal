@@ -1,19 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, FlipHorizontal, Mic, Music2, Pause, Play,
-  RotateCw, Search, SlidersHorizontal, Upload, X
+  RotateCw, Search, Upload, X
 } from 'lucide-react';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { userError } from './userMessages';
 import { APP_FRAME } from './appFrame';
+import { ASPECTS, renderPhoto } from './create/photoRender';
+import { useWideLayout } from './desktop/wide';
+import { useBackLayer } from './backStack';
 
 const CLIP_LENGTHS = [5, 15, 30, 60, 90];
-const ASPECT_RATIOS = {
-  '1:1': 1,
-  '4:5': 4 / 5,
-  '9:16': 9 / 16,
-  '16:9': 16 / 9
-};
 const FILTERS = {
   Normal: '',
   Vivid: 'saturate(1.3) contrast(1.08)',
@@ -46,7 +43,15 @@ export default function MediaEditorStudio({
   onClose,
   onApply
 }) {
-  const [tab, setTab] = useState('Music');
+  const [tab, setTab] = useState('Crop & Adjust');
+  const wide = useWideLayout();
+  const [shown, setShown] = useState(0);
+  const [zoom, setZoom] = useState(initialEdits.zoom || 1);
+  const [offset, setOffset] = useState(initialEdits.offset || { x: 0, y: 0 });
+  const canvasRef = useRef(null);
+  const panRef = useRef(null);
+  const [image, setImage] = useState(null);
+  useBackLayer(true, onClose);
   const [search, setSearch] = useState('');
   const [tracks, setTracks] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -60,7 +65,7 @@ export default function MediaEditorStudio({
   const [contrast, setContrast] = useState(initialEdits.contrast ?? 100);
   const [saturation, setSaturation] = useState(initialEdits.saturation ?? 100);
   const [vignette, setVignette] = useState(initialEdits.vignette ?? 0);
-  const [aspectRatio, setAspectRatio] = useState(initialEdits.aspectRatio || '1:1');
+  const [aspectRatio, setAspectRatio] = useState(ASPECTS.includes(initialEdits.aspectRatio) ? initialEdits.aspectRatio : 'Original');
   const [rotation, setRotation] = useState(initialEdits.rotation || 0);
   const [flipped, setFlipped] = useState(Boolean(initialEdits.flipped));
   const [overlayText, setOverlayText] = useState(initialEdits.overlayText || '');
@@ -89,7 +94,7 @@ export default function MediaEditorStudio({
   const previewUrlsRef = useRef([]);
 
   const isVideo = files.some((file) => file.type.startsWith('video/'));
-  const currentPreview = previews[0] || '';
+  const currentPreview = previews[Math.min(shown, previews.length - 1)] || '';
   const clipSourceLength = selectedTrack?.file
     ? selectedTrack.durationSec || 90
     : selectedTrack ? 30 : 0;
@@ -250,42 +255,14 @@ export default function MediaEditorStudio({
 
   const exportEditedFiles = useCallback(async () => {
     if (isVideo) return files;
-    return Promise.all(files.map(async (file) => {
+    return Promise.all(files.map(async (edited) => {
+      // Edits always start again from the photo as it was chosen.
+      const file = edited.original || edited;
       const sourceUrl = URL.createObjectURL(file);
       try {
-        const image = await loadImage(sourceUrl);
-        const ratio = ASPECT_RATIOS[aspectRatio];
-        let sourceWidth = image.width;
-        let sourceHeight = image.height;
-        if (image.width / image.height > ratio) sourceWidth = image.height * ratio;
-        else sourceHeight = image.width / ratio;
-        const sourceX = (image.width - sourceWidth) / 2;
-        const sourceY = (image.height - sourceHeight) / 2;
-        const baseWidth = 1080;
-        const baseHeight = Math.round(baseWidth / ratio);
-        const quarterTurn = Math.abs(rotation) % 180 === 90;
+        const source = await loadImage(sourceUrl);
         const canvas = document.createElement('canvas');
-        canvas.width = quarterTurn ? baseHeight : baseWidth;
-        canvas.height = quarterTurn ? baseWidth : baseHeight;
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('Photo editor canvas is unavailable.');
-        context.translate(canvas.width / 2, canvas.height / 2);
-        context.rotate((rotation * Math.PI) / 180);
-        context.scale(flipped ? -1 : 1, 1);
-        context.filter = videoFilter;
-        context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, -baseWidth / 2, -baseHeight / 2, baseWidth, baseHeight);
-        context.filter = 'none';
-        context.setTransform(1, 0, 0, 1, 0, 0);
-        if (vignette > 0) {
-          const gradient = context.createRadialGradient(
-            canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * 0.22,
-            canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.72
-          );
-          gradient.addColorStop(0, 'rgba(0,0,0,0)');
-          gradient.addColorStop(1, `rgba(0,0,0,${vignette / 100})`);
-          context.fillStyle = gradient;
-          context.fillRect(0, 0, canvas.width, canvas.height);
-        }
+        const context = renderPhoto(canvas, source, { aspect: aspectRatio, rotation, flipped, zoom, offset, filter: videoFilter, vignette });
         const label = [overlayText.trim(), overlayEmoji.trim()].filter(Boolean).join(' ');
         if (label) {
           const fontSize = Math.round(canvas.width * 0.045);
@@ -309,12 +286,14 @@ export default function MediaEditorStudio({
         });
         const basename = file.name.replace(/\.[^.]+$/, '') || 'edited-photo';
         const editedFile = new File([blob], `${basename}-edited.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
-        return prepareMediaForUpload(editedFile);
+        const ready = await prepareMediaForUpload(editedFile);
+        ready.original = file;
+        return ready;
       } finally {
         URL.revokeObjectURL(sourceUrl);
       }
     }));
-  }, [aspectRatio, files, flipped, font, isVideo, overlayEmoji, overlayText, overlayX, overlayY, pillBackground, rotation, videoFilter, vignette]);
+  }, [aspectRatio, files, flipped, font, isVideo, offset, overlayEmoji, overlayText, overlayX, overlayY, pillBackground, rotation, videoFilter, vignette, zoom]);
 
   const applyEdits = useCallback(async () => {
     setWorking(true);
@@ -333,7 +312,7 @@ export default function MediaEditorStudio({
           duration: clipDuration
         } : null,
         edits: {
-          filter, brightness, contrast, saturation, vignette, aspectRatio, rotation, flipped,
+          filter, brightness, contrast, saturation, vignette, aspectRatio, rotation, flipped, zoom, offset,
           overlayText, overlayEmoji, overlayPosition: { x: overlayX, y: overlayY },
           font, pillBackground, trimStart, trimEnd, speed,
           originalVolume, musicVolume, soundEffect
@@ -348,7 +327,7 @@ export default function MediaEditorStudio({
     aspectRatio, clipDuration, exportEditedFiles,
     brightness, contrast, filter, flipped, font, musicStart, musicVolume, onApply, originalVolume,
     overlayEmoji, overlayText, overlayX, overlayY, pillBackground, rotation,
-    saturation, selectedTrack, soundEffect, speed, trimEnd, trimStart, vignette
+    saturation, selectedTrack, soundEffect, speed, trimEnd, trimStart, vignette, zoom, offset
   ]);
 
   // Clearing the song search clears its results.
@@ -374,12 +353,39 @@ export default function MediaEditorStudio({
   }, [initialMusic]);
 
   useEffect(() => {
-    const urls = files.map((file) => URL.createObjectURL(file));
+    const urls = files.map((file) => URL.createObjectURL(file.original || file));
     previewUrlsRef.current = [...previewUrlsRef.current, ...urls];
     // oxlint-disable-next-line react/set-state-in-effect -- the object URLs are created and revoked by this effect.
     setPreviews(urls);
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, [files]);
+
+  useEffect(() => {
+    if (isVideo || !currentPreview) return undefined;
+    let live = true;
+    void loadImage(currentPreview).then((loaded) => { if (live) setImage(loaded); }).catch((loadError) => { if (live) setError(loadError.message); });
+    return () => { live = false; };
+  }, [currentPreview, isVideo]);
+  useEffect(() => {
+    if (!image || !canvasRef.current) return;
+    renderPhoto(canvasRef.current, image, { aspect: aspectRatio, rotation, flipped, zoom, offset, filter: videoFilter, vignette }, 1000);
+  }, [aspectRatio, flipped, image, offset, rotation, videoFilter, vignette, zoom, wide]);
+
+  // Dragging a zoomed photo moves the crop.
+  const pan = (event) => {
+    const from = panRef.current;
+    if (!from || zoom <= 1) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const within = (value) => Math.min(1, Math.max(-1, value));
+    let dx = -(event.clientX - from.x) / box.width;
+    let dy = -(event.clientY - from.y) / box.height;
+    if (flipped) dx = -dx;
+    const turn = ((rotation % 360) + 360) % 360;
+    if (turn === 90) [dx, dy] = [dy, -dx];
+    else if (turn === 180) [dx, dy] = [-dx, -dy];
+    else if (turn === 270) [dx, dy] = [-dy, dx];
+    setOffset({ x: within(from.offset.x + (dx * 2) / (zoom - 1)), y: within(from.offset.y + (dy * 2) / (zoom - 1)) });
+  };
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -420,17 +426,14 @@ export default function MediaEditorStudio({
     <div data-media-studio="" className={`cp-keep-dark ${APP_FRAME} z-[110] flex flex-col bg-cp-bg text-white`}>
       <header className="safe-top-header flex shrink-0 items-center justify-between border-b border-zinc-800 bg-black px-4 pb-3">
         <button type="button" aria-label="Close media editor" onClick={onClose} className="flex items-center gap-2 text-sm text-zinc-300"><ArrowLeft size={19} />Back</button>
-        <h2 className="m-0 text-sm font-bold">Creative Studio · {mode}</h2>
-        <button type="button" disabled={working} onClick={() => void applyEdits()} className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold disabled:opacity-50 cp-hit">{working ? 'Exporting…' : 'Done'}</button>
+        <h2 className="m-0 text-sm font-bold">{mode === 'story' ? 'Edit story' : 'Edit photos'}</h2>
+        <button type="button" disabled={working} onClick={() => void applyEdits()} className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-bold disabled:opacity-50 cp-hit">{working ? 'Exporting…' : 'Done'}</button>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto p-4">
-        {files.length > 0 && (
-          <div className="mx-auto mb-4 max-w-md">
-            <div
-              className="relative mx-auto max-h-[42vh] overflow-hidden rounded-xl bg-black"
-              style={{ aspectRatio: aspectRatio.replace(':', ' / ') }}
-            >
+      <main data-editor-columns="" className={wide ? 'grid min-h-0 flex-1 grid-cols-[minmax(0,65fr)_minmax(0,35fr)]' : 'flex min-h-0 flex-1 flex-col'}>
+        <div data-editor-stage="" className={`flex min-h-0 min-w-0 flex-col items-center justify-center gap-3 bg-black p-3 ${wide ? '' : 'h-[46%] shrink-0'}`}>
+          <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+            <div className="relative flex min-h-0 max-w-full items-center justify-center">
               {isVideo
                 ? <video
                     ref={videoRef}
@@ -447,10 +450,20 @@ export default function MediaEditorStudio({
                         event.currentTarget.pause();
                       }
                     }}
-                    className="h-full w-full object-contain"
+                    className={wide ? 'max-h-[calc(100vh-270px)] max-w-full' : 'max-h-[36vh] max-w-full'}
                     style={{ filter: previewFilter }}
                   />
-                : currentPreview && <img decoding="async" src={currentPreview} alt="Selected media preview" className="h-full w-full object-contain" style={{ filter: previewFilter }} />}
+                : <canvas
+                    ref={canvasRef}
+                    role="img"
+                    aria-label="Selected media preview"
+                    data-editor-canvas=""
+                    onPointerDown={(event) => { event.currentTarget.setPointerCapture?.(event.pointerId); panRef.current = { x: event.clientX, y: event.clientY, offset }; }}
+                    onPointerMove={pan}
+                    onPointerUp={() => { panRef.current = null; }}
+                    onPointerCancel={() => { panRef.current = null; }}
+                    className={`block h-auto w-auto rounded-lg ${wide ? 'max-h-[calc(100vh-270px)]' : 'max-h-[36vh]'} max-w-full ${zoom > 1 ? 'cursor-grab touch-none' : ''}`}
+                  />}
               {(overlayText || overlayEmoji) && <span
                 onPointerDown={beginOverlayDrag}
                 onPointerMove={(event) => { if (dragPointerRef.current === event.pointerId) updateOverlayFromPointer(event); }}
@@ -458,18 +471,26 @@ export default function MediaEditorStudio({
                 className={`absolute max-w-[90%] -translate-x-1/2 -translate-y-1/2 touch-none px-3 py-1.5 text-center text-sm font-bold ${pillBackground ? 'rounded-full bg-black/65' : ''}`}
                 style={{ left: `${overlayX}%`, top: `${overlayY}%`, fontFamily: font }}
               >{overlayText} {overlayEmoji}</span>}
-              {vignette > 0 && <span className="pointer-events-none absolute inset-0" style={{ boxShadow: `inset 0 0 80px rgba(0,0,0,${vignette / 100})` }} />}
             </div>
-            {files.length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto">{previews.map((url, index) => <img key={url} src={url} alt={`Selected photo ${index + 1}`} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg object-cover" />)}</div>}
           </div>
-        )}
+          {files.length > 1 && (
+            <div className="flex max-w-full shrink-0 gap-2 overflow-x-auto" role="group" aria-label="Photos">
+              {previews.map((url, index) => (
+                <button key={url} type="button" aria-label={`Show photo ${index + 1}`} aria-pressed={index === shown} onClick={() => { setShown(index); setOffset({ x: 0, y: 0 }); }} className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 ${index === shown ? 'border-[#2563EB]' : 'border-transparent'}`}>
+                  <img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
-        <nav className="mb-4 grid grid-cols-2 gap-2">
-          {['Music', 'Photo / Video'].map((name) => <button key={name} type="button" onClick={() => setTab(name)} className={`rounded-lg py-2.5 text-xs font-semibold ${tab === name ? 'bg-sky-500 text-white' : 'bg-zinc-900 text-zinc-400'}`}>{name}</button>)}
-        </nav>
-
-        {tab === 'Music' ? (
-          <section className="mx-auto max-w-xl space-y-4">
+        <div data-editor-inspector="" className={`flex min-h-0 min-w-0 flex-1 flex-col ${wide ? 'border-l border-zinc-800' : ''}`}>
+          <nav className="grid shrink-0 grid-cols-3 gap-1.5 p-3" aria-label="Editing tools">
+            {['Crop & Adjust', 'Filters', 'Music & Voiceover'].map((name) => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)} className={`min-h-10 rounded-lg px-1 text-[11px] font-semibold leading-tight ${tab === name ? 'bg-[#2563EB] text-white' : 'bg-zinc-900 text-zinc-300'}`}>{name}</button>)}
+          </nav>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+            {tab === 'Music & Voiceover' && (
+          <section className="space-y-4">
             <label className="flex h-11 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3">
               <Search size={16} className="text-zinc-400" />
               <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search songs, artists…" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
@@ -491,15 +512,15 @@ export default function MediaEditorStudio({
                 <label className="mt-4 block text-[11px] text-zinc-400">Clip length · {clipDuration}s</label>
                 {!selectedTrack.file && <p className="mt-1 text-[10px] text-cp-faint">Apple provides 30-second previews; use My audio for clips up to 90 seconds.</p>}
                 <div className="mt-1 flex flex-wrap gap-2">
-                  {CLIP_LENGTHS.map((length) => <button key={length} type="button" disabled={length > clipSourceLength} onClick={() => { setClipDuration(length); setMusicStart((value) => Math.min(value, Math.max(0, clipSourceLength - length))); }} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35 ${clipDuration === length ? 'bg-sky-500 text-white' : 'bg-zinc-800 text-zinc-300'} cp-hit`}>{length}s</button>)}
+                  {CLIP_LENGTHS.map((length) => <button key={length} type="button" disabled={length > clipSourceLength} onClick={() => { setClipDuration(length); setMusicStart((value) => Math.min(value, Math.max(0, clipSourceLength - length))); }} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35 ${clipDuration === length ? 'bg-[#2563EB] text-white' : 'bg-zinc-800 text-zinc-300'} cp-hit`}>{length}s</button>)}
                 </div>
                 <label className="mt-4 block text-[11px] text-zinc-400">Drag to choose the starting second · {musicStart.toFixed(1)}s</label>
                 <div className="mt-2 flex h-9 items-center gap-[2px] overflow-hidden rounded-md bg-zinc-900 px-2">
                   {Array.from({ length: 48 }, (_, index) => <span key={index} className={`h-3 flex-1 rounded-full ${index / 48 >= musicStart / Math.max(1, clipSourceLength) && index / 48 <= (musicStart + clipDuration) / Math.max(1, clipSourceLength) ? 'bg-sky-400' : 'bg-zinc-700'}`} />)}
                 </div>
-                <input aria-label="Music clip start time" type="range" min="0" max={maxClipStart} step="0.1" value={Math.min(musicStart, maxClipStart)} onChange={(event) => { setMusicStart(Number(event.target.value)); setPreviewPlaying(false); }} className="mt-2 w-full accent-sky-500" />
+                <input aria-label="Music clip start time" type="range" min="0" max={maxClipStart} step="0.1" value={Math.min(musicStart, maxClipStart)} onChange={(event) => { setMusicStart(Number(event.target.value)); setPreviewPlaying(false); }} className="mt-2 w-full accent-[#2563EB]" />
                 <label className="mt-3 flex items-center justify-between text-[11px] text-zinc-400">Added song / voiceover <span>{musicVolume}%</span></label>
-                <input aria-label="Added song volume" type="range" min="0" max="100" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} className="w-full accent-sky-500" />
+                <input aria-label="Added song volume" type="range" min="0" max="100" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} className="w-full accent-[#2563EB]" />
               </div>
             )}
             {searching && <p className="text-center text-xs text-cp-faint">Searching Apple Music previews…</p>}
@@ -513,31 +534,48 @@ export default function MediaEditorStudio({
             {!searching && search.trim() && tracks.length === 0 && !error && <p className="text-center text-xs text-cp-faint">No song previews found.</p>}
             {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
           </section>
-        ) : (
-          <section className="mx-auto max-w-xl space-y-4">
-            {!isVideo && <section className="space-y-3 rounded-xl border border-zinc-800 p-3">
-              <h3 className="m-0 flex items-center gap-2 text-xs font-bold"><SlidersHorizontal size={14} />Photo filters & crop</h3>
-              <div className="grid grid-cols-4 gap-2">
-                {Object.keys(FILTERS).map((name) => <button key={name} type="button" onClick={() => setFilter(name)} className={`rounded-lg px-2 py-2 text-[10px] ${filter === name ? 'bg-sky-500' : 'bg-zinc-900'} cp-hit`}>{name}</button>)}
-              </div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                {[['Brightness', brightness, setBrightness], ['Contrast', contrast, setContrast], ['Saturation', saturation, setSaturation], ['Vignette', vignette, setVignette]].map(([label, value, setter]) => <label key={label} className="text-[10px] text-zinc-400">{label} · {value}{label === 'Vignette' ? '%' : '%'}<input type="range" min={label === 'Vignette' ? 0 : 50} max={label === 'Vignette' ? 100 : 150} value={value} onChange={(event) => setter(Number(event.target.value))} className="w-full accent-sky-500" /></label>)}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {Object.keys(ASPECT_RATIOS).map((ratio) => <button key={ratio} type="button" onClick={() => setAspectRatio(ratio)} className={`rounded-md px-3 py-1.5 text-[10px] ${aspectRatio === ratio ? 'bg-sky-500' : 'bg-zinc-800'}`}>{ratio}</button>)}
-                <button type="button" onClick={() => setRotation((value) => (value + 90) % 360)} className="flex items-center gap-1 rounded-md bg-zinc-800 px-3 py-1.5 text-[10px]"><RotateCw size={13} />Rotate</button>
-                <button type="button" onClick={() => setFlipped((value) => !value)} className="flex items-center gap-1 rounded-md bg-zinc-800 px-3 py-1.5 text-[10px]"><FlipHorizontal size={13} />Flip</button>
-              </div>
-            </section>}
+            )}
 
+            {tab === 'Filters' && (
+              <section className="space-y-4" data-editor-filters="">
+                <div className="grid grid-cols-3 gap-2">
+                  {Object.entries(FILTERS).map(([name, css]) => (
+                    <button key={name} type="button" aria-pressed={filter === name} onClick={() => setFilter(name)} className={`overflow-hidden rounded-xl border-2 text-[11px] font-semibold ${filter === name ? 'border-[#2563EB]' : 'border-zinc-800'}`}>
+                      {!isVideo && currentPreview && <img src={currentPreview} alt="" decoding="async" className="aspect-square w-full object-cover" style={{ filter: css || undefined }} />}
+                      <span className="block py-1.5">{name}</span>
+                    </button>
+                  ))}
+                </div>
+                {!isVideo && [['Brightness', brightness, setBrightness, 50, 150], ['Contrast', contrast, setContrast, 50, 150], ['Saturation', saturation, setSaturation, 50, 150], ['Vignette', vignette, setVignette, 0, 100]].map(([label, value, setter, min, max]) => (
+                  <label key={label} className="block text-[12px] text-zinc-400">{label} · {value}%<input type="range" min={min} max={max} value={value} onChange={(event) => setter(Number(event.target.value))} className="w-full accent-[#2563EB]" /></label>
+                ))}
+              </section>
+            )}
+
+            {tab === 'Crop & Adjust' && (
+              <section className="space-y-4">
+                {!isVideo && (
+                  <div className="space-y-3" data-editor-crop="">
+                    <div role="group" aria-label="Aspect ratio" className="grid grid-cols-5 gap-1.5">
+                      {ASPECTS.map((ratio) => <button key={ratio} type="button" data-aspect={ratio} aria-pressed={aspectRatio === ratio} onClick={() => { setAspectRatio(ratio); setOffset({ x: 0, y: 0 }); }} className={`h-10 rounded-xl border px-0 text-[12px] font-semibold transition active:scale-95 ${aspectRatio === ratio ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-zinc-800 bg-zinc-900 text-zinc-200'}`}>{ratio}</button>)}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" data-editor-rotate="" onClick={() => setRotation((value) => (value + 90) % 360)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-[12px] font-semibold"><RotateCw size={14} aria-hidden />Rotate</button>
+                      <button type="button" aria-pressed={flipped} onClick={() => setFlipped((value) => !value)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-[12px] font-semibold"><FlipHorizontal size={14} aria-hidden />Flip</button>
+                    </div>
+                    <label className="block text-[12px] text-zinc-400">Zoom · {zoom.toFixed(1)}x<input type="range" min="1" max="3" step="0.1" value={zoom} onChange={(event) => { const next = Number(event.target.value); setZoom(next); if (next === 1) setOffset({ x: 0, y: 0 }); }} className="w-full accent-[#2563EB]" aria-label="Zoom" /></label>
+                    {zoom > 1 && <p className="m-0 text-[11px] text-cp-faint">Drag the photo to choose what stays in view.</p>}
+                    {files.length > 1 && <p className="m-0 text-[11px] text-cp-faint">These settings apply to all {files.length} photos.</p>}
+                  </div>
+                )}
             {isVideo && <section className="space-y-3 rounded-xl border border-zinc-800 p-3">
               <h3 className="m-0 text-xs font-bold">Video trim & sound</h3>
-              <label className="block text-[10px] text-zinc-400">Start · {trimStart.toFixed(1)}s<input type="range" min="0" max={Math.max(trimEnd, 1)} step="0.1" value={trimStart} onChange={(event) => setTrimStart(Math.min(Number(event.target.value), Math.max(0, trimEnd - 0.1)))} className="w-full accent-sky-500" /></label>
-              <label className="block text-[10px] text-zinc-400">End · {trimEnd.toFixed(1)}s<input type="range" min={trimStart + 0.1} max={Math.max(trimEnd, 1)} step="0.1" value={trimEnd} onChange={(event) => setTrimEnd(Number(event.target.value))} className="w-full accent-sky-500" /></label>
+              <label className="block text-[10px] text-zinc-400">Start · {trimStart.toFixed(1)}s<input type="range" min="0" max={Math.max(trimEnd, 1)} step="0.1" value={trimStart} onChange={(event) => setTrimStart(Math.min(Number(event.target.value), Math.max(0, trimEnd - 0.1)))} className="w-full accent-[#2563EB]" /></label>
+              <label className="block text-[10px] text-zinc-400">End · {trimEnd.toFixed(1)}s<input type="range" min={trimStart + 0.1} max={Math.max(trimEnd, 1)} step="0.1" value={trimEnd} onChange={(event) => setTrimEnd(Number(event.target.value))} className="w-full accent-[#2563EB]" /></label>
               <label className="block text-[10px] text-zinc-400">Playback speed
                 <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))} className="mt-1 w-full rounded-lg bg-zinc-900 px-3 py-2 text-xs text-white"><option value="0.3">0.3x</option><option value="0.5">0.5x</option><option value="1">1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>
               </label>
-              <label className="block text-[10px] text-zinc-400">Original video audio · {originalVolume}%<input type="range" min="0" max="100" value={originalVolume} onChange={(event) => setOriginalVolume(Number(event.target.value))} className="w-full accent-sky-500" /></label>
+              <label className="block text-[10px] text-zinc-400">Original video audio · {originalVolume}%<input type="range" min="0" max="100" value={originalVolume} onChange={(event) => setOriginalVolume(Number(event.target.value))} className="w-full accent-[#2563EB]" /></label>
               <label className="block text-[10px] text-zinc-400">Video filter<select value={filter} onChange={(event) => setFilter(event.target.value)} className="mt-1 w-full rounded-lg bg-zinc-900 px-3 py-2 text-xs text-white">{Object.keys(FILTERS).map((name) => <option key={name}>{name}</option>)}</select></label>
               <div className="grid grid-cols-4 gap-2">{['Whoosh', 'Pop', 'Bass Drop', 'Applause'].map((name) => <button key={name} type="button" onClick={() => playSoundEffect(name)} className="rounded-md bg-zinc-900 px-2 py-2 text-[10px]">{soundEffect === name ? '▶ ' : ''}{name}</button>)}</div>
             </section>}
@@ -552,9 +590,12 @@ export default function MediaEditorStudio({
               <label className="flex items-center gap-2 text-[10px] text-zinc-400"><input type="checkbox" checked={pillBackground} onChange={(event) => setPillBackground(event.target.checked)} />Pill background</label>
               <p className="text-[10px] text-cp-faint">Drag the overlay on the preview to position it.</p>
             </section>
-          </section>
-        )}
-        {isVideo && !selectedTrack && <p className="mx-auto mt-3 max-w-xl text-[10px] text-cp-faint">Trim, speed and filter choices are saved with the Reel and applied during playback. Sound effect previews are synthesized in your browser.</p>}
+              </section>
+            )}
+            {tab !== 'Music & Voiceover' && error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
+            {isVideo && !selectedTrack && <p className="text-[10px] text-cp-faint">Trim, speed and filter choices are applied during playback.</p>}
+          </div>
+        </div>
       </main>
       {selectedTrack && <audio ref={audioRef} src={selectedTrack.previewUrl} onTimeUpdate={(event) => {
         const end = Math.min(event.currentTarget.duration || Infinity, musicStart + clipDuration);

@@ -29,7 +29,8 @@ import { useAccountStates } from './accountLifecycle';
 import { useBackLayer } from './backStack';
 
 const MEDIA_BUCKET = 'social-media';
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];import TaggedReels from './profile/TaggedReels';
+
 const PROFILE_TAB_TARGETS = ['reels', 'trips', 'journeys', 'posts', 'tagged'];
 // Older names for what are now the Trips and Moments tabs.
 const TAB_OF = { reels: 'moments', posts: 'moments', journeys: 'trips', trips: 'trips', tagged: 'tagged' };
@@ -95,6 +96,7 @@ const ProfileSection = ({
   onCreateStory = null,
   onOpenOwnStory = null,
   onOpenPost = null,
+  onOpenReel = null,
   onProfileUpdated = null,
   onPrivacyUpdated = null,
   onOpenJourney = null,
@@ -1737,10 +1739,11 @@ const ProfileSection = ({
                   </ul>
                 </section>
               )}
+              <TaggedReels supabase={supabase} userId={currentUser?.id || ''} onOpenReel={onOpenReel} refreshToken={refreshToken} />
               {renderGrid(
                 taggedPosts.filter((post) => post.tag_status !== 'pending'),
                 'post',
-                { title: 'No tagged posts yet', description: 'Posts you are tagged in show up here.' },
+                { title: 'No tagged posts yet', description: 'Posts and Reels you are tagged in show up here.' },
                 onOpenPost ? (post) => onOpenPost(post.id) : null
               )}
             </>

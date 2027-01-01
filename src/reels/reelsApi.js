@@ -4,6 +4,7 @@
 // audio pages (phase 2).
 // Server side: supabase/migrations/20261231070000_reels_phase1.sql and 20261231080000_reels_phase2.sql.
 import { supabase } from '../supabase';
+import { withReelExtras } from './reelTags';
 import { isMissingSchemaError } from '../tripUtils';
 
 export const REELS_BUCKET = 'reels';
@@ -172,12 +173,12 @@ export async function fetchReelsFeed({ mode, category, duration, hashtag, exclud
     p_hashtag: hashtag || null
   });
   if (error) return { reels: [], error, missing: missingFeed(error) };
-  return { reels: await withReposts((data || []).map(normalizeReel)), error: null, missing: false };
+  return { reels: await withReelExtras(await withReposts((data || []).map(normalizeReel))), error: null, missing: false };
 }
 
 export async function fetchReelCards(ids) {
   const { data, error } = await supabase.rpc('get_reel_cards', { p_ids: ids });
-  return { reels: await withReposts((data || []).map(normalizeReel)), error };
+  return { reels: await withReelExtras(await withReposts((data || []).map(normalizeReel))), error };
 }
 
 export async function loadReelPrefs(userId) {

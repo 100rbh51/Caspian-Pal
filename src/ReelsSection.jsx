@@ -673,6 +673,7 @@ export default function ReelsSection({
               nearby
               theater={theater}
               onExploreTrips={onExploreTrips}
+          onOpenTrip={onOpenTrip}
               dataSaver={dataSaver}
               muted={muted}
               followBusy={followBusy === reel.user_id}

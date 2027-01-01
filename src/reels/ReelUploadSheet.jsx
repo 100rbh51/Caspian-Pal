@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Globe2, ImagePlus, Lock, Music2, Play, Save, Users, X } from 'lucide-react';
+import { ArrowLeft, Camera, Globe2, ImagePlus, Lock, Music2, Play, Route, Save, UserPlus, Users, X } from 'lucide-react';
 import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
 import {
@@ -11,6 +11,11 @@ import PlaceInput from '../components/PlaceInput';
 import MentionInput from './MentionInput';
 import TopicPicker from '../components/TopicPicker';
 import { Choice } from './ReelTiles';
+import CameraRecorder from './CameraRecorder';
+import Filmstrip from './Filmstrip';
+import { TagPeopleSheet, TripLinkSheet } from '../home/PostEditSheets';
+import { useWideLayout } from '../desktop/wide';
+import { addReelTags, reelExtrasSupported } from './reelTags';
 import { useBackLayer } from '../backStack';
 
 const MAX_SOURCE_SECONDS = 600;
@@ -79,9 +84,15 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   const [draftState, setDraftState] = useState({ busy: false, error: '' });
   const [progress, setProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
+  const [people, setPeople] = useState(draft?.people || []);
+  const [trip, setTrip] = useState(draft?.trip || null);
+  const [picker, setPicker] = useState('');
+  const [camera, setCamera] = useState(false);
+  const wide = useWideLayout();
+  const [extras, setExtras] = useState(false);
+  useEffect(() => { void reelExtrasSupported().then(setExtras); }, []);
   const videoRef = useRef(null);
   const galleryRef = useRef(null);
-  const cameraRef = useRef(null);
   const abortRef = useRef(null);
   const captureTimer = useRef(0);
   const wantCover = useRef(false);
@@ -103,7 +114,9 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   const choose = (event) => {
     const picked = event.target.files?.[0];
     event.target.value = '';
-    if (!picked) return;
+    if (picked) takeVideo(picked);
+  };
+  const takeVideo = (picked) => {
     setProblem('');
     const type = typeOf(picked);
     if (!type) {
@@ -273,9 +286,12 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
         visibility,
         is_original_audio: originalAudio,
         audio_name: originalAudio ? null : audioName.trim().slice(0, 120) || null,
-        audio_artist: originalAudio ? null : audioArtist.trim().slice(0, 120) || null
+        audio_artist: originalAudio ? null : audioArtist.trim().slice(0, 120) || null,
+        ...(extras && trip ? { trip_id: trip.id } : {})
       });
       if (error) throw error;
+      // The Reel is up; tags are added after it.
+      if (extras) await addReelTags(id, people);
       setProgress(1);
       if (draftId) await deleteDraft(draftId).catch(() => {});
       onPublished(id);
@@ -334,7 +350,9 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
         location,
         category,
         audio: { original: originalAudio, name: audioName, artist: audioArtist },
-        visibility
+        visibility,
+        people,
+        trip
       });
       setDraftId(saved.id);
       setDraftState({ busy: false, error: '', saved: true });
@@ -348,44 +366,47 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
   const busy = step === 'uploading' && !uploadError;
   // Android back and Escape do what the header button does: a step back, the save-as-draft question
   // before leaving a trimmed video, then close. Nothing happens while the Reel is posting.
+  // On a laptop the video and its details share one screen.
+  const editing = step === 'edit' || step === 'details';
+  const showStage = wide ? editing : step === 'edit';
+  const showDetails = wide ? editing : step === 'details';
   useBackLayer(true, () => {
-    if (busy || draftState.busy) return;
+    if (busy || draftState.busy || picker || camera) return;
     if (leaving) setLeaving(false);
     else if (step === 'pick' || step === 'uploading') onClose();
     else back();
   });
-  const title = step === 'pick' ? 'New Reel' : step === 'edit' ? 'Trim and cover' : step === 'details' ? 'Details' : 'Posting';
+  const title = step === 'pick' || (wide && editing) ? 'New Reel' : step === 'edit' ? 'Trim and cover' : step === 'details' ? 'Details' : 'Posting';
 
   return (
-    <div className="cp-page fixed inset-0 z-[90] flex flex-col bg-cp-bg text-cp-ink" role="dialog" aria-modal="true" aria-label="Create a Reel">
+    <div className={`${wide ? '' : 'cp-page '}fixed inset-0 z-[90] flex flex-col bg-cp-bg text-cp-ink`} role="dialog" aria-modal="true" aria-label="Create a Reel">
       <header className="flex shrink-0 items-center gap-2 px-3 pb-2" style={{ paddingTop: 'max(calc(0.5rem + var(--cp-safe-top)), 12px)' }}>
         <button type="button" disabled={busy} onClick={step === 'pick' || step === 'uploading' ? onClose : back} aria-label={step === 'pick' || step === 'uploading' ? 'Close' : 'Back'} className="flex h-10 w-10 items-center justify-center rounded-full text-cp-ink transition active:scale-90 disabled:opacity-40 cp-hit">
           {step === 'pick' || step === 'uploading' ? <X size={22} /> : <ArrowLeft size={22} />}
         </button>
         <h2 className="m-0 min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
-        {step === 'edit' && (
+        {step === 'edit' && !wide && (
           <button type="button" disabled={!cover.blob || badLength || !length} onClick={() => { videoRef.current?.pause(); setPreviewPlaying(false); setStep('details'); }} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Next</button>
         )}
-        {step === 'details' && (
-          <button type="button" disabled={!cover.blob || badLength} onClick={() => void publish()} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Share</button>
+        {showDetails && (
+          <button type="button" data-reel-share="" disabled={!cover.blob || badLength || !length} onClick={() => void publish()} className={`${ui.primary} h-9 px-4 text-sm cp-hit`}>Share</button>
         )}
       </header>
 
       <input ref={galleryRef} type="file" accept="video/mp4,video/webm,video/quicktime,video/*" className="hidden" onChange={choose} />
-      <input ref={cameraRef} type="file" accept="video/*" capture="environment" className="hidden" onChange={choose} />
 
-      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }}>
+      <div data-reel-columns={wide && editing ? '' : undefined} className={wide && editing ? 'grid min-h-0 flex-1 grid-cols-[minmax(0,11fr)_minmax(0,9fr)]' : 'native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto px-4'} style={wide && editing ? undefined : { paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }}>
         {step === 'pick' && (
-          <div className="flex flex-col gap-3 pt-6">
+          <div className="mx-auto flex max-w-[520px] flex-col gap-3 pt-6">
             {presetAudio?.name && (
               <p className="m-0 flex items-center gap-2 rounded-xl bg-[#2563EB]/10 px-3 py-2.5 text-sm text-cp-ink">
                 <Music2 size={16} className="shrink-0 text-cp-link" aria-hidden />
                 <span className="min-w-0">Using <span className="font-semibold">{presetAudio.name}</span>{presetAudio.artist ? ` · ${presetAudio.artist}` : ''}. Pick a video to go with it.</span>
               </p>
             )}
-            <button type="button" onClick={() => cameraRef.current?.click()} className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4 text-left transition active:scale-[0.99]">
+            <button type="button" data-record-video="" onClick={() => { setProblem(''); setCamera(true); }} className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4 text-left transition active:scale-[0.99]">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white"><Camera size={22} /></span>
-              <span><span className="block text-base font-semibold">Record a video</span><span className="block text-xs text-cp-sub">Opens your camera</span></span>
+              <span><span className="block text-base font-semibold">Record a video</span><span className="block text-xs text-cp-sub">Record here in the app</span></span>
             </button>
             <button type="button" onClick={() => galleryRef.current?.click()} className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4 text-left transition active:scale-[0.99]">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-cp-ink"><ImagePlus size={22} /></span>
@@ -397,8 +418,8 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
         )}
 
         {(step === 'edit' || step === 'details' || step === 'uploading') && src && (
-          <div className={step === 'edit' ? 'block' : 'hidden'}>
-            <div className="relative mx-auto mt-1 aspect-[9/16] max-h-[52dvh] overflow-hidden rounded-2xl bg-black">
+          <div data-reel-stage="" className={showStage ? (wide ? 'native-scrollbar-hidden min-h-0 overflow-y-auto px-6' : 'block') : 'hidden'}>
+            <div className={`relative mx-auto mt-1 aspect-[9/16] overflow-hidden rounded-2xl bg-black ${wide ? 'h-[calc(100vh-360px)] min-h-[320px]' : 'max-h-[52dvh]'}`}>
               <video
                 ref={videoRef}
                 src={src}
@@ -419,7 +440,8 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
             </div>
 
             {length > 0 ? (
-              <div className="space-y-4 pb-4 pt-4">
+              <div className="mx-auto max-w-[640px] space-y-4 pb-4 pt-4">
+                <Filmstrip src={src} length={length} trim={trim} coverAt={coverAt} onCover={setCoverTime} />
                 <div>
                   <div className="flex items-baseline justify-between">
                     <span className={ui.label}>Trim</span>
@@ -456,8 +478,8 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
           </div>
         )}
 
-        {step === 'details' && (
-          <div className="space-y-5 pb-4 pt-2">
+        {showDetails && (
+          <div data-reel-inspector="" className={wide ? 'native-scrollbar-hidden min-h-0 space-y-5 overflow-y-auto border-l border-white/[0.08] px-6 pb-6 pt-3' : 'space-y-5 pb-4 pt-2'}>
             <div className="flex gap-3">
               <span className="aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg bg-black">
                 {cover.url && <img decoding="async" src={cover.url} alt="Cover" className="h-full w-full object-cover" />}
@@ -494,6 +516,11 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
             </div>
 
             <TopicPicker caption={caption} onCaption={setCaption} maxLength={REEL_CAPTION_MAX} category={category} onCategory={setCategory} />
+
+            {extras && <div className="grid grid-cols-2 gap-2">
+              <button type="button" data-reel-tag-people="" onClick={() => setPicker('tags')} className={`${ui.secondary} h-11 min-w-0 text-sm`}><UserPlus size={15} aria-hidden /><span className="truncate">{people.length ? `${people.length} tagged` : 'Tag people'}</span></button>
+              <button type="button" data-reel-link-trip="" onClick={() => setPicker('trip')} className={`${ui.secondary} h-11 min-w-0 text-sm`}><Route size={15} aria-hidden /><span className="truncate">{trip ? trip.title || 'Trip linked' : 'Link a trip'}</span></button>
+            </div>}
 
             <fieldset className="m-0 border-0 p-0">
               <legend className={ui.label}>Audio</legend>
@@ -549,6 +576,10 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
           </div>
         )}
       </div>
+
+      {camera && <CameraRecorder onClose={() => setCamera(false)} onGallery={() => { setCamera(false); galleryRef.current?.click(); }} onDone={(file) => { setCamera(false); takeVideo(file); }} />}
+      {picker === 'tags' && <TagPeopleSheet userId={userId} selected={people} onChange={setPeople} onClose={() => setPicker('')} />}
+      {picker === 'trip' && <TripLinkSheet userId={userId} value={trip?.id || ''} onPick={setTrip} onClose={() => setPicker('')} />}
 
       {leaving && (
         <div className="absolute inset-0 z-10 flex items-end justify-center bg-black/60" onClick={() => !draftState.busy && setLeaving(false)}>
