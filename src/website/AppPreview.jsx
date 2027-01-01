@@ -1,5 +1,6 @@
 // Inside Caspian: three sample screens that work like the app. Names, numbers and amounts are made
 // up, and say so. Every claim matches how the app works (see src/legal/legalDocs.js).
+import Terrain from './Terrain.jsx';
 import React, { useState } from 'react';
 import { BadgeCheck, Check } from 'lucide-react';
 
@@ -75,7 +76,8 @@ const TABS = [
 export default function AppPreview() {
   const [tab, setTab] = useState(TABS[0][0]);
   return (
-    <section id="app" aria-labelledby="cp-site-app" className="scroll-mt-24 bg-[#0B1220] px-5 py-20 text-white sm:px-8 sm:py-28">
+    <section id="app" aria-labelledby="cp-site-app" className="relative isolate scroll-mt-24 bg-[#0B1220] px-5 py-20 text-white sm:px-8 sm:py-28">
+      <Terrain />
       <div className="mx-auto grid max-w-6xl items-start gap-10 lg:grid-cols-[1fr_420px] lg:gap-16">
         <div data-reveal="">
           <h2 id="cp-site-app" className="cp-display m-0 text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Inside Caspian</h2>

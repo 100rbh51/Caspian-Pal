@@ -6,7 +6,8 @@ import React, { useEffect, useRef } from 'react';
 const AMBER = '217, 119, 6';
 const SLATE = '148, 163, 184';
 
-export default function Terrain() {
+// `horizon` is how far down the section the landscape starts, as a share of its height.
+export default function Terrain({ horizon: start = 0.42 }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function Terrain() {
       eased.x += (pointer.x - eased.x) * 0.06;
       eased.y += (pointer.y - eased.y) * 0.06;
       const scrolled = section.getBoundingClientRect().top / (window.innerHeight || 1);
-      const horizon = height * 0.42 + eased.y * 18 + scrolled * 30;
+      const horizon = height * start + eased.y * 18 + scrolled * 30;
       // A point in the landscape (x across, y up, z away) to a point on screen.
       const project = (x, y, z) => {
         const scale = 2.2 / (z + 2.2);
@@ -131,7 +132,7 @@ export default function Terrain() {
       section.removeEventListener('pointermove', move);
       document.removeEventListener('visibilitychange', run);
     };
-  }, []);
+  }, [start]);
 
   return <canvas ref={ref} aria-hidden data-site-terrain="" className="pointer-events-none absolute inset-0 -z-10 h-full w-full" />;
 }

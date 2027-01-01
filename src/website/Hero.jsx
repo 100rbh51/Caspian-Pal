@@ -1,7 +1,7 @@
 // The first screen: places across India that change every few seconds behind one clear offer.
 // The first five photos ship with the site (Pexels). The rest are listed in indiaScenes.js.
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Download, MapPin, Pause, Play, ShieldCheck, SkipForward } from 'lucide-react';
+import { ArrowRight, Download, MapPin, ShieldCheck } from 'lucide-react';
 import AppLink from './AppLink.jsx';
 import { APK_HREF, LOGIN_PATH, REGISTER_PATH } from './links.js';
 
@@ -43,7 +43,6 @@ const load = (slide) => new Promise((resolve) => {
   image.src = slide.src || `/website/scene-${slide.local}-${window.innerWidth < 700 ? 900 : 1920}.webp`;
 });
 
-const control = 'flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white backdrop-blur-xl hover:bg-white/20';
 const glass = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 text-[15px] font-semibold text-white backdrop-blur-xl transition-colors hover:bg-white/20';
 
 export default function Hero({ signedIn }) {
@@ -52,7 +51,6 @@ export default function Hero({ signedIn }) {
   const [shown, setShown] = useState({ index: 0, slide: LOCAL[0], previous: null });
   const [next, setNext] = useState(null);
   const [due, setDue] = useState(false);
-  const [paused, setPaused] = useState(false);
 
   // The long list is fetched after the first screen is up, and not at all on a data saver.
   useEffect(() => {
@@ -73,7 +71,7 @@ export default function Hero({ signedIn }) {
   }, [deck, shown.index]);
 
   useEffect(() => {
-    if (paused || due || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    if (due || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
     let timer;
     const tick = () => {
       // Nothing to change while the tab is hidden or the page has covered the photos.
@@ -82,7 +80,7 @@ export default function Hero({ signedIn }) {
     };
     timer = window.setTimeout(tick, EVERY);
     return () => window.clearTimeout(timer);
-  }, [shown.index, paused, due]);
+  }, [shown.index, due]);
 
   // Time to move on and the photo is ready: switch (set during render, no extra effect pass).
   if (due && next) {
@@ -124,7 +122,7 @@ export default function Hero({ signedIn }) {
         <a href={APK_HREF} download className="mt-2 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-white underline-offset-4 hover:underline"><Download size={16} aria-hidden /> Download Android App</a>
       </div>
 
-      <div role="group" aria-label="Photos" className="relative z-10 flex items-end justify-between gap-3 px-3 pb-5 sm:px-6 sm:pb-6">
+      <div className="relative z-10 flex px-3 pb-5 sm:px-6 sm:pb-6">
         <div className="min-w-0 rounded-2xl border border-white/20 bg-black/35 px-3.5 py-2 backdrop-blur-xl" data-site-place="">
           <p className="m-0 flex items-center gap-1.5 text-[13px] font-semibold leading-snug">
             <MapPin size={14} aria-hidden className="shrink-0 text-[#93C5FD]" />
@@ -135,14 +133,6 @@ export default function Hero({ signedIn }) {
               Photo: {slide.credit}, {slide.license}
             </a>
           )}
-        </div>
-        <div className="flex shrink-0 gap-1">
-          <button type="button" aria-label={paused ? 'Play the photos' : 'Pause the photos'} onClick={() => setPaused((now) => !now)} className={control}>
-            {paused ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}
-          </button>
-          <button type="button" aria-label="Next photo" onClick={() => setDue(true)} className={control} data-site-next="">
-            <SkipForward size={16} aria-hidden />
-          </button>
         </div>
       </div>
     </section>

@@ -17,7 +17,7 @@ export default function RouteExplorer({ onExplore }) {
 
   return (
     <section id="routes" aria-labelledby="cp-site-routes" className="relative isolate scroll-mt-20 px-5 py-20 sm:px-8 sm:py-28">
-      <Terrain />
+      <Terrain horizon={0.08} />
       <div className="mx-auto max-w-6xl">
         <h2 id="cp-site-routes" data-reveal="" className="cp-display m-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#060911] sm:text-[56px]">Where from, and where to?</h2>
         <p className="m-0 mt-3 max-w-xl text-[17px] leading-relaxed text-[#4A4F5A]">Pick your city. See how far it is, how long the drive takes and what each person might spend.</p>
