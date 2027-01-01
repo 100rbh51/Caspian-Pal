@@ -610,9 +610,8 @@ export default function MediaEditorStudio({
           setClipDuration((current) => current <= duration ? current : CLIP_LENGTHS.filter((length) => length <= duration).pop() || Math.max(1, Math.floor(duration)));
         }
       }} className="hidden" />}
-      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800 px-4 pt-3 text-[10px] text-cp-faint" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
-        <span className="min-w-0">{files.length} media item{files.length === 1 ? '' : 's'} · Edits are saved with your post</span>
-        <button type="button" onClick={onClose} className="shrink-0 rounded-lg bg-zinc-800 px-3 py-2 text-zinc-300 cp-hit">Cancel</button>
+      <footer className="shrink-0 border-t border-zinc-800 px-4 pt-3 text-[12px] text-cp-faint" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }}>
+        Done keeps your edits. Back leaves them out.
       </footer>
     </div>
   );
