@@ -42,8 +42,21 @@ const PANEL_CLASS = 'cp-welcome-panel flex h-full w-1/2 flex-col px-6';
 // onOpenLegal opens the Terms of Service or Privacy Policy in the app's reader, over this screen.
 // onBackToWebsite (web only) goes back to the caspianpal.me website.
 // initialStep 2 opens straight on sign-in (from a profile link's "Sign in to follow & message").
+// The website's "Log in" and "Register" arrive as /app?mode=login or ?mode=register.
+const signInMode = () => {
+  const mode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('mode');
+  return mode === 'login' || mode === 'register' ? mode : '';
+};
+const HEADINGS = {
+  login: ['Log in to Caspian App', 'Use the Google account you signed up with.'],
+  register: ['Create your account', 'Sign up with Google. You need to be 18 or older.'],
+  '': ['Join Caspian App', 'Sign in with Google to continue.']
+};
+
 export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, onBackToWebsite = null, initialStep = 1 }) {
-  const [step, setStep] = useState(initialStep === 2 ? 2 : 1);
+  const [mode] = useState(signInMode);
+  const [step, setStep] = useState(initialStep === 2 || mode ? 2 : 1);
+  const [joinTitle, joinLine] = HEADINGS[mode];
   const welcomeHeadingRef = useRef(null);
   const joinHeadingRef = useRef(null);
   // Opened on sign-in by a tap: its heading takes focus, as after Get started.
@@ -142,9 +155,9 @@ export default function WelcomeFlow({ onGoogleLogin, busy = false, onOpenLegal, 
                 tabIndex={-1}
                 className="mt-[clamp(14px,3svh,24px)] text-[28px] font-extrabold leading-tight tracking-tight text-white outline-none"
               >
-                Join Caspian App
+                {joinTitle}
               </h1>
-              <p className="mt-2 text-[15px] text-cp-sub">Sign in with Google to continue.</p>
+              <p className="mt-2 text-[15px] text-cp-sub">{joinLine}</p>
             </div>
           </div>
           <div className="mt-4 shrink-0 space-y-3">

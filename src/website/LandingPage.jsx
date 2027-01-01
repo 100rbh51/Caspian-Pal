@@ -4,23 +4,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronRight, Download, Mail, MapPin, Menu, Phone, X } from 'lucide-react';
 import { FEATURES as FLAGS } from '../featureFlags.js';
-import { APP_PATH, hasSavedSession, inPlace, openWebApp } from './siteRoute.js';
+import { APP_PATH, hasSavedSession, inPlace, navigate } from './siteRoute.js';
+import AppLink from './AppLink.jsx';
 import AppPreview from './AppPreview.jsx';
-import Milestone from './Milestone.jsx';
+import Hero from './Hero.jsx';
 import RouteExplorer from './RouteExplorer.jsx';
-import IndiaTerrain from './IndiaTerrain.jsx';
+import useReveal from './useReveal.js';
+import { APK_HREF, LOGIN_PATH, REGISTER_PATH } from './links.js';
 import { FAQ } from './faq.js';
 
 const EMAIL = 'support@caspianpal.me';
 const PHONE_DISPLAY = '+91 6391801434';
 const PHONE_HREF = 'tel:+916391801434';
-const APK_HREF = '/download/caspian-pal.apk';
 const NAV = [
   { id: 'routes', label: 'Routes' },
-  { id: 'app', label: 'Inside the app' },
+  { id: 'app', label: 'Inside the App' },
   { id: 'safety', label: 'Safety' },
-  { id: 'faq', label: 'Questions' },
-  { id: 'contact', label: 'Contact' }
+  { id: 'faq', label: 'FAQ' }
 ];
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -29,22 +29,16 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.
 function goToSection(id) {
   const target = document.getElementById(id);
   if (!target) return;
-  target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  const behavior = reducedMotion() ? 'auto' : 'smooth';
+  // The first screen stays put while the page slides over it, so "top" means the top of the page.
+  if (id === 'top') window.scrollTo({ top: 0, behavior });
+  else target.scrollIntoView({ behavior, block: 'start' });
   window.history.replaceState(window.history.state, '', id === 'top' ? window.location.pathname : `#${id}`);
 }
 
 function SectionLink({ id, className, children, onNavigate }) {
   return (
     <a href={`#${id}`} className={className} onClick={(event) => inPlace(event, () => { onNavigate?.(); goToSection(id); })}>
-      {children}
-    </a>
-  );
-}
-
-/** A link into the web app: a real address for crawlers and new tabs, an instant switch on a plain click. */
-function AppLink({ className, children, label, onNavigate }) {
-  return (
-    <a href={APP_PATH} aria-label={label} className={className} onClick={(event) => inPlace(event, () => { onNavigate?.(); openWebApp(); })}>
       {children}
     </a>
   );
@@ -67,7 +61,7 @@ const Logo = ({ size = 34 }) => (
 // Header
 // ---------------------------------------------------------------------------
 
-// A signed-in visitor gets a way back into the app ("Open web app ›") and no "Log in".
+// A signed-in visitor gets a way back into the app in place of "Log in" and "Register".
 function SiteHeader({ signedIn }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -85,43 +79,40 @@ function SiteHeader({ signedIn }) {
   }, [menuOpen]);
 
   const close = () => setMenuOpen(false);
-  const navLink = 'inline-flex h-11 items-center rounded-full px-4 text-[14.5px] font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white';
+  const navLink = 'inline-flex h-11 items-center rounded-full px-4 text-[14.5px] font-semibold text-[#3F4652] transition-colors hover:bg-[#F1F3F7] hover:text-[#0B1220]';
+  const primary = 'inline-flex h-10 items-center gap-1 rounded-full bg-[#2563EB] px-3.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#1D4ED8] sm:px-5';
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#060911]/75 px-3 backdrop-blur-xl sm:px-8" data-site-header="glass">
-      <div ref={menuRef} className="relative mx-auto max-w-6xl">
-        <div className="flex h-16 items-center gap-1 text-white sm:gap-2">
-          <SectionLink id="top" onNavigate={close} className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-full py-1 pl-0.5 pr-2">
+    <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-6 sm:pt-4" data-site-header="pill">
+      <div ref={menuRef} className="relative mx-auto max-w-5xl">
+        <div className="flex h-14 items-center gap-1 rounded-full border border-black/[0.06] bg-white pl-2 pr-2 text-[#0B1220] shadow-[0_14px_40px_-14px_rgba(11,18,32,0.35)]">
+          <SectionLink id="top" onNavigate={close} className="flex min-h-11 min-w-0 items-center gap-2 rounded-full pr-1">
             <Logo />
-            <span className="cp-display truncate text-[18px] font-extrabold tracking-[-0.01em]">Caspian Pal</span>
+            <span className="cp-display truncate max-[339px]:sr-only text-[14px] min-[380px]:text-[15px] font-extrabold tracking-[-0.01em] sm:text-[18px]">Caspian Pal</span>
           </SectionLink>
 
-          <nav aria-label="Website" className="mx-auto hidden items-center gap-0.5 md:flex">
+          <nav aria-label="Website" className="mx-auto hidden items-center md:flex">
             {NAV.map((item) => <SectionLink key={item.id} id={item.id} className={navLink}>{item.label}</SectionLink>)}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
-            {!signedIn && (
-              <AppLink className="hidden h-11 items-center rounded-full px-4 text-[14.5px] font-semibold text-white hover:bg-white/10 lg:inline-flex">
-                Log in
-              </AppLink>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 md:ml-0">
+            {signedIn ? (
+              <AppLink className={primary}>Open app <ChevronRight size={16} strokeWidth={2.4} aria-hidden data-site-chevron="" /></AppLink>
+            ) : (
+              <>
+                <AppLink to={LOGIN_PATH} className="inline-flex h-10 items-center whitespace-nowrap rounded-full px-2 text-[14px] font-semibold text-[#0B1220] hover:bg-[#F1F3F7] sm:px-4" data-nav-login="">Log in</AppLink>
+                <AppLink to={REGISTER_PATH} className={primary} data-nav-register="">Register</AppLink>
+              </>
             )}
-            <AppLink
-              className={`inline-flex h-11 items-center gap-1 rounded-full bg-[#2563EB] text-[14px] font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-[#1D4ED8] active:scale-[0.97] sm:text-[14.5px] ${signedIn ? 'pl-4 pr-3 sm:pl-5 sm:pr-3.5' : 'px-4 sm:px-5'}`}
-            >
-              <span className="sm:hidden">Open app</span>
-              <span className="hidden sm:inline">Open web app</span>
-              {signedIn && <ChevronRight size={17} strokeWidth={2.4} aria-hidden data-site-chevron="" />}
-            </AppLink>
             <button
               type="button"
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
               aria-controls="cp-site-menu"
               onClick={() => setMenuOpen((open) => !open)}
-              className="flex size-11 items-center justify-center rounded-full text-white hover:bg-white/10 md:hidden"
+              className="flex h-10 w-9 items-center justify-center rounded-full text-[#0B1220] hover:bg-[#F1F3F7] md:hidden"
             >
-              {menuOpen ? <X size={21} aria-hidden /> : <Menu size={21} aria-hidden />}
+              {menuOpen ? <X size={20} aria-hidden /> : <Menu size={20} aria-hidden />}
             </button>
           </div>
         </div>
@@ -135,21 +126,9 @@ function SiteHeader({ signedIn }) {
                 </SectionLink>
               ))}
             </nav>
-            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 p-2 pt-3">
-              {signedIn ? (
-                <AppLink onNavigate={close} className="col-span-2 flex h-12 items-center justify-center gap-1 rounded-full bg-[#2563EB] text-[15px] font-semibold text-white">
-                  Open web app <ChevronRight size={17} strokeWidth={2.4} aria-hidden />
-                </AppLink>
-              ) : (
-                <>
-                  <AppLink onNavigate={close} className="flex h-12 items-center justify-center rounded-full border border-slate-200 text-[15px] font-semibold text-slate-800">Log in</AppLink>
-                  <AppLink onNavigate={close} className="flex h-12 items-center justify-center rounded-full bg-[#2563EB] text-[15px] font-semibold text-white">Open web app</AppLink>
-                </>
-              )}
-              <a href={APK_HREF} download onClick={close} className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-full bg-slate-100 text-[15px] font-semibold text-slate-800">
-                <Download size={17} aria-hidden /> Download Android app
-              </a>
-            </div>
+            <a href={APK_HREF} download onClick={close} className="mt-2 flex h-12 items-center justify-center gap-2 rounded-full bg-slate-100 text-[15px] font-semibold text-slate-800">
+              <Download size={17} aria-hidden /> Download Android App
+            </a>
           </div>
         )}
       </div>
@@ -164,34 +143,6 @@ function SiteHeader({ signedIn }) {
 
 const h2 = 'cp-display m-0 text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#060911] sm:text-[56px]';
 const primary = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-7 text-[16px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]';
-
-function Hero() {
-  return (
-    <section id="top" aria-labelledby="cp-site-title" className="cp-stage relative -mt-[65px] overflow-hidden px-5 pb-10 pt-[105px] text-white sm:px-8 lg:pb-0 lg:pt-[65px]">
-      <div className="mx-auto grid max-w-6xl items-center gap-4 lg:min-h-[calc(100svh-65px)]  lg:max-h-[860px] lg:grid-cols-[0.92fr_1.08fr]">
-        <div className="relative z-10">
-          <h1 id="cp-site-title" className="cp-display m-0 text-[50px] font-extrabold leading-[0.94] tracking-[-0.04em] text-white sm:text-[84px]">
-            Find your people for the road.
-          </h1>
-          <p className="m-0 mt-6 max-w-[31rem] text-[18px] leading-relaxed text-white/70">
-            Verified travel companions for weekend road trips across India. Plan the stops together, chat as a group and split costs by UPI.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <AppLink className={primary}>Open web app <ArrowRight size={18} aria-hidden /></AppLink>
-            <a href={APK_HREF} download className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-7 text-[16px] font-semibold text-white backdrop-blur-xl hover:border-white/50">
-              <Download size={18} aria-hidden /> Download Android APK
-            </a>
-          </div>
-          <p className="m-0 mt-4 text-[13.5px] text-white/55">Free to use · 18+ only · Android 7.0 or later</p>
-        </div>
-        <div className="relative -mx-5 h-[420px] sm:mx-0 sm:h-[540px] lg:h-full lg:min-h-[620px]">
-          <IndiaTerrain className="absolute! inset-0" />
-          <Milestone place="Kasol" km={517} className="pointer-events-none absolute bottom-6 right-4 lg:bottom-10" />
-        </div>
-      </div>
-    </section>
-  );
-}
 
 const STEPS = [
   ['Post or find a trip', 'Say where from, where to, your dates and budget. Or search what others have posted.'],
@@ -211,10 +162,10 @@ function HowAndSafety() {
     <>
       <section aria-labelledby="cp-site-how" className="cp-contours px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-6xl">
-          <h2 id="cp-site-how" className={h2}>How a trip comes together</h2>
+          <h2 id="cp-site-how" data-reveal="" className={h2}>How a trip comes together</h2>
           <ol className="m-0 mt-12 grid list-none gap-8 p-0 md:grid-cols-3">
             {STEPS.map(([title, text], index) => (
-              <li key={title} className="border-t-4 border-dashed border-[#F59E0B] pt-5">
+              <li key={title} data-reveal="" className="border-t-4 border-dashed border-[#F59E0B] pt-5">
                 <p className="cp-display m-0 text-[15px] font-bold text-[#B45309]">{index + 1}</p>
                 <h3 className="cp-display m-0 mt-2 text-[24px] font-bold text-[#060911]">{title}</h3>
                 <p className="m-0 mt-2 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</p>
@@ -223,15 +174,15 @@ function HowAndSafety() {
           </ol>
         </div>
       </section>
-      <section id="safety" aria-labelledby="cp-site-safety" className="scroll-mt-20 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
+      <section id="safety" aria-labelledby="cp-site-safety" className="scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <h2 id="cp-site-safety" className={h2}>Know who’s in the seat next to you.</h2>
+            <h2 id="cp-site-safety" data-reveal="" className={h2}>Know who’s in the seat next to you.</h2>
             <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A4F5A]">A verified ID tells you who someone is, not how they will behave. Meet in a public place first and tell your family the plan.</p>
           </div>
           <dl className="m-0 divide-y divide-[#EAE5D9] border-y border-[#EAE5D9]" data-site-safety="">
             {SAFETY.map(([title, text]) => (
-              <div key={title} className="grid gap-1 py-6 sm:grid-cols-[220px_1fr] sm:gap-6">
+              <div key={title} data-reveal="" className="grid gap-1 py-6 sm:grid-cols-[220px_1fr] sm:gap-6">
                 <dt className="cp-display text-[19px] font-bold text-[#060911]">{title}</dt>
                 <dd className="m-0 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</dd>
               </div>
@@ -245,9 +196,9 @@ function HowAndSafety() {
 
 function Questions() {
   return (
-    <section id="faq" aria-labelledby="cp-site-faq" className="scroll-mt-20 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
+    <section id="faq" aria-labelledby="cp-site-faq" className="scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
       <div className="mx-auto max-w-3xl">
-        <h2 id="cp-site-faq" className={h2}>Questions people ask</h2>
+        <h2 id="cp-site-faq" data-reveal="" className={h2}>Questions people ask</h2>
         <div className="mt-8 divide-y divide-[#E4E1D8] border-y border-[#E4E1D8]">
           {FAQ.map(([question, answer]) => (
             <details key={question} className="group" data-site-faq="">
@@ -266,9 +217,9 @@ function Questions() {
 function ClosingCall({ signedIn }) {
   return (
     <section aria-labelledby="cp-site-start" className="cp-stage px-5 py-24 text-center text-white sm:px-8 sm:py-28">
-      <h2 id="cp-site-start" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
+      <h2 id="cp-site-start" data-reveal="" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
       <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-white/65">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
-      <AppLink className={`${primary} mt-8`}>{signedIn ? 'Open web app' : 'Get started'} <ArrowRight size={17} aria-hidden /></AppLink>
+      <AppLink to={signedIn ? undefined : REGISTER_PATH} className={`${primary} mt-8`}>{signedIn ? 'Open web app' : 'Create free account'} <ArrowRight size={17} aria-hidden /></AppLink>
     </section>
   );
 }
@@ -296,7 +247,7 @@ function SiteFooter() {
     ]]
   ];
   return (
-    <footer id="contact" className="scroll-mt-20 border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
+    <footer id="contact" className="scroll-mt-24 border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
       <div className="mx-auto max-w-6xl">
         <div className="grid gap-10 sm:grid-cols-3">
           {columns.map(([title, items]) => (
@@ -327,27 +278,31 @@ export default function LandingPage() {
     const timer = window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 60);
     return () => window.clearTimeout(timer);
   }, []);
+  useReveal();
   // The app's Trips search starts with the place picked here, after sign-in too.
   const explore = (place) => {
     try { window.sessionStorage.setItem('caspian.site-search', place); } catch { /* Trips opens unfiltered. */ }
-    openWebApp();
+    navigate(signedIn ? APP_PATH : REGISTER_PATH);
   };
 
   return (
-    <div className="cp-site min-h-[100svh] bg-[#FAF8F5]" data-site-root="">
+    <div className="cp-site min-h-[100svh] bg-[#0B1220]" data-site-root="">
       <a href="#routes" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-[#15181D]">
         Skip to content
       </a>
       <SiteHeader signedIn={signedIn} />
       <main>
-        <Hero />
-        <RouteExplorer onExplore={explore} />
-        <AppPreview />
-        <HowAndSafety />
-        <Questions />
-        <ClosingCall signedIn={signedIn} />
+        <Hero signedIn={signedIn} />
+        {/* The page slides up over the first screen like a sheet. */}
+        <div className="cp-sheet relative z-10 overflow-hidden rounded-t-[32px] border-t border-white/60 bg-[#FAF9F6] shadow-[0_-30px_60px_-20px_rgba(6,9,17,0.55)]" data-site-sheet="">
+          <RouteExplorer onExplore={explore} />
+          <AppPreview />
+          <HowAndSafety />
+          <Questions />
+          <ClosingCall signedIn={signedIn} />
+        </div>
       </main>
-      <SiteFooter />
+      <div className="relative z-10"><SiteFooter /></div>
     </div>
   );
 }

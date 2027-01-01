@@ -68,7 +68,6 @@ export function navigate(path) {
   window.scrollTo(0, 0);
 }
 
-export const openWebApp = () => navigate(APP_PATH);
 export const openWebsite = () => navigate('/');
 
 /** Calls back whenever the address changes (back and forward, or navigate()). */

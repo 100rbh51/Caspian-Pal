@@ -2,7 +2,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Minus, Plus } from 'lucide-react';
 import { CITIES, MAX_PEOPLE, RATES, driveHours, perKm, splitEstimate, vehicleFor } from './routes';
-import Milestone from './Milestone';
 
 const money = (value) => `₹${value.toLocaleString('en-IN')}`;
 
@@ -18,7 +17,7 @@ export default function RouteExplorer({ onExplore }) {
   return (
     <section id="routes" aria-labelledby="cp-site-routes" className="cp-contours scroll-mt-20 px-5 py-20 sm:px-8 sm:py-28">
       <div className="mx-auto max-w-6xl">
-        <h2 id="cp-site-routes" className="cp-display m-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#060911] sm:text-[56px]">Where from, and where to?</h2>
+        <h2 id="cp-site-routes" data-reveal="" className="cp-display m-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#060911] sm:text-[56px]">Where from, and where to?</h2>
         <p className="m-0 mt-3 max-w-xl text-[17px] leading-relaxed text-[#4A4F5A]">Pick your city. See how far it is, how long the drive takes and what each person might spend.</p>
 
         <div role="group" aria-label="Where from" className="mt-8 flex flex-wrap gap-2">
@@ -45,7 +44,6 @@ export default function RouteExplorer({ onExplore }) {
         <article aria-live="polite" data-site-route={`${from}-${route.to}`} className="mt-4 overflow-hidden rounded-[32px] bg-[#060911] text-white shadow-[0_50px_80px_-45px_rgba(6,9,17,0.7)] lg:grid lg:grid-cols-[1.25fr_1fr]">
           <div className="relative min-h-[260px] lg:min-h-[520px]">
             <img src={route.photo} alt={route.alt} width="800" height="500" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-            <Milestone place={route.to} km={route.km} className="absolute bottom-0 left-5" />
           </div>
           <div className="p-6 sm:p-9">
             <h3 className="cp-display m-0 text-[30px] font-extrabold leading-tight text-white">{from} to {route.to}</h3>
@@ -68,7 +66,7 @@ export default function RouteExplorer({ onExplore }) {
               Road both ways {money(split.travel)} (₹{perKm(people)}/km for a {vehicleFor(people)}), stay {money(split.stay)} (₹{RATES.room.toLocaleString('en-IN')} a room for two), food {money(split.food)}. Tolls and tickets are extra.
             </p>
             <button type="button" onClick={() => onExplore(route.to)} data-site-explore="" className="mt-7 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 py-3.5 text-[15.5px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]">
-              Explore or host this route <ArrowRight size={17} aria-hidden />
+              Register to join or host <ArrowRight size={17} aria-hidden />
             </button>
           </div>
         </article>

@@ -784,6 +784,17 @@ const FeedCard = React.memo(function FeedCard({
   );
 });
 
+// A copy of a published photo or video, read from its public address.
+async function fetchPublicMedia(bucket, path) {
+  try {
+    const response = await fetch(supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl);
+    if (!response.ok) throw new Error('This file is no longer available.');
+    return { data: await response.blob(), error: null };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
 // Keeps --cp-nav-h equal to the tab bar's real height (it grows with the system font size),
 // so the full screen Reels player ends right on top of it.
 function measureTabBar(node) {
@@ -4882,8 +4893,7 @@ export default function App() {
           throw new Error('The creator does not allow story resharing.');
         }
       }
-      const { data: sourceBlob, error: downloadError } = await supabase.storage
-        .from(shareReel ? REELS_BUCKET : SOCIAL_MEDIA_BUCKET).download(sourcePath);
+      const { data: sourceBlob, error: downloadError } = await fetchPublicMedia(shareReel ? REELS_BUCKET : SOCIAL_MEDIA_BUCKET, sourcePath);
       if (downloadError) throw downloadError;
       const { profile, error: profileError } = await getCurrentProfile();
       if (profileError) throw profileError;
@@ -4958,8 +4968,7 @@ export default function App() {
         showToast('The creator does not allow downloads.', 'err');
         return;
       }
-      const { data: blob, error: downloadError } = await supabase.storage
-        .from(shareReel ? REELS_BUCKET : SOCIAL_MEDIA_BUCKET).download(sourcePath);
+      const { data: blob, error: downloadError } = await fetchPublicMedia(shareReel ? REELS_BUCKET : SOCIAL_MEDIA_BUCKET, sourcePath);
       if (downloadError) throw downloadError;
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
