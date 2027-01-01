@@ -183,21 +183,10 @@
   [data-device-frame] [data-inbox-pane] > aside { flex: 1; }
   [data-device-frame] [data-inbox-pane] [data-quick-chats] > button { width: auto; min-width: 4rem; max-width: 9rem; }
 
-  /* Profile: avatar on the left, everything about the traveller beside it. */
-  [data-device-frame] [data-profile-header] {
-    display: grid;
-    grid-template-columns: 168px minmax(0, 1fr);
-    align-items: start;
-    column-gap: 32px;
-    padding-top: 2.5rem;
-  }
-  [data-device-frame] [data-profile-header] > :first-child { display: contents; }
-  [data-device-frame] [data-profile-header] > :first-child > :first-child { grid-column: 1; grid-row: 1 / span 3; justify-self: center; }
-  [data-device-frame] [data-profile-header] > :not(:first-child),
-  [data-device-frame] [data-profile-header] > :first-child > :last-child { grid-column: 2; }
-  [data-device-frame] [data-profile-stats] { max-width: 420px; }
-  [data-device-frame] [data-profile-actions] { max-width: 420px; }
+  /* Account & Travel Hub: beside the rail, like Notifications. */
+  [data-device-frame] [data-side-drawer] { left: var(--cp-rail-w); width: 360px; }
 
+  /* Profile: avatar on the left, everything about the traveller beside it. */
   /* Sign-in: the showcase on the left, the sign-in card on the right. */
   [data-device-frame] [data-welcome-layout] { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 40px; height: 100%; width: 100%; max-width: 1180px; margin-inline: auto; padding: 32px; }
   [data-device-frame] [data-welcome-card] { align-self: center; height: min(640px, 100%); overflow: hidden; border: 1px solid var(--cp-line); border-radius: 24px; }
@@ -235,4 +224,27 @@
   .cp-rail { width: 232px; }
   .cp-rail-label { opacity: 1; }
   .cp-rail:is(:hover, :has(:focus-visible)) { box-shadow: none; }
+}
+
+/* Profile: one column with the avatar beside the details on smaller laptops, two columns from 1280. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  [data-device-frame] [data-profile-header] {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 32px;
+    padding-top: 2.5rem;
+  }
+  [data-device-frame] [data-profile-header] > :first-child { display: contents; }
+  [data-device-frame] [data-profile-header] > :first-child > :first-child { grid-column: 1; grid-row: 1 / span 3; justify-self: center; }
+  [data-device-frame] [data-profile-header] > :not(:first-child),
+  [data-device-frame] [data-profile-header] > :first-child > :last-child { grid-column: 2; }
+  [data-device-frame] [data-profile-stats] { max-width: 420px; }
+  [data-device-frame] [data-profile-actions] { max-width: 420px; }
+}
+@media (min-width: 1280px) {
+  [data-device-frame] [data-stage='profile'] > * { max-width: 1600px; }
+  [data-device-frame] [data-profile-columns] { display: grid; grid-template-columns: 380px minmax(0, 1fr); align-items: start; gap: 28px; padding: 24px 24px 0; }
+  [data-device-frame] [data-profile-side] { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto; border: 1px solid var(--cp-line); border-radius: 24px; scrollbar-width: none; }
+  [data-device-frame] [data-profile-main] { min-width: 0; }
 }

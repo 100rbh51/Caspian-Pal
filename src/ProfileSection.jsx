@@ -1,19 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, Archive, ArrowLeft, BarChart3, Bookmark, Check, ChevronDown, ChevronLeft, CirclePlus, Clock3, Coins, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, LogOut, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, QrCode, Route, Settings, Share2, Shield, SquareUser, X
+  ArrowLeft, BarChart3, Bookmark, Check, ChevronLeft, Clock3, Coins, Copy, Eye, ExternalLink, Grid3X3, Heart, ImagePlus, Lock, Luggage, MapPin, Menu, MessageCircle, Music2, Pin, Plus, Settings, Share2, Shield, SquareUser, X
 } from 'lucide-react';
 import RepostIcon from './RepostIcon';
 import QRCode from 'qrcode';
 import ReelsIcon from './ReelsIcon';
 import { compactCount } from './reels/reelsApi';
 import { loadVerificationStatus } from './drawer/useDrawerStats';
-import { CompletedTripsChip, IdStatusChip } from './profile/TravelBadges';
+import { CompletedTripsChip } from './profile/TravelBadges';
+import InterestChips from './profile/InterestChips';
+import { useWideLayout } from './desktop/wide';
 import { tripCoverFor } from './trips/tripCovers';
 import { supabase as defaultSupabase } from './supabase';
 import { prepareMediaForUpload } from './mediaUploadUtils';
 import { DEFAULT_PRIVACY_SETTINGS } from './privacyDefaults';
 import {
-  TRIP_STAGES, formatDateRange, isMissingSchemaError, perPersonLabel, selectTripsWithCostSplit, stageIndex, tripTiming, tripTitleOf
+  formatDateRange, isMissingSchemaError, perPersonLabel, selectTripsWithCostSplit, tripTiming, tripTitleOf
 } from './tripUtils';
 import { EmptyState, GridSkeleton, ListRowSkeleton, PlacesInput, ProfileSkeleton, Skeleton, SkeletonGroup, StatusPill, TagList, TripTypePicker, VerifiedBadge } from './travelUi';
 import { errorReason, userError } from './userMessages';
@@ -29,6 +31,8 @@ import { useBackLayer } from './backStack';
 const MEDIA_BUCKET = 'social-media';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const PROFILE_TAB_TARGETS = ['reels', 'trips', 'journeys', 'posts', 'tagged'];
+// Older names for what are now the Trips and Moments tabs.
+const TAB_OF = { reels: 'moments', posts: 'moments', journeys: 'trips', trips: 'trips', tagged: 'tagged' };
 const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 const MAX_HIGHLIGHT_COVER_BYTES = 10 * 1024 * 1024;
 
@@ -84,7 +88,6 @@ const ProfileSection = ({
   viewerProfile = null,
   supabase = defaultSupabase,
   onNavigate = null,
-  onSignOut = null,
   onCreatePost = null,
   onCreateReel = null,
   onOpenCreatorStudio = null,
@@ -101,6 +104,9 @@ const ProfileSection = ({
   onOpenProfile = null,
   onOpenSettings = null,
   onVerify = null,
+  // The app's Create sheet and its Account & Travel Hub drawer.
+  onCreate = null,
+  onMenu = null,
   openRequest = null,
   refreshToken = 0,
   // False while another tab is on screen: Android back then leaves this tab's panels alone.
@@ -110,8 +116,8 @@ const ProfileSection = ({
   const [profile, setProfile] = useState(initialCache?.profile ?? null);
   const [posts, setPosts] = useState(initialCache?.posts ?? []);
   const [reels, setReels] = useState(initialCache?.reels ?? []);
-  const [postsCount, setPostsCount] = useState(initialCache?.postsCount ?? 0);
-  const [reelsCount, setReelsCount] = useState(initialCache?.reelsCount ?? 0);
+  const [, setPostsCount] = useState(initialCache?.postsCount ?? 0);
+  const [, setReelsCount] = useState(initialCache?.reelsCount ?? 0);
   const [activeStories, setActiveStories] = useState(initialCache?.activeStories ?? []);
   const [expiredStories, setExpiredStories] = useState(initialCache?.expiredStories ?? []);
   const [highlights, setHighlights] = useState(initialCache?.highlights ?? []);
@@ -133,10 +139,9 @@ const ProfileSection = ({
   const [loading, setLoading] = useState(Boolean(currentUser?.id && !initialCache));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [activeTab, setActiveTab] = useState('reels');
+  const [activeTab, setActiveTab] = useState('trips');
+  const wide = useWideLayout();
   const [discoverOpen, setDiscoverOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [controlPanel, setControlPanel] = useState('');
   // Screen time ("today") and the interaction limit depend on the clock, kept current while their panels are open.
   const now = useNow(60_000, controlPanel === 'activity');
@@ -193,7 +198,6 @@ const ProfileSection = ({
   const mountedRef = useRef(false);
   const avatarPreviewRef = useRef('');
   const highlightPreviewRef = useRef('');
-  const accountMenuRef = useRef(null);
   const refreshTokenRef = useRef(refreshToken);
   const activeOwnStory = activeStories.length > 0;
   const ownStoryIds = [...activeStories, ...expiredStories].map((story) => story.id);
@@ -455,7 +459,6 @@ const ProfileSection = ({
   }, [onNavigate]);
 
   const openCreate = useCallback((kind) => {
-    setCreateMenuOpen(false);
     if (kind === 'post') {
       if (typeof onCreatePost === 'function') onCreatePost();
       else navigate('create');
@@ -468,18 +471,6 @@ const ProfileSection = ({
       navigate('story');
     }
   }, [navigate, onCreatePost, onCreateReel, onCreateStory]);
-
-  const signOut = useCallback(async () => {
-    try {
-      if (typeof onSignOut === 'function') await onSignOut();
-      else {
-        const { error: signOutError } = await db.auth.signOut();
-        if (signOutError) throw signOutError;
-      }
-    } catch (signOutError) {
-      setMessage(formatError(signOutError, 'Could not sign out.'), true);
-    }
-  }, [db, onSignOut, setMessage]);
 
   const updateFollow = useCallback(async (targetId) => {
     if (!userId || !targetId || targetId === userId || followBusyId) return;
@@ -1255,11 +1246,6 @@ const ProfileSection = ({
     );
   }, [blockedUsers, followBusyId, followingIds, hiddenStates, membersBusyId, onOpenProfile, openMemberProfile, pendingFollowIds, removeFollower, toggleBlocked, updateFollow]);
 
-  const openControl = useCallback((panel) => {
-    setAccountMenuOpen(false);
-    setControlPanel(panel);
-  }, []);
-
   const displayProfile = useMemo(() => profile || {
     id: userId,
     username: currentUser?.username || '',
@@ -1361,11 +1347,10 @@ const ProfileSection = ({
   if (openRequest?.key && openRequest.key !== handledOpenRequestKey) {
     setHandledOpenRequestKey(openRequest.key);
     const { target } = openRequest;
-    setAccountMenuOpen(false);
     if (PROFILE_TAB_TARGETS.includes(target)) {
       setControlPanel('');
       setMembersPanel('');
-      setActiveTab(target);
+      setActiveTab(TAB_OF[target]);
     } else if (target === 'saved' || target === 'archive' || target === 'activity') {
       setMembersPanel('');
       setControlPanel(target);
@@ -1419,19 +1404,6 @@ const ProfileSection = ({
   }, [profile?.note_expires_at, profile?.profile_note]);
 
   useEffect(() => {
-    if (!accountMenuOpen) return undefined;
-    const closeOutside = (event) => {
-      if (!accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
-    };
-    document.addEventListener('mousedown', closeOutside);
-    document.addEventListener('touchstart', closeOutside, { passive: true });
-    return () => {
-      document.removeEventListener('mousedown', closeOutside);
-      document.removeEventListener('touchstart', closeOutside);
-    };
-  }, [accountMenuOpen]);
-
-  useEffect(() => {
     if (!userId || !db?.channel) return undefined;
     const channel = db.channel(`profile-stories-${userId}`)
       .on('postgres_changes', {
@@ -1472,7 +1444,7 @@ const ProfileSection = ({
 
   // Android back and Escape close the panel on top, one press at a time (a post opened from Saved
   // closes before Saved does). Sheets opened from a panel have their own layer and close first.
-  const panelOpen = Boolean(controlPanel || membersPanel || profileDetail || highlightDetail || editOpen || noteOpen || highlightOpen || createMenuOpen || accountMenuOpen);
+  const panelOpen = Boolean(controlPanel || membersPanel || profileDetail || highlightDetail || editOpen || noteOpen || highlightOpen);
   useBackLayer(isActive && panelOpen, () => {
     if (highlightDetail) setHighlightDetail(null);
     else if (profileDetail) setProfileDetail(null);
@@ -1480,9 +1452,7 @@ const ProfileSection = ({
     else if (noteOpen) setNoteOpen(false);
     else if (editOpen) setEditOpen(false);
     else if (membersPanel) setMembersPanel('');
-    else if (controlPanel) setControlPanel('');
-    else if (createMenuOpen) setCreateMenuOpen(false);
-    else setAccountMenuOpen(false);
+    else setControlPanel('');
   });
 
   const pinnedIds = Array.isArray(profile?.pinned_post_ids) ? profile.pinned_post_ids : [];
@@ -1513,6 +1483,13 @@ const ProfileSection = ({
   const todayScreenTime = Number(screenTimePrivacy.screen_time_by_day?.[todayKey]) || 0;
   const activeTrips = journeys.filter((trip) => trip.status !== 'Trip Completed');
   const completedTrips = journeys.filter((trip) => trip.status === 'Trip Completed');
+  const handledEditKey = useRef(0);
+  useEffect(() => {
+    if (openRequest?.target !== 'edit' || loading || handledEditKey.current === openRequest.key) return;
+    handledEditKey.current = openRequest.key;
+    openEditor();
+  }, [loading, openEditor, openRequest]);
+
   const renderTripRow = (trip) => {
     const timing = tripTiming(trip);
     const done = trip.status === 'Trip Completed';
@@ -1540,24 +1517,15 @@ const ProfileSection = ({
   return (
     <div className="relative min-h-full bg-black pb-20 text-white">
       <header className="safe-top-header cp-glass-bar sticky top-0 z-30 flex items-center justify-between px-4 pb-2.5 shadow-[0_var(--cp-hair)_0_var(--cp-line)] will-change-transform">
-        <div ref={accountMenuRef} className="relative">
-          <button type="button" onClick={() => setAccountMenuOpen((open) => !open)} className="cp-hit flex items-center gap-1 text-left" aria-expanded={accountMenuOpen}>
-            <span className="max-w-[200px] truncate text-xl font-bold tracking-[-0.02em]">{username ? username : 'Set username'}</span>
-            {profile?.is_private && <Lock size={15} className="text-zinc-300" />}
-            <ChevronDown size={17} className={`transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {accountMenuOpen && (
-            <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-zinc-800 bg-cp-input p-3 text-left shadow-2xl">
-              <p className="text-left text-sm font-semibold">{displayProfile?.full_name || 'Your account'}</p>
-              <p className="mt-1 text-left text-xs text-zinc-400">{currentUser?.email || currentUser?.phone || ''}</p>
-              <button onClick={() => { setAccountMenuOpen(false); openEditor(); }} className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><Settings size={16} />Edit profile</button>
-              <button onClick={() => { setAccountMenuOpen(false); void signOut(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-rose-300 hover:bg-white/5"><LogOut size={16} />Sign out</button>
-            </div>
-          )}
-        </div>
+        <h1 className="m-0 flex min-w-0 items-center gap-1 text-xl font-bold tracking-[-0.02em]">
+          <span className="max-w-[200px] truncate">{username ? username : 'Set username'}</span>
+          {profile?.is_private && <Lock size={15} aria-label="Private account" className="shrink-0 text-cp-sub" />}
+        </h1>
         <div className="flex items-center gap-1">
-          <button aria-label="Create" onClick={() => setCreateMenuOpen(true)} className="flex h-10 w-10 items-center justify-center text-white cp-hit"><Plus size={25} strokeWidth={1.75} /></button>
-          <button aria-label="Profile control center" onClick={() => openControl('control')} className="-mr-2 flex h-10 w-10 items-center justify-center text-white cp-hit"><Menu size={25} strokeWidth={1.75} /></button>
+          <button type="button" aria-label="Create" onClick={() => onCreate?.()} className="flex h-10 w-10 items-center justify-center text-white cp-hit"><Plus size={25} strokeWidth={1.75} /></button>
+          {wide
+            ? <button type="button" aria-label="Settings" onClick={() => onOpenSettings?.('root')} className="-mr-2 flex h-10 w-10 items-center justify-center text-white cp-hit"><Settings size={23} strokeWidth={1.75} /></button>
+            : <button type="button" aria-label="Open menu" aria-haspopup="dialog" onClick={() => onMenu?.()} className="-mr-2 flex h-10 w-10 items-center justify-center text-white cp-hit"><Menu size={25} strokeWidth={1.75} /></button>}
         </div>
       </header>
 
@@ -1566,6 +1534,8 @@ const ProfileSection = ({
         <SkeletonGroup label="Loading profile"><ProfileSkeleton /></SkeletonGroup>
       ) : (
         <>
+          <div data-profile-columns="">
+          <div data-profile-side="">
           <section className="px-4 pb-4 pt-9" data-profile-header="">
             <div className="flex items-center gap-4">
               <div className="relative shrink-0">
@@ -1581,10 +1551,9 @@ const ProfileSection = ({
                 </button>
                 <button onClick={() => openCreate('story')} aria-label="Add story" className="group absolute -bottom-2 -right-2 flex h-11 w-11 items-center justify-center"><span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-cp-bg bg-[#2563EB] text-white transition-transform group-active:scale-90"><Plus size={15} strokeWidth={3} /></span></button>
               </div>
-              {/* Posts · Trips · Followers · Following, as tabular numbers over quiet labels. */}
-              <div className="grid min-w-0 flex-1 grid-cols-4 text-center" data-profile-stats="">
+              {/* Trips · Followers · Following, as tabular numbers over quiet labels. */}
+              <div className="grid min-w-0 flex-1 grid-cols-3 text-center" data-profile-stats="">
                 {[
-                  ['Posts', postsCount, () => setActiveTab('posts')],
                   ['Trips', tripCount ?? '–', () => setActiveTab('trips')],
                   ['Followers', followersCount, () => openMembers('followers')],
                   ['Following', followingCount, () => openMembers('following')]
@@ -1598,24 +1567,27 @@ const ProfileSection = ({
             </div>
 
             <div className="mt-4 text-left">
-              {(displayProfile?.full_name || profile?.is_verified) && (
-                <h1 className="m-0 flex items-center gap-1 text-[15px] font-semibold tracking-[-0.01em]">
-                  {displayProfile?.full_name || (username ? username : '')}
-                  <VerifiedBadge verified={Boolean(profile?.is_verified)} size={15} />
-                </h1>
+              <h2 className="m-0 flex min-w-0 items-center gap-1.5 text-[17px] font-bold tracking-[-0.01em]" data-profile-name="">
+                <span className="min-w-0 truncate">{displayProfile?.full_name || username}</span>
+                <VerifiedBadge verified={Boolean(profile?.is_verified)} size={19} />
+                {!profile?.is_verified && idStatus === 'pending' && <Clock3 size={15} role="img" aria-label="ID in review" data-id-status="pending" className="shrink-0 text-cp-sub" />}
+                {!profile?.is_verified && idStatus === 'none' && typeof onVerify === 'function' && (
+                  <button type="button" onClick={onVerify} aria-label="Verify your ID" title="Verify your ID" data-id-status="none" className="cp-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-cp-faint"><Shield size={16} aria-hidden /></button>
+                )}
+              </h2>
+              {completedCount > 0 && (
+                <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5" data-profile-travel-badges="">
+                  <CompletedTripsChip count={completedCount} onClick={() => setActiveTab('trips')} />
+                </div>
               )}
-              <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5" data-profile-travel-badges="">
-                <IdStatusChip status={idStatus || (profile?.is_verified ? 'verified' : '')} own onVerify={onVerify} />
-                <CompletedTripsChip count={completedCount} onClick={() => setActiveTab('trips')} />
-              </div>
               {displayProfile?.category && <span className="mt-0.5 inline-block text-[13px] text-cp-sub">{displayProfile.category}</span>}
               {displayProfile?.bio && <p className="m-0 mt-1 whitespace-pre-wrap text-[15px] leading-snug text-cp-ink">{renderBio(displayProfile.bio)}</p>}
               {(profile?.travel_interests?.length > 0 || profile?.visited_places?.length > 0) && (
                 <div className="mt-3 space-y-2">
                   {profile.travel_interests?.length > 0 && (
                     <div data-profile-interests="">
-                      <p className="m-0 mb-1.5 text-xs font-medium text-cp-faint">Travel interests</p>
-                      <TagList items={profile.travel_interests} tone="accent" label="Travel interests" />
+                      <p className="m-0 mb-2 text-[13px] font-bold text-cp-ink">Travel interests</p>
+                      <InterestChips items={profile.travel_interests} />
                     </div>
                   )}
                   {profile.visited_places?.length > 0 && (
@@ -1680,26 +1652,22 @@ const ProfileSection = ({
             </div>
           </section>
 
+          </div>
+          <div data-profile-main="">
           <section ref={tabsRef} aria-label="Profile sections" className="scroll-mt-14 border-y border-cp-line">
-            <div className="grid grid-cols-5">
-              {[
-                ['reels', ReelsIcon, 'Reels', reelsCount],
-                ['trips', Luggage, 'Trips', 0],
-                ['journeys', Route, 'Journeys', 0],
-                ['posts', Grid3X3, 'Posts', postsCount],
-                ['tagged', SquareUser, 'Tagged', taggedPosts.filter((post) => post.tag_status !== 'pending').length]
-              ].map(([tab, Icon, label, count]) => {
+            <div role="tablist" aria-label="Profile content" className="grid grid-cols-3">
+              {[['trips', Luggage, 'Trips'], ['moments', Grid3X3, 'Moments'], ['tagged', SquareUser, 'Tagged']].map(([tab, Icon, label]) => {
                 const selected = activeTab === tab;
                 return (
                   <button
                     key={tab}
                     type="button"
+                    role="tab"
                     onClick={() => setActiveTab(tab)}
-                    aria-pressed={selected}
-                    aria-label={count ? `${label}, ${count}` : label}
-                    className={`relative flex h-12 min-w-0 items-center justify-center transition-colors duration-150 ${selected ? 'text-cp-ink' : 'text-cp-faint hover:text-cp-ink'}`}
+                    aria-selected={selected}
+                    className={`relative flex h-12 min-w-0 items-center justify-center gap-1.5 text-[13px] font-semibold transition-colors duration-150 ${selected ? 'text-cp-ink' : 'text-cp-faint hover:text-cp-ink'}`}
                   >
-                    <Icon size={23} strokeWidth={selected ? 2 : 1.75} {...(Icon === ReelsIcon ? { filled: selected } : null)} />
+                    <Icon size={18} strokeWidth={selected ? 2.2 : 1.75} aria-hidden />{label}
                     <span aria-hidden className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-cp-ink transition-opacity ${selected ? 'opacity-100' : 'opacity-0'}`} />
                   </button>
                 );
@@ -1746,7 +1714,6 @@ const ProfileSection = ({
               )}
             </section>
           )}
-          {activeTab === 'posts' && renderGrid(orderedPosts, 'post', { title: 'No posts yet', description: 'Share a photo from your last trip.', actionLabel: 'Create a post', onAction: () => openCreate('post') })}
           {activeTab === 'tagged' && (
             <>
               {taggedPosts.some((post) => post.tag_status === 'pending') && (
@@ -1778,62 +1745,14 @@ const ProfileSection = ({
               )}
             </>
           )}
-          {activeTab === 'journeys' && (
-            <section aria-label="Journeys" className="pb-2 pt-3">
-              <div className="flex items-center justify-between px-4 pb-1">
-                <h2 className="m-0 text-[15px] font-semibold tracking-[-0.01em]">Journeys</h2>
-                {typeof onCreateTrip === 'function' && (
-                  <button type="button" onClick={onCreateTrip} className="flex items-center gap-1 text-xs font-semibold text-cp-link"><Plus size={14} />Create a trip</button>
-                )}
+          {activeTab === 'moments' && (!loading && !reels.length && !orderedPosts.length
+            ? <EmptyState icon={Grid3X3} title="No moments yet" description="Photos and Reels from your trips show up here." actionLabel="Create" onAction={() => onCreate?.()} />
+            : (
+              <div data-profile-moments="">
+                {reels.length > 0 && <><h2 className="m-0 px-4 pb-2 pt-4 text-[15px] font-semibold">Reels</h2>{renderGrid(reels, 'reel')}</>}
+                {orderedPosts.length > 0 && <><h2 className="m-0 px-4 pb-2 pt-4 text-[15px] font-semibold">Posts</h2>{renderGrid(orderedPosts, 'post')}</>}
               </div>
-              {journeysState === 'loading' && <SkeletonGroup label="Loading your journeys"><ListRowSkeleton rows={2} size="h-12 w-12" /></SkeletonGroup>}
-              {journeysState === 'unavailable' && <p className="py-10 text-center text-sm text-cp-faint">Trips are not set up on the server yet.</p>}
-              {journeysState === 'error' && (
-                <div className="py-10 text-center text-sm text-cp-faint">
-                  Could not load your journeys.
-                  <button type="button" onClick={() => void loadJourneys()} className="ml-1 font-semibold text-cp-link">Try again</button>
-                </div>
-              )}
-              {journeysState === 'ready' && !journeys.length && (
-                <EmptyState
-                  icon={Route}
-                  title="No journeys yet"
-                  description="Trips you host or join show up here."
-                  actionLabel={typeof onOpenTrips === 'function' ? 'Explore trips' : ''}
-                  onAction={onOpenTrips}
-                  className="py-8"
-                />
-              )}
-              {journeysState === 'ready' && journeys.map((trip) => {
-                const timing = tripTiming(trip);
-                const step = stageIndex(trip.status) + 1;
-                return (
-                  <button
-                    key={trip.id}
-                    type="button"
-                    onClick={() => typeof onOpenJourney === 'function' && onOpenJourney(trip.id)}
-                    className="block w-full border-b border-cp-line px-4 py-3.5 text-left transition active:bg-white/[0.04]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-[15px] font-semibold text-white">{tripTitleOf(trip)}</span>
-                      <StatusPill tone={trip.status === 'Trip Completed' ? 'good' : step >= 3 ? 'accent' : 'neutral'}>{trip.status}</StatusPill>
-                    </div>
-                    <p className="m-0 mt-0.5 truncate text-xs tabular-nums text-cp-sub">{trip.origin_city ? `${trip.origin_city} → ` : ''}{trip.destination} · {formatDateRange(trip)}</p>
-                    <div className="mt-2.5 flex gap-1" aria-hidden>
-                      {TRIP_STAGES.map((stage, index) => (
-                        <span key={stage} className={`h-[3px] flex-1 rounded-full ${trip.status === 'Trip Completed' ? 'bg-emerald-400/70' : index < step ? 'bg-[#2563EB]' : 'bg-white/[0.08]'}`} />
-                      ))}
-                    </div>
-                    <p className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-faint">
-                      <span className="truncate">{timing.label}</span>
-                      <span className="shrink-0">{trip.myRole === 'creator' ? 'Hosting' : 'Joined'} · Stage {step}/{TRIP_STAGES.length}</span>
-                    </p>
-                  </button>
-                );
-              })}
-            </section>
-          )}
-          {activeTab === 'reels' && renderGrid(reels, 'reel', { title: 'No Reels yet', description: 'Post a short clip from your last trip.', actionLabel: 'Create a Reel', onAction: () => openCreate('reel') })}
+            ))}
 
           <section className="border-t border-cp-line px-4 py-5">
             <div className="flex items-center justify-between">
@@ -1846,43 +1765,20 @@ const ProfileSection = ({
                 : <p className="py-5 text-center text-sm text-cp-faint">No other profiles to show.</p>
             )}
           </section>
+          </div>
+          </div>
         </>
       )}
 
       {notice && <div role={error ? 'alert' : 'status'} className={`fixed bottom-20 left-1/2 z-[100] -translate-x-1/2 rounded-lg px-4 py-2 text-sm shadow-xl ${error ? 'bg-rose-900 text-white' : 'bg-zinc-100 text-zinc-950'}`}>{notice}</div>}
 
-      {createMenuOpen && (
-        <div className="cp-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-black/60 p-3" style={{ paddingBottom: 'max(0.75rem, var(--cp-safe-bottom))' }} onClick={() => setCreateMenuOpen(false)}>
-          <section role="dialog" aria-modal="true" aria-label="Create" className="cp-sheet-up w-full max-w-lg rounded-[20px] border border-white/[0.08] bg-cp-card p-4" onClick={(event) => event.stopPropagation()}>
-            <div aria-hidden className="mx-auto -mt-1.5 mb-3 h-1.5 w-10 rounded-full bg-white/20" />
-            <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Create</h2><button type="button" onClick={() => setCreateMenuOpen(false)} aria-label="Close" className="cp-hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90"><X size={18} /></button></div>
-            {typeof onCreateTrip === 'function' && (
-              <button onClick={() => { setCreateMenuOpen(false); onCreateTrip(); }} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><Route size={20} className="text-cp-link" />Trip</button>
-            )}
-            <button onClick={() => openCreate('post')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><ImagePlus size={20} />Post</button>
-            <button onClick={() => openCreate('reel')} className="flex w-full items-center gap-3 border-b border-zinc-800 py-4 text-left"><ReelsIcon size={20} />Reel</button>
-            <button onClick={() => openCreate('story')} className="flex w-full items-center gap-3 py-4 text-left"><CirclePlus size={20} />Story</button>
-          </section>
-        </div>
-      )}
-
       {!!controlPanel && (
         <div className="fixed inset-0 z-[75] flex justify-end bg-black/70" onClick={() => setControlPanel('')}>
           <section className="h-full w-full max-w-md overflow-y-auto border-l border-zinc-800 bg-cp-card p-4" onClick={(event) => event.stopPropagation()}>
             <header className="safe-top-header mb-5 flex items-center gap-3 border-b border-zinc-800 pb-4">
-              <button type="button" onClick={() => setControlPanel('')} aria-label="Close control centre" className="cp-hit rounded-full"><ArrowLeft size={20} /></button>
-              <h2 className="text-lg font-bold">{controlPanel === 'control' ? 'Control centre' : controlPanel === 'saved' ? 'Saved Trips & Reels' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : 'Profile QR code'}</h2>
+              <button type="button" onClick={() => setControlPanel('')} aria-label="Close" className="cp-hit rounded-full"><ArrowLeft size={20} /></button>
+              <h2 className="text-lg font-bold">{controlPanel === 'saved' ? 'Saved Trips & Reels' : controlPanel === 'archive' ? 'Archive' : controlPanel === 'activity' ? 'Your activity' : 'Profile QR code'}</h2>
             </header>
-            {controlPanel === 'control' && (
-              <div className="space-y-1">
-                <button onClick={() => { setControlPanel(''); onOpenSettings?.('root'); }} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Settings size={19} />Settings &amp; Privacy</button>
-                <button onClick={() => setControlPanel('saved')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Bookmark size={19} />Saved Trips &amp; Reels</button>
-                <button onClick={() => setControlPanel('archive')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Archive size={19} />Archive</button>
-                <button onClick={() => setControlPanel('activity')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><Activity size={19} />Your activity</button>
-                <button onClick={() => setControlPanel('qr')} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/5"><QrCode size={19} />QR code</button>
-                <button onClick={() => void signOut()} className="mt-4 flex w-full items-center gap-3 rounded-lg p-3 text-left text-rose-300 hover:bg-white/5"><LogOut size={19} />Sign out</button>
-              </div>
-            )}
             {controlPanel === 'saved' && (
               <div className="space-y-5">
                 <section>

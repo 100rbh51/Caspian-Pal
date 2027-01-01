@@ -3336,6 +3336,10 @@ export default function App() {
       case 'profile': setTab('profile'); break;
       case 'companions': setCompanionsOpen(true); break;
       case 'saved': setSavedOpen(true); break;
+      case 'edit':
+      case 'archive':
+      case 'activity': openProfileTarget(key); break;
+      case 'verify': setVerificationIntent('settings'); break;
       case 'notifications': openNotifications(); break;
       case 'preferences': setPreferencesOpen(true); break;
       case 'earnings': if (FEATURES.creatorMonetization) setEarningsOpen(true); break;
@@ -5911,7 +5915,8 @@ export default function App() {
                         viewerProfile={privacyProfile}
                         supabase={supabase}
                         onNavigate={setTab}
-                        onSignOut={logout}
+                        onCreate={() => setCreateChooserOpen(true)}
+                        onMenu={() => setDrawerOpen(true)}
                         onCreatePost={openPostComposer}
                         onCreateReel={openReelStudio}
                         onOpenCreatorStudio={FEATURES.creatorMonetization ? openCreatorStudio : null}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Bookmark, Coins, LifeBuoy, LogOut, MapPin, Moon, QrCode, Scale, Settings, SlidersHorizontal, Sun,
-  UserRound, Users, X
+  Activity, Archive, Bookmark, Coins, IdCard, LifeBuoy, LogOut, MapPin, Moon, Pencil, QrCode, Scale, Settings, ShieldCheck,
+  SlidersHorizontal, Sun, Users, X
 } from 'lucide-react';
 import { TravellerAvatar, VerifiedBadge } from './travelUi';
 import { setTheme, useTheme } from './devicePrefs';
@@ -13,21 +13,34 @@ import { FEATURES } from './featureFlags';
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 
-// [key, label, icon, the count shown on the row]. Your trips live in Explore and your Reels on
-// your profile, so the drawer keeps to the rest. "Help and safety" and "Legal" open a page of
-// their own (drawer/MenuHub.jsx).
-const NAV_ITEMS = [
-  ['profile', 'My profile', UserRound, ''],
-  ['companions', 'Companions', Users, 'companions'],
-  ['saved', 'Saved', Bookmark, 'saved'],
-  ['preferences', 'Travel preferences', SlidersHorizontal, ''],
-  FEATURES.creatorMonetization && ['earnings', 'Creator studio & earnings', Coins, 'coins']
-].filter(Boolean);
-const MORE_ITEMS = [
-  ['settings', 'Settings', Settings],
-  ['help-safety', 'Help and safety', LifeBuoy],
-  ['legal', 'Legal', Scale]
+// The Account & Travel Hub, in sections: [key, label, icon, the count shown on the row].
+// "Help and safety" and "Legal" open a page of their own (drawer/MenuHub.jsx).
+const SECTIONS = [
+  ['Account', [
+    ['edit', 'Edit profile', Pencil],
+    ['verify', 'ID verification', IdCard],
+    ['share', 'Share profile link', QrCode]
+  ]],
+  ['Travel', [
+    ['saved', 'Saved trips & moments', Bookmark, 'saved'],
+    ['companions', 'Companions', Users, 'companions'],
+    ['preferences', 'Travel preferences', SlidersHorizontal],
+    FEATURES.creatorMonetization && ['earnings', 'Creator studio & earnings', Coins, 'coins']
+  ].filter(Boolean)],
+  ['History', [
+    ['archive', 'Archive', Archive],
+    ['activity', 'Your activity', Activity]
+  ]],
+  ['App', [
+    ['settings', 'Settings & privacy', Settings],
+    ['help-safety', 'Help and safety', LifeBuoy],
+    ['legal', 'Legal', Scale]
+  ]]
 ];
+
+const idStatusPill = (verified) => (verified
+  ? { label: 'Verified', Icon: ShieldCheck, tone: 'bg-[#2563EB]/[0.14] text-cp-link', spoken: 'Verified' }
+  : { label: 'Not verified', Icon: IdCard, tone: 'bg-white/[0.07] text-cp-sub', spoken: 'Not verified' });
 
 // Your Coins balance as a small pill under the row's label, once it has loaded on this phone.
 const coinsStatus = (value) => (value === null || value === undefined ? null : {
@@ -119,7 +132,7 @@ function SideDrawer({
         aria-modal="true"
         aria-label="Menu"
         data-side-drawer=""
-        className={`absolute inset-y-0 left-0 flex w-[284px] max-w-[79%] flex-col overflow-hidden rounded-r-[24px] border-r border-white/[0.08] bg-cp-card text-cp-ink shadow-[8px_0_24px_rgba(0,0,0,0.35)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 flex w-[304px] max-w-[84%] flex-col overflow-hidden rounded-r-[24px] border-r border-white/[0.08] bg-cp-card text-cp-ink shadow-[8px_0_24px_rgba(0,0,0,0.35)] transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
       >
         <div className="relative shrink-0 border-b border-white/[0.06] px-4 pb-2" style={{ paddingTop: 'max(calc(0.75rem + var(--cp-safe-top)), 14px)' }}>
           <div className="flex items-start justify-between gap-2">
@@ -127,23 +140,13 @@ function SideDrawer({
               <TravellerAvatar profile={{ ...profile, username }} size="h-14 w-14" />
             </button>
             <div className="-mr-1.5 flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                tabIndex={open ? 0 : -1}
-                aria-label="Share your profile"
-                data-drawer-share=""
-                onClick={() => setSharing(true)}
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-cp-ink transition hover:bg-white/[0.1] active:scale-90"
-              >
-                <QrCode size={18} strokeWidth={1.9} />
-              </button>
               <button type="button" tabIndex={open ? 0 : -1} aria-label="Close menu" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-cp-sub transition hover:bg-white/[0.1] hover:text-cp-ink active:scale-90">
                 <X size={19} />
               </button>
             </div>
           </div>
           <button type="button" tabIndex={open ? 0 : -1} onClick={() => onSelect('profile')} className="mt-2.5 block max-w-full text-left" data-drawer-identity="">
-            <span className="flex items-center gap-1 text-[17px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={15} /></span>
+            <span className="flex items-center gap-1 text-[17px] font-extrabold leading-tight tracking-[-0.02em]"><span className="truncate">{name}</span><VerifiedBadge verified={profile?.is_verified} size={18} /></span>
             {username && <span className="mt-0.5 block truncate text-sm text-cp-sub">{username}</span>}
             {city && <span className="mt-1 flex items-center gap-1 text-xs text-cp-faint"><MapPin size={12} aria-hidden className="shrink-0" /><span className="truncate">{city}</span></span>}
           </button>
@@ -159,11 +162,23 @@ function SideDrawer({
         </div>
 
         <nav ref={navRef} aria-label="Menu" data-drawer-nav="" className="native-scrollbar-hidden no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1.5 py-1.5">
-          {NAV_ITEMS.map(([key, label, Icon, stat]) => (stat === 'coins'
-            ? <DrawerRow key={key} open={open} id={key} label={label} Icon={Icon} status={coinsStatus(stats.coins)} onClick={() => onSelect(key)} />
-            : <DrawerRow key={key} open={open} id={key} label={label} Icon={Icon} count={stat ? stats[stat] : null} onClick={() => onSelect(key)} />))}
-          <div role="separator" className="mx-3 my-1 h-px shrink-0 bg-white/[0.08]" />
-          {MORE_ITEMS.map(([key, label, Icon]) => <DrawerRow key={key} open={open} id={key} label={label} Icon={Icon} onClick={() => onSelect(key)} />)}
+          {SECTIONS.map(([heading, rows]) => (
+            <div key={heading} role="group" aria-label={heading} data-drawer-section={heading} className="mb-2 flex shrink-0 flex-col rounded-2xl border border-white/[0.07] p-1">
+              <p aria-hidden className="m-0 px-3 pb-0.5 pt-1.5 text-[12px] font-bold text-cp-sub">{heading}</p>
+              {rows.map(([key, label, Icon, stat]) => (
+                <DrawerRow
+                  key={key}
+                  open={open}
+                  id={key}
+                  label={label}
+                  Icon={Icon}
+                  count={stat && stat !== 'coins' ? stats[stat] : null}
+                  status={stat === 'coins' ? coinsStatus(stats.coins) : key === 'verify' ? idStatusPill(profile?.is_verified) : null}
+                  onClick={() => (key === 'share' ? setSharing(true) : onSelect(key))}
+                />
+              ))}
+            </div>
+          ))}
         </nav>
 
         <div className="relative shrink-0 border-t border-white/[0.06] px-3 pt-2.5" style={{ paddingBottom: 'max(0.625rem, var(--cp-safe-bottom))' }}>
@@ -193,7 +208,7 @@ function SideDrawer({
             className="mt-1.5 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cp-danger transition duration-150 hover:bg-rose-500/[0.08] active:bg-rose-500/[0.12]"
           >
             <LogOut size={19} strokeWidth={1.9} className="shrink-0" />
-            <span className="text-[14.5px] font-semibold">Log out</span>
+            <span className="text-[14.5px] font-semibold">Sign out</span>
           </button>
           <p className="m-0 px-3 pt-0.5 text-[11px] text-cp-faint" data-app-version="">Caspian Pal · v{APP_VERSION}</p>
         </div>
@@ -201,10 +216,10 @@ function SideDrawer({
         {confirmLogout && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50 px-4 cp-fade-in">
             <section role="alertdialog" aria-modal="true" aria-labelledby="cp-logout-title" aria-describedby="cp-logout-text" className="w-full rounded-2xl border border-white/[0.08] bg-cp-card p-5 text-center shadow-[0_12px_32px_rgba(0,0,0,0.35)] cp-pop-in">
-              <h2 id="cp-logout-title" className="text-base font-bold">Log out of Caspian Pal?</h2>
+              <h2 id="cp-logout-title" className="text-base font-bold">Sign out of Caspian Pal?</h2>
               <p id="cp-logout-text" className="mt-1.5 text-sm text-cp-sub">You can sign back in any time. Your trips and messages stay saved.</p>
               <div className="mt-5 space-y-2">
-                <button type="button" autoFocus onClick={() => { setConfirmLogout(false); onLogout(); }} className="flex h-11 w-full items-center justify-center rounded-xl bg-rose-600 text-sm font-bold text-white transition active:scale-[0.98]">Log out</button>
+                <button type="button" autoFocus onClick={() => { setConfirmLogout(false); onLogout(); }} className="flex h-11 w-full items-center justify-center rounded-xl bg-rose-600 text-sm font-bold text-white transition active:scale-[0.98]">Sign out</button>
                 <button type="button" onClick={() => setConfirmLogout(false)} className="flex h-11 w-full items-center justify-center rounded-xl border border-white/[0.1] text-sm font-semibold text-cp-ink transition active:scale-[0.98]">Cancel</button>
               </div>
             </section>
