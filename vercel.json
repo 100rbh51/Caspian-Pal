@@ -1,10 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "trailingSlash": false,
+  "buildCommand": "npm run build",
   "rewrites": [
-    { "source": "/app", "destination": "/index.html" },
+    { "source": "/app", "destination": "/app.html" },
     { "source": "/home", "destination": "/index.html" },
-    { "source": "/((?!assets/|kyc/|icons/|website/|download/|downloads/)[^.]*)", "destination": "/index.html" }
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/((?!assets/|kyc/|icons/|website/|download/|downloads/)[^.]*)", "destination": "/app.html" }
   ],
   "headers": [
     {

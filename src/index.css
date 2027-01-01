@@ -872,3 +872,7 @@ html[data-site] .cp-launch-logo { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .cp-site-rise, .cp-site-drop { animation: none; }
 }
+
+/* The website's lower sections are laid out only as they come near the screen. */
+.cp-site main > section:not(#top),
+.cp-site footer { content-visibility: auto; contain-intrinsic-size: auto 900px; }

@@ -4,8 +4,6 @@ import { gunzipSync } from 'node:zlib';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { ROUTES, driveHours, splitEstimate } from './src/website/routeData.js';
-import { FAQ } from './src/website/faq.js';
 
 // Split large, rarely-changing vendor libraries out of the entry chunk so app
 // updates don't invalidate them and no single chunk exceeds Vite's 500 kB budget.
@@ -18,20 +16,23 @@ const vendorGroups = [
 // Small files from public/ that the installed app needs offline.
 const PUBLIC_SHELL_FILES = ['app-logo.png', 'icons/favicon-32.png', 'manifest.webmanifest', 'icons/icon-192.png'];
 
+// Nothing below belongs in the server render that prerendering uses.
+const clientBuild = (_config, env) => env.command === 'build' && !env.isSsrBuild;
+
 /**
  * Writes sw.js from src/serviceWorker.js with the list of this build's code files (JS and CSS only,
  * roughly 1 MB), so the installed app opens offline without ever caching media.
  */
 const serviceWorkerPlugin = () => ({
   name: 'caspian-service-worker',
-  apply: 'build',
+  apply: clientBuild,
   enforce: 'post',
   generateBundle(_options, bundle) {
     const codeFiles = Object.values(bundle)
       .map((file) => file.fileName)
       .filter((fileName) => /\.(?:js|css)$/.test(fileName) && !fileName.startsWith('kyc/'))
       .sort();
-    const precache = ['./', ...PUBLIC_SHELL_FILES, ...codeFiles];
+    const precache = ['./', 'app.html', ...PUBLIC_SHELL_FILES, ...codeFiles];
     const hash = createHash('sha256').update(precache.join('\n'));
     const html = bundle['index.html'];
     if (html?.type === 'asset') hash.update(String(html.source));
@@ -74,6 +75,7 @@ const kycAssetsPlugin = () => ({
     });
   },
   generateBundle() {
+    if (this.environment?.config.build.ssr) return;
     for (const name of Object.keys(KYC_FILES)) {
       this.emitFile({ type: 'asset', fileName: `kyc/${name}`, source: readKycFile(name) });
     }
@@ -87,7 +89,7 @@ const kycAssetsPlugin = () => ({
 const SITE_APK = new URL('./downloads/caspian-pal.apk', import.meta.url);
 const siteDownloadsPlugin = () => ({
   name: 'caspian-site-downloads',
-  apply: 'build',
+  apply: clientBuild,
   generateBundle() {
     if (!process.env.VERCEL && process.env.CASPIAN_SITE_DOWNLOADS !== '1') return;
     if (!existsSync(SITE_APK)) {
@@ -98,25 +100,18 @@ const siteDownloadsPlugin = () => ({
   }
 });
 
-// The website's words as plain HTML inside #root, for search engines and for the first paint. The
-// page's own code replaces it when it starts. Built from the same data the page shows.
-const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
-const sitePrerender = () => [
-  '<main id="site-static">',
-  '<h1>Find your people for the road.</h1>',
-  '<p>Verified travel companions for weekend road trips across India. Plan the stops together, chat as a group and split costs by UPI.</p>',
-  '<p><a href="/app">Open web app</a> · <a href="/download/caspian-pal.apk">Download Android APK</a></p>',
-  '<h2>Where from, and where to?</h2>',
-  '<p>Rough costs per person for a group of 4. Tolls and tickets are extra.</p>',
-  ...ROUTES.map((city) => `<h3>Weekend trips from ${escapeHtml(city.from)}</h3><ul>${city.routes.map((route) => `<li>${escapeHtml(city.from)} to ${escapeHtml(route.to)}: ${route.km} km, about ${driveHours(route)} hours by road, ${route.days} day${route.days === 1 ? '' : 's'}, about ₹${splitEstimate(route, 4).total.toLocaleString('en-IN')} each. ${escapeHtml(route.line)}</li>`).join('')}</ul>`),
-  '<h2>Questions people ask</h2>',
-  ...FAQ.map(([question, answer]) => `<h3>${escapeHtml(question)}</h3><p>${escapeHtml(answer)}</p>`),
-  '<p>Caspian Pal, Ghaziabad, Uttar Pradesh, India. <a href="mailto:support@caspianpal.me">support@caspianpal.me</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms of Service</a></p>',
-  '</main>'
-].join('');
-const sitePrerenderPlugin = () => ({
-  name: 'caspian-site-prerender',
-  transformIndexHtml: (html) => html.replace('<!--site-prerender-->', sitePrerender())
+// The app's own page. dist/index.html also starts as this shell; a website build then writes the
+// website into it (scripts/prerender.mjs).
+const appShellPlugin = () => ({
+  name: 'caspian-app-shell',
+  apply: clientBuild,
+  enforce: 'post',
+  generateBundle(_options, bundle) {
+    const source = String(bundle['index.html'].source)
+      .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+      .replace('<link rel="canonical" href="https://caspianpal.me/" />', '<link rel="canonical" href="https://caspianpal.me/app" />');
+    this.emitFile({ type: 'asset', fileName: 'app.html', source });
+  }
 });
 
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -129,7 +124,7 @@ export default defineConfig(({ mode }) => {
     && loadEnv(mode, process.cwd(), 'VITE_').VITE_FCM_ENABLED !== 'false';
 
   return {
-    plugins: [react(), tailwindcss(), sitePrerenderPlugin(), kycAssetsPlugin(), siteDownloadsPlugin(), serviceWorkerPlugin()],
+    plugins: [react(), tailwindcss(), kycAssetsPlugin(), siteDownloadsPlugin(), appShellPlugin(), serviceWorkerPlugin()],
     // Root paths: a trip link (/t/<code>) is two segments deep, so relative asset paths would miss.
     // The Android app serves the build from the root of its own origin, where these work too.
     base: '/',

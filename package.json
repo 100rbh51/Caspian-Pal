@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
-    "android:sync": "npm run build && npx cap sync android",
+    "android:sync": "vite build && npx cap sync android",
     "android:open": "npx cap open android",
     "android:apk": "npm run android:sync && node scripts/android-gradle.mjs assembleDebug",
     "android:release": "npm run android:sync && node scripts/android-gradle.mjs assembleRelease",
@@ -42,6 +42,8 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "@fontsource-variable/inter": "^6.0.3",
     "@tesseract.js-data/eng": "^1.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

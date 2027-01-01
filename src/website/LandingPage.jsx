@@ -284,9 +284,9 @@ function SiteFooter() {
       FLAGS.creatorMonetization && <a key="creators" href="/terms.html#creator-terms" className={footerLink}>Creator terms</a>
     ]],
     ['Legal', [
-      <a key="p" href="/privacy.html" className={footerLink}>Privacy Policy</a>,
-      <a key="t" href="/terms.html" className={footerLink}>Terms of Service</a>,
-      <a key="d" href="/privacy.html#delete-account" className={footerLink}>Delete your account</a>,
+      <a key="p" href="/privacy" className={footerLink}>Privacy Policy</a>,
+      <a key="t" href="/terms" className={footerLink}>Terms of Service</a>,
+      <a key="d" href="/privacy#delete-account" className={footerLink}>Delete your account</a>,
       <a key="s" href="/sitemap.xml" className={footerLink}>Sitemap</a>
     ]],
     ['Talk to us', [
@@ -313,8 +313,13 @@ function SiteFooter() {
 }
 
 export default function LandingPage() {
-  // Read once: signing in or out happens in the app, which this page hands over to.
-  const [signedIn] = useState(hasSavedSession);
+  // Read once, after the built page has taken over (it is written signed out): signing in or out
+  // happens in the app, which this page hands over to.
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSignedIn(hasSavedSession()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   // Opening the page at #routes (a shared link) lands on that section once it has painted.
   useEffect(() => {
     const id = window.location.hash.slice(1);

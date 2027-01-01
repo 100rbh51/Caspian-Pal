@@ -27,7 +27,8 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     // Always try for the latest app first; the cached shell is only the offline fallback.
-    event.respondWith(fetch(request).catch(async () => (await caches.match('./')) || Response.error()));
+    const home = url.pathname === '/' || url.pathname === '/home';
+    event.respondWith(fetch(request).catch(async () => (await caches.match(home ? './' : 'app.html')) || Response.error()));
     return;
   }
 

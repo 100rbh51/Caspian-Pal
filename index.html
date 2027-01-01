@@ -32,10 +32,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Caspian" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" /></noscript>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -198,21 +194,15 @@
       .cp-launch-logo { display: block; width: 160px; height: 160px; border-radius: 50%; object-fit: cover; }
       html[data-site], html[data-site] body { background: #060911; }
       html[data-site] .cp-launch { display: none; }
-      /* The website's words, in the page before any script runs (vite.config.js writes them). */
-      #site-static { display: none; max-width: 72rem; margin: 0 auto; padding: 48px 20px; color: #E8EAF0; font-family: 'Inter', system-ui, sans-serif; line-height: 1.6; }
-      html[data-site] #site-static { display: block; }
-      #site-static h1 { font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: clamp(50px, 7vw, 84px); line-height: 0.94; letter-spacing: -0.04em; color: #fff; margin: 0 0 24px; max-width: 11ch; }
-      #site-static p { font-size: 18px; margin: 0 0 16px; max-width: 34em; }
-      #site-static h2 { font-size: 28px; color: #fff; margin: 40px 0 12px; }
-      #site-static h3 { font-size: 19px; color: #fff; margin: 24px 0 8px; }
-      #site-static ul { margin: 0; padding-left: 20px; list-style: disc; }
-      #site-static li { margin-bottom: 8px; }
-      #site-static a { color: #93C5FD; }
+      /* The website is written into #root when it is built (scripts/prerender.mjs). An address that
+         opens the app keeps it hidden behind the splash. */
+      html:not([data-site]) #root[data-prerendered] { display: none; }
     </style>
-    <noscript><style>.cp-launch { display: none; } html, body { background: #060911; } #site-static { display: block; }</style></noscript>
+    <noscript><style>.cp-launch { display: none; } html, body { background: #060911; } #root[data-prerendered] { display: block !important; }</style></noscript>
   </head>
   <body class="bg-black text-white">
-    <div id="root"><div class="cp-launch" aria-hidden="true"><img class="cp-launch-logo" src="/app-logo.png" alt="" width="160" height="160" /></div><!--site-prerender--></div>
+    <div id="cp-boot" class="cp-launch" aria-hidden="true"><div class="cp-launch-logo" style="background: url(/app-logo.png) center / cover"></div></div>
+    <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

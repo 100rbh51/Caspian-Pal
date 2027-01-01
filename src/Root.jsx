@@ -10,7 +10,8 @@ const App = lazy(() => import('./App.jsx'))
 
 const SITE_ORIGIN = 'https://caspianpal.me'
 const SITE_TITLE = typeof document === 'undefined' ? 'Caspian Pal' : document.title
-const currentRoute = () => routeFor(window.location, { native: Capacitor.isNativePlatform() })
+// No window while the website is rendered at build time.
+const currentRoute = () => (typeof window === 'undefined' ? 'site' : routeFor(window.location, { native: Capacitor.isNativePlatform() }))
 
 // Same markup as the launch splash in index.html, so the hand-over to the app can't be seen.
 function LaunchFallback() {

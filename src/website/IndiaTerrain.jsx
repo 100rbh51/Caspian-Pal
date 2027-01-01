@@ -119,8 +119,29 @@ export default function IndiaTerrain({ className = '' }) {
   const canvasRef = useRef(null);
   const labelsRef = useRef([]);
   const [failed, setFailed] = useState(false);
+  // Building the map takes a while, so it waits until the page is loaded and the browser is free.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    let timer = 0;
+    let idle = 0;
+    const start = () => {
+      timer = window.setTimeout(() => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(() => setReady(true), { timeout: 2000 });
+        else setReady(true);
+      }, 600);
+    };
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start, { once: true });
+    return () => {
+      window.removeEventListener('load', start);
+      window.clearTimeout(timer);
+      if (idle) window.cancelIdleCallback(idle);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return undefined;
     const canvas = canvasRef.current;
     const options = { antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' };
     // Without a graphics chip every frame is drawn by the processor, so the map stays still there.
@@ -247,7 +268,7 @@ export default function IndiaTerrain({ className = '' }) {
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('visibilitychange', wake);
     };
-  }, []);
+  }, [ready]);
 
   if (failed) return null;
   return (
