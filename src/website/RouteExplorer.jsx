@@ -23,7 +23,7 @@ export default function RouteExplorer({ onExplore }) {
   return (
     <section id="routes" aria-labelledby="cp-site-routes" className="relative isolate scroll-mt-20 px-5 py-20 sm:px-8 sm:py-28">
       <Terrain horizon={0.08} />
-      <div className="mx-auto max-w-[1040px]">
+      <div className="mx-auto max-w-[1200px]">
         <div data-reveal="" className="flex flex-col items-start gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
           <div>
             <h2 id="cp-site-routes" className="cp-display m-0 text-[32px] font-bold leading-[1.05] tracking-tight text-[#090D16] sm:text-[48px]">Where from, and where to?</h2>
@@ -39,7 +39,7 @@ export default function RouteExplorer({ onExplore }) {
 
         {trips?.length > 0 && <LiveTrips trips={trips} />}
 
-        <div className="mt-10 rounded-2xl border border-black/[0.07] bg-white/95 p-4 shadow-sm sm:p-5" data-site-dock="">
+        <div className="mx-auto mt-10 max-w-[1040px] rounded-2xl border border-black/[0.07] bg-white/95 p-4 shadow-sm sm:p-5" data-site-dock="">
           <p id="cp-from-label" className="m-0 text-[13px] font-bold tracking-wide text-[#5B616D]">FROM</p>
           <div role="group" aria-labelledby="cp-from-label" className="mt-2.5 flex flex-wrap gap-2">
             {CITIES.map((item) => (
@@ -75,12 +75,12 @@ export default function RouteExplorer({ onExplore }) {
               ))}
             </ul>
           </div>
-          <div className="relative isolate flex flex-col justify-center p-6 lg:col-span-5">
+          <div className="relative isolate flex flex-col justify-center p-6 lg:col-span-5 lg:px-6 lg:py-4">
             <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
             <h3 className="cp-display m-0 text-2xl font-extrabold leading-tight text-white">{from} to {route.to}</h3>
             <p className="m-0 mt-1 text-[14px] leading-snug text-white/70">{route.line}</p>
 
-            <div className="mt-4 flex items-end justify-between gap-3 border-t border-white/10 pt-4">
+            <div className="mt-3 flex items-end justify-between gap-3 border-t border-white/10 pt-3">
               <p className="m-0">
                 <span className="cp-display block text-3xl font-extrabold leading-none tabular-nums sm:text-4xl" data-site-total="">{money(split.total)}</span>
                 <span className="mt-1 block text-[12.5px] text-white/65">per person, roughly</span>
@@ -94,7 +94,7 @@ export default function RouteExplorer({ onExplore }) {
             <p className="m-0 mt-2.5 text-[11.5px] leading-snug text-white/60">
               Road both ways {money(split.travel)} (₹{perKm(people)}/km for a {vehicleFor(people)}), stay {money(split.stay)} (₹{RATES.room.toLocaleString('en-IN')} a room for two), food {money(split.food)}. Tolls and tickets are extra.
             </p>
-            <button type="button" onClick={() => onExplore(route.to)} data-site-explore="" className="mt-3.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 py-3 text-[15px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]">
+            <button type="button" onClick={() => onExplore(route.to)} data-site-explore="" className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 py-3 text-[15px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]">
               Register to join or host <ArrowRight size={16} aria-hidden />
             </button>
             <AppLink to={LOGIN_PATH} className="mt-1 flex min-h-9 items-center justify-center text-[13.5px] font-semibold text-white/85 underline-offset-4 hover:underline" data-route-login="">Already have an account? Log in</AppLink>
