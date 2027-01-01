@@ -4,6 +4,8 @@ import { gunzipSync } from 'node:zlib';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { ROUTES, driveHours, splitEstimate } from './src/website/routeData.js';
+import { FAQ } from './src/website/faq.js';
 
 // Split large, rarely-changing vendor libraries out of the entry chunk so app
 // updates don't invalidate them and no single chunk exceeds Vite's 500 kB budget.
@@ -96,6 +98,27 @@ const siteDownloadsPlugin = () => ({
   }
 });
 
+// The website's words as plain HTML inside #root, for search engines and for the first paint. The
+// page's own code replaces it when it starts. Built from the same data the page shows.
+const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+const sitePrerender = () => [
+  '<main id="site-static">',
+  '<h1>Find your people for the road.</h1>',
+  '<p>Verified travel companions for weekend road trips across India. Plan the stops together, chat as a group and split costs by UPI.</p>',
+  '<p><a href="/app">Open web app</a> · <a href="/download/caspian-pal.apk">Download Android APK</a></p>',
+  '<h2>Where from, and where to?</h2>',
+  '<p>Rough costs per person for a group of 4. Tolls and tickets are extra.</p>',
+  ...ROUTES.map((city) => `<h3>Weekend trips from ${escapeHtml(city.from)}</h3><ul>${city.routes.map((route) => `<li>${escapeHtml(city.from)} to ${escapeHtml(route.to)}: ${route.km} km, about ${driveHours(route)} hours by road, ${route.days} day${route.days === 1 ? '' : 's'}, about ₹${splitEstimate(route, 4).total.toLocaleString('en-IN')} each. ${escapeHtml(route.line)}</li>`).join('')}</ul>`),
+  '<h2>Questions people ask</h2>',
+  ...FAQ.map(([question, answer]) => `<h3>${escapeHtml(question)}</h3><p>${escapeHtml(answer)}</p>`),
+  '<p>Caspian Pal, Ghaziabad, Uttar Pradesh, India. <a href="mailto:support@caspianpal.me">support@caspianpal.me</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms of Service</a></p>',
+  '</main>'
+].join('');
+const sitePrerenderPlugin = () => ({
+  name: 'caspian-site-prerender',
+  transformIndexHtml: (html) => html.replace('<!--site-prerender-->', sitePrerender())
+});
+
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 export default defineConfig(({ mode }) => {
@@ -106,7 +129,7 @@ export default defineConfig(({ mode }) => {
     && loadEnv(mode, process.cwd(), 'VITE_').VITE_FCM_ENABLED !== 'false';
 
   return {
-    plugins: [react(), tailwindcss(), kycAssetsPlugin(), siteDownloadsPlugin(), serviceWorkerPlugin()],
+    plugins: [react(), tailwindcss(), sitePrerenderPlugin(), kycAssetsPlugin(), siteDownloadsPlugin(), serviceWorkerPlugin()],
     // Root paths: a trip link (/t/<code>) is two segments deep, so relative asset paths would miss.
     // The Android app serves the build from the root of its own origin, where these work too.
     base: '/',

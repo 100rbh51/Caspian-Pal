@@ -835,8 +835,8 @@
 .cp-site {
   --color-white: #fff;
   --color-slate-100: #f1f5f9;
-  color: #0B1220;
-  background: #fff;
+  color: #060911;
+  background: #FAF8F5;
   color-scheme: light;
   font-variant-numeric: normal;
 }
@@ -845,7 +845,7 @@ html[data-site] body,
 html[data-site] #root {
   height: auto;
   min-height: 100%;
-  background: #fff;
+  background: #060911;
 }
 html[data-site] .cp-launch-logo { display: none; }
 @keyframes cp-site-rise {
@@ -856,6 +856,16 @@ html[data-site] .cp-launch-logo { display: none; }
   from { opacity: 0; transform: translateY(-6px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
+.cp-stage { background: radial-gradient(120% 90% at 75% 20%, #0F1B3D 0%, #060911 60%); }
+.cp-contours { background: #FAF8F5 url('/website/contours.svg'); }
+@media (min-width: 768px) {
+  .cp-tilt { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .cp-tilt-left { transform: perspective(1100px) rotateY(11deg); }
+  .cp-tilt-mid { transform: perspective(1100px) translateY(-14px); }
+  .cp-tilt-right { transform: perspective(1100px) rotateY(-11deg); }
+  .cp-tilt:is(:hover, :focus-within) { transform: perspective(1100px) rotateY(0deg) translateY(-18px); }
+}
+@media (prefers-reduced-motion: reduce) { .cp-tilt { transition: none; } }
 .cp-display { font-family: 'Bricolage Grotesque', Inter, system-ui, sans-serif; }
 .cp-site-rise { animation: cp-site-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .cp-site-drop { animation: cp-site-drop 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: top center; }

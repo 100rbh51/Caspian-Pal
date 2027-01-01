@@ -8,9 +8,8 @@ import { APP_PATH, hasSavedSession, inPlace, openWebApp } from './siteRoute.js';
 import AppPreview from './AppPreview.jsx';
 import Milestone from './Milestone.jsx';
 import RouteExplorer from './RouteExplorer.jsx';
+import IndiaTerrain from './IndiaTerrain.jsx';
 import { FAQ } from './faq.js';
-import roadPhoto from '../assets/covers/road.webp';
-import varanasiPhoto from '../assets/covers/varanasi.webp';
 
 const EMAIL = 'support@caspianpal.me';
 const PHONE_DISPLAY = '+91 6391801434';
@@ -86,12 +85,12 @@ function SiteHeader({ signedIn }) {
   }, [menuOpen]);
 
   const close = () => setMenuOpen(false);
-  const navLink = 'inline-flex h-11 items-center rounded-full px-4 text-[14.5px] font-medium text-[#3A4049] transition-colors hover:bg-[#F1EFE9] hover:text-[#15181D]';
+  const navLink = 'inline-flex h-11 items-center rounded-full px-4 text-[14.5px] font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white';
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#ECE9E1] bg-white px-3 sm:px-8" data-site-header="light">
+    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#060911]/75 px-3 backdrop-blur-xl sm:px-8" data-site-header="glass">
       <div ref={menuRef} className="relative mx-auto max-w-6xl">
-        <div className="flex h-16 items-center gap-1 text-[#15181D] sm:gap-2">
+        <div className="flex h-16 items-center gap-1 text-white sm:gap-2">
           <SectionLink id="top" onNavigate={close} className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-full py-1 pl-0.5 pr-2">
             <Logo />
             <span className="cp-display truncate text-[18px] font-extrabold tracking-[-0.01em]">Caspian Pal</span>
@@ -103,7 +102,7 @@ function SiteHeader({ signedIn }) {
 
           <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
             {!signedIn && (
-              <AppLink className="hidden h-11 items-center rounded-full px-4 text-[14.5px] font-semibold text-[#15181D] hover:bg-[#F1EFE9] lg:inline-flex">
+              <AppLink className="hidden h-11 items-center rounded-full px-4 text-[14.5px] font-semibold text-white hover:bg-white/10 lg:inline-flex">
                 Log in
               </AppLink>
             )}
@@ -120,7 +119,7 @@ function SiteHeader({ signedIn }) {
               aria-expanded={menuOpen}
               aria-controls="cp-site-menu"
               onClick={() => setMenuOpen((open) => !open)}
-              className="flex size-11 items-center justify-center rounded-full text-[#15181D] hover:bg-[#F1EFE9] md:hidden"
+              className="flex size-11 items-center justify-center rounded-full text-white hover:bg-white/10 md:hidden"
             >
               {menuOpen ? <X size={21} aria-hidden /> : <Menu size={21} aria-hidden />}
             </button>
@@ -163,33 +162,31 @@ function SiteHeader({ signedIn }) {
 // Page
 // ---------------------------------------------------------------------------
 
-const h2 = 'cp-display m-0 text-[34px] font-extrabold leading-[1.05] tracking-[-0.02em] text-[#15181D] sm:text-[50px]';
+const h2 = 'cp-display m-0 text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#060911] sm:text-[56px]';
 const primary = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-7 text-[16px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]';
 
 function Hero() {
   return (
-    <section id="top" aria-labelledby="cp-site-title" className="bg-white px-5 pb-16 pt-10 sm:px-8 sm:pb-24 sm:pt-16">
-      <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2 lg:gap-14">
-        <div>
-          <h1 id="cp-site-title" className="cp-display m-0 text-[46px] font-extrabold leading-[0.98] tracking-[-0.03em] text-[#15181D] sm:text-[76px]">
+    <section id="top" aria-labelledby="cp-site-title" className="cp-stage relative -mt-[65px] overflow-hidden px-5 pb-10 pt-[105px] text-white sm:px-8 lg:pb-0 lg:pt-[65px]">
+      <div className="mx-auto grid max-w-6xl items-center gap-4 lg:min-h-[calc(100svh-65px)]  lg:max-h-[860px] lg:grid-cols-[0.92fr_1.08fr]">
+        <div className="relative z-10">
+          <h1 id="cp-site-title" className="cp-display m-0 text-[50px] font-extrabold leading-[0.94] tracking-[-0.04em] text-white sm:text-[84px]">
             Find your people for the road.
           </h1>
-          <p className="m-0 mt-6 max-w-[33rem] text-[18px] leading-relaxed text-[#4A515C]">
-            Post where you’re headed, or join someone who is going. Plan the stops together, chat as a group and split costs by UPI. Hosts and companions verify a government ID first.
+          <p className="m-0 mt-6 max-w-[31rem] text-[18px] leading-relaxed text-white/70">
+            Verified travel companions for weekend road trips across India. Plan the stops together, chat as a group and split costs by UPI.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <AppLink className={primary}>Open web app <ArrowRight size={18} aria-hidden /></AppLink>
-            <a href={APK_HREF} download className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-[#D9D6CD] px-7 text-[16px] font-semibold text-[#15181D] hover:border-[#15181D]">
-              <Download size={18} aria-hidden /> Download Android app
+            <a href={APK_HREF} download className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-7 text-[16px] font-semibold text-white backdrop-blur-xl hover:border-white/50">
+              <Download size={18} aria-hidden /> Download Android APK
             </a>
           </div>
-          <p className="m-0 mt-4 text-[13.5px] text-[#5B636F]">Free to use · 18+ only · Android 7.0 or later</p>
+          <p className="m-0 mt-4 text-[13.5px] text-white/55">Free to use · 18+ only · Android 7.0 or later</p>
         </div>
-
-        <div className="relative pb-10">
-          <img src={roadPhoto} alt="An empty highway running towards snow peaks in the mountains" width="800" height="500" fetchPriority="high" decoding="async" className="aspect-[4/3] w-full rounded-[28px] object-cover" />
-          <img src={varanasiPhoto} alt="Boats along the ghats of Varanasi at sunset" width="800" height="500" decoding="async" className="absolute bottom-0 right-4 hidden aspect-[8/5] w-[46%] rounded-[20px] border-[6px] border-white object-cover shadow-[0_20px_40px_-20px_rgba(16,20,24,0.5)] sm:block" />
-          <Milestone place="Kasol" km={517} className="absolute bottom-0 left-4 sm:left-8" />
+        <div className="relative -mx-5 h-[420px] sm:mx-0 sm:h-[540px] lg:h-full lg:min-h-[620px]">
+          <IndiaTerrain className="absolute! inset-0" />
+          <Milestone place="Kasol" km={517} className="pointer-events-none absolute bottom-6 right-4 lg:bottom-10" />
         </div>
       </div>
     </section>
@@ -212,31 +209,31 @@ const SAFETY = [
 function HowAndSafety() {
   return (
     <>
-      <section aria-labelledby="cp-site-how" className="bg-[#15181D] px-5 py-20 text-white sm:px-8 sm:py-24">
+      <section aria-labelledby="cp-site-how" className="cp-contours px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-6xl">
-          <h2 id="cp-site-how" className="cp-display m-0 text-[34px] font-extrabold leading-[1.05] tracking-[-0.02em] text-white sm:text-[50px]">How a trip comes together</h2>
-          <ol className="m-0 mt-10 grid list-none gap-8 p-0 md:grid-cols-3">
+          <h2 id="cp-site-how" className={h2}>How a trip comes together</h2>
+          <ol className="m-0 mt-12 grid list-none gap-8 p-0 md:grid-cols-3">
             {STEPS.map(([title, text], index) => (
-              <li key={title} className="border-t-4 border-dashed border-[#F5B50A] pt-5">
-                <p className="cp-display m-0 text-[15px] font-bold text-[#F5B50A]">{index + 1}</p>
-                <h3 className="cp-display m-0 mt-2 text-[23px] font-bold text-white">{title}</h3>
-                <p className="m-0 mt-2 text-[15.5px] leading-relaxed text-white/70">{text}</p>
+              <li key={title} className="border-t-4 border-dashed border-[#F59E0B] pt-5">
+                <p className="cp-display m-0 text-[15px] font-bold text-[#B45309]">{index + 1}</p>
+                <h3 className="cp-display m-0 mt-2 text-[24px] font-bold text-[#060911]">{title}</h3>
+                <p className="m-0 mt-2 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</p>
               </li>
             ))}
           </ol>
         </div>
       </section>
-      <section id="safety" aria-labelledby="cp-site-safety" className="scroll-mt-20 bg-white px-5 py-20 sm:px-8 sm:py-24">
+      <section id="safety" aria-labelledby="cp-site-safety" className="scroll-mt-20 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
             <h2 id="cp-site-safety" className={h2}>Know who’s in the seat next to you.</h2>
-            <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A515C]">A verified ID tells you who someone is, not how they will behave. Meet in a public place first and tell your family the plan.</p>
+            <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A4F5A]">A verified ID tells you who someone is, not how they will behave. Meet in a public place first and tell your family the plan.</p>
           </div>
-          <dl className="m-0 divide-y divide-[#ECE9E1] border-y border-[#ECE9E1]" data-site-safety="">
+          <dl className="m-0 divide-y divide-[#EAE5D9] border-y border-[#EAE5D9]" data-site-safety="">
             {SAFETY.map(([title, text]) => (
               <div key={title} className="grid gap-1 py-6 sm:grid-cols-[220px_1fr] sm:gap-6">
-                <dt className="cp-display text-[19px] font-bold text-[#15181D]">{title}</dt>
-                <dd className="m-0 text-[15.5px] leading-relaxed text-[#4A515C]">{text}</dd>
+                <dt className="cp-display text-[19px] font-bold text-[#060911]">{title}</dt>
+                <dd className="m-0 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</dd>
               </div>
             ))}
           </dl>
@@ -248,7 +245,7 @@ function HowAndSafety() {
 
 function Questions() {
   return (
-    <section id="faq" aria-labelledby="cp-site-faq" className="scroll-mt-20 bg-[#F6F4EF] px-5 py-20 sm:px-8 sm:py-24">
+    <section id="faq" aria-labelledby="cp-site-faq" className="scroll-mt-20 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
       <div className="mx-auto max-w-3xl">
         <h2 id="cp-site-faq" className={h2}>Questions people ask</h2>
         <div className="mt-8 divide-y divide-[#E4E1D8] border-y border-[#E4E1D8]">
@@ -268,9 +265,9 @@ function Questions() {
 
 function ClosingCall({ signedIn }) {
   return (
-    <section aria-labelledby="cp-site-start" className="bg-white px-5 py-20 text-center sm:px-8 sm:py-24">
-      <h2 id="cp-site-start" className={`${h2} mx-auto max-w-2xl`}>Your next trip needs one more person.</h2>
-      <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-[#4A515C]">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
+    <section aria-labelledby="cp-site-start" className="cp-stage px-5 py-24 text-center text-white sm:px-8 sm:py-28">
+      <h2 id="cp-site-start" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
+      <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-white/65">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
       <AppLink className={`${primary} mt-8`}>{signedIn ? 'Open web app' : 'Get started'} <ArrowRight size={17} aria-hidden /></AppLink>
     </section>
   );
@@ -299,7 +296,7 @@ function SiteFooter() {
     ]]
   ];
   return (
-    <footer id="contact" className="scroll-mt-20 bg-[#15181D] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
+    <footer id="contact" className="scroll-mt-20 border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
       <div className="mx-auto max-w-6xl">
         <div className="grid gap-10 sm:grid-cols-3">
           {columns.map(([title, items]) => (
@@ -309,7 +306,7 @@ function SiteFooter() {
             </div>
           ))}
         </div>
-        <p className="m-0 mt-10 border-t border-white/10 pt-6 text-[13px] text-white/60">© 2026 Caspian Pal. 18+ only. Caspian Pal is not a travel agent or tour operator.</p>
+        <p className="m-0 mt-10 border-t border-white/10 pt-6 text-[13px] text-white/60">© 2027 Caspian Pal. 18+ only. Caspian Pal is not a travel agent or tour operator.</p>
       </div>
     </footer>
   );
@@ -332,7 +329,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="cp-site min-h-[100svh] bg-white" data-site-root="">
+    <div className="cp-site min-h-[100svh] bg-[#FAF8F5]" data-site-root="">
       <a href="#routes" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-[#15181D]">
         Skip to content
       </a>
