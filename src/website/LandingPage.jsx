@@ -81,24 +81,24 @@ function SiteHeader() {
   }, [menuOpen]);
 
   const close = () => setMenuOpen(false);
-  const navLink = 'inline-flex h-11 items-center rounded-full px-4 text-[15px] font-semibold tracking-[-0.01em] text-[#090D16] transition-colors hover:bg-[#EDF0F5]';
-  const primary = 'inline-flex items-center gap-1 rounded-full bg-[#2563EB] px-3.5 py-2.5 text-[15px] font-semibold leading-[22px] text-white transition-colors hover:bg-[#1D4ED8] sm:px-6';
+  const navLink = 'inline-flex h-11 items-center whitespace-nowrap rounded-full px-1 text-[16px] font-semibold tracking-[-0.01em] text-[#090D16] transition-colors hover:text-[#2563EB] lg:text-[17px]';
+  const primary = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#2563EB] px-3 py-2.5 text-[15px] font-semibold leading-[22px] text-white transition-colors hover:bg-[#1D4ED8] min-[430px]:text-[16px] sm:px-6';
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 pt-3 sm:pt-4" data-site-header="pill">
       <div ref={menuRef} className="relative mx-auto w-[94%] max-w-[1240px]">
-        <div className="flex h-[66px] items-center gap-1 rounded-full border border-black/[0.06] bg-white/95 px-2.5 text-[#090D16] shadow-[0_14px_40px_-10px_rgba(0,0,0,0.28)] backdrop-blur-xl sm:px-8">
-          <SectionLink id="top" onNavigate={close} className="flex min-h-11 min-w-0 items-center gap-2 rounded-full pr-1">
-            <Logo />
-            <span className="cp-display truncate max-[349px]:sr-only text-[14px] min-[380px]:text-[15px] font-extrabold tracking-[-0.01em] sm:text-[18px]">Caspian Pal</span>
+        <div className="flex h-[66px] items-center gap-1 rounded-full border border-black/[0.06] bg-white/95 px-1.5 text-[#090D16] shadow-[0_14px_40px_-10px_rgba(0,0,0,0.28)] backdrop-blur-xl min-[430px]:px-2.5 sm:px-8">
+          <SectionLink id="top" onNavigate={close} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-full min-[430px]:gap-2 sm:pr-1">
+            <Logo size={36} />
+            <span className="cp-display truncate max-[349px]:sr-only text-[15px] font-bold tracking-tight text-[#090D16] min-[430px]:text-[19px] sm:text-[20px]">Caspian Pal</span>
           </SectionLink>
 
-          <nav aria-label="Website" className="mx-auto hidden items-center lg:flex">
+          <nav aria-label="Website" className="mx-auto hidden items-center gap-7 lg:flex xl:gap-9">
             {NAV.map((item) => <SectionLink key={item.id} id={item.id} className={navLink}>{item.label}</SectionLink>)}
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:ml-0">
-            <AppLink to={LOGIN_PATH} className="inline-flex h-11 items-center whitespace-nowrap rounded-full px-2 text-[15px] font-semibold tracking-[-0.01em] text-[#090D16] hover:bg-[#EDF0F5] sm:px-4" data-nav-login="">Log in</AppLink>
+            <AppLink to={LOGIN_PATH} className="inline-flex h-11 items-center whitespace-nowrap rounded-full px-1.5 text-[15px] font-semibold tracking-[-0.01em] text-[#090D16] hover:bg-[#EDF0F5] min-[430px]:text-[16px] sm:px-4 lg:text-[17px]" data-nav-login="">Log in</AppLink>
             <AppLink to={REGISTER_PATH} className={primary} data-nav-register="">Register</AppLink>
             <button
               type="button"
