@@ -1,4 +1,5 @@
 // "Where from, where to": real routes with distance, time and a rough per-person split.
+import LiveTrips from './LiveTrips.jsx';
 import Terrain from './Terrain.jsx';
 import React, { useState } from 'react';
 import { ArrowRight, Minus, Plus } from 'lucide-react';
@@ -22,7 +23,10 @@ export default function RouteExplorer({ onExplore }) {
         <h2 id="cp-site-routes" data-reveal="" className="cp-display m-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#060911] sm:text-[56px]">Where from, and where to?</h2>
         <p className="m-0 mt-3 max-w-xl text-[17px] leading-relaxed text-[#4A4F5A]">Pick your city. See how far it is, how long the drive takes and what each person might spend.</p>
 
-        <div role="group" aria-label="Where from" className="mt-8 flex flex-wrap gap-2">
+        <LiveTrips />
+
+        <h3 className="cp-display m-0 mt-12 text-[24px] font-bold leading-tight text-[#060911]">Estimate a trip from your city</h3>
+        <div role="group" aria-label="Where from" className="mt-4 flex flex-wrap gap-2">
           {CITIES.map((item) => (
             <button key={item.from} type="button" aria-pressed={item.from === from} data-site-from={item.from} onClick={() => { setFrom(item.from); setTo(item.routes[0].to); }}
               className={`h-11 rounded-full px-5 text-[15px] font-semibold transition-colors ${item.from === from ? 'bg-[#060911] text-white' : 'border border-[#D8D2C4] bg-white/80 text-[#060911] hover:border-[#060911]'}`}>
