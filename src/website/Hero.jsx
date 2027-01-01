@@ -101,14 +101,13 @@ export default function Hero() {
       ))}
       <div aria-hidden className="cp-scrim absolute inset-0" />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-5 pb-6 pt-24 text-center">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 flex-col items-center justify-center px-4 pb-6 pt-24 text-center">
         <p className="m-0 inline-flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/30 px-4 py-2 text-[12.5px] font-semibold leading-snug backdrop-blur-xl sm:text-[13.5px]">
           <ShieldCheck size={15} aria-hidden className="shrink-0 text-[#93C5FD]" />
           Govt-ID verified companions · Zero booking fees · UPI split
         </p>
-        <h1 id="cp-site-title" className="cp-display m-0 mt-5 w-full text-balance text-[38px] font-extrabold leading-[1.04] tracking-[-0.035em] text-white sm:text-[clamp(40px,6vw,76px)]">
-          <span className="sm:block">Never cancel a road trip </span>
-          <span className="sm:block">because no one’s free.</span>
+        <h1 id="cp-site-title" className="cp-display m-0 mt-5 w-full text-balance text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-5xl lg:whitespace-nowrap lg:text-[48px] xl:text-[56px] 2xl:text-[61px]">
+          Never cancel a road trip because no one’s free.
         </h1>
         <p className="m-0 mt-5 max-w-4xl text-balance text-[19px] font-medium leading-[1.55] text-white/95 sm:text-[21px] lg:text-[23px]">
           Find ID-verified travel companions for weekend road trips across India. Plan every stop together, chat as a group, and split costs transparently by UPI.
