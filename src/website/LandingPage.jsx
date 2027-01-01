@@ -157,11 +157,11 @@ const SAFETY = [
 function HowAndSafety() {
   return (
     <>
-      <section aria-labelledby="cp-site-how" className="relative isolate px-5 py-20 sm:px-8 sm:py-28">
+      <section aria-labelledby="cp-site-how" className="relative isolate px-5 py-14 sm:px-8 sm:py-16">
         <Terrain />
         <div className="mx-auto max-w-[1200px]">
           <h2 id="cp-site-how" data-reveal="" className={h2}>How a trip comes together</h2>
-          <ol className="m-0 mt-12 grid list-none gap-8 p-0 md:grid-cols-3">
+          <ol className="m-0 mt-8 grid list-none gap-6 p-0 md:grid-cols-3">
             {STEPS.map(([title, text], index) => (
               <li key={title} data-reveal="">
                 <div data-tilt="5" className="h-full rounded-3xl border border-black/[0.07] border-t-4 border-t-[#D97706] bg-white/85 p-6 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
@@ -174,7 +174,7 @@ function HowAndSafety() {
           </ol>
         </div>
       </section>
-      <section id="safety" aria-labelledby="cp-site-safety" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
+      <section id="safety" aria-labelledby="cp-site-safety" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-14 sm:px-8 sm:py-16">
         <Terrain />
         <div className="mx-auto max-w-[1200px] grid gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="lg:col-span-5">
@@ -200,7 +200,7 @@ function HowAndSafety() {
 
 function Questions() {
   return (
-    <section id="faq" aria-labelledby="cp-site-faq" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
+    <section id="faq" aria-labelledby="cp-site-faq" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-14 sm:px-8 sm:py-16">
       <Terrain />
       <div className="mx-auto max-w-[1200px] grid items-start gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
@@ -229,7 +229,7 @@ function Contact() {
   const row = 'flex min-h-16 items-center gap-3.5 rounded-2xl border border-black/[0.07] bg-[#FAF9F6] px-3 text-[16px] min-[430px]:px-4 font-semibold text-[#090D16]';
   const icon = 'flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EFF5FF] text-[#2563EB]';
   return (
-    <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
+    <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-24 px-5 py-14 sm:px-8 sm:py-16">
       <Terrain />
       <div data-reveal="" className="mx-auto grid max-w-[1200px] gap-10 rounded-[28px] border border-black/[0.07] bg-white/95 p-6 shadow-[0_30px_60px_-36px_rgba(15,23,42,0.4)] sm:p-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
@@ -352,8 +352,7 @@ export default function LandingPage() {
         <Hero />
         {/* The page slides up over the first screen like a sheet. */}
         <div className="cp-sheet relative z-10 overflow-hidden rounded-t-[32px] border-t border-white/60 bg-[#FAF9F6] shadow-[0_-30px_60px_-20px_rgba(6,9,17,0.55)]" data-site-sheet="">
-          <RouteExplorer onExplore={explore} />
-          <AppPreview />
+          <RouteExplorer onExplore={explore} aside={<AppPreview />} />
           <HowAndSafety />
           <Questions />
           <Contact />
