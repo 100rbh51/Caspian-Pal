@@ -1,4 +1,5 @@
 // "Where from, where to": real routes with distance, time and a rough per-person split.
+import Terrain from './Terrain.jsx';
 import React, { useState } from 'react';
 import { ArrowRight, Minus, Plus } from 'lucide-react';
 import { CITIES, MAX_PEOPLE, RATES, driveHours, perKm, splitEstimate, vehicleFor } from './routes';
@@ -15,7 +16,8 @@ export default function RouteExplorer({ onExplore }) {
   const step = 'flex size-11 items-center justify-center rounded-full border border-[#D8D2C4] bg-white text-[#060911] disabled:opacity-35';
 
   return (
-    <section id="routes" aria-labelledby="cp-site-routes" className="cp-contours scroll-mt-20 px-5 py-20 sm:px-8 sm:py-28">
+    <section id="routes" aria-labelledby="cp-site-routes" className="relative isolate scroll-mt-20 px-5 py-20 sm:px-8 sm:py-28">
+      <Terrain />
       <div className="mx-auto max-w-6xl">
         <h2 id="cp-site-routes" data-reveal="" className="cp-display m-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#060911] sm:text-[56px]">Where from, and where to?</h2>
         <p className="m-0 mt-3 max-w-xl text-[17px] leading-relaxed text-[#4A4F5A]">Pick your city. See how far it is, how long the drive takes and what each person might spend.</p>
@@ -41,7 +43,7 @@ export default function RouteExplorer({ onExplore }) {
           ))}
         </ul>
 
-        <article aria-live="polite" data-site-route={`${from}-${route.to}`} className="mt-4 overflow-hidden rounded-[32px] bg-[#060911] text-white shadow-[0_50px_80px_-45px_rgba(6,9,17,0.7)] lg:grid lg:grid-cols-[1.25fr_1fr]">
+        <article data-tilt="2" aria-live="polite" data-site-route={`${from}-${route.to}`} className="mt-4 overflow-hidden rounded-[32px] bg-[#060911] text-white shadow-[0_50px_80px_-45px_rgba(6,9,17,0.7)] lg:grid lg:grid-cols-[1.25fr_1fr]">
           <div className="relative min-h-[260px] lg:min-h-[520px]">
             <img src={route.photo} alt={route.alt} width="800" height="500" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
           </div>

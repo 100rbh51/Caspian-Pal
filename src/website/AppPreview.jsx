@@ -91,7 +91,7 @@ export default function AppPreview() {
         </div>
         {TABS.map(([key, label, , Screen]) => (
           <div key={key} id={`cp-panel-${key}`} role="tabpanel" aria-labelledby={`cp-tab-${key}`} hidden={tab !== key} className="lg:col-start-2 lg:row-start-1">
-            <div className="flex min-h-[440px] flex-col gap-4 rounded-[32px] border border-white/12 bg-white/[0.05] p-5" data-site-screen={key}>
+            <div data-tilt="4" className="flex min-h-[440px] flex-col gap-4 rounded-[32px] border border-white/12 bg-white/[0.05] p-5" data-site-screen={key}>
               <p className="m-0 text-[14px] font-bold">{label}</p>
               <Screen />
             </div>

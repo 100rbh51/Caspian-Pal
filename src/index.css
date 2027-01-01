@@ -892,3 +892,25 @@ html[data-site] .cp-launch-logo { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .cp-scene[data-fade], .cp-scene img { animation: none; }
 }
+
+/* Website depth: tilting cards, the route globe and the safety shield. */
+.cp-site [data-tilt]:not(.cp-3d-stage) { position: relative; transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.18s ease-out; }
+.cp-site [data-tilt]:not(.cp-3d-stage)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.2s; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(96, 165, 250, 0.2), transparent 55%); }
+.cp-site [data-tilting]::after { opacity: 1; }
+.cp-3d-stage { position: relative; display: grid; place-items: center; height: 280px; perspective: 1000px; }
+.cp-3d-stage::before { content: ''; position: absolute; bottom: 8px; width: 160px; height: 18px; border-radius: 50%; background: rgba(15, 23, 42, 0.14); filter: blur(10px); }
+.cp-globe, .cp-shield { grid-area: 1 / 1; position: relative; transform-style: preserve-3d; }
+.cp-globe { width: 224px; height: 224px; animation: cp-spin 26s linear infinite; }
+.cp-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(100, 116, 139, 0.4); }
+.cp-ring-flat { border-color: rgba(217, 119, 6, 0.45); border-style: dashed; }
+.cp-globe-pin { position: absolute; left: 106px; top: 106px; width: 12px; height: 12px; border-radius: 50%; background: #D97706; box-shadow: 0 0 0 5px rgba(217, 119, 6, 0.2); }
+.cp-needle { grid-area: 1 / 1; position: relative; height: 130px; transform: rotateZ(calc(34deg + var(--ry, 0deg) * 3)) rotateX(var(--rx, 0deg)); transition: transform 0.25s ease-out; }
+.cp-shield { width: 170px; height: 198px; animation: cp-sway 7s ease-in-out infinite; }
+.cp-shield svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cp-shield-mark { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; transform: translateZ(26px); }
+@keyframes cp-spin { from { transform: rotateX(-14deg) rotateY(0deg); } to { transform: rotateX(-14deg) rotateY(360deg); } }
+@keyframes cp-sway { 0%, 100% { transform: translateY(0) rotateY(calc(var(--ry, 0deg) - 24deg)) rotateX(var(--rx, 0deg)); } 50% { transform: translateY(-10px) rotateY(calc(var(--ry, 0deg) + 24deg)) rotateX(var(--rx, 0deg)); } }
+@media (prefers-reduced-motion: reduce) {
+  .cp-globe { animation: none; transform: rotateX(-14deg) rotateY(24deg); }
+  .cp-shield { animation: none; }
+}

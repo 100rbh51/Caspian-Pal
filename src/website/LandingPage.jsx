@@ -10,6 +10,9 @@ import AppPreview from './AppPreview.jsx';
 import Hero from './Hero.jsx';
 import RouteExplorer from './RouteExplorer.jsx';
 import useReveal from './useReveal.js';
+import useTilt from './useTilt.js';
+import Terrain from './Terrain.jsx';
+import { CompassGlobe, SafetyShield } from './Visuals3D.jsx';
 import { APK_HREF, LOGIN_PATH, REGISTER_PATH } from './links.js';
 import { FAQ } from './faq.js';
 
@@ -161,31 +164,38 @@ const SAFETY = [
 function HowAndSafety() {
   return (
     <>
-      <section aria-labelledby="cp-site-how" className="cp-contours px-5 py-20 sm:px-8 sm:py-28">
+      <section aria-labelledby="cp-site-how" className="relative isolate px-5 py-20 sm:px-8 sm:py-28">
+        <Terrain />
         <div className="mx-auto max-w-6xl">
           <h2 id="cp-site-how" data-reveal="" className={h2}>How a trip comes together</h2>
           <ol className="m-0 mt-12 grid list-none gap-8 p-0 md:grid-cols-3">
             {STEPS.map(([title, text], index) => (
-              <li key={title} data-reveal="" className="border-t-4 border-dashed border-[#F59E0B] pt-5">
+              <li key={title} data-reveal="">
+                <div data-tilt="5" className="h-full rounded-3xl border border-black/[0.07] border-t-4 border-t-[#D97706] bg-white/85 p-6 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
                 <p className="cp-display m-0 text-[15px] font-bold text-[#B45309]">{index + 1}</p>
                 <h3 className="cp-display m-0 mt-2 text-[24px] font-bold text-[#060911]">{title}</h3>
                 <p className="m-0 mt-2 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</p>
+                </div>
               </li>
             ))}
           </ol>
         </div>
       </section>
-      <section id="safety" aria-labelledby="cp-site-safety" className="scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
+      <section id="safety" aria-labelledby="cp-site-safety" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
+        <Terrain />
         <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
             <h2 id="cp-site-safety" data-reveal="" className={h2}>Know who’s in the seat next to you.</h2>
             <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A4F5A]">A verified ID tells you who someone is, not how they will behave. Meet in a public place first and tell your family the plan.</p>
+            <div className="mt-6"><SafetyShield /></div>
           </div>
-          <dl className="m-0 divide-y divide-[#EAE5D9] border-y border-[#EAE5D9]" data-site-safety="">
+          <dl className="m-0 grid content-center gap-4 sm:grid-cols-2" data-site-safety="">
             {SAFETY.map(([title, text]) => (
-              <div key={title} data-reveal="" className="grid gap-1 py-6 sm:grid-cols-[220px_1fr] sm:gap-6">
-                <dt className="cp-display text-[19px] font-bold text-[#060911]">{title}</dt>
-                <dd className="m-0 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</dd>
+              <div key={title} data-reveal="">
+                <div data-tilt="6" className="h-full rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
+                  <dt className="cp-display text-[19px] font-bold text-[#060911]">{title}</dt>
+                  <dd className="m-0 mt-2 text-[15.5px] leading-relaxed text-[#4A4F5A]">{text}</dd>
+                </div>
               </div>
             ))}
           </dl>
@@ -197,10 +207,12 @@ function HowAndSafety() {
 
 function Questions() {
   return (
-    <section id="faq" aria-labelledby="cp-site-faq" className="scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
-      <div className="mx-auto max-w-3xl">
+    <section id="faq" aria-labelledby="cp-site-faq" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-20 sm:px-8 sm:py-28">
+      <Terrain />
+      <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[1.4fr_1fr]">
+        <div className="min-w-0">
         <h2 id="cp-site-faq" data-reveal="" className={h2}>Questions people ask</h2>
-        <div className="mt-8 divide-y divide-[#E4E1D8] border-y border-[#E4E1D8]">
+        <div className="mt-8 divide-y divide-[#E4E1D8] rounded-3xl border border-[#E4E1D8] bg-white/90 px-5 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
           {FAQ.map(([question, answer]) => (
             <details key={question} className="group" data-site-faq="">
               <summary className="cp-display flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[19px] font-bold text-[#15181D]">
@@ -210,6 +222,8 @@ function Questions() {
             </details>
           ))}
         </div>
+        </div>
+        <CompassGlobe />
       </div>
     </section>
   );
@@ -218,14 +232,15 @@ function Questions() {
 function Contact() {
   const row = 'flex min-h-16 items-center gap-3 rounded-2xl border border-black/10 bg-white px-5 text-[16px] font-semibold text-[#15181D]';
   return (
-    <section id="contact" aria-labelledby="cp-site-contact" className="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
+    <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
+      <Terrain />
       <div className="mx-auto max-w-5xl">
         <h2 id="cp-site-contact" data-reveal="" className="cp-display m-0 text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#0B1220] sm:text-[56px]">Contact us</h2>
         <p className="m-0 mt-3 max-w-xl text-[17px] leading-relaxed text-[#5B616D]">Questions, a problem with your account or a safety concern: write or call.</p>
         <div data-reveal="" className="mt-8 grid gap-3 md:grid-cols-3">
-          <a href={`mailto:${EMAIL}`} className={`${row} hover:border-[#2563EB]`}><Mail size={18} aria-hidden className="shrink-0 text-[#2563EB]" /><span className="min-w-0 break-all">{EMAIL}</span></a>
-          <a href={PHONE_HREF} className={`${row} hover:border-[#2563EB]`}><Phone size={18} aria-hidden className="shrink-0 text-[#2563EB]" />{PHONE_DISPLAY}</a>
-          <p className={`${row} m-0`}><MapPin size={18} aria-hidden className="shrink-0 text-[#2563EB]" />Ghaziabad, India</p>
+          <a href={`mailto:${EMAIL}`} data-tilt="7" className={`${row} hover:border-[#2563EB]`}><Mail size={18} aria-hidden className="shrink-0 text-[#2563EB]" /><span className="min-w-0 break-all">{EMAIL}</span></a>
+          <a href={PHONE_HREF} data-tilt="7" className={`${row} hover:border-[#2563EB]`}><Phone size={18} aria-hidden className="shrink-0 text-[#2563EB]" />{PHONE_DISPLAY}</a>
+          <p data-tilt="7" className={`${row} m-0`}><MapPin size={18} aria-hidden className="shrink-0 text-[#2563EB]" />Ghaziabad, India</p>
         </div>
       </div>
     </section>
@@ -297,6 +312,7 @@ export default function LandingPage() {
     return () => window.clearTimeout(timer);
   }, []);
   useReveal();
+  useTilt();
   // The app's Trips search starts with the place picked here, after sign-in too.
   const explore = (place) => {
     try { window.sessionStorage.setItem('caspian.site-search', place); } catch { /* Trips opens unfiltered. */ }
