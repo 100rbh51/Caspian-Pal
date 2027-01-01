@@ -17,10 +17,10 @@ export default function Terrain({ horizon: start = 0.42 }) {
     const section = canvas.parentElement;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const small = window.matchMedia?.('(max-width: 699px)').matches;
-    // Phones get a coarser mesh at half the frame rate, for the battery.
+    // Phones get a coarser mesh.
     const columns = small ? 14 : 30;
     const rows = small ? 10 : 14;
-    const gap = small ? 33 : 16;
+    const gap = 15;
     let width = 0;
     let height = 0;
     let frame = 0;

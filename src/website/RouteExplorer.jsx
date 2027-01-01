@@ -1,5 +1,7 @@
 // "Where from, where to": real routes with distance, time and a rough per-person split.
 import LiveTrips from './LiveTrips.jsx';
+import AppLink from './AppLink.jsx';
+import { LOGIN_PATH } from './links.js';
 import Terrain from './Terrain.jsx';
 import React, { useState } from 'react';
 import { ArrowRight, Minus, Plus } from 'lucide-react';
@@ -51,7 +53,8 @@ export default function RouteExplorer({ onExplore }) {
           <div className="relative min-h-[260px] lg:min-h-[520px]">
             <img src={route.photo} alt={route.alt} width="800" height="500" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
           </div>
-          <div className="p-6 sm:p-9">
+          <div className="relative isolate p-6 sm:p-9">
+            <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
             <h3 className="cp-display m-0 text-[30px] font-extrabold leading-tight text-white">{from} to {route.to}</h3>
             <p className="m-0 mt-2 text-[15.5px] leading-relaxed text-white/70">{route.line}</p>
             <p className="m-0 mt-3 text-[14.5px] font-semibold text-[#F59E0B]">About {driveHours(route)} hours by road · {route.days} day{route.days === 1 ? '' : 's'}</p>
@@ -72,8 +75,9 @@ export default function RouteExplorer({ onExplore }) {
               Road both ways {money(split.travel)} (₹{perKm(people)}/km for a {vehicleFor(people)}), stay {money(split.stay)} (₹{RATES.room.toLocaleString('en-IN')} a room for two), food {money(split.food)}. Tolls and tickets are extra.
             </p>
             <button type="button" onClick={() => onExplore(route.to)} data-site-explore="" className="mt-7 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 py-3.5 text-[15.5px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]">
-              Register to join or host <ArrowRight size={17} aria-hidden />
+              Create free account <ArrowRight size={17} aria-hidden />
             </button>
+            <AppLink to={LOGIN_PATH} className="mt-2 flex min-h-11 items-center justify-center text-[14.5px] font-semibold text-white/85 underline-offset-4 hover:underline" data-route-login="">Already have an account? Log in</AppLink>
           </div>
         </article>
       </div>

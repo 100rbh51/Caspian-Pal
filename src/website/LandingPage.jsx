@@ -240,13 +240,24 @@ function Contact() {
 }
 
 function ClosingCall() {
+  const glass = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-7 text-[16px] font-semibold text-white hover:bg-white/20';
   return (
-    <section aria-labelledby="cp-site-start" className="cp-stage px-5 py-24 text-center text-white sm:px-8 sm:py-28">
-      <h2 id="cp-site-start" data-reveal="" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
-      <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-white/65">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
-      <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-        <AppLink to={REGISTER_PATH} className={primary} data-cta-register="">Create free account <ArrowRight size={17} aria-hidden /></AppLink>
-        <AppLink to={LOGIN_PATH} className="inline-flex min-h-14 items-center justify-center rounded-full border border-white/30 px-8 text-[16px] font-semibold text-white hover:bg-white/10" data-cta-login="">Log in</AppLink>
+    <section aria-labelledby="cp-site-start" className="relative isolate overflow-hidden bg-[#0B1220] px-4 py-20 text-center text-white sm:px-8 sm:py-28" data-site-closing="">
+      <picture>
+        <source media="(max-width: 699px)" srcSet="/website/scene-manali-900.webp" />
+        <img src="/website/scene-manali-1920.webp" alt="" width="1920" height="1200" loading="lazy" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+      </picture>
+      {/* A flat dusk tint over the mountains, with contour lines above it. */}
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[#0A1430]/65" />
+      <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
+      <div data-tilt="3" className="mx-auto max-w-3xl rounded-[32px] border border-white/20 bg-[#0B1220]/55 px-5 py-12 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:px-10 sm:py-14">
+        <h2 id="cp-site-start" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
+        <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-white/85">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
+        <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+          <AppLink to={REGISTER_PATH} className={primary} data-cta-register="">Create free account <ArrowRight size={17} aria-hidden /></AppLink>
+          <AppLink to={LOGIN_PATH} className={glass} data-cta-login="">Log in</AppLink>
+        </div>
+        <a href={APK_HREF} download className="mt-4 inline-flex min-h-11 items-center gap-2 text-[14.5px] font-semibold text-white underline-offset-4 hover:underline" data-cta-apk=""><Download size={16} aria-hidden /> Download Android App</a>
       </div>
     </section>
   );
@@ -276,7 +287,8 @@ function SiteFooter() {
     ]]
   ];
   return (
-    <footer className="border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
+    <footer className="relative isolate overflow-hidden border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
+      <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
       <div className="mx-auto max-w-6xl">
         <div className="grid gap-10 sm:grid-cols-3">
           {columns.map(([title, items]) => (

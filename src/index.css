@@ -914,3 +914,6 @@ html[data-site] .cp-launch-logo { display: none; }
   .cp-globe { animation: none; transform: rotateX(-14deg) rotateY(24deg); }
   .cp-shield { animation: none; }
 }
+
+/* Contour lines over the dark bands, so none of them is a flat block. */
+.cp-lines { background: url('/website/contours.svg') center / 560px; opacity: 0.75; filter: invert(1); pointer-events: none; }
