@@ -18,12 +18,12 @@ export default function RouteExplorer({ onExplore }) {
   const city = CITIES.find((item) => item.from === from);
   const route = city.routes.find((item) => item.to === to) || city.routes[0];
   const split = splitEstimate(route, people);
-  const step = 'flex size-11 items-center justify-center rounded-full border border-[#D8D2C4] bg-white text-[#060911] disabled:opacity-35';
+  const step = 'flex size-10 items-center justify-center rounded-full border border-[#D8D2C4] bg-white text-[#060911] disabled:opacity-35';
 
   return (
     <section id="routes" aria-labelledby="cp-site-routes" className="relative isolate scroll-mt-20 px-5 py-20 sm:px-8 sm:py-28">
       <Terrain horizon={0.08} />
-      <div className="mx-auto max-w-[1240px]">
+      <div className="mx-auto max-w-[1040px]">
         <div data-reveal="" className="flex flex-col items-start gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
           <div>
             <h2 id="cp-site-routes" className="cp-display m-0 text-[32px] font-bold leading-[1.05] tracking-tight text-[#090D16] sm:text-[48px]">Where from, and where to?</h2>
@@ -64,41 +64,40 @@ export default function RouteExplorer({ onExplore }) {
           </ul>
         </div>
 
-        <article data-tilt="2" aria-live="polite" data-site-route={`${from}-${route.to}`} className="mt-5 overflow-hidden rounded-[28px] bg-[#090D16] text-white shadow-xl lg:grid lg:grid-cols-12">
-          <div className="relative min-h-[320px] sm:min-h-[420px] lg:col-span-7 lg:min-h-[580px]">
+        <article data-tilt="2" aria-live="polite" data-site-route={`${from}-${route.to}`} className="mx-auto mt-4 max-w-[1040px] overflow-hidden rounded-2xl bg-[#090D16] text-white shadow-xl lg:grid lg:grid-cols-12">
+          <div className="relative h-[280px] sm:h-[320px] lg:col-span-7 lg:h-auto lg:min-h-[300px]">
             <img src={route.photo} alt={route.alt} width="800" height="500" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-            <ul role="list" aria-label="The drive" className="absolute inset-x-4 bottom-4 m-0 flex list-none flex-wrap gap-2 p-0 sm:inset-x-6 sm:bottom-6" data-site-telemetry="">
+            <ul role="list" aria-label="The drive" className="absolute inset-x-3 bottom-3 m-0 flex list-none flex-wrap gap-1.5 p-0 sm:inset-x-4 sm:bottom-4" data-site-telemetry="">
               {[[Route, `${route.km} km by road`], [Clock, `About ${driveHours(route)} hours drive`], [CalendarDays, `${route.days} day${route.days === 1 ? '' : 's'}`]].map(([Icon, text]) => (
-                <li key={text} className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#090D16]/75 px-4 py-2 text-[14px] font-semibold tabular-nums backdrop-blur-xl">
-                  <Icon size={16} aria-hidden className="text-[#F59E0B]" />{text}
+                <li key={text} className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#090D16]/75 px-3 py-1.5 text-[12.5px] font-semibold tabular-nums backdrop-blur-xl">
+                  <Icon size={14} aria-hidden className="text-[#F59E0B]" />{text}
                 </li>
               ))}
             </ul>
           </div>
-          <div className="relative isolate flex flex-col justify-center p-6 sm:p-9 lg:col-span-5">
+          <div className="relative isolate flex flex-col justify-center p-6 lg:col-span-5">
             <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
-            <h3 className="cp-display m-0 text-[30px] font-extrabold leading-tight text-white">{from} to {route.to}</h3>
-            <p className="m-0 mt-2 text-[15.5px] leading-relaxed text-white/70">{route.line}</p>
+            <h3 className="cp-display m-0 text-2xl font-extrabold leading-tight text-white">{from} to {route.to}</h3>
+            <p className="m-0 mt-1 text-[14px] leading-snug text-white/70">{route.line}</p>
 
-            <div className="mt-6 flex items-center justify-between gap-3 border-t border-white/10 pt-5">
-              <span className="text-[14.5px] font-semibold">Travellers</span>
-              <span className="flex items-center gap-3">
-                <button type="button" aria-label="One traveller fewer" disabled={people <= 2} onClick={() => setPeople(people - 1)} className={step}><Minus size={16} aria-hidden /></button>
-                <span className="w-5 text-center text-[18px] font-bold tabular-nums" data-site-people="">{people}</span>
-                <button type="button" aria-label="One traveller more" disabled={people >= MAX_PEOPLE} onClick={() => setPeople(people + 1)} className={step}><Plus size={16} aria-hidden /></button>
+            <div className="mt-4 flex items-end justify-between gap-3 border-t border-white/10 pt-4">
+              <p className="m-0">
+                <span className="cp-display block text-3xl font-extrabold leading-none tabular-nums sm:text-4xl" data-site-total="">{money(split.total)}</span>
+                <span className="mt-1 block text-[12.5px] text-white/65">per person, roughly</span>
+              </p>
+              <span role="group" aria-label="Travellers" className="flex items-center gap-2.5">
+                <button type="button" aria-label="One traveller fewer" disabled={people <= 2} onClick={() => setPeople(people - 1)} className={step}><Minus size={15} aria-hidden /></button>
+                <span className="min-w-6 text-center leading-tight"><span className="block text-[17px] font-bold tabular-nums" data-site-people="">{people}</span><span aria-hidden className="block text-[10.5px] text-white/65">people</span></span>
+                <button type="button" aria-label="One traveller more" disabled={people >= MAX_PEOPLE} onClick={() => setPeople(people + 1)} className={step}><Plus size={15} aria-hidden /></button>
               </span>
             </div>
-            <p className="m-0 mt-5 flex items-baseline gap-2">
-              <span className="cp-display text-[52px] font-extrabold leading-none tabular-nums" data-site-total="">{money(split.total)}</span>
-              <span className="text-[14px] text-white/60">per person, roughly</span>
-            </p>
-            <p className="m-0 mt-3 text-[12.5px] leading-relaxed text-white/60">
+            <p className="m-0 mt-2.5 text-[11.5px] leading-snug text-white/60">
               Road both ways {money(split.travel)} (₹{perKm(people)}/km for a {vehicleFor(people)}), stay {money(split.stay)} (₹{RATES.room.toLocaleString('en-IN')} a room for two), food {money(split.food)}. Tolls and tickets are extra.
             </p>
-            <button type="button" onClick={() => onExplore(route.to)} data-site-explore="" className="mt-7 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 py-3.5 text-[15.5px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]">
-              Register to join or host <ArrowRight size={17} aria-hidden />
+            <button type="button" onClick={() => onExplore(route.to)} data-site-explore="" className="mt-3.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 py-3 text-[15px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]">
+              Register to join or host <ArrowRight size={16} aria-hidden />
             </button>
-            <AppLink to={LOGIN_PATH} className="mt-2 flex min-h-11 items-center justify-center text-[14.5px] font-semibold text-white/85 underline-offset-4 hover:underline" data-route-login="">Already have an account? Log in</AppLink>
+            <AppLink to={LOGIN_PATH} className="mt-1 flex min-h-9 items-center justify-center text-[13.5px] font-semibold text-white/85 underline-offset-4 hover:underline" data-route-login="">Already have an account? Log in</AppLink>
           </div>
         </article>
       </div>
