@@ -86,14 +86,14 @@ function SiteHeader() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 pt-3 sm:pt-4" data-site-header="pill">
-      <div ref={menuRef} className="relative mx-auto w-[94%] max-w-[1240px]">
-        <div className="flex h-[66px] items-center gap-1 rounded-full border border-black/[0.06] bg-white/95 px-1.5 text-[#090D16] shadow-[0_14px_40px_-10px_rgba(0,0,0,0.28)] backdrop-blur-xl min-[430px]:px-2.5 sm:px-8">
+      <div ref={menuRef} className="relative mx-auto w-[92%] max-w-[960px]">
+        <div className="flex h-[60px] items-center gap-1 rounded-full border border-black/[0.06] bg-white/95 px-1.5 text-[#090D16] shadow-[0_14px_40px_-10px_rgba(0,0,0,0.28)] backdrop-blur-xl min-[430px]:px-4 sm:px-5">
           <SectionLink id="top" onNavigate={close} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-full min-[430px]:gap-2 sm:pr-1">
             <Logo size={36} />
             <span className="cp-display truncate max-[349px]:sr-only text-[15px] font-bold tracking-tight text-[#090D16] min-[430px]:text-[19px] sm:text-[20px]">Caspian Pal</span>
           </SectionLink>
 
-          <nav aria-label="Website" className="mx-auto hidden items-center gap-7 lg:flex xl:gap-9">
+          <nav aria-label="Website" className="mx-auto hidden items-center gap-5 lg:flex lg:gap-6">
             {NAV.map((item) => <SectionLink key={item.id} id={item.id} className={navLink}>{item.label}</SectionLink>)}
           </nav>
 
