@@ -8,9 +8,9 @@ const dates = (trip) => (!trip.end_date || trip.end_date === trip.start_date ? d
 
 export default function LiveTrips({ trips }) {
   return (
-    <div className="mt-6" data-site-live="">
+    <div className="mt-10" data-site-live="">
       <h3 className="cp-display m-0 text-[24px] font-bold leading-tight text-[#090D16]">Live trips hosted by verified travellers</h3>
-      <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 sm:grid-cols-2">
+      <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {trips.map((trip) => {
           const left = Math.max(trip.seats_total - trip.seats_filled, 0);
           return (

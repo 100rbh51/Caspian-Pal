@@ -14,14 +14,14 @@ export default function ContactForm({ email }) {
     window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message.trim())}`;
   };
   return (
-    <form onSubmit={send} className="flex flex-col gap-3" data-site-contact-form="">
+    <form onSubmit={send} className="flex h-full flex-col gap-3" data-site-contact-form="">
       <label className="block text-[14px] font-semibold text-[#090D16]">
         Your name
         <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoComplete="name" className={`${field} mt-1.5 h-12 font-normal`} />
       </label>
-      <label className="block text-[14px] font-semibold text-[#090D16]">
+      <label className="flex flex-1 flex-col text-[14px] font-semibold text-[#090D16]">
         Message
-        <textarea value={message} onChange={(event) => setMessage(event.target.value)} required maxLength={1500} rows={5} placeholder="Tell us what happened or what you need" className={`${field} mt-1.5 resize-y py-3 font-normal`} />
+        <textarea value={message} onChange={(event) => setMessage(event.target.value)} required maxLength={1500} rows={5} placeholder="Tell us what happened or what you need" className={`${field} mt-1.5 flex-1 resize-none py-3 font-normal`} />
       </label>
       <button type="submit" className="mt-1 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 text-[15px] font-semibold text-white hover:bg-[#1D4ED8]">
         Open in your email app <Send size={16} aria-hidden />

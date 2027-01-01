@@ -157,7 +157,7 @@ const SAFETY = [
 function HowAndSafety() {
   return (
     <>
-      <section aria-labelledby="cp-site-how" className="relative isolate px-5 py-14 sm:px-8 sm:py-16">
+      <section aria-labelledby="cp-site-how" className="relative isolate px-5 py-16 sm:px-8 sm:py-20">
         <Terrain />
         <div className="mx-auto max-w-[1200px]">
           <h2 id="cp-site-how" data-reveal="" className={h2}>How a trip comes together</h2>
@@ -174,7 +174,7 @@ function HowAndSafety() {
           </ol>
         </div>
       </section>
-      <section id="safety" aria-labelledby="cp-site-safety" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-14 sm:px-8 sm:py-16">
+      <section id="safety" aria-labelledby="cp-site-safety" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-16 sm:px-8 sm:py-20">
         <Terrain />
         <div className="mx-auto max-w-[1200px] grid gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="lg:col-span-5">
@@ -182,7 +182,7 @@ function HowAndSafety() {
             <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A4F5A]">A verified ID tells you who someone is, not how they will behave. Meet in a public place first and tell your family the plan.</p>
             <div className="mt-6"><SafetyShield /></div>
           </div>
-          <dl className="m-0 grid content-center gap-4 sm:grid-cols-2 lg:col-span-7" data-site-safety="">
+          <dl className="m-0 grid gap-4 sm:grid-cols-2 lg:col-span-7" data-site-safety="">
             {SAFETY.map(([title, text]) => (
               <div key={title} data-reveal="">
                 <div data-tilt="6" className="h-full rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
@@ -200,18 +200,18 @@ function HowAndSafety() {
 
 function Questions() {
   return (
-    <section id="faq" aria-labelledby="cp-site-faq" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-14 sm:px-8 sm:py-16">
+    <section id="faq" aria-labelledby="cp-site-faq" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-16 sm:px-8 sm:py-20">
       <Terrain />
-      <div className="mx-auto max-w-[1200px] grid items-start gap-10 lg:grid-cols-12 lg:gap-12">
+      <div className="mx-auto max-w-[1200px] grid gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
           <h2 id="cp-site-faq" data-reveal="" className={h2}>Questions people ask</h2>
           <p className="m-0 mt-4 max-w-md text-[17px] leading-relaxed text-[#4A4F5A]">Who can come, what happens to your ID and what it costs. Your own account needs you to be 18 or older; children aged 1 to 17 come on family trips.</p>
           <div className="mt-6"><CompassGlobe /></div>
         </div>
-        <div className="min-w-0 lg:col-span-7">
-        <div className="divide-y divide-[#E4E1D8] rounded-3xl border border-[#E4E1D8] bg-white/90 px-5 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
+        <div className="flex min-w-0 flex-col lg:col-span-7">
+        <div className="flex flex-1 flex-col divide-y divide-[#E4E1D8] rounded-3xl border border-[#E4E1D8] bg-white/90 px-5 shadow-[0_24px_40px_-28px_rgba(15,23,42,0.35)]">
           {FAQ.map(([question, answer]) => (
-            <details key={question} className="group" data-site-faq="">
+            <details key={question} className="group grow content-center" data-site-faq="">
               <summary className="cp-display flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[19px] font-bold text-[#15181D]">
                 {question}<ChevronRight size={18} aria-hidden className="shrink-0 transition-transform group-open:rotate-90" />
               </summary>
@@ -229,9 +229,9 @@ function Contact() {
   const row = 'flex min-h-16 items-center gap-3.5 rounded-2xl border border-black/[0.07] bg-[#FAF9F6] px-3 text-[16px] min-[430px]:px-4 font-semibold text-[#090D16]';
   const icon = 'flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EFF5FF] text-[#2563EB]';
   return (
-    <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-24 px-5 py-14 sm:px-8 sm:py-16">
+    <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
       <Terrain />
-      <div data-reveal="" className="mx-auto grid max-w-[1200px] gap-10 rounded-[28px] border border-black/[0.07] bg-white/95 p-6 shadow-[0_30px_60px_-36px_rgba(15,23,42,0.4)] sm:p-10 lg:grid-cols-12 lg:gap-12">
+      <div data-reveal="" className="mx-auto grid max-w-[1200px] gap-10 rounded-3xl border border-black/[0.07] bg-white/95 p-6 shadow-[0_30px_60px_-36px_rgba(15,23,42,0.4)] sm:p-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
           <h2 id="cp-site-contact" className={h2}>Contact us</h2>
           <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A4F5A]">Questions, a problem with your account or a safety concern: write or call.</p>
