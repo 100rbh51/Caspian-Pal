@@ -881,17 +881,14 @@ html[data-site] .cp-launch-logo { display: none; }
    where its lower half could never be reached). */
 .cp-hero { height: 100vh; height: 100svh; }
 @media (min-height: 640px) { .cp-hero { position: sticky; top: 0; } }
-.cp-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease; }
-.cp-scene[data-on] { opacity: 1; }
-.cp-scene img { transform: scale(1); transition: transform 7.4s linear; }
-.cp-scene[data-on] img { transform: scale(1.06); }
+.cp-scene { position: absolute; inset: 0; }
+.cp-scene[data-fade] { animation: cp-fade 0.8s ease both; }
+.cp-scene img { animation: cp-zoom 4.5s linear both; }
 .cp-scrim { background: rgba(6, 10, 20, 0.56); }
-.cp-progress { animation: cp-progress 6s linear both; transform-origin: left; }
-@keyframes cp-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes cp-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cp-zoom { from { transform: scale(1); } to { transform: scale(1.06); } }
 [data-reveal] { transition: opacity 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
 [data-reveal][data-waiting] { opacity: 0; transform: translateY(28px); }
 @media (prefers-reduced-motion: reduce) {
-  .cp-scene, .cp-scene img { transition: none; }
-  .cp-scene[data-on] img { transform: none; }
-  .cp-progress { animation: none; }
+  .cp-scene[data-fade], .cp-scene img { animation: none; }
 }

@@ -20,7 +20,8 @@ const NAV = [
   { id: 'routes', label: 'Routes' },
   { id: 'app', label: 'Inside the App' },
   { id: 'safety', label: 'Safety' },
-  { id: 'faq', label: 'FAQ' }
+  { id: 'faq', label: 'FAQ' },
+  { id: 'contact', label: 'Contact' }
 ];
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -91,11 +92,11 @@ function SiteHeader({ signedIn }) {
             <span className="cp-display truncate max-[339px]:sr-only text-[14px] min-[380px]:text-[15px] font-extrabold tracking-[-0.01em] sm:text-[18px]">Caspian Pal</span>
           </SectionLink>
 
-          <nav aria-label="Website" className="mx-auto hidden items-center md:flex">
+          <nav aria-label="Website" className="mx-auto hidden items-center lg:flex">
             {NAV.map((item) => <SectionLink key={item.id} id={item.id} className={navLink}>{item.label}</SectionLink>)}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 md:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:ml-0">
             {signedIn ? (
               <AppLink className={primary}>Open app <ChevronRight size={16} strokeWidth={2.4} aria-hidden data-site-chevron="" /></AppLink>
             ) : (
@@ -110,7 +111,7 @@ function SiteHeader({ signedIn }) {
               aria-expanded={menuOpen}
               aria-controls="cp-site-menu"
               onClick={() => setMenuOpen((open) => !open)}
-              className="flex h-10 w-9 items-center justify-center rounded-full text-[#0B1220] hover:bg-[#F1F3F7] md:hidden"
+              className="flex h-10 w-9 items-center justify-center rounded-full text-[#0B1220] hover:bg-[#F1F3F7] lg:hidden"
             >
               {menuOpen ? <X size={20} aria-hidden /> : <Menu size={20} aria-hidden />}
             </button>
@@ -118,7 +119,7 @@ function SiteHeader({ signedIn }) {
         </div>
 
         {menuOpen && (
-          <div id="cp-site-menu" className="cp-site-drop absolute inset-x-0 top-full mt-2 rounded-[28px] border border-slate-200/90 bg-white p-2 text-slate-900 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.35)] md:hidden">
+          <div id="cp-site-menu" className="cp-site-drop absolute inset-x-0 top-full mt-2 rounded-[28px] border border-slate-200/90 bg-white p-2 text-slate-900 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.35)] lg:hidden">
             <nav aria-label="Website" className="flex flex-col">
               {NAV.map((item) => (
                 <SectionLink key={item.id} id={item.id} onNavigate={close} className="flex h-12 items-center rounded-2xl px-4 text-[16px] font-semibold text-slate-800 hover:bg-slate-100">
@@ -214,6 +215,23 @@ function Questions() {
   );
 }
 
+function Contact() {
+  const row = 'flex min-h-16 items-center gap-3 rounded-2xl border border-black/10 bg-white px-5 text-[16px] font-semibold text-[#15181D]';
+  return (
+    <section id="contact" aria-labelledby="cp-site-contact" className="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
+      <div className="mx-auto max-w-5xl">
+        <h2 id="cp-site-contact" data-reveal="" className="cp-display m-0 text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#0B1220] sm:text-[56px]">Contact us</h2>
+        <p className="m-0 mt-3 max-w-xl text-[17px] leading-relaxed text-[#5B616D]">Questions, a problem with your account or a safety concern: write or call.</p>
+        <div data-reveal="" className="mt-8 grid gap-3 md:grid-cols-3">
+          <a href={`mailto:${EMAIL}`} className={`${row} hover:border-[#2563EB]`}><Mail size={18} aria-hidden className="shrink-0 text-[#2563EB]" /><span className="min-w-0 break-all">{EMAIL}</span></a>
+          <a href={PHONE_HREF} className={`${row} hover:border-[#2563EB]`}><Phone size={18} aria-hidden className="shrink-0 text-[#2563EB]" />{PHONE_DISPLAY}</a>
+          <p className={`${row} m-0`}><MapPin size={18} aria-hidden className="shrink-0 text-[#2563EB]" />Ghaziabad, India</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ClosingCall({ signedIn }) {
   return (
     <section aria-labelledby="cp-site-start" className="cp-stage px-5 py-24 text-center text-white sm:px-8 sm:py-28">
@@ -247,7 +265,7 @@ function SiteFooter() {
     ]]
   ];
   return (
-    <footer id="contact" className="scroll-mt-24 border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
+    <footer className="border-t border-white/10 bg-[#060911] px-5 pb-10 pt-16 text-white sm:px-8" data-site-footer="">
       <div className="mx-auto max-w-6xl">
         <div className="grid gap-10 sm:grid-cols-3">
           {columns.map(([title, items]) => (
@@ -299,6 +317,7 @@ export default function LandingPage() {
           <AppPreview />
           <HowAndSafety />
           <Questions />
+          <Contact />
           <ClosingCall signedIn={signedIn} />
         </div>
       </main>
