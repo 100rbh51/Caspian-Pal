@@ -159,7 +159,7 @@ function HowAndSafety() {
   const heading = 'cp-display m-0 text-2xl font-bold leading-tight tracking-tight text-[#090D16] sm:text-3xl lg:text-[34px]';
   const card = 'h-full rounded-3xl border border-black/[0.07] bg-white/90 p-4 shadow-[0_20px_40px_-28px_rgba(15,23,42,0.35)] sm:p-5';
   return (
-    <section id="safety" aria-labelledby="cp-site-how" className="relative isolate scroll-mt-8 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-12 sm:px-8 sm:py-14">
+    <section id="safety" aria-labelledby="cp-site-how" className="relative isolate scroll-mt-[76px] border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-12 sm:px-8 sm:py-14">
       <Terrain />
       <div className="mx-auto max-w-[1200px]">
         <h2 id="cp-site-how" data-reveal="" className={heading}>How a trip comes together</h2>
@@ -198,7 +198,7 @@ function HowAndSafety() {
 
 function Questions() {
   return (
-    <section id="faq" aria-labelledby="cp-site-faq" className="relative isolate scroll-mt-24 border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-16 sm:px-8 sm:py-20">
+    <section id="faq" aria-labelledby="cp-site-faq" className="relative isolate scroll-mt-[140px] border-t border-[#EAE5D9] bg-[#FAF8F5] px-5 py-16 sm:px-8 sm:py-20">
       <Terrain />
       <div className="mx-auto max-w-[1200px] grid gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
@@ -229,7 +229,7 @@ function Contact() {
   const row = 'flex min-h-[72px] items-center gap-3 rounded-2xl border border-black/[0.07] bg-[#FAF9F6] px-3 font-semibold text-[#090D16] min-[430px]:px-4';
   const icon = 'flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EFF5FF] text-[#2563EB]';
   return (
-    <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
+    <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-[140px] px-5 py-16 sm:px-8 sm:py-20">
       <Terrain />
       <div data-reveal="" className="mx-auto grid max-w-[1200px] gap-10 rounded-3xl border border-black/[0.07] bg-white/95 p-6 shadow-xl backdrop-blur-xl sm:p-12 lg:grid-cols-12 lg:gap-12">
         <div className="flex min-w-0 flex-col lg:col-span-5">
