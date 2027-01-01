@@ -30,6 +30,7 @@ import { LOCATION_SHEET_EVENT, openLocationSheet } from './components/locationSh
 import PlaceInput from './components/PlaceInput';
 import { installAudioPlaybackManager, pauseAllMedia } from './audio/AudioPlaybackManager';
 import MentionInput from './reels/MentionInput';
+import TopicPicker from './components/TopicPicker';
 import { compactCount, profileIdByUsername, recordQualifiedReelView, reelLink, sendReelFeedback, setReelRepost, timeAgo } from './reels/reelsApi';
 import {
   HOME_FEED_PAGE, addPostTags, fetchHomeFeed, fetchPostTags, homeFeedMode, isPostId, postLink, setFeedItemHidden, setMuted
@@ -5762,7 +5763,7 @@ export default function App() {
                 <div data-stage="reels" className={tab === 'reels' ? 'h-full pb-[var(--cp-nav-h,calc(3.5rem+var(--cp-safe-bottom)))]' : 'hidden'}>
                   <ErrorBoundary>
                     <Suspense fallback={TAB_FALLBACK}>
-                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId && !locationSheet && !tripLinkCode} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} />
+                      <ReelsSection currentUser={currentUser} isActive={tab === 'reels' && !selectedProfileId && !locationSheet && !tripLinkCode} openStudioToken={reelStudioToken} openStudioAudio={reelStudioAudio} openCreatorStudioToken={creatorStudioToken} onOpenProfile={setSelectedProfileId} focusReelId={reelLinkTarget?.opened ? reelLinkTarget.id : ''} focusToken={reelLinkTarget?.opened ? reelLinkTarget.token : 0} focusComments={Boolean(reelLinkTarget?.opened && reelLinkTarget.comments)} focusCommentId={reelLinkTarget?.opened ? reelLinkTarget.commentId || '' : ''} onOpenTrip={openTrip} onExploreTrips={(destination) => openTripsView('explore', destination)} />
                     </Suspense>
                   </ErrorBoundary>
                 </div>
@@ -6056,6 +6057,7 @@ export default function App() {
                 placeholder={postPollOn ? 'Ask your question. Use @ to mention someone.' : postQuote ? 'Add your thoughts. Use @ to mention someone.' : 'Write a caption. Use @ to mention someone.'}
                 className="min-h-24 w-full resize-none rounded-xl border border-zinc-800 bg-cp-bg p-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600"
               />
+              {!postPollOn && <TopicPicker caption={postCaption} onCaption={setPostCaption} />}
               <PlaceInput value={postLocation} maxLength={120} onChange={setPostLocation} label="Place" placeholder="Where was this? e.g. Triund, Himachal" className="h-11 w-full rounded-xl border border-zinc-800 bg-cp-bg px-3 text-sm text-white placeholder:text-cp-faint outline-none focus:border-zinc-600" />
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" disabled={postBusy} onClick={() => setComposerPicker('tags')} className="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-zinc-800 bg-cp-bg px-3 text-left text-xs font-semibold text-zinc-100 disabled:opacity-50">

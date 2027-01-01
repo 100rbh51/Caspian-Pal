@@ -19,6 +19,9 @@ import { useHiddenAuthors } from './hiddenAuthors';
 import { AD_PLACEMENTS, slotsBefore, useSponsoredCards, withSponsoredSlots } from './monetization/AdSlotConfig';
 import NativeAdCard from './monetization/NativeAdCard';
 
+import ReelCompanion from './reels/ReelCompanion';
+import { useWideLayout } from './desktop/wide';
+
 const ReelCommentsSheet = lazy(() => import('./reels/ReelCommentsSheet'));
 const ReelShareSheet = lazy(() => import('./reels/ReelShareSheet'));
 const ReelUploadSheet = lazy(() => import('./reels/ReelUploadSheet'));
@@ -87,7 +90,7 @@ const MenuRow = ({ icon: Icon, label, note = '', danger = false, onClick }) => (
  */
 export default function ReelsSection({
   currentUser, isActive = true, openStudioToken = 0, openStudioAudio = null, openCreatorStudioToken = 0, focusReelId = '', focusToken = 0,
-  focusComments = false, focusCommentId = '', onOpenProfile, playlist = null, onClose, onBrowseTag, onBrowseCategory
+  focusComments = false, focusCommentId = '', onOpenProfile, playlist = null, onClose, onBrowseTag, onBrowseCategory, onOpenTrip, onExploreTrips
 }) {
   const userId = currentUser?.id || '';
   const viewer = Boolean(playlist?.ids?.length);
@@ -95,6 +98,7 @@ export default function ReelsSection({
   const { dataSaver: deviceDataSaver } = useDevicePrefs();
   const dataSaver = prefs.dataSaver || deviceDataSaver;
   const pageVisible = usePageVisible();
+  const theater = useWideLayout();
   const daily = useDailyWatch(userId, prefs.dailyLimit);
 
   const [mode, setMode] = useState('for_you');
@@ -646,7 +650,8 @@ export default function ReelsSection({
   const empty = EMPTY[mode];
 
   return (
-    <section className="cp-keep-dark relative h-full min-h-0 overflow-hidden bg-black text-white" aria-label="Reels">
+    <section className={`cp-keep-dark relative h-full min-h-0 overflow-hidden bg-black text-white ${theater ? 'flex justify-center gap-6 px-6' : ''}`} aria-label="Reels">
+      <div className={theater ? 'relative h-full shrink-0' : 'contents'} style={theater ? { width: 'calc(clamp(300px, (100dvh - 24px) * 0.5625, 460px) + 76px)' } : undefined} data-reel-stage="">
       <div
         ref={scrollerRef}
         onScroll={onScroll}
@@ -666,6 +671,8 @@ export default function ReelsSection({
               paused={pausedId === reel.id}
               loadVideo={index === active || (index === active + (slots[active + 1]?.kind === 'ad' ? 2 : 1) && !dataSaver)}
               nearby
+              theater={theater}
+              onExploreTrips={onExploreTrips}
               dataSaver={dataSaver}
               muted={muted}
               followBusy={followBusy === reel.user_id}
@@ -759,6 +766,7 @@ export default function ReelsSection({
           </div>
         </div>
       ) : (
+        <div className={theater ? 'pointer-events-none absolute bottom-0 left-0 right-[76px] top-3' : 'contents'}>
         <ReelsTopBar
           mode={mode}
           onMode={changeMode}
@@ -767,6 +775,7 @@ export default function ReelsSection({
           onCustomize={() => setSheet({ type: 'customize' })}
           onHub={() => setSheet({ type: 'hub' })}
         />
+        </div>
       )}
 
       <Suspense fallback={null}>
@@ -810,6 +819,21 @@ export default function ReelsSection({
             </div>
           </div>
         </div>
+      )}
+
+      </div>
+      {theater && !panel && (
+        <ReelCompanion
+          supabase={supabase}
+          reel={slots[active] && slots[active].kind !== 'ad' ? slots[active].item : null}
+          userId={userId}
+          fallbackUsername={currentUser?.username || ''}
+          onProfile={onOpenProfile ? openProfile : undefined}
+          onOpenComments={onComments}
+          onCount={onCommentCount}
+          onExploreTrips={onExploreTrips}
+          onOpenTrip={onOpenTrip}
+        />
       )}
 
       <Suspense fallback={null}>

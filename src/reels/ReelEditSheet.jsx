@@ -5,7 +5,7 @@ import { ui } from '../travelTheme';
 import { userError } from '../userMessages';
 import { DEFAULT_CATEGORY, REEL_CAPTION_MAX, editedHashtags, fetchAccountPrivate, updateReelDetails } from './reelsApi';
 import MentionInput from './MentionInput';
-import ReelCategoryPicker from './ReelCategoryPicker';
+import TopicPicker from '../components/TopicPicker';
 import { Choice } from './ReelTiles';
 
 /**
@@ -86,7 +86,7 @@ export default function ReelEditSheet({ reel, userId, onSaved, onClose }) {
           )}
         </div>
 
-        <ReelCategoryPicker value={category} onChange={setCategory} keep={reel.category} />
+        <TopicPicker caption={caption} onCaption={setCaption} maxLength={REEL_CAPTION_MAX} category={category} onCategory={setCategory} keep={reel.category} />
 
         <fieldset className="m-0 border-0 p-0">
           <legend className={ui.label}>Who can watch</legend>

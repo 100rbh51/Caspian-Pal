@@ -1,3 +1,4 @@
+import { placeNameOf } from '../tripUtils';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Bookmark, Heart, MapPin, MessageCircle, MoreVertical, Music2, Pause, Play, RotateCcw, Share2, Volume2, VolumeX } from 'lucide-react';
 import { openLocationSheet } from '../components/locationSheet';
@@ -56,7 +57,7 @@ const RailButton = ({ label, count, pressed, onClick, children }) => (
 function ReelCard({
   reel, playing, paused, loadVideo, nearby, dataSaver, muted,
   onTogglePause, onToggleMute, onAutoplayBlocked, onLike, onComments, onRepost, onShare, onSave, onMore,
-  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onQualifiedWatch = null, onAudio, onMention, onOpenProfile, followBusy = false
+  onFollow, onHashtag, onCategory, onWatchTick, onWatchReport, onQualifiedWatch = null, onAudio, onMention, onOpenProfile, followBusy = false, theater = false, onExploreTrips
 }) {
   const articleRef = useRef(null);
   const videoRef = useRef(null);
@@ -348,6 +349,8 @@ function ReelCard({
       aria-label={`Reel by ${reel.username || 'a member'}`}
       data-reel-id={reel.id}
     >
+      {/* On laptops the video is its own 9:16 card and the action buttons sit beside it. */}
+      <div data-reel-frame="" className={theater ? 'absolute bottom-3 left-0 right-[76px] top-3 overflow-hidden rounded-[28px] bg-zinc-950 shadow-[0_0_90px_rgba(37,99,235,0.28)] ring-1 ring-white/10' : 'absolute inset-0'}>
       {/* Media */}
       <div className="absolute inset-0" style={filter ? { filter } : undefined}>
         {nearby && poster && reel.isVideo && (
@@ -437,8 +440,9 @@ function ReelCard({
       <div aria-hidden data-reel-scrim="" className="pointer-events-none absolute inset-x-0 bottom-0 z-[15] h-[46%] bg-[linear-gradient(to_top,rgba(0,0,0,0.66)_0%,rgba(0,0,0,0.38)_38%,rgba(0,0,0,0.12)_70%,transparent_100%)]" />
 
       {/* Right action rail */}
+      </div>
       {/* Like, comment, repost, share, save and more, stacked tight so all six clear the caption. */}
-      <div className="pointer-events-none absolute bottom-6 right-1.5 z-20 flex flex-col items-center gap-2">
+      <div data-reel-rail="" className={`pointer-events-none absolute z-20 flex flex-col items-center ${theater ? 'bottom-8 right-3 gap-4' : 'bottom-6 right-1.5 gap-2'}`}>
         <button
           type="button"
           aria-label={muted ? 'Turn sound on' : 'Mute'}
@@ -474,10 +478,11 @@ function ReelCard({
         </RailButton>
       </div>
 
+      <div className={theater ? 'pointer-events-none absolute bottom-3 left-0 right-[76px] top-3 overflow-hidden rounded-[28px]' : 'contents'}>
       {/* Creator, caption, category and audio */}
       {/* Bottom-10 keeps the pills a clear 20px above the seek strip; while scrubbing the text steps
           aside for the time label. */}
-      <div data-reel-overlay="" className={`pointer-events-none absolute bottom-10 left-3 right-16 z-20 text-white transition-opacity duration-150 ${scrub ? 'opacity-0' : ''}`}>
+      <div data-reel-overlay="" className={`pointer-events-none absolute bottom-10 left-3 ${theater ? 'right-3' : 'right-16'} z-20 text-white transition-opacity duration-150 ${scrub ? 'opacity-0' : ''}`}>
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -518,6 +523,12 @@ function ReelCard({
             className={`pointer-events-auto mt-1.5 flex max-w-full items-center gap-1 text-left text-[12px] font-semibold text-white/90 ${SHADOW_TEXT} cp-hit`}
           >
             <MapPin size={12} aria-hidden className="shrink-0" /><span className="truncate">{reel.location}</span>
+          </button>
+        )}
+
+        {reel.location && onExploreTrips && (
+          <button type="button" onClick={() => onExploreTrips(placeNameOf(reel.location))} data-reel-explore="" className="cp-hit pointer-events-auto mt-2 flex h-7 max-w-full items-center rounded-full bg-[#2563EB] px-3 text-[11.5px] font-semibold text-white">
+            <span className="truncate">Explore trips to this place</span>
           </button>
         )}
 
@@ -562,7 +573,7 @@ function ReelCard({
 
       {/* Progress and scrubbing */}
       <div
-        className="absolute inset-x-0 bottom-0 z-30 h-5 touch-none"
+        className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 h-5 touch-none"
         onPointerDown={onScrubDown}
         onPointerMove={onScrubMove}
         onPointerUp={onScrubEnd}
@@ -584,6 +595,7 @@ function ReelCard({
           </span>
         </div>
       )}
+      </div>
     </article>
   );
 }

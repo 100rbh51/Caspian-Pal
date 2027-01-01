@@ -9,7 +9,7 @@ import {
 import { deleteDraft, newDraftId, saveDraft } from './reelDrafts';
 import PlaceInput from '../components/PlaceInput';
 import MentionInput from './MentionInput';
-import ReelCategoryPicker from './ReelCategoryPicker';
+import TopicPicker from '../components/TopicPicker';
 import { Choice } from './ReelTiles';
 import { useBackLayer } from '../backStack';
 
@@ -493,7 +493,7 @@ export default function ReelUploadSheet({ userId, fallbackUsername = '', draft =
               <PlaceInput value={location} onChange={setLocation} label="Place" placeholder="Where was this? e.g. Sahson, Prayagraj" className={`${ui.input} mt-1.5`} />
             </div>
 
-            <ReelCategoryPicker value={category} onChange={setCategory} />
+            <TopicPicker caption={caption} onCaption={setCaption} maxLength={REEL_CAPTION_MAX} category={category} onCategory={setCategory} />
 
             <fieldset className="m-0 border-0 p-0">
               <legend className={ui.label}>Audio</legend>

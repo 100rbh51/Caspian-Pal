@@ -1,9 +1,9 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark, CalendarDays, Check, ChevronDown, Compass, Eye, Hash, Heart, MapPin, Music2, Search, X
+  Bookmark, CalendarDays, ChevronDown, Compass, Eye, Hash, Heart, MapPin, Music2, Search, X
 } from 'lucide-react';
 import {
-  EmptyState, GridSkeleton, ListRowSkeleton, Sheet, SkeletonGroup, TravellerAvatar, VerifiedBadge
+  EmptyState, GridSkeleton, ListRowSkeleton, SkeletonGroup, TravellerAvatar, VerifiedBadge
 } from './travelUi';
 import { FollowButton } from './TravelerCards';
 import { followStateFor, useFollowAction } from './followActions';
@@ -21,6 +21,9 @@ import TripRow from './search/TripRow';
 import { LensTabs, PlacesLens, TravellersLens, TripsLens } from './search/TravelLenses';
 import { EMPTY_FINDER } from './search/travelPartners';
 import { CategoryIcon } from './reels/ReelCategoryPicker';
+import TopicSheet from './search/TopicSheet';
+import DiscoverEditorial from './search/DiscoverEditorial';
+import { useWideLayout } from './desktop/wide';
 
 const ReelsSection = lazy(() => import('./ReelsSection'));
 const PostViewer = lazy(() => import('./PostViewer'));
@@ -59,7 +62,7 @@ const countLine = (parts) => parts.filter(([count]) => Number(count) > 0).map(([
 // Tiles stay uniform: the picture and a small view or like count, nothing in the corners.
 function MediaGrid({ items, onOpen }) {
   return (
-    <div className="grid grid-cols-3 gap-px">
+    <div className="grid grid-cols-3 gap-px" data-media-grid="">
       {items.map((item) => {
         const isAlbum = !item.isReel && item.media_urls.length > 1;
         return (
@@ -88,40 +91,6 @@ function MediaGrid({ items, onOpen }) {
         );
       })}
     </div>
-  );
-}
-
-const MENU_ITEMS = [{ id: '', label: 'All', note: FOR_YOU_CHIP, chip: FOR_YOU_CHIP }, ...CATEGORIES.map((item) => ({ ...item, chip: item.label }))];
-
-/** Every Search category in one list: All (For You) first, the active one ticked. */
-function CategoryMenu({ chip, onPick, onClose }) {
-  return (
-    <Sheet title="Choose a category" onClose={onClose}>
-      <div role="radiogroup" aria-label="Category" className="-mx-2 pb-1">
-        {MENU_ITEMS.map((item) => {
-          const on = chip === item.chip;
-          return (
-            <button
-              key={item.chip}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onPick(item.chip)}
-              className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-1 text-left transition-colors duration-150 active:bg-white/[0.08] ${on ? 'bg-[#2563EB]/[0.14]' : 'hover:bg-white/[0.04]'}`}
-            >
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${on ? 'bg-[#2563EB] text-white' : 'bg-white/[0.06] text-cp-ink-2'}`}>
-                <CategoryIcon id={item.id} size={17} strokeWidth={2} aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold leading-5 text-cp-ink">{item.label}</span>
-                {item.note && <span className="block truncate text-xs leading-4 text-cp-sub">{item.note}</span>}
-              </span>
-              {on && <Check size={18} strokeWidth={2.4} className="shrink-0 text-cp-link" aria-hidden />}
-            </button>
-          );
-        })}
-      </div>
-    </Sheet>
   );
 }
 
@@ -318,6 +287,7 @@ export default function SearchSection({
   useEffect(() => { exploreRef.current = exploreState; });
   // Someone you block or mute anywhere in the app leaves these results at once.
   const { hidden: hiddenAuthors } = useHiddenAuthors();
+  const wide = useWideLayout();
   const exploreView = useMemo(() => (hiddenAuthors.size
     ? { ...exploreState, items: exploreState.items.filter((item) => !hiddenAuthors.has(item.user_id)) }
     : exploreState), [exploreState, hiddenAuthors]);
@@ -414,13 +384,13 @@ export default function SearchSection({
   // Trending destinations and hashtags for the focused, empty search box.
   const trendingKey = `${userId}|${refreshToken}`;
   useEffect(() => {
-    if (!userId || !(focused || lens === 'places') || trending.key === trendingKey) return undefined;
+    if (!userId || !(focused || wide || lens === 'places') || trending.key === trendingKey) return undefined;
     let cancelled = false;
     void searchCaspian(supabase, '', 10).then((next) => {
       if (!cancelled) setTrending({ key: trendingKey, destinations: next.trendingDestinations, tags: next.trendingTags });
     });
     return () => { cancelled = true; };
-  }, [focused, lens, supabase, trending.key, trendingKey, userId]);
+  }, [focused, lens, supabase, trending.key, trendingKey, userId, wide]);
   // Places: trending destinations first, then popular ones, a dozen in all.
   const placeTiles = useMemo(() => {
     const seen = new Set();
@@ -771,7 +741,7 @@ export default function SearchSection({
           )}
         </div>
       ) : searching ? (
-        <>
+        <div data-search-results="">
           <nav aria-label="Search results" className="native-scrollbar-hidden cp-glass-bar sticky top-[68px] z-20 flex shrink-0 overflow-x-auto px-2 shadow-[0_var(--cp-hair)_0_var(--cp-line)]">
             {tabs.map((name) => {
               const count = view.status === 'ready' && TAB_COUNT_KEY[name] ? Number(view.counts[TAB_COUNT_KEY[name]]) || 0 : 0;
@@ -806,7 +776,7 @@ export default function SearchSection({
               <p className="m-0 mt-1 text-sm text-cp-faint">Try a place, a trip name, a username or a #tag.</p>
             </div>
           ) : renderTab())}
-        </>
+        </div>
       ) : lens === 'trips' ? (
         <TripsLens supabase={supabase} finder={finder} onFinderChange={setFinder} hidden={hiddenAuthors} onOpenTrip={onOpenTrip} onCreateTrip={onCreateTrip} />
       ) : lens === 'travellers' ? (
@@ -828,6 +798,18 @@ export default function SearchSection({
         <PlacesLens destinations={placeTiles} onOpenPlace={openPlace} onCreateTrip={onCreateTrip} />
       ) : (
         <>
+          {wide && !activeCategory && (
+            <DiscoverEditorial
+              supabase={supabase}
+              hidden={hiddenAuthors}
+              places={placeTiles}
+              onOpenTrip={(trip) => onOpenTrip(trip.id)}
+              onOpenPlace={openPlace}
+              onAllTrips={() => pickLens('trips')}
+              onAllPlaces={() => pickLens('places')}
+              onCreateTrip={onCreateTrip}
+            />
+          )}
           <div role="group" aria-label="Explore" className="flex min-w-0 items-center gap-2 px-4 pb-2.5 pt-3.5">
             <button
               type="button"
@@ -841,12 +823,12 @@ export default function SearchSection({
               type="button"
               aria-haspopup="dialog"
               aria-expanded={categoryMenu}
-              aria-label={activeCategory ? `Category, ${activeCategory.label}. Change category` : 'Choose a category'}
+              aria-label={activeCategory ? `Topic, ${activeCategory.label}. Change topic` : 'Choose a topic'}
               onClick={() => setCategoryMenu(true)}
               className={`inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full pl-3.5 pr-2.5 text-[13px] font-medium transition duration-150 active:scale-[0.98] ${activeCategory ? 'bg-cp-ink text-cp-bg' : 'bg-cp-raised text-cp-ink-2 hover:text-cp-ink'} cp-hit`}
             >
               {activeCategory && <CategoryIcon id={activeCategory.id} size={15} strokeWidth={2} aria-hidden className="shrink-0" />}
-              <span className="min-w-0 truncate">{activeCategory ? activeCategory.label : 'Category'}</span>
+              <span className="min-w-0 truncate">{activeCategory ? activeCategory.label : 'Topics'}</span>
               <ChevronDown size={16} strokeWidth={2.2} aria-hidden className="shrink-0" />
             </button>
           </div>
@@ -873,7 +855,7 @@ export default function SearchSection({
         </>
       )}
 
-      {categoryMenu && showDiscover && <CategoryMenu chip={chip} onPick={pickChip} onClose={() => setCategoryMenu(false)} />}
+      {categoryMenu && showDiscover && <TopicSheet chip={chip} onPick={pickChip} onTag={(tag) => { setCategoryMenu(false); runSearch(`#${tag}`); }} onClose={() => setCategoryMenu(false)} />}
 
       <Suspense fallback={null}>
         {audioSheet && (
@@ -911,6 +893,8 @@ export default function SearchSection({
               onOpenProfile={onOpenProfile}
               onBrowseTag={browseTag}
               onBrowseCategory={browseCategory}
+              onOpenTrip={onOpenTrip}
+              onExploreTrips={(place) => { setReelViewer(null); cancelSearch(); pickLens('trips'); setFinder({ ...EMPTY_FINDER, destination: place }); }}
             />
           </Suspense>
         </div>

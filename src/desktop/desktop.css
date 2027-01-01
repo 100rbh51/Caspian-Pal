@@ -107,9 +107,17 @@
   [data-device-frame] [data-admin-review] { max-width: none; }
 
   /* Tabs that read best as one column. */
-  [data-device-frame] [data-stage='reels'] { padding-inline: max(0px, calc((100% - 460px) / 2)); background: #000; }
-  [data-device-frame] [data-stage='search'],
+  [data-device-frame] [data-stage='reels'] { background: #000; }
   [data-device-frame] [data-stage='profile'] > * { max-width: 935px; margin-inline: auto; }
+  /* Search fills the window: wider grids and two or three column lists. */
+  [data-device-frame] [data-stage='search'] { max-width: 1560px; margin-inline: auto; padding-inline: 12px; }
+  [data-device-frame] [data-stage='search'] header label { max-width: 720px; }
+  [data-device-frame] [data-stage='search'] [data-search-lenses] { max-width: 560px; }
+  [data-device-frame] [data-stage='search'] [data-media-grid] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; padding-inline: 16px; }
+  [data-device-frame] [data-stage='search'] [data-media-grid] > button { border-radius: 14px; }
+  [data-device-frame] [data-stage='search'] [data-search-lens] ul,
+  [data-device-frame] [data-stage='search'] [data-search-results] ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); align-content: start; column-gap: 16px; }
+  [data-device-frame] [data-stage='search'] [data-search-lens='places'] > ul { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 
   /* Feed in the middle, companion column beside it. */
   [data-device-frame] [data-home-columns] {

@@ -9,6 +9,7 @@ import { tripCoverFor } from '../trips/tripCovers';
 import { userError } from '../userMessages';
 import { compactCount } from '../reels/reelsApi';
 import TripRow from './TripRow';
+import TravellerFallback from './TravellerFallback';
 import { DATE_SLACK_DAYS, findTravelPartners, findTrips } from './travelPartners';
 
 // The one-tap sections at the top of Search: Discover (the photo and Reel grid), Trips, Places and
@@ -261,13 +262,18 @@ export function TravellersLens({
           </ul>
         </>
       ) : (
-        <EmptyState
-          icon={ShieldCheck}
-          title={where ? `No verified travellers heading to ${where}${datesPhrase(finder)} yet` : 'No verified travellers with upcoming trips yet'}
-          description="Host a trip there and travellers going the same way can find you here."
-          actionLabel={typeof onCreateTrip === 'function' ? 'Plan a trip' : ''}
-          onAction={onCreateTrip}
-          className="py-12"
+        <TravellerFallback
+          supabase={supabase}
+          destination={finder.destination.trim()}
+          viewerId={viewerId}
+          hidden={hidden}
+          followingUserIds={followingUserIds}
+          pendingFollowUserIds={pendingFollowUserIds}
+          followBusyIds={followBusyIds}
+          onToggleFollow={onToggleFollow}
+          onOpenProfile={onOpenProfile}
+          onOpenTrip={onOpenTrip}
+          onCreateTrip={onCreateTrip}
         />
       ))}
     </div>
