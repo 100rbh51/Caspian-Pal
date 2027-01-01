@@ -12,6 +12,7 @@ import { ui } from './travelTheme';
 import { useBackLayer } from './backStack';
 import { OFFLINE_MESSAGE, isNetworkError } from './userMessages';
 
+import CoTravellerReview from './trips/CoTravellerReview';
 const BUCKET = 'verification-docs';
 const LINK_SECONDS = 300;
 const TABS = [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['revoked', 'Revoked']];
@@ -291,6 +292,7 @@ export default function AdminReviewScreen({ supabase, onClose, onOpenProfile }) 
       </header>
 
       <div className="native-scrollbar-hidden min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3" style={{ paddingBottom: 'max(1rem, var(--cp-safe-bottom))' }}>
+        {tab === 'pending' && <CoTravellerReview supabase={supabase} onOpenPhoto={(url, label) => setPhoto({ url, label })} />}
         {notice && <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs font-semibold text-cp-good">{notice}</p>}
         {error && <p role="alert" className="flex items-start gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-cp-danger"><CircleAlert size={14} className="mt-px shrink-0" />{error}</p>}
         {state === 'loading' && <SkeletonGroup label="Loading ID checks" className="py-2"><ListRowSkeleton rows={3} /></SkeletonGroup>}

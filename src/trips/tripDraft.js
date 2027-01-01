@@ -42,7 +42,17 @@ export function writeTripDraft(userId, form, stops) {
 export const readDraftCover = (userId) => withCovers('readonly', (store) => store.get(userId));
 export const writeDraftCover = (userId, file) => withCovers('readwrite', (store) => (file ? store.put(file, userId) : store.delete(userId)));
 
+const docKey = (userId, id) => `${userId}:doc:${id}`;
+export const writeDraftDoc = (userId, id, blob) => withCovers('readwrite', (store) => store.put(blob, docKey(userId, id)));
+export async function readDraftDocs(userId, people = []) {
+  const found = await Promise.all(people.map(async (person) => [person.id, await withCovers('readonly', (store) => store.get(docKey(userId, person.id)))]));
+  return Object.fromEntries(found.filter(([, blob]) => blob));
+}
+
 export function clearTripDraft(userId) {
+  (readTripDraft(userId)?.form?.co_travellers || []).forEach((person) => {
+    void withCovers('readwrite', (store) => store.delete(docKey(userId, person.id)));
+  });
   try {
     localStorage.removeItem(fieldsKey(userId));
   } catch {

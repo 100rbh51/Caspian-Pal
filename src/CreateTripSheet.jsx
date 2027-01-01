@@ -13,8 +13,9 @@ import { CostSplitIcon, CostSplitTags, Sheet } from './travelUi';
 import { ui } from './travelTheme';
 import RouteBuilder from './RouteBuilder';
 import { HostPartyFields } from './trips/HostParty';
-import { partyErrors, saveParty } from './trips/partyDetails';
-import { clearTripDraft, readDraftCover, readTripDraft, writeDraftCover, writeTripDraft } from './trips/tripDraft';
+import { partyErrors, saveParty, newCoTraveller, savedCoTraveller } from './trips/partyDetails';
+import { clearTripDraft, readDraftCover, readTripDraft, writeDraftCover, writeTripDraft, readDraftDocs, writeDraftDoc } from './trips/tripDraft';
+import { ageOn } from './idVerification';
 import { STOP_COLUMNS, mainDestinationOf, newStop, normalizeStops, stopsPayload } from './tripRoute';
 import { placeByName } from './placeSearch';
 import { ESTIMATE_FIELDS, equalShare, equalShareRupees, formatMoney } from './tripMoney';
@@ -141,6 +142,8 @@ export default function CreateTripSheet({
     setDraftNote('');
     setForm(initialForm(tripDefaults || {}, hostGender, null));
     setStops([]);
+    setDocs({});
+    setStep(1);
     setErrors({});
     setCover({ url: '', file: null, preview: '' });
   };
@@ -156,6 +159,21 @@ export default function CreateTripSheet({
     setCover({ url: '', file, preview: URL.createObjectURL(file) });
   };
   const clearCover = () => { setCoverNote(''); setCover({ url: '', file: null, preview: '' }); };
+  const [step, setStep] = useState(1);
+  // Covered document photos, by co-traveller id. Uploaded only when the trip is published or saved.
+  const [docs, setDocs] = useState({});
+  useEffect(() => {
+    if (!draft) return undefined;
+    let active = true;
+    void readDraftDocs(currentUser.id, draft.form.co_travellers).then((found) => { if (active) setDocs((now) => ({ ...found, ...now })); });
+    return () => { active = false; };
+  }, [currentUser?.id, draft]);
+  const addDoc = (id, blob) => {
+    setDocs((now) => ({ ...now, [id]: blob }));
+    if (keepDraft) void writeDraftDoc(currentUser.id, id, blob);
+    setErrors((previous) => ({ ...previous, [`co_${id}`]: undefined }));
+  };
+  useEffect(() => { document.querySelector('[data-trip-form]')?.scrollIntoView({ block: 'start' }); }, [step]);
   // Your details and co-travellers: offered once the database can keep them.
   const [partyOn, setPartyOn] = useState(false);
   useEffect(() => {
@@ -170,15 +188,22 @@ export default function CreateTripSheet({
   useEffect(() => {
     let active = true;
     void Promise.all([
-      supabase.from('profiles').select('full_name').eq('id', currentUser?.id).maybeSingle(),
-      editing ? supabase.rpc('caspian_trip_party', { p_trip_id: editTrip.id }) : Promise.resolve({ data: null })
-    ]).then(([profile, party]) => {
+      supabase.from('profiles').select('full_name,city').eq('id', currentUser?.id).maybeSingle(),
+      editing ? supabase.rpc('caspian_trip_party', { p_trip_id: editTrip.id }) : Promise.resolve({ data: null }),
+      editing ? supabase.rpc('caspian_my_trip_travellers', { p_trip_id: editTrip.id }) : Promise.resolve({ data: null })
+    ]).then(([profile, party, records]) => {
       if (!active) return;
       setForm((now) => ({
         ...now,
         host_name: now.host_name || party.data?.host_name || profile.data?.full_name || '',
         host_phone: now.host_phone || party.data?.phone || '',
-        co_travellers: now.co_travellers?.length ? now.co_travellers : party.data?.co_travellers || []
+        host_dob: now.host_dob || records.data?.host_dob || '',
+        home_city: now.home_city || records.data?.home_city || profile.data?.city || '',
+        party_consent: now.party_consent || Boolean(records.data?.travellers?.length),
+        // People added before ages were asked for show up again, to be completed.
+        co_travellers: now.co_travellers?.length ? now.co_travellers
+          : records.data?.travellers?.length ? records.data.travellers.map(savedCoTraveller)
+            : (party.data?.co_travellers || []).map((person) => ({ ...newCoTraveller('adult'), ...person }))
       }));
     });
     return () => { active = false; };
@@ -242,7 +267,9 @@ export default function CreateTripSheet({
     : '';
   const coverSrc = cover.preview || cover.url || (destination ? tripCoverFor(destination, origin) : '');
 
-  const validate = () => {
+  // Which step each problem belongs to.
+  const stepOf = (key) => (/^(host_|home_city|co_|party_)/.test(key) ? 1 : ['stops', 'start_date', 'end_date', 'max_companions'].includes(key) ? 2 : 3);
+  const validate = (upTo = 3) => {
     const next = {};
     const named = stops.filter((stop) => String(stop.place_name || '').trim().length >= 2);
     if (!stops.length) next.stops = 'Add where the trip starts and where it goes.';
@@ -268,14 +295,18 @@ export default function CreateTripSheet({
     if (estimate > 0 && !inBudget(budget)) next.estimate = BUDGET_RANGE;
     if (estimate === 0 && form.budget_per_person === '') next.budget_per_person = 'Add a cost estimate above, or a budget per person in whole rupees.';
     else if (estimate === 0 && !inBudget(budget)) next.budget_per_person = BUDGET_RANGE;
-    if (partyOn) Object.assign(next, partyErrors(form, form.gender_preference));
+    if (partyOn) Object.assign(next, partyErrors(form, form.gender_preference, docs, Boolean(travellerProfile?.is_verified)));
     if (!hostGenderAllows(hostGender, form.gender_preference)) next.gender_preference = `Only ${form.gender_preference === 'Girls Only' ? 'female' : 'male'} hosts can create ${form.gender_preference} trips.`;
+    Object.keys(next).forEach((key) => { if (stepOf(key) > upTo) delete next[key]; });
     setErrors(next);
-    if (Object.keys(next).length) {
-      window.requestAnimationFrame(() => document.querySelector('[data-trip-form] [data-invalid="true"], [data-trip-form] [aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    const keys = Object.keys(next);
+    if (keys.length) {
+      setStep(Math.min(...keys.map(stepOf)));
+      window.setTimeout(() => document.querySelector('[data-trip-form] [data-invalid="true"], [data-trip-form] [aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
     }
-    return Object.keys(next).length === 0;
+    return keys.length === 0;
   };
+  const goNext = () => { if (validate(step)) setStep(step + 1); };
 
   const tripFields = () => ({
     title: form.title.trim(),
@@ -318,10 +349,13 @@ export default function CreateTripSheet({
 
   const submit = async (event) => {
     event.preventDefault();
+    // Enter on an earlier step moves on rather than publishing.
+    if (step < 3) { goNext(); return; }
     if (busy || locked || !currentUser?.id || !validate()) return;
     if (!editing && !travellerProfile?.is_verified) {
       const saved = writeTripDraft(currentUser.id, form, stops);
       if (cover.file) void writeDraftCover(currentUser.id, cover.file);
+      Object.entries(docs).forEach(([id, blob]) => void writeDraftDoc(currentUser.id, id, blob));
       setKeepDraft(saved);
       setDraftNote(saved
         ? 'Draft saved on this device. Verify your ID, then publish.'
@@ -357,7 +391,7 @@ export default function CreateTripSheet({
     const oldPath = editing ? hostCoverPath(editTrip?.cover_url) : '';
     if (oldPath && oldPath !== hostCoverPath(data.cover_url || '')) void supabase.storage.from(MEDIA_BUCKET).remove([oldPath]);
     const stopsError = await saveStops(data.id);
-    const { error: partyError } = partyOn ? await saveParty(supabase, data.id, form) : { error: null };
+    const { error: partyError } = partyOn ? await saveParty(supabase, currentUser.id, data.id, form, docs) : { error: null };
     if (partyError) console.error('Trip party save error:', partyError.message);
     else if (partyOn) data = { ...data, party_size: partySize };
     setBusy(false);
@@ -413,25 +447,41 @@ export default function CreateTripSheet({
   return (
     <Sheet
       wide
-      title={editing ? 'Edit trip' : 'Host a trip'}
+      title={editing ? 'Edit trip' : 'Plan a trip'}
       onClose={onClose}
       busy={busy}
       footer={(
         <>
           {serverError && <p role="alert" className="mb-2 text-xs text-cp-danger">{serverError}</p>}
-          {!locked && (estimate > 0 || destination) && (
+          {!locked && step > 1 && (estimate > 0 || destination) && (
             <p className="mb-2 flex items-center justify-between gap-2 text-[11px] tabular-nums text-cp-sub">
               <span className="truncate">{destination ? `${originName ? `${originName} → ` : ''}${destinationName}` : 'Add your route'}{lengthLabel ? ` · ${lengthLabel.split(' · ')[0]}` : ''}</span>
               <span className="shrink-0 font-semibold text-cp-ink">{!inBudget(budget) ? '' : estimate > 0 ? `${formatMoney(perPerson)} / person` : perPersonLabel(budget)}</span>
             </p>
           )}
-          <button type="submit" form="cp-create-trip" disabled={busy || locked || stopsState === 'loading'} className={`${ui.primary} mb-1 h-12 w-full text-[15px]`} data-trip-submit>
-            {busy ? (editing ? 'Saving…' : 'Publishing…') : editing ? 'Save changes' : 'Publish trip'}
-          </button>
+          <div className="mb-1 flex gap-2">
+            {step > 1 && <button key="back" type="button" onClick={() => setStep(step - 1)} disabled={busy} className={`${ui.secondary} h-12 px-5 text-[15px]`} data-trip-back="">Back</button>}
+            {step < 3
+              ? <button key="next" type="button" onClick={goNext} disabled={busy} className={`${ui.primary} h-12 flex-1 text-[15px]`} data-trip-next="">{step === 1 ? 'Next: route and map' : 'Next: budget'}</button>
+              : (
+                <button key="submit" type="submit" form="cp-create-trip" disabled={busy || locked || stopsState === 'loading'} className={`${ui.primary} h-12 flex-1 text-[15px]`} data-trip-submit>
+                  {busy ? (editing ? 'Saving…' : 'Publishing…') : editing ? 'Save changes' : 'Publish trip'}
+                </button>
+              )}
+          </div>
         </>
       )}
     >
       <form id="cp-create-trip" data-trip-form="" onSubmit={submit} noValidate className="space-y-3 pt-1">
+        <ol className="grid grid-cols-3 gap-1.5" aria-label="Steps">
+          {["Who's travelling", 'Route and map', 'Budget and publish'].map((label, index) => (
+            <li key={label} className="min-w-0">
+              <button type="button" onClick={() => { if (index + 1 < step) setStep(index + 1); else if (index + 1 > step && validate(index)) setStep(index + 1); }} aria-current={step === index + 1 ? 'step' : undefined} className={`block w-full border-t-[3px] pt-1.5 text-left text-[11px] font-semibold leading-tight ${step === index + 1 ? 'border-[#2563EB] text-cp-ink' : step > index + 1 ? 'border-[#2563EB]/50 text-cp-sub' : 'border-cp-line text-cp-faint'}`} data-trip-step={index + 1}>
+                {label}
+              </button>
+            </li>
+          ))}
+        </ol>
         {draftNote && (
           <p role="status" data-trip-draft="" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[0.05] px-3 py-2.5 text-xs text-cp-ink">
             <span className="min-w-0">{draftNote}</span>
@@ -447,13 +497,12 @@ export default function CreateTripSheet({
           </p>
         )}
         <fieldset disabled={locked || busy} className="min-w-0 space-y-4">
-          {partyOn && (
-            <Section number={1} id="trip-host" icon={Users} title="Your details & co-travellers" hint="One account can bring two or more people.">
-              <HostPartyFields form={form} errors={errors} update={update} />
-            </Section>
-          )}
+          {step === 1 && (partyOn
+            ? <HostPartyFields form={form} errors={errors} update={update} docs={docs} onDoc={addDoc} verified={Boolean(travellerProfile?.is_verified)} />
+            : <p className="text-[13px] text-cp-sub">You are the lead traveller. Continue to plan the route.</p>)}
 
-          <Section number={partyOn ? 2 : 1} id="trip-route" icon={Route} title="Route and stops" hint="Your start, each stop and how you travel.">
+          {step === 2 && (<>
+          <Section number={1} id="trip-route" icon={Route} title="Route and stops" hint="Your start, each stop and how you travel.">
             <div data-invalid={Boolean(errors.stops)}>
               {stopsState === 'loading'
                 ? <div role="status" aria-label="Loading the route" className="space-y-2.5"><span className="cp-skeleton block h-11 rounded-xl" /><span className="cp-skeleton block h-11 rounded-xl" /></div>
@@ -488,7 +537,7 @@ export default function CreateTripSheet({
             )}
           </Section>
 
-          <Section number={partyOn ? 3 : 2} id="trip-dates" icon={CalendarDays} title="Dates and group size">
+          <Section number={2} id="trip-dates" icon={CalendarDays} title="Dates and group size">
             <CaspianDateRange
               from={form.start_date}
               to={form.end_date}
@@ -515,8 +564,18 @@ export default function CreateTripSheet({
               <p className="mt-1 text-[11px] text-cp-sub">{errors.max_companions ? <span className="text-cp-danger">{errors.max_companions}</span> : `A group of ${people}: you${partySize > 1 ? `, ${partySize - 1} with you` : ''} and ${companions} companion${companions === 1 ? '' : 's'}.`}</p>
             </div>
           </Section>
+          </>)}
 
-          <Section number={partyOn ? 4 : 3} id="trip-costs" icon={Wallet} title="Cost estimate" hint="The group total for each. We work out the equal share.">
+          {step === 3 && (<>
+          {partyOn && (
+            <div className="rounded-xl border border-white/[0.08] p-3 text-[12.5px]" data-trip-summary="">
+              <p className="font-semibold text-cp-ink">{partySize === 1 ? 'Just you' : `${partySize} of you`}{companions ? `, ${companions} open seat${companions === 1 ? '' : 's'}` : ''}</p>
+              <p className="mt-0.5 text-cp-sub">{[form.host_name, ...(form.co_travellers || []).map((person) => `${person.name} (${ageOn(person.dob)})`)].filter(Boolean).join(', ')}</p>
+              <p className="mt-0.5 text-cp-sub">{stops.map((stop) => placeNameOf(stop.place_name)).join(' → ')}{lengthLabel ? ` · ${lengthLabel.split(' · ')[0]}` : ''}</p>
+              {inBudget(budget) && <p className="mt-0.5 font-semibold text-cp-link">{estimate > 0 ? `${formatMoney(perPerson)} / person` : perPersonLabel(budget)}</p>}
+            </div>
+          )}
+          <Section number={1} id="trip-costs" icon={Wallet} title="Cost estimate" hint="The group total for each. We work out the equal share.">
             <div className="space-y-2">
               {ESTIMATE_FIELDS.map((field) => (
                 <label key={field.key} className="flex items-center gap-2.5" data-invalid={Boolean(errors[field.key])}>
@@ -567,7 +626,7 @@ export default function CreateTripSheet({
             <TripCostBreakdown share={estimate > 0 ? perPerson : budget} settings={monetization} className="mt-3" />
           </Section>
 
-          <Section number={partyOn ? 5 : 4} id="trip-safety" icon={ShieldCheck} title="Safety and who can join" hint="Everyone who asks to join has a verified government ID.">
+          <Section number={2} id="trip-safety" icon={ShieldCheck} title="Safety and who can join" hint="Everyone who asks to join has a verified government ID.">
             <fieldset data-invalid={Boolean(errors.gender_preference)} className="min-w-0">
               <legend className={ui.label}>Who can join</legend>
               <div className="mt-1 grid grid-cols-3 gap-2">
@@ -607,7 +666,7 @@ export default function CreateTripSheet({
             </label>
           </Section>
 
-          <Section number={partyOn ? 6 : 5} id="trip-about" icon={PenLine} title="About the trip">
+          <Section number={3} id="trip-about" icon={PenLine} title="About the trip">
             <label className={ui.label}>
               Trip title
               <input value={form.title} maxLength={80} onChange={(event) => update('title', event.target.value)} placeholder={titleIdea || 'e.g. Manali long weekend under ₹6,000'} className={`${ui.input} mt-1`} aria-invalid={Boolean(errors.title)} data-trip-title />
@@ -624,6 +683,7 @@ export default function CreateTripSheet({
               <span className="mt-1 block text-right text-[10px] font-normal text-cp-faint">{form.description.length}/1000</span>
             </label>
           </Section>
+          </>)}
         </fieldset>
         <p className="text-[11px] leading-relaxed text-cp-faint">
           Your trip is shown with your profile. Live location is never shared; only you update the journey stages.

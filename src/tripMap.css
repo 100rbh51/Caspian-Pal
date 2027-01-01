@@ -155,4 +155,8 @@
 }
 
 /* CARTO's Dark Matter tiles are already dark. */
-:root:not([data-theme='light']) .cp-map-carto.leaflet-container .leaflet-tile-pane { filter: none; }
+:root:not([data-theme='light']) .cp-map-vector.leaflet-container .leaflet-tile-pane { filter: none; }
+.cp-map-lang.leaflet-control { margin-bottom: 26px; }
+.cp-map-lang { display: flex; overflow: hidden; border-radius: 999px; border: 1px solid var(--cp-line); background: var(--cp-card); }
+.cp-map-lang button { min-height: 32px; padding: 0 10px; border: 0; background: transparent; color: var(--cp-sub); font: 600 12px var(--cp-font); cursor: pointer; }
+.cp-map-lang button[aria-pressed='true'] { background: #2563EB; color: #fff; }

@@ -279,7 +279,7 @@ const PRIVACY = {
             'Only the host and members of that trip can see it. It never appears on your profile or to anyone else.',
             'Sharing works while Caspian Pal is open. It stops when you turn it off, leave the trip or the trip is completed, and your last location is then cleared. We don’t keep a history of where you have been.',
             'Caspian Pal doesn’t track your location in the background.',
-            'Maps show tiles and place names from OpenStreetMap, so your phone contacts their servers when you view a map, search for a place, or open a place that isn’t in the app’s own list of places (to find it on the map). While you type a stop for a trip, or a place in the From filter on Trips, what you have typed is also sent to two place search services, Open-Meteo and Photon, to suggest places. The same happens when a place you open isn’t found on the map.',
+            'Maps are drawn from OpenStreetMap data with tiles from OpenFreeMap (or OpenStreetMap’s own tiles if your device cannot draw them), so your phone contacts those servers when you view a map, search for a place, or open a place that isn’t in the app’s own list of places (to find it on the map). While you type a stop for a trip, or a place in the From filter on Trips, what you have typed is also sent to two place search services, Open-Meteo and Photon, to suggest places. The same happens when a place you open isn’t found on the map.',
             ...(import.meta.env?.VITE_GOOGLE_MAPS_API_KEY ? ['Route maps and stop search use Google Maps Platform, so what you type there and the places on those maps are sent to Google.'] : []),
             'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Maps and directions stay inside the app. The trip status message you can share includes a map link to your last shared location, so the person you send it to can find you.',
             'Your home city is only what you type in your profile.'
@@ -332,6 +332,7 @@ const PRIVACY = {
             'Everything travels over encrypted connections (HTTPS) and is encrypted where it is stored.',
             'Access rules on our database let each member reach only what they are allowed to see.',
             'ID photos sit in a private storage area that only the review team can open.',
+            'When you plan a trip for other people, we keep each co-traveller’s name, date of birth, relation and gender, and your own date of birth and home city. An adult’s government ID (number blacked out on your device) or a child’s birth certificate or school ID is seen only by you and our review team, and is deleted once it has been checked. Other members never see these documents or ages.',
             'Messages are stored on our servers so they sync across your phones. They are protected in transit and at rest, but they are not end-to-end encrypted.'
           ]
         },
@@ -680,7 +681,7 @@ const OPEN_SOURCE = {
       blocks: [
         {
           list: [
-            'Map tiles and map data © OpenStreetMap contributors, under the Open Database Licence (ODbL).',
+            'Map data © OpenStreetMap contributors, under the Open Database Licence (ODbL). Map tiles by OpenFreeMap, © OpenMapTiles, drawn with MapLibre (BSD 3-Clause License).',
             'Place search uses Nominatim and Photon, with OpenStreetMap data, and Open-Meteo, with GeoNames data (CC BY 4.0).',
             'Directions use OSRM (BSD 2-Clause License), with OpenStreetMap data.'
           ]
