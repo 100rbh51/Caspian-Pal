@@ -1,7 +1,7 @@
 // Chooses between the caspianpal.me website and the app (rules in src/website/siteRoute.js) and
 // moves between them without a reload. The app's code loads only when the app opens, so the
 // website paints fast; the Android app always opens the app.
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import LandingPage from './website/LandingPage.jsx'
 import { APP_PATH, onRouteChange, routeFor } from './website/siteRoute.js'
@@ -26,6 +26,12 @@ export default function Root() {
   const [route, setRoute] = useState(currentRoute)
 
   useEffect(() => onRouteChange(() => setRoute(currentRoute())), [])
+
+  // The built homepage marks the container as website markup, and index.html hides that away from
+  // the website. The app draws into the same container, so the mark has to go when it takes over.
+  useLayoutEffect(() => {
+    if (route !== 'site') document.getElementById('root')?.removeAttribute('data-prerendered')
+  }, [route])
 
   // The page's title, canonical address and backdrop follow the experience on screen.
   useEffect(() => {
