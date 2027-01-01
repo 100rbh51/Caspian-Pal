@@ -283,6 +283,7 @@ const PRIVACY = {
             ...(import.meta.env?.VITE_GOOGLE_MAPS_API_KEY ? ['Route maps and stop search use Google Maps Platform, so what you type there and the places on those maps are sent to Google.'] : []),
             'Directions send your current position, or the trip’s start, and the destination to a public routing service (OSRM, with OpenStreetMap data) to work out the way. Caspian Pal doesn’t store that position. Maps and directions stay inside the app. The trip status message you can share includes a map link to your last shared location, so the person you send it to can find you.',
             'Your home city is only what you type in your profile.',
+            'When you send a message through the contact form on our website, your name, email address, topic and message are saved so we can reply.',
             'The photos of places across India on our website load from Wikimedia Commons, so your browser contacts Wikimedia’s servers while they change.'
           ]
         }

@@ -226,22 +226,31 @@ function Questions() {
 }
 
 function Contact() {
-  const row = 'flex min-h-16 items-center gap-3.5 rounded-2xl border border-black/[0.07] bg-[#FAF9F6] px-3 text-[16px] min-[430px]:px-4 font-semibold text-[#090D16]';
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(EMAIL).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
+  const row = 'flex min-h-[72px] items-center gap-3 rounded-2xl border border-black/[0.07] bg-[#FAF9F6] px-3 font-semibold text-[#090D16] min-[430px]:px-4';
   const icon = 'flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EFF5FF] text-[#2563EB]';
   return (
     <section id="contact" aria-labelledby="cp-site-contact" className="relative isolate scroll-mt-24 px-5 py-16 sm:px-8 sm:py-20">
       <Terrain />
-      <div data-reveal="" className="mx-auto grid max-w-[1200px] gap-10 rounded-3xl border border-black/[0.07] bg-white/95 p-6 shadow-[0_30px_60px_-36px_rgba(15,23,42,0.4)] sm:p-10 lg:grid-cols-12 lg:gap-12">
-        <div className="lg:col-span-5">
-          <h2 id="cp-site-contact" className={h2}>Contact us</h2>
-          <p className="m-0 mt-4 text-[17px] leading-relaxed text-[#4A4F5A]">Questions, a problem with your account or a safety concern: write or call.</p>
+      <div data-reveal="" className="mx-auto grid max-w-[1200px] gap-10 rounded-3xl border border-black/[0.07] bg-white/95 p-6 shadow-xl backdrop-blur-xl sm:p-12 lg:grid-cols-12 lg:gap-12">
+        <div className="flex min-w-0 flex-col lg:col-span-5">
+          <h2 id="cp-site-contact" className="cp-display m-0 text-3xl font-bold tracking-tight text-[#090D16] sm:text-5xl">Contact us</h2>
+          <p className="m-0 mt-3 text-[17px] leading-relaxed text-[#4A4F5A]">Questions, a problem with your account or a safety concern: write or call.</p>
           <div className="mt-7 grid gap-3">
-            <a href={`mailto:${EMAIL}`} className={`${row} hover:border-[#2563EB]`}><span className={icon}><Mail size={18} aria-hidden /></span><span className="min-w-0 break-all text-[14px] min-[430px]:text-[16px]">{EMAIL}</span></a>
+            <div className={row}>
+              <span className={icon}><Mail size={18} aria-hidden /></span>
+              <a href={`mailto:${EMAIL}`} className="min-w-0 flex-1 break-all text-[13.5px] underline-offset-4 hover:underline min-[430px]:text-[16px]">{EMAIL}</a>
+              <button type="button" onClick={copy} aria-label="Copy email address" className="min-h-11 shrink-0 rounded-full border border-[#DDE0E6] bg-white px-3 text-[13px] font-semibold hover:border-[#2563EB]" data-site-copy="">{copied ? 'Copied' : 'Copy'}</button>
+            </div>
             <a href={PHONE_HREF} className={`${row} hover:border-[#2563EB]`}><span className={icon}><Phone size={18} aria-hidden /></span>{PHONE_DISPLAY}</a>
-            <p className={`${row} m-0`}><span className={icon}><MapPin size={18} aria-hidden /></span>Ghaziabad, Uttar Pradesh</p>
+            <p className={`${row} m-0`}><span className={icon}><MapPin size={18} aria-hidden /></span>Ghaziabad, Uttar Pradesh, India</p>
           </div>
+          <p className="m-0 mt-6 inline-flex items-center gap-2.5 self-start rounded-full border border-[#16A34A]/25 bg-[#F0FDF4] px-4 py-2.5 text-[13.5px] font-semibold text-[#14532D] lg:mt-auto">
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-[#16A34A] ring-4 ring-[#16A34A]/15" />Typical reply within 24 hours · 7 days a week
+          </p>
         </div>
-        <div className="lg:col-span-7"><ContactForm email={EMAIL} /></div>
+        <div className="min-w-0 lg:col-span-7"><ContactForm email={EMAIL} /></div>
       </div>
     </section>
   );
