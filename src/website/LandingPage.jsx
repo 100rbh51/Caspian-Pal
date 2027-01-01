@@ -266,7 +266,8 @@ function SiteFooter() {
       <AppLink key="register" to={REGISTER_PATH} className={footerLink}>Create account</AppLink>,
       <AppLink key="login" to={LOGIN_PATH} className={footerLink}>Log in</AppLink>,
       <a key="p" href="/privacy" className={footerLink}>Privacy Policy</a>,
-      <a key="t" href="/terms" className={footerLink}>Terms of Service</a>
+      <a key="t" href="/terms" className={footerLink}>Terms of Service</a>,
+      <a key="d" href="/privacy#delete-account" className={footerLink}>Delete your account</a>
     ]],
     ['Contact', [
       <a key="m" href={`mailto:${EMAIL}`} className={`${footerLink} break-all`} data-site-email=""><Mail size={16} aria-hidden className="shrink-0" />{EMAIL}</a>,

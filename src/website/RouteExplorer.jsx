@@ -29,7 +29,7 @@ export default function RouteExplorer({ onExplore, aside }) {
   ];
 
   return (
-    <section id="routes" aria-labelledby="cp-site-routes" className="relative isolate scroll-mt-8 px-5 py-12 sm:px-8 sm:py-14">
+    <section id="routes" aria-labelledby="cp-site-routes" className="relative isolate scroll-mt-6 px-5 pb-12 pt-24 sm:scroll-mt-4 sm:px-8 sm:pb-14 sm:pt-28">
       <Terrain horizon={0.08} />
       <div className="mx-auto max-w-[1200px]">
         <div data-reveal="" className="flex flex-col items-start gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-10">

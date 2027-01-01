@@ -91,7 +91,7 @@ const TABS = [
 export default function AppPreview() {
   const [tab, setTab] = useState(TABS[0][0]);
   return (
-    <div id="inside" role="region" aria-labelledby="cp-site-app" className="flex min-w-0 scroll-mt-24 flex-col rounded-3xl lg:scroll-mt-[178px] border border-white/10 bg-[#0B1220] p-5 text-white sm:p-6 lg:py-5 shadow-[0_20px_50px_-20px_rgba(15,23,42,0.45)] lg:col-span-5">
+    <div id="inside" role="region" aria-labelledby="cp-site-app" className="flex min-w-0 scroll-mt-[136px] flex-col rounded-3xl lg:scroll-mt-[218px] border border-white/10 bg-[#0B1220] p-5 text-white sm:p-6 lg:py-5 shadow-[0_20px_50px_-20px_rgba(15,23,42,0.45)] lg:col-span-5">
       <h3 id="cp-site-app" className="cp-display m-0 text-[20px] font-bold leading-tight text-white">Inside Caspian</h3>
       <p className="m-0 mt-1 text-[13.5px] leading-snug text-white/65">Interactive preview · Sample Indian itinerary</p>
       <div role="tablist" aria-label="Sample screens" className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.07] p-1">
