@@ -12,7 +12,7 @@ import { supabase } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
-import { TRAVEL_PROFILE_COLUMNS, formatDateRange, isMissingSchemaError, tripTitleOf } from './tripUtils';
+import { placeNameOf, TRAVEL_PROFILE_COLUMNS, formatDateRange, isMissingSchemaError, tripTitleOf } from './tripUtils';
 import SideRail from './desktop/SideRail';
 import HomeRail from './desktop/HomeRail';
 import SignInShowcase from './desktop/SignInShowcase';
@@ -566,7 +566,7 @@ const FeedCard = React.memo(function FeedCard({
   // The place is a quiet line under the name that opens it in Search; a post linked to a trip gets
   // one compact pill with the trip's name and dates.
   const headerPlace = item.location || '';
-  const subtitle = headerPlace ? '' : isSuggested ? 'Suggested for you' : '';
+  const subtitle = !isReel && item.trip ? 'Trip story' : headerPlace ? '' : isSuggested ? 'From the travel community' : '';
   const tripDates = item.trip?.start_date && item.trip?.end_date ? formatDateRange(item.trip) : '';
   const viewsCount = Number(item.views_count) || 0;
   const showViews = isReel || item.views_count != null;
@@ -608,7 +608,7 @@ const FeedCard = React.memo(function FeedCard({
           </div>
           {headerPlace && (
             <button type="button" onClick={() => actions.openPlace(headerPlace)} aria-label={`Place: ${headerPlace}. Open the place`} data-post-place="" className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-[13px] font-medium leading-tight text-cp-ink-3 cp-hit">
-              <MapPin size={13} strokeWidth={2.25} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">{headerPlace}</span>
+              <MapPin size={13} strokeWidth={2.25} aria-hidden className="shrink-0 text-cp-link" />{!isReel && !item.trip && <span className="shrink-0 text-cp-sub">Route check-in ·</span>}<span className="truncate">{headerPlace}</span>
             </button>
           )}
           {subtitle && <p className="m-0 truncate text-xs leading-tight text-cp-sub">{subtitle}</p>}
@@ -749,14 +749,29 @@ const FeedCard = React.memo(function FeedCard({
           </p>
         )}
         {!isReel && item.trip && (
-          <button type="button" onClick={() => actions.openTrip(item.trip.id)} aria-label={`Open trip: ${tripTitleOf(item.trip)}`} data-post-trip="" className="mt-2.5 flex h-9 max-w-full items-center gap-2 rounded-full bg-cp-raised py-1 pl-3 pr-1 text-left text-[13px] leading-none transition active:scale-[0.98] cp-hit">
-            <Route size={14} aria-hidden className="shrink-0 text-cp-link" />
-            <span className="min-w-0 truncate font-semibold text-cp-ink">{tripTitleOf(item.trip)}</span>
-            {tripDates && (
-              <span data-post-trip-dates="" className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-[#2563EB]/[0.12] px-2.5 text-[12px] font-semibold tabular-nums text-cp-link">
-                <CalendarDays size={12} aria-hidden />{tripDates}
-              </span>
-            )}
+          <div className="cp-dock-glass mt-2.5 rounded-2xl p-3" data-post-journey="">
+            <p className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] font-semibold">
+              {item.trip.destination && (
+                <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#2563EB]/[0.12] px-2.5 py-1 text-cp-link" data-post-route="">
+                  <Route size={12} aria-hidden className="shrink-0" /><span className="truncate">{[item.trip.origin_city ? placeNameOf(item.trip.origin_city) : '', placeNameOf(item.trip.destination)].filter(Boolean).join(' → ')}</span>
+                </span>
+              )}
+              {tripDates && (
+                <span data-post-trip-dates="" className="inline-flex items-center gap-1 tabular-nums text-cp-sub"><CalendarDays size={12} aria-hidden />{tripDates}</span>
+              )}
+            </p>
+            <p className="m-0 mt-1.5 truncate text-[14px] font-semibold text-cp-ink">{tripTitleOf(item.trip)}</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => actions.openTrip(item.trip.id)} aria-label={`Open trip: ${tripTitleOf(item.trip)}`} data-post-trip="" className="cp-hit flex h-9 flex-1 items-center justify-center rounded-full bg-[#2563EB] text-[13px] font-semibold text-white">View trip</button>
+              {item.trip.destination && (
+                <button type="button" onClick={() => actions.similarTrips(item.trip.destination)} data-similar-trips="" className="cp-hit flex h-9 flex-1 items-center justify-center rounded-full bg-cp-raised text-[13px] font-semibold text-cp-ink">Similar trips</button>
+              )}
+            </div>
+          </div>
+        )}
+        {!item.trip && headerPlace && (
+          <button type="button" onClick={() => actions.similarTrips(headerPlace)} data-similar-trips="" className="cp-hit mt-2 inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-cp-raised px-3 text-[12.5px] font-semibold text-cp-ink">
+            <Route size={13} aria-hidden className="shrink-0 text-cp-link" /><span className="truncate">Similar trips to {placeNameOf(headerPlace)}</span>
           </button>
         )}
       </div>
@@ -1308,7 +1323,7 @@ export default function App() {
         ? supabase.from('post_tags').select('post_id, tagged_user_id, status').in('post_id', postIds).eq('status', 'accepted')
         : emptyResult,
       // The trips posts are linked to (only trips you can see come back).
-      postTripIds.length ? supabase.from('trips').select('id, trip_code, title, destination, start_date, end_date, status, max_companions, companions_count').in('id', postTripIds) : emptyResult,
+      postTripIds.length ? supabase.from('trips').select('id, trip_code, title, destination, origin_city, start_date, end_date, status, max_companions, companions_count').in('id', postTripIds) : emptyResult,
       // The Reels here you reposted.
       reelIds.length ? supabase.from('reposts').select('reel_id').eq('user_id', userId).in('reel_id', reelIds) : emptyResult,
       // Who follows you: a private account's stories are open to the people it follows.
@@ -2989,12 +3004,12 @@ export default function App() {
   };
 
 
-  const openTripsView = useCallback((view) => {
+  const openTripsView = useCallback((view, query) => {
     closeDrawerScreens();
     setConnectOpen(false);
     setSelectedProfileId('');
     setJourneyTripId('');
-    setTripsViewRequest({ view, key: Date.now() });
+    setTripsViewRequest({ view, query, key: Date.now() });
     setTab('trips');
   }, [closeDrawerScreens]);
 
@@ -5205,7 +5220,7 @@ export default function App() {
       toggleLike, toggleReelLike, toggleSaved, toggleReelSave, toggleFeedFollow, toggleFavorite, toggleMute,
       deletePost, hidePost, recordFeedReelView, recordFeedReelWatch, openComments, openReelShare, openShare, togglePostRepost,
       handleDrawerSelect, logout, openTag, openPlace, openMention, copyItemLink, reportItem, editPost, openTrip,
-      toggleReelRepost, openFeedReel, markNotInterested, recordFeedPostView, votePoll, openRepostChoice, openQuoted, openInsights
+      toggleReelRepost, openFeedReel, markNotInterested, recordFeedPostView, votePoll, openRepostChoice, openQuoted, openInsights, similarTrips: (destination) => openTripsView('explore', destination)
     };
   });
   // Android back (and Escape) closes Home's sheets and viewers, the one opened last first.
@@ -5328,6 +5343,7 @@ export default function App() {
       reportItem: call('reportItem'),
       editPost: call('editPost'),
       openTrip: call('openTrip'),
+      similarTrips: call('similarTrips'),
       toggleReelRepost: call('toggleReelRepost'),
       openFeedReel: call('openFeedReel'),
       markNotInterested: call('markNotInterested'),
@@ -5698,6 +5714,11 @@ export default function App() {
                       supabase={supabase}
                       userId={currentUser.id}
                       profile={drawerProfile}
+                      isAdmin={Boolean(privacyProfile?.is_admin)}
+                      blockedKey={(privacyProfile?.blocked_users || []).join(',')}
+                      followStateFor={(authorId) => (followingUserIds.includes(authorId) ? 'following' : pendingFollowUserIds.includes(authorId) ? 'requested' : 'follow')}
+                      onToggleFollow={(authorId) => void toggleFeedFollow(authorId)}
+                      onHost={openCreateTrip}
                       refreshKey={networkRefreshKey}
                       onOpenProfileTab={() => setTab('profile')}
                       onVerify={() => setVerificationIntent('settings')}

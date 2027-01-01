@@ -225,7 +225,7 @@ export const TripFeedCard = React.memo(function TripFeedCard({
               </button>
             )}
           </div>
-          <p className="m-0 truncate text-xs leading-tight text-cp-sub">Planning a trip{isFollowing ? '' : ' · Suggested for you'}</p>
+          <p className="m-0 truncate text-xs leading-tight text-cp-sub">Planning a trip{isFollowing ? '' : ' · From the travel community'}</p>
         </div>
         {onQuote && (
           <button type="button" aria-label="Quote this trip" onClick={onQuote} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-cp-ink transition active:scale-90">

@@ -502,6 +502,8 @@ export default function TripsSection({
   if (viewRequest?.key && viewRequest.key !== handledViewRequestKey) {
     setHandledViewRequestKey(viewRequest.key);
     if (VIEWS.some(([key]) => key === viewRequest.view)) setView(viewRequest.view);
+    // "Similar trips" on a Feed post searches its destination.
+    if (viewRequest.query) { setQuery(String(viewRequest.query).split(',')[0].trim().slice(0, 60)); setRegion('All'); }
   }
 
   // Saved trips (bookmarks) for the signed-in member.

@@ -114,11 +114,11 @@
   /* Feed in the middle, companion column beside it. */
   [data-device-frame] [data-home-columns] {
     display: grid;
-    grid-template-columns: minmax(0, 600px) 320px;
+    grid-template-columns: minmax(0, 560px) minmax(320px, 520px);
     justify-content: center;
     align-items: start;
-    gap: 32px;
-    padding-inline: 24px;
+    gap: 28px;
+    padding-inline: 20px;
   }
   .cp-home-rail { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; padding-bottom: 24px; }
 
@@ -197,6 +197,13 @@
   [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(4n+2) { grid-column: span 3; }
   [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(4n+3) { grid-column: span 2; }
   [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(4n+4) { grid-column: span 1; }
+}
+
+/* Very wide monitors: the cockpit opens into two columns, so the feed keeps no blank margins. */
+@media (min-width: 1700px) {
+  [data-device-frame] [data-home-columns] { grid-template-columns: minmax(0, 600px) minmax(0, 780px); }
+  [data-device-frame] .cp-home-rail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  [data-device-frame] .cp-home-rail > [data-rail-trips] { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 /* On a wide monitor there is room to keep the rail open. */
