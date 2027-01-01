@@ -123,24 +123,37 @@
   .cp-home-rail { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; padding-bottom: 24px; }
 
   /* Trips: several cards side by side under the same title, search and filters. */
-  [data-device-frame] [data-explore-scroller] > * { width: 100%; max-width: 1180px; margin-inline: auto; }
   /* Kept short, so the trips start on the first screen: actions beside the title, filters in a row. */
-  [data-device-frame] [data-trips-intro] { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: end; column-gap: 24px; }
+  [data-device-frame] [data-trips-intro] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: end; column-gap: 24px; }
   [data-device-frame] [data-trips-intro] > :not(.grid) { grid-column: 1; }
   [data-device-frame] [data-trips-intro] > .grid { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
-  [data-device-frame] [data-explore-filters] { display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; row-gap: 6px; }
-  [data-device-frame] [data-explore-filters] > :not(button) { flex: 1 1 230px; margin: 0; }
-  [data-device-frame] [data-explore-filters] > :not(button) > span:first-child { width: auto; }
-  [data-device-frame] [data-explore-filters] > button { margin: 0; }
+  /* One glass dock: From, Where, Dates, budget. */
+  [data-device-frame] [data-trips-dock] { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; padding: 8px 10px 10px; border: 1px solid var(--cp-line); border-radius: 22px; background: rgb(148 163 184 / 0.08); backdrop-filter: blur(20px); box-shadow: 0 18px 40px -28px rgb(0 0 0 / 0.55); }
+  [data-device-frame] [data-dock-row],
+  [data-device-frame] [data-explore-filters] { display: contents; }
+  [data-device-frame] [data-explore-filters] > * { order: 3; flex: 1 1 250px; margin: 0; }
+  [data-device-frame] [data-explore-filters] > :not(button) { flex-direction: column; align-items: stretch; gap: 4px; }
+  [data-device-frame] [data-explore-filters] > :first-child { order: 1; }
+  [data-device-frame] [data-explore-filters] > label { flex: 1 1 150px; }
+  [data-device-frame] [data-explore-filters] > :not(button) > span:first-child,
+  [data-device-frame] .cp-dock-label { display: block; width: auto; padding-left: 4px; margin-bottom: 0; font-size: 12px; font-weight: 600; color: var(--color-cp-ink-3); }
+  [data-device-frame] .cp-dock-label { margin-bottom: 4px; }
+  [data-device-frame] [data-explore-filters] > label > input { flex: none; width: 100%; height: 40px; }
+  [data-device-frame] [data-trips-dock] + div { margin-top: 0; padding-block: 4px; }
+  [data-device-frame] [data-dock-where] { order: 2; flex: 2 1 250px; }
+  [data-device-frame] [data-dock-row] > button { order: 4; }
+  [data-device-frame] [data-explore-filters] > button { order: 5; flex: 0 0 auto; align-self: center; }
   [data-device-frame] section[aria-label='Trending destinations'] button { height: 112px; width: 190px; }
   [data-device-frame] [data-trip-grid] {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
     align-items: start;
-    gap: 18px;
-    padding: 18px 16px;
+    gap: 20px;
+    padding: 20px 16px;
   }
-  [data-device-frame] [data-trip-grid] > * { overflow: hidden; border: 1px solid var(--cp-line); border-radius: 18px; }
+  [data-device-frame] [data-trips-layout='grid'] [data-trip-grid] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [data-device-frame] [data-trip-grid] > * { overflow: hidden; border: 1px solid var(--cp-line); border-radius: 22px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+  [data-device-frame] [data-trip-grid] > :is(:hover, :focus-within) { border-color: rgb(37 99 235 / 0.7); box-shadow: 0 22px 40px -30px rgb(37 99 235 / 0.8); }
 
   /* Messages: the list stays about 412 px wide beside the open chat. */
   [data-device-frame] [data-inbox-pane] { display: flex; width: 412px; min-width: 400px; max-width: 420px; flex: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--cp-line); }
@@ -167,6 +180,23 @@
   [data-device-frame] [data-welcome-card] { align-self: center; height: min(640px, 100%); overflow: hidden; border: 1px solid var(--cp-line); border-radius: 24px; }
   .cp-showcase { display: flex; min-height: 0; flex-direction: column; justify-content: center; overflow-y: auto; }
   .cp-showcase-inner { display: flex; flex-direction: column; }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(3n+1) { grid-column: span 3; }
+  [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(3n+2) { grid-column: span 2; }
+  [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(3n+3) { grid-column: span 1; }
+}
+[data-device-frame] [data-trips-layout='split'] [data-grid-fill] { grid-column: 1 / -1; }
+[data-device-frame] [data-trip-grid] > [data-grid-fill] { border-style: dashed; }
+.cp-dock-label { display: none; }
+.cp-dock-glass { border: 1px solid var(--cp-line); background: rgb(148 163 184 / 0.08); backdrop-filter: blur(20px); }
+@media (min-width: 1280px) {
+  [data-device-frame] [data-trips-layout='grid'] [data-trip-grid] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(4n+1) { grid-column: span 4; }
+  [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(4n+2) { grid-column: span 3; }
+  [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(4n+3) { grid-column: span 2; }
+  [data-device-frame] [data-trips-layout='grid'] [data-grid-fill]:nth-child(4n+4) { grid-column: span 1; }
 }
 
 /* On a wide monitor there is room to keep the rail open. */

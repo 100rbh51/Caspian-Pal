@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CaspianDateRange } from './components/CaspianDatePicker';
-import { isWideNow } from './desktop/wide';
+import { isWideNow, useWideLayout } from './desktop/wide';
 import {
   Bookmark, CalendarDays, Check, CheckCircle2, ChevronRight, Clock3, Compass, Flag, Flame, IdCard, Inbox, LogOut, MapPin,
   Pencil, Plus, RefreshCw, Route, Search, Send, Share2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Users, Wallet, X
@@ -26,6 +26,8 @@ import { stopLiveShare } from './tripLiveShare';
 import { TripPartyNote } from './trips/HostParty';
 import { equalShare, estimateTotalOf, formatMoney, groupSizeOf } from './tripMoney';
 import OriginPicker from './OriginPicker';
+const TripsMapPanel = lazy(() => import('./trips/TripsMapPanel'));
+const LAYOUT_KEY = 'caspian.trips-layout';
 import { originPattern } from './originFilter';
 import { rankTripsForStyle, tripStyleScore } from './travelStyle';
 import useEdgeFade from './drawer/useEdgeFade';
@@ -161,7 +163,7 @@ function TripMetric({ icon: Icon, label, value, children = null }) {
 
 // An Explore trip, magazine style: the destination's photo edge to edge with the title, place, dates
 // and spots over it; under it the budget and length, what's shared, the host and one action.
-function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount = 0, onOpen, onRequest, onVerify, match = false, onEdit = null }) {
+function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount = 0, onOpen, onRequest, onVerify, match = false, onEdit = null, onPreview = null }) {
   const title = tripTitleOf(trip);
   const timing = tripTiming(trip);
   const capacity = Math.max(1, Number(trip.max_companions) || 1);
@@ -183,7 +185,7 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
   const place = placeNameOf(trip.destination);
   const from = trip.origin_city ? placeNameOf(trip.origin_city) : '';
   return (
-    <article className="relative border-b border-cp-line pb-4" data-explore-trip="">
+    <article className="relative border-b border-cp-line pb-4" data-explore-trip="" onMouseEnter={onPreview ? () => onPreview(trip.id) : undefined} onFocus={onPreview ? () => onPreview(trip.id) : undefined}>
       {/* Whole card opens the trip; the action and edit buttons sit above this layer. */}
       <button type="button" onClick={() => onOpen(trip.id)} aria-label={`Open trip: ${title}`} className="peer absolute inset-0 z-0 focus-visible:outline-2 focus-visible:outline-[#2563EB]" />
       <div className="pointer-events-none relative z-[1] origin-center transition-transform duration-150 peer-active:scale-[0.98]">
@@ -207,21 +209,33 @@ function TripCard({ trip, host, hostStats, myRequest, role, viewer, pendingCount
         </div>
         <div className="px-4 pt-3">
           <h3 className="m-0 line-clamp-2 break-words text-lg font-bold leading-snug tracking-[-0.01em] text-cp-ink">{title}</h3>
-          <p className="m-0 mt-1 flex min-w-0 items-center gap-1 text-[13px] tabular-nums text-cp-sub">
-            <MapPin size={13} aria-hidden className="shrink-0" />
-            <span className="truncate">{[from ? `${place} from ${from}` : place, datesLabel(trip).replace(/\u00a0/g, ' ')].filter(Boolean).join(' · ')}</span>
+          <p className="m-0 mt-1.5 flex min-w-0 items-center gap-2 text-[13px] text-cp-sub">
+            <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#2563EB]/[0.12] px-2.5 py-1 text-[12px] font-semibold text-cp-link" data-card-route="">
+              <MapPin size={12} aria-hidden className="shrink-0" /><span className="truncate">{from ? `${from} → ${place}` : place}</span>
+            </span>
           </p>
-          <p className="m-0 mt-0.5 truncate text-[13px] tabular-nums text-cp-sub">
-            <span className="font-semibold text-cp-ink">{total ? `${formatMoney(equalShare(total, groupSizeOf(trip)))} / person` : perPersonLabel(trip.budget_per_person)}</span>
-            <span data-trip-seats=""> · {spots}</span>
-            {total > 0 && <span data-card-total=""> · {formatMoney(total)} total</span>}
-          </p>
+          <p className="m-0 mt-1.5 truncate text-[13px] tabular-nums text-cp-sub">{datesLabel(trip).replace(/\u00a0/g, ' ')}</p>
+          <div className="mt-2 flex items-end justify-between gap-3">
+            <p className="m-0 min-w-0 tabular-nums">
+              <span className="text-[21px] font-extrabold tracking-[-0.02em] text-cp-ink">{total ? formatMoney(equalShare(total, groupSizeOf(trip))) : formatINR(trip.budget_per_person)}</span>
+              <span className="text-[12.5px] text-cp-sub"> / person</span>
+              {total > 0 && <span className="block truncate text-[11.5px] text-cp-faint" data-card-total="">{formatMoney(total)} total</span>}
+            </p>
+            <p className="m-0 flex shrink-0 flex-col items-end gap-1 text-[12px] font-semibold text-cp-ink-3">
+              {trip.status === 'Planning' && capacity <= 8 && (
+                <span aria-hidden className="flex gap-1">
+                  {Array.from({ length: capacity }, (_, seat) => <span key={seat} className={`h-1.5 w-3 rounded-full ${seat < filled ? 'bg-cp-sub/40' : 'bg-[#F59E0B]'}`} />)}
+                </span>
+              )}
+              <span data-trip-seats="">{spots}</span>
+            </p>
+          </div>
           {hasTripTags(trip, pendingCount) && <div className="mt-2 flex flex-wrap items-center gap-1.5"><TripTags trip={trip} pendingCount={pendingCount} /></div>}
           <div className="mt-3 flex items-center gap-2.5">
             <TravellerAvatar profile={host} size="h-8 w-8" />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1 text-[13px] font-semibold text-cp-ink"><span className="truncate">{host?.username || 'traveller'}</span><VerifiedBadge verified={host?.is_verified} size={13} /></span>
-              {hostStats ? <RatingSummary stats={hostStats} /> : <span className="block text-xs text-cp-faint">Host</span>}
+              {hostStats ? <RatingSummary stats={hostStats} /> : host?.is_verified ? <span className="flex items-center gap-1 text-xs text-cp-link"><ShieldCheck size={12} aria-hidden />ID verified host</span> : <span className="block text-xs text-cp-faint">Host</span>}
             </span>
             {onEdit && role === 'creator' && trip.status === 'Planning' && (
               <button
@@ -425,6 +439,17 @@ export default function TripsSection({
   const [region, setRegion] = useState('All');
   // Open from the start on a laptop or desktop, where there is room for them.
   const [filtersOpen, setFiltersOpen] = useState(isWideNow);
+  // Laptops: the list beside a map, or the list across the whole window (remembered).
+  const wide = useWideLayout();
+  const [layout, setLayout] = useState(() => {
+    try { return window.localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'split'; } catch { return 'split'; }
+  });
+  const chooseLayout = (next) => {
+    setLayout(next);
+    try { window.localStorage.setItem(LAYOUT_KEY, next); } catch { /* Kept for this visit only. */ }
+  };
+  const split = wide && layout === 'split';
+  const [previewId, setPreviewId] = useState('');
   // Where trips start from (originFilter.js): null for Anywhere.
   const [origin, setOrigin] = useState(null);
   const [fromDate, setFromDate] = useState('');
@@ -950,7 +975,7 @@ export default function TripsSection({
     await refreshTrip(detailTrip.id);
   };
 
-  const renderTrips = (ids, emptyText, { matches = null, editable = false, emptyAction = null, sponsored = null } = {}) => {
+  const renderTrips = (ids, emptyText, { matches = null, editable = false, emptyAction = null, sponsored = null, fill = false } = {}) => {
     const rows = ids.map((id) => tripsById[id]).filter(Boolean);
     if (!rows.length) {
       return (
@@ -980,9 +1005,18 @@ export default function TripsSection({
               onVerify={openVerify}
               match={Boolean(matches?.has(trip.id))}
               onEdit={editable ? setEditTripId : null}
+              onPreview={split ? setPreviewId : null}
             />
           );
         })}
+        {/* Takes what is left of the last row, so a short list never leaves a blank half. */}
+        {fill && (
+          <div className="flex min-h-[200px] flex-col items-center justify-center gap-1 self-stretch p-6 text-center" data-grid-fill="">
+            <p className="m-0 text-[18px] font-bold text-cp-ink">Going somewhere else?</p>
+            <p className="m-0 text-[13.5px] text-cp-sub">Post your route and dates and find companions.</p>
+            <button type="button" onClick={onCreateTrip} className={`${ui.primary} mt-3 h-10 rounded-full px-5 text-sm`}><Plus size={16} />Host a trip</button>
+          </div>
+        )}
       </div>
     );
   };
@@ -1042,14 +1076,42 @@ export default function TripsSection({
   }, [visibleExploreIds, tripsById]);
   const showTrending = view === 'explore' && !debouncedQuery && region === 'All' && !activeFilterCount && trendingDestinations.length > 1;
 
+  // The trips the map pins: the ones listed in the view on screen.
+  const listedIds = view === 'explore' ? exploreOrder.ids
+    : view === 'mine' ? mineGroups[mineSelected] || []
+      : unique(incoming.map((request) => request.trip_id));
+  const listedKey = listedIds.join(',');
+  const listedTrips = useMemo(() => (listedKey ? listedKey.split(',') : []).map((id) => tripsById[id]).filter(Boolean), [listedKey, tripsById]);
+  useEffect(() => {
+    if (!split || !isActive) return;
+    const missing = (listedKey ? listedKey.split(',') : []).filter((id) => !stopsByTrip[id]);
+    if (!missing.length) return;
+    void supabase.from('trip_stops').select(STOP_COLUMNS).in('trip_id', missing).order('stop_order', { ascending: true }).then(({ data, error: stopsError }) => {
+      if (stopsError && !isMissingSchemaError(stopsError)) console.error('Trip route load error:', stopsError.message);
+      setStopsByTrip((previous) => {
+        const next = { ...previous };
+        missing.forEach((id) => { next[id] = (data || []).filter((row) => row.trip_id === id); });
+        return next;
+      });
+    });
+  }, [isActive, listedKey, split, stopsByTrip, supabase]);
+
   return (
-    <section className="relative flex h-full min-h-0 flex-col bg-transparent text-cp-ink">
-      <div className="native-scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8" data-explore-scroller="">
+    <section className="relative flex h-full min-h-0 flex-col bg-transparent text-cp-ink" data-trips-layout={wide ? layout : 'phone'}>
+      <div className="flex min-h-0 flex-1">
+      <div className="native-scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-8" data-explore-scroller="">
       {/* What the app is for, and its two actions, before anything else. It scrolls away; the views,
           search and filters below stay at the top on frosted glass. */}
       <div className="px-4 pb-3 pt-2" data-trips-intro="">
         <div className="flex items-center justify-between gap-3">
           <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em]">Trips</h1>
+          {wide && (
+            <div role="group" aria-label="Trips layout" className="ml-auto flex rounded-full bg-cp-raised p-1" data-trips-layout-toggle="">
+              {[['split', 'Split map view'], ['grid', 'Full-width grid']].map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={layout === key} data-layout-choice={key} onClick={() => chooseLayout(key)} className={`h-8 rounded-full px-3 text-[12.5px] font-semibold ${layout === key ? 'bg-cp-ink text-cp-bg' : 'text-cp-sub hover:text-cp-ink'}`}>{label}</button>
+              ))}
+            </div>
+          )}
           {isAdmin && onOpenAdminReview && (
             <button type="button" aria-label="ID review" title="ID review" onClick={onOpenAdminReview} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cp-raised text-cp-ink transition active:scale-90 cp-hit" data-admin-review-open><ShieldCheck size={17} /></button>
           )}
@@ -1078,12 +1140,16 @@ export default function TripsSection({
         </div>
         {view === 'explore' && (
           <div className="border-t border-cp-line px-4 pb-2.5 pt-2.5">
-            <div className="flex gap-2">
-              <label className="relative min-w-0 flex-1">
+            <div data-trips-dock="">
+            <div className="flex gap-2" data-dock-row="">
+              <div className="min-w-0 flex-1" data-dock-where="">
+              <span className="cp-dock-label" aria-hidden>Where</span>
+              <label className="relative block">
                 <Search size={16} className="pointer-events-none absolute left-3.5 top-3 text-cp-faint" />
                 <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Where to? Manali, Goa, Spiti" aria-label="Search trips by destination" className="cp-input cp-search h-10 w-full rounded-full pl-10 pr-10 text-[15px]" />
                 {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full text-cp-sub"><X size={16} /></button>}
               </label>
+              </div>
               <button type="button" aria-label="Filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className={`cp-hit relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-90 ${filtersOpen || activeFilterCount ? 'bg-cp-ink text-cp-bg' : 'bg-cp-raised text-cp-ink'}`}>
                 <SlidersHorizontal size={17} />
                 {activeFilterCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold text-white ring-2 ring-cp-bg">{activeFilterCount}</span>}
@@ -1119,6 +1185,7 @@ export default function TripsSection({
                 )}
               </div>
             )}
+            </div>
             <div className="native-scrollbar-hidden -mx-4 mt-1 flex gap-1.5 overflow-x-auto px-4 py-1.5">
               {REGIONS.map((name) => (
                 <button
@@ -1175,7 +1242,7 @@ export default function TripsSection({
                   <Sparkles size={13} aria-hidden className="shrink-0" />Picked for your travel style
                 </p>
               )}
-              {renderTrips(exploreOrder.ids, '', { matches: exploreOrder.matches, sponsored: exploreSponsored })}
+              {renderTrips(exploreOrder.ids, '', { matches: exploreOrder.matches, sponsored: exploreSponsored, fill: wide })}
             </>
           ) : (
             <EmptyState
@@ -1241,6 +1308,12 @@ export default function TripsSection({
             />
           )
         )}
+      </div>
+      {split && (
+        <Suspense fallback={<div className="w-[38%] shrink-0 border-l border-cp-line" />}>
+          {isActive && <TripsMapPanel trips={listedTrips} stopsByTrip={stopsByTrip} activeId={previewId} profiles={profiles} onActive={setPreviewId} onOpen={openDetail} />}
+        </Suspense>
+      )}
       </div>
 
       {detailTrip && (
