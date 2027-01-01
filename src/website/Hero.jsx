@@ -123,13 +123,13 @@ export default function Hero() {
       </div>
 
       <div className="relative z-10 flex px-3 pb-5 sm:px-6 sm:pb-6">
-        <div className="min-w-0 rounded-2xl border border-white/20 bg-black/35 px-3.5 py-2 backdrop-blur-xl" data-site-place="">
-          <p className="m-0 flex items-center gap-1.5 text-[13px] font-semibold leading-snug">
-            <MapPin size={14} aria-hidden className="shrink-0 text-[#93C5FD]" />
+        <div className="min-w-0 max-w-[92vw] rounded-2xl border border-white/20 bg-[#070B14]/80 px-5 py-3 shadow-lg backdrop-blur-xl sm:max-w-lg sm:px-6 sm:py-3.5" data-site-place="">
+          <p className="m-0 flex items-center gap-2.5 text-[15px] font-bold leading-snug tracking-tight text-white sm:text-[17px]">
+            <MapPin aria-hidden className="h-5 w-5 shrink-0 text-[#93C5FD] sm:h-6 sm:w-6" />
             <span className="min-w-0">{slide.name} · {slide.state}</span>
           </p>
           {slide.page && (
-            <a href={slide.page} target="_blank" rel="noopener noreferrer" className="block truncate text-[11px] leading-relaxed text-white/75 underline-offset-2 hover:underline">
+            <a href={slide.page} target="_blank" rel="noopener noreferrer" className="mt-0.5 block truncate pl-[30px] text-[12px] font-medium leading-relaxed text-white/75 underline-offset-2 hover:underline sm:pl-[34px] sm:text-[13px]">
               Photo: {slide.credit}, {slide.license}
             </a>
           )}
