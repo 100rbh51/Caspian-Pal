@@ -52,7 +52,7 @@ function AppLink({ className, children, label, onNavigate }) {
 
 const Logo = ({ size = 34 }) => (
   <img
-    src="/app-logo.png"
+    src="/site-logo.webp"
     alt=""
     width={size}
     height={size}

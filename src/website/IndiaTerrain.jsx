@@ -122,7 +122,10 @@ export default function IndiaTerrain({ className = '' }) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const gl = canvas?.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' });
+    const options = { antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: 'low-power' };
+    // Without a graphics chip every frame is drawn by the processor, so the map stays still there.
+    const fast = canvas?.getContext('webgl', { ...options, failIfMajorPerformanceCaveat: true });
+    const gl = fast || canvas?.getContext('webgl', options);
     const program = gl && compile(gl);
     if (!program) {
       setFailed(true);
@@ -150,7 +153,9 @@ export default function IndiaTerrain({ className = '' }) {
       gl.vertexAttribPointer(at.along, 1, gl.FLOAT, false, 20, 16);
     };
 
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const still = !fast || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // One frame first; the turning starts once the page has settled.
+    let settled = false;
     const view = { width: 1, height: 1, drag: 0, velocity: 0, scroll: 0, lastX: null };
     let frame = 0;
     let visible = true;
@@ -193,7 +198,7 @@ export default function IndiaTerrain({ className = '' }) {
     };
     const loop = (now) => {
       draw(now);
-      frame = visible && !still && !document.hidden ? requestAnimationFrame(loop) : 0;
+      frame = settled && visible && !still && !document.hidden ? requestAnimationFrame(loop) : 0;
     };
     const wake = () => { if (!frame) frame = requestAnimationFrame(loop); };
     const resize = () => {
@@ -220,6 +225,7 @@ export default function IndiaTerrain({ className = '' }) {
     const sizes = new ResizeObserver(resize);
     sizes.observe(canvas);
     resize();
+    const settle = window.setTimeout(() => { settled = true; wake(); }, 2500);
     const lost = (event) => { event.preventDefault(); cancelAnimationFrame(frame); setFailed(true); };
     canvas.addEventListener('webglcontextlost', lost);
     canvas.addEventListener('pointerdown', down);
@@ -230,6 +236,7 @@ export default function IndiaTerrain({ className = '' }) {
     document.addEventListener('visibilitychange', wake);
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
       observer.disconnect();
       sizes.disconnect();
       canvas.removeEventListener('webglcontextlost', lost);

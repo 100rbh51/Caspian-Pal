@@ -15,7 +15,7 @@ import { setAccountBlocked } from './blockActions';
 import { mergeClasses, ui } from './travelTheme';
 import { messageAllowed } from './discoverApi';
 import ReportSheet from './ReportSheet';
-import { userError } from './userMessages';
+import { userError, errorReason } from './userMessages';
 import HiddenAccountRow from './HiddenAccountRow';
 import { useAccountStates } from './accountLifecycle';
 import { TextPostTile } from './home/PostExtras';
@@ -168,7 +168,7 @@ const PublicProfileSection = ({
       ? await fetchProfile(BASE_COLUMNS)
       : firstProfileResult;
     if (profileResult.error || followResult.error) {
-      setError(`Could not load profile. ${(profileResult.error || followResult.error).message}`);
+      setError(userError('Could not load profile.', profileResult.error || followResult.error));
       setLoading(false);
       return;
     }
@@ -331,7 +331,7 @@ const PublicProfileSection = ({
     const first = await fetchPeople(`${PEOPLE_BASE_COLUMNS},is_verified`);
     const result = isMissingSchemaError(first.error) ? await fetchPeople(PEOPLE_BASE_COLUMNS) : first;
     if (result.error) {
-      setPeople({ kind, status: 'error', rows: [], message: result.error.message });
+      setPeople({ kind, status: 'error', rows: [], message: errorReason(result.error) });
       return;
     }
     const viewerBlocked = new Set(viewerProfile?.blocked_users || []);

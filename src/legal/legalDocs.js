@@ -397,7 +397,7 @@ const PRIVACY = {
       id: 'children',
       heading: 'Children',
       blocks: [
-        'Caspian Pal is only for people aged 18 and over. If we learn that an account belongs to someone younger, we remove it. We have zero tolerance for content that sexualises or endangers children, and we report it to the authorities.'
+        'Caspian Pal is only for people aged 18 and over. If we learn that an account belongs to someone younger, we remove it. A parent or guardian planning a family trip can list a child aged 1 to 17 as a co-traveller; the child gets no account. We have zero tolerance for content that sexualises or endangers children, and we report it to the authorities.'
       ]
     },
     {

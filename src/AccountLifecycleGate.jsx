@@ -1,6 +1,7 @@
 // Runs once per sign-in. A deactivated account comes back on its own; an account waiting for
 // deletion gets a full-screen choice before anything else: keep it, or stay on course and log out.
 import React, { useEffect, useState } from 'react';
+import { userError } from './userMessages';
 import { CalendarClock } from 'lucide-react';
 import { ui } from './travelTheme';
 import { useBackLayer } from './backStack';
@@ -45,7 +46,7 @@ export default function AccountLifecycleGate({ supabase, userId, onLogout, onToa
       setPending(null);
       onToast?.('Deletion cancelled. Your account is safe.');
     } catch (cancelError) {
-      setError(cancelError.message);
+      setError(userError('Deletion could not be cancelled.', cancelError));
     } finally {
       setBusy('');
     }

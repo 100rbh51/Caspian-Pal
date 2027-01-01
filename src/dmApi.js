@@ -12,7 +12,6 @@ import { isNetworkError } from './userMessages';
 import { placeholderFor } from './accountLifecycle';
 
 /** The SQL file that sets up (or repairs) direct messages in Supabase. */
-export const DM_FIX_MIGRATION = 'supabase/migrations/20261224000000_dm_one_shot_fix.sql';
 
 export const DM_PROFILE_COLUMNS = 'id,username,full_name,avatar_url,profile_note,note_expires_at,privacy_settings,blocked_users,muted_users';
 const DM_PROFILE_BASE_COLUMNS = 'id,username,full_name,avatar_url,privacy_settings,blocked_users';
@@ -50,34 +49,17 @@ export function dmError(code, message) {
 export function describeDmError(error) {
   // A dropped connection is not a setup problem: say so plainly instead of showing technical details.
   if (isNetworkError(error)) {
-    return { code: '', message: 'You seem to be offline. Check your connection, then tap Retry.', details: '', hint: '', help: '' };
+    return { code: '', message: 'You seem to be offline. Check your connection, then tap Try again.', details: '', hint: '', help: '' };
   }
+  // The technical error goes to the console at the call site; people only see why, in plain words.
   const code = error?.code || '';
-  const message = error?.message || String(error || 'Unknown error');
-  let help = '';
-  if (code === '42501' && /row-level security/i.test(message)) {
-    help = 'The database refused this message (row-level security). If neither of you blocked the other, the direct-message policy in Supabase is out of date.';
-  } else if (code === '42501') {
-    help = 'Your account is missing a database permission for direct messages.';
-  } else if (['PGRST202', '42883'].includes(code)) {
-    help = 'A direct-message database function is missing.';
-  } else if (['PGRST204', '42703'].includes(code)) {
-    help = 'A direct-message column is missing in the database.';
-  } else if (['PGRST205', '42P01'].includes(code)) {
-    help = 'The direct-message table is missing in the database.';
-  } else if (code === '23514') {
-    help = 'The message broke a database rule (it must be 1–2000 characters and to someone else).';
-  } else if (code === '23503') {
-    help = 'This account no longer exists.';
-  }
-  const setupProblem = ['42501', 'PGRST202', '42883', 'PGRST204', '42703', 'PGRST205', '42P01'].includes(code);
-  return {
-    code,
-    message,
-    details: error?.details || '',
-    hint: error?.hint || '',
-    help: setupProblem ? `${help} Run ${DM_FIX_MIGRATION} in the Supabase SQL Editor.` : help
+  const reasons = {
+    23514: 'A message can be up to 2,000 characters.',
+    23503: 'This account no longer exists.',
+    42501: 'You can’t message this person right now.',
+    P0001: error?.message
   };
+  return { code, message: reasons[code] || 'Something went wrong. Tap Try again.' };
 }
 
 /**

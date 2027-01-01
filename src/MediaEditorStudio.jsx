@@ -4,7 +4,7 @@ import {
   RotateCw, Search, Upload, X
 } from 'lucide-react';
 import { prepareMediaForUpload } from './mediaUploadUtils';
-import { userError } from './userMessages';
+import { userError, deviceError } from './userMessages';
 import { APP_FRAME } from './appFrame';
 import { ASPECTS, renderPhoto } from './create/photoRender';
 import { useWideLayout } from './desktop/wide';
@@ -89,6 +89,11 @@ export default function MediaEditorStudio({
   const videoRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const voiceStreamRef = useRef(null);
+  const openRef = useRef(true);
+  useEffect(() => {
+    openRef.current = true;
+    return () => { openRef.current = false; };
+  }, []);
   const voiceChunksRef = useRef([]);
   const dragPointerRef = useRef(null);
   const previewUrlsRef = useRef([]);
@@ -186,6 +191,8 @@ export default function MediaEditorStudio({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // The editor closed while the permission question was open: let the microphone go.
+      if (!openRef.current) { stream.getTracks().forEach((track) => track.stop()); return; }
       voiceStreamRef.current = stream;
       voiceChunksRef.current = [];
       const recorder = new MediaRecorder(stream);
@@ -207,7 +214,7 @@ export default function MediaEditorStudio({
       setRecording(true);
       setError('');
     } catch (recordError) {
-      setError(`Microphone access failed. ${recordError.message}`);
+      setError(deviceError('Microphone', recordError));
     }
   }, [acceptAudioFile, recording]);
 

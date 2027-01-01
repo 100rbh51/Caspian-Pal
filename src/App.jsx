@@ -820,6 +820,15 @@ export default function App() {
   const [tab, setTab] = useState('trips');
   const [mountedTabs, setMountedTabs] = useState({ home: true });
   const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+  // Fetch the main screens' code while there is a connection, so losing it does not leave a tab empty.
+  useEffect(() => {
+    if (isOffline) return undefined;
+    const timer = window.setTimeout(() => {
+      const screens = [import('./TripsSection'), import('./SearchSection'), import('./ReelsSection'), import('./MessagesSection'), import('./ProfileSection')];
+      void Promise.allSettled(screens);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [isOffline]);
   const [networkRefreshKey, setNetworkRefreshKey] = useState(0);
   const [feedMode, setFeedMode] = useState('Home');
   const [notificationOpen, setNotificationOpen] = useState(false);
@@ -5421,8 +5430,8 @@ export default function App() {
         {isOffline && (
           <div
             role="status"
-            className="absolute left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#2563EB]/40 bg-cp-input/95 px-3 py-1.5 text-[11px] font-medium text-[#DBEAFE] shadow-lg"
-            style={{ top: 'calc(var(--cp-safe-top) + 0.75rem)' }}
+            className="pointer-events-none absolute left-1/2 z-[120] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#1E293B] px-3.5 py-2 text-[12px] font-semibold text-[#F8FAFC] shadow-lg"
+            style={{ bottom: 'calc(var(--cp-safe-bottom) + 5rem)' }}
           >
             You're offline. Reconnecting…
           </div>

@@ -29,7 +29,13 @@ export async function startVoiceRecording({ onRecorded }) {
     throw Object.assign(new Error('Voice recording is not supported on this device.'), { unsupported: true });
   }
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const recorder = new MediaRecorder(stream);
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream);
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw error;
+  }
   const chunks = [];
   recorder.ondataavailable = (event) => {
     if (event.data.size) chunks.push(event.data);

@@ -39,6 +39,13 @@ export function errorReason(error) {
   return error.message || 'Try again.';
 }
 
+/** Why the camera or microphone did not start, without the browser's own wording. */
+export function deviceError(device, error) {
+  if (error?.name === 'NotAllowedError') return `${device} access is off. Allow it in your device settings, then try again.`;
+  if (error?.name === 'NotFoundError') return `No ${device.toLowerCase()} was found on this device.`;
+  return `The ${device.toLowerCase()} could not start. Another app may be using it.`;
+}
+
 /** e.g. userError('Like could not be saved.', error) → "Like could not be saved. Check your internet connection and try again." */
 export function userError(firstSentence, error) {
   return `${firstSentence} ${errorReason(error)}`;

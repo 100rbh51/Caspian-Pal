@@ -6,6 +6,7 @@
 // (GroupInfoScreen with communityInfoApi) adds what was shared and the community's groups: create
 // one, join one, or open its chat.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { deviceError } from './userMessages';
 import {
   ArrowLeft, ChevronDown, ChevronRight, ChevronUp, CornerUpLeft, Hash, Info, Loader2, LogOut, MoreHorizontal, Palette, Pin, Plus, Search,
   ShieldCheck, Users, X
@@ -722,7 +723,7 @@ export default function CommunityRoom({
       });
       setRecording(true);
     } catch (error) {
-      toast(error.unsupported ? error.message : `Microphone access failed. ${error.message}`, 'err');
+      toast(error.unsupported ? error.message : deviceError('Microphone', error), 'err');
     }
   };
 

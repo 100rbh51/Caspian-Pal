@@ -34,10 +34,10 @@ export default function CameraRecorder({ onDone, onClose, onGallery }) {
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing, width: { ideal: 720 }, height: { ideal: 1280 } },
-          audio: true
-        });
+        const video = { facingMode: facing, width: { ideal: 720 }, height: { ideal: 1280 } };
+        // A device with no microphone can still record a silent clip.
+        const stream = await navigator.mediaDevices.getUserMedia({ video, audio: true })
+          .catch((first) => { if (first?.name !== 'NotFoundError') throw first; return navigator.mediaDevices.getUserMedia({ video }); });
         if (!live) { stream.getTracks().forEach((track) => track.stop()); return; }
         streamRef.current = stream;
         if (videoRef.current) videoRef.current.srcObject = stream;
@@ -75,7 +75,14 @@ export default function CameraRecorder({ onDone, onClose, onGallery }) {
     if (!stream) return;
     const mimeType = FORMATS.find((type) => MediaRecorder.isTypeSupported(type));
     // About 33 MB for three minutes, inside the 40 MB limit.
-    const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 1_350_000, audioBitsPerSecond: 96_000 });
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 1_350_000, audioBitsPerSecond: 96_000 });
+    } catch {
+      setError('This device cannot record here. Choose a video from your gallery instead.');
+      setStatus('error');
+      return;
+    }
     chunksRef.current = [];
     recorder.ondataavailable = (event) => { if (event.data.size) chunksRef.current.push(event.data); };
     recorder.onstop = () => {

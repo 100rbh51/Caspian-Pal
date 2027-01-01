@@ -19,7 +19,7 @@ import {
   DM_FRESH_FIELDS, DM_MESSAGE_COLUMNS, GROUP_FRESH_FIELDS, GROUP_MESSAGE_COLUMNS, catchUpSince, changedMessages, compareFreshFields,
   recentSavedIds
 } from './dmApi';
-import { OFFLINE_REASON, userError } from './userMessages';
+import { OFFLINE_REASON, userError, deviceError } from './userMessages';
 import { createRetryPacer, notReadyError, readyToLoad, showWaiting } from './backgroundRetry';
 import useNow from './useNow';
 import CreateGroupSheet from './CreateGroupSheet';
@@ -380,7 +380,7 @@ const ChatMessage = React.memo(function ChatMessage({
           )}
           {mine && message.localStatus === 'failed' && (
             <div role="status" className="mt-1 flex items-center justify-end gap-2 text-[11px] font-semibold text-rose-400">
-              <span>Not sent{message.localError?.code ? ` (${message.localError.code})` : ''}</span>
+              <span>Not sent</span>
               <button type="button" onClick={() => void onRetry(message)} className="rounded-md bg-rose-600 px-2 py-0.5 text-white cp-hit">Try again</button>
               <button type="button" onClick={() => onDiscard(message.id)} className="px-1 text-zinc-400">Delete</button>
             </div>
@@ -1921,7 +1921,7 @@ export default function MessagesSection({
       recorderRef.current = await startVoiceRecording({ onRecorded: (file, waveform) => void sendMessageRef.current?.(null, { file, waveform }) });
       setRecording(true);
     } catch (recordError) {
-      setError(recordError.unsupported ? recordError.message : `Microphone access failed. ${recordError.message}`);
+      setError(recordError.unsupported ? recordError.message : deviceError('Microphone', recordError));
     }
   }, [recording]);
 
@@ -1969,7 +1969,7 @@ export default function MessagesSection({
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') {
-      setCallError('WebRTC calling is not supported on this device.');
+      setCallError('Calls are not supported on this device.');
       return;
     }
     const target = activeProfile;
@@ -2072,6 +2072,11 @@ export default function MessagesSection({
       setPendingCall(null);
       await publishSignal(call.from_id, { kind: 'answer', call_id: call.call_id, sdp: answer });
     } catch (acceptError) {
+      // A call that did not connect must not leave the camera or microphone on.
+      localStreamRef.current?.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+      pcRef.current?.close();
+      pcRef.current = null;
       setCallError(userError(`Could not accept call.`, acceptError));
     }
   }, [createPeerConnection, pendingCall, publishSignal, supabase, userId]);
@@ -2141,7 +2146,7 @@ export default function MessagesSection({
       stream.getAudioTracks().forEach((track) => track.stop());
       if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
     } catch (switchError) {
-      setCallError(`Could not switch camera. ${switchError.message}`);
+      setCallError(deviceError('Camera', switchError));
     }
   }, []);
 
@@ -3091,12 +3096,7 @@ export default function MessagesSection({
                   <p className="min-w-0 flex-1 text-[13px] font-bold">{chatFailure.title || 'Message not sent'}</p>
                   <button type="button" aria-label="Dismiss error" onClick={() => setSendFailure(null)} className="-m-1 shrink-0 p-1 text-white"><X size={16} /></button>
                 </div>
-                <p className="mt-1 break-words font-mono text-[11px] font-semibold">
-                  {chatFailure.code ? `${chatFailure.code}: ` : ''}{chatFailure.message}
-                </p>
-                {chatFailure.details && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-50">Details: {chatFailure.details}</p>}
-                {chatFailure.hint && <p className="mt-0.5 break-words font-mono text-[11px] text-rose-50">Hint: {chatFailure.hint}</p>}
-                {chatFailure.help && <p className="mt-1 text-[11px] text-rose-50">{chatFailure.help}</p>}
+                <p className="mt-1 break-words text-[12px]">{chatFailure.message}</p>
               </div>
             )}
             <div ref={messageListRef} data-message-list="true" data-wallpaper={chatWallpaper?.scope} style={wallpaperStyle(chatWallpaper, chatWallpaperUrl)} className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3">
