@@ -247,11 +247,11 @@ function ClosingCall() {
         <source media="(max-width: 699px)" srcSet="/website/scene-manali-900.webp" />
         <img src="/website/scene-manali-1920.webp" alt="" width="1920" height="1200" loading="lazy" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
       </picture>
-      {/* A flat dusk tint over the mountains, with contour lines above it. */}
-      <div aria-hidden className="absolute inset-0 -z-10 bg-[#0A1430]/35" />
-      <div data-site-stage="" className="mx-auto max-w-5xl rounded-[28px] border border-white/15 bg-[#070B14]/60 px-6 py-14 shadow-2xl backdrop-blur-2xl sm:px-16">
-        <h2 id="cp-site-start" className="cp-display mx-auto my-0 max-w-2xl text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px]">Your next trip needs one more person.</h2>
-        <p className="mx-auto mb-0 mt-4 max-w-lg text-[17px] leading-relaxed text-white/85">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
+      {/* A flat dusk tint over the whole photo keeps the white text readable. */}
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[#0A1430]/60" />
+      <div data-site-stage="" className="mx-auto max-w-6xl px-2 text-center sm:px-6">
+        <h2 id="cp-site-start" data-reveal="" className="cp-display m-0 text-balance text-3xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:whitespace-nowrap lg:text-[54px] xl:text-[60px]">Your next trip needs one more person.</h2>
+        <p className="mx-auto mb-0 mt-5 max-w-3xl text-balance text-lg leading-relaxed text-white/90 sm:text-xl lg:max-w-none lg:whitespace-nowrap">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
         <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
           <AppLink to={REGISTER_PATH} className={primary} data-cta-register="">Create free account <ArrowRight size={17} aria-hidden /></AppLink>
           <AppLink to={LOGIN_PATH} className={glass} data-cta-login="">Log in</AppLink>
