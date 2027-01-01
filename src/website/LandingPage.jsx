@@ -3,7 +3,6 @@
 // Photos ship with the app (src/assets/covers, Pexels licence, ids in src/data/destinationCovers.js).
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronRight, Download, Mail, MapPin, Menu, Phone, X } from 'lucide-react';
-import { FEATURES as FLAGS } from '../featureFlags.js';
 import { APP_PATH, hasSavedSession, inPlace, navigate } from './siteRoute.js';
 import AppLink from './AppLink.jsx';
 import AppPreview from './AppPreview.jsx';
@@ -141,7 +140,6 @@ function SiteHeader() {
 // ---------------------------------------------------------------------------
 
 const h2 = 'cp-display m-0 text-[32px] font-bold leading-[1.08] tracking-tight text-[#090D16] sm:text-[48px]';
-const primary = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-7 text-[16px] font-semibold text-white hover:bg-[#1D4ED8] active:scale-[0.98]';
 
 const STEPS = [
   ['Post or find a trip', 'Say where from, where to, your dates and budget. Or search what others have posted.'],
@@ -256,72 +254,57 @@ function Contact() {
   );
 }
 
-function ClosingCall() {
-  const glass = 'inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-7 text-[16px] font-semibold text-white hover:bg-white/20';
-  return (
-    <section aria-labelledby="cp-site-start" className="relative isolate overflow-hidden bg-[#0B1220] px-4 py-20 text-center text-white sm:px-8 sm:py-28" data-site-closing="">
-      <picture>
-        <source media="(max-width: 699px)" srcSet="/website/scene-manali-900.webp" />
-        <img src="/website/scene-manali-1920.webp" alt="" width="1920" height="1200" loading="lazy" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
-      </picture>
-      {/* A flat dusk tint over the whole photo keeps the white text readable. */}
-      <div aria-hidden className="absolute inset-0 -z-10 bg-[#0A1430]/60" />
-      <div data-site-stage="" className="mx-auto max-w-6xl px-2 text-center sm:px-6">
-        <h2 id="cp-site-start" data-reveal="" className="cp-display m-0 text-balance text-3xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:whitespace-nowrap lg:text-[54px] xl:text-[60px]">Your next trip needs one more person.</h2>
-        <p className="mx-auto mb-0 mt-5 max-w-3xl text-balance text-lg leading-relaxed text-white/90 sm:text-xl lg:max-w-none lg:whitespace-nowrap">Sign in with Google, plan your trip, and verify your ID when you’re ready to publish.</p>
-        <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-          <AppLink to={REGISTER_PATH} className={primary} data-cta-register="">Create free account <ArrowRight size={17} aria-hidden /></AppLink>
-          <AppLink to={LOGIN_PATH} className={glass} data-cta-login="">Log in</AppLink>
-        </div>
-        <a href={APK_HREF} download className="mt-4 inline-flex min-h-11 items-center gap-2 text-[14.5px] font-semibold text-white underline-offset-4 hover:underline" data-cta-apk=""><Download size={16} aria-hidden /> Download Android App</a>
-      </div>
-    </section>
-  );
-}
+const footerLink = 'inline-flex min-h-11 items-center gap-2.5 text-[15px] text-white/80 hover:text-white lg:min-h-9';
 
-const footerLink = 'inline-flex min-h-11 items-center gap-2.5 text-[15px] text-white/80 hover:text-white';
-
+// The closing call and the footer are one dark band, short enough to sit on a single screen.
 function SiteFooter() {
+  const quiet = 'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/20 px-5 text-[14.5px] font-semibold text-white hover:bg-white/10';
+  const section = (id) => <SectionLink key={id} id={id} className={footerLink}>{NAV.find((item) => item.id === id).label}</SectionLink>;
   const columns = [
-    ['Explore', [
-      ...NAV.filter((item) => item.id !== 'contact').map((item) => <SectionLink key={item.id} id={item.id} className={footerLink}>{item.label}</SectionLink>),
+    ['Product', ['routes', 'inside', 'safety', 'faq'].map(section)],
+    ['Account & Legal', [
+      <AppLink key="register" to={REGISTER_PATH} className={footerLink}>Create account</AppLink>,
       <AppLink key="login" to={LOGIN_PATH} className={footerLink}>Log in</AppLink>,
-      <AppLink key="register" to={REGISTER_PATH} className={footerLink}>Register</AppLink>,
-      <a key="apk" href={APK_HREF} download className={footerLink}>Download Android app</a>,
-      FLAGS.creatorMonetization && <a key="creators" href="/terms.html#creator-terms" className={footerLink}>Creator terms</a>
-    ]],
-    ['Legal', [
       <a key="p" href="/privacy" className={footerLink}>Privacy Policy</a>,
-      <a key="t" href="/terms" className={footerLink}>Terms of Service</a>,
-      <a key="d" href="/privacy#delete-account" className={footerLink}>Delete your account</a>,
-      <a key="s" href="/sitemap.xml" className={footerLink}>Sitemap</a>
+      <a key="t" href="/terms" className={footerLink}>Terms of Service</a>
     ]],
-    ['Talk to us', [
+    ['Contact', [
       <a key="m" href={`mailto:${EMAIL}`} className={`${footerLink} break-all`} data-site-email=""><Mail size={16} aria-hidden className="shrink-0" />{EMAIL}</a>,
       <a key="ph" href={PHONE_HREF} className={footerLink} data-site-phone=""><Phone size={16} aria-hidden className="shrink-0" />{PHONE_DISPLAY}</a>,
       <span key="a" className={footerLink}><MapPin size={16} aria-hidden className="shrink-0" />Ghaziabad, Uttar Pradesh</span>
     ]]
   ];
   return (
-    <footer className="relative isolate overflow-hidden border-t border-white/10 bg-[#060911] text-white" data-site-footer="">
+    <footer className="relative isolate overflow-hidden bg-[#070B14] text-white" data-site-footer="">
       <div aria-hidden className="cp-lines absolute inset-0 -z-10" />
-      <div className="mx-auto max-w-[1200px] px-6 py-16">
-        <div className="grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
-          <div data-site-brand="">
+      <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
+        <div className="flex flex-col gap-6 border-b border-white/10 pb-10 pt-12 lg:flex-row lg:items-center lg:justify-between lg:gap-10" data-site-closing="">
+          <div>
+            <h2 className="cp-display m-0 text-2xl font-bold leading-tight tracking-tight text-white sm:text-3xl">Your next trip needs one more person.</h2>
+            <p className="m-0 mt-1 text-sm leading-relaxed text-white/70 sm:text-base">Sign in with Google, plan your route, and verify your ID when you’re ready to publish.</p>
+          </div>
+          <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row sm:items-center">
+            <AppLink to={REGISTER_PATH} className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2563EB] px-5 text-[14.5px] font-semibold text-white hover:bg-[#1D4ED8]" data-cta-register="">Create free account <ArrowRight size={16} aria-hidden /></AppLink>
+            <AppLink to={LOGIN_PATH} className={quiet} data-cta-login="">Log in</AppLink>
+            <a href={APK_HREF} download className={quiet} data-cta-apk=""><Download size={16} aria-hidden />Android APK</a>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 py-10 lg:grid-cols-4 lg:gap-x-8">
+          <div className="col-span-2 lg:col-span-1" data-site-brand="">
             <div className="flex items-center gap-3">
-              <Logo size={40} />
-              <span className="cp-display text-[22px] font-extrabold tracking-[-0.01em]">Caspian Pal</span>
+              <Logo size={36} />
+              <span className="cp-display text-[20px] font-extrabold tracking-[-0.01em]">Caspian Pal</span>
             </div>
-            <p className="m-0 mt-4 max-w-xs text-[15px] leading-relaxed text-white/70">ID-verified travel companions for weekend road trips across India. Plan together, chat as a group and split costs by UPI.</p>
+            <p className="m-0 mt-3 max-w-xs text-[14px] leading-relaxed text-white/65">ID-verified companions for road trips across India. Plan together and split costs by UPI.</p>
           </div>
           {columns.map(([title, items]) => (
-            <div key={title} className="min-w-0">
-              <h3 className="cp-display m-0 text-[17px] font-bold text-white">{title}</h3>
-              <ul className="m-0 mt-3 list-none p-0">{items.filter(Boolean).map((item) => <li key={item.key}>{item}</li>)}</ul>
+            <div key={title} className={`min-w-0 ${title === 'Contact' ? 'col-span-2 lg:col-span-1' : ''}`}>
+              <h3 className="cp-display m-0 text-[16px] font-bold text-white">{title}</h3>
+              <ul className="m-0 mt-2 list-none p-0">{items.map((item) => <li key={item.key}>{item}</li>)}</ul>
             </div>
           ))}
         </div>
-        <p className="m-0 mt-12 border-t border-white/10 pt-6 text-sm text-white/65">© 2027 Caspian Pal. 18+ only. Caspian Pal is not a travel agent or tour operator.</p>
+        <p className="m-0 border-t border-white/10 pb-8 pt-6 text-xs text-white/55 sm:text-sm">© 2027 Caspian Pal. Built for verified road trips across India · Not a travel agent or tour operator.</p>
       </div>
     </footer>
   );
@@ -365,7 +348,6 @@ export default function LandingPage() {
           <HowAndSafety />
           <Questions />
           <Contact />
-          <ClosingCall />
         </div>
       </main>
       <div className="relative z-10"><SiteFooter /></div>
